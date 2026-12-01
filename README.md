@@ -11,17 +11,13 @@
 
 ## 미리보기
 
-| 시작 화면 | 플레이 화면 |
-| --- | --- |
-| ![시작 화면](docs/02-landing-mobile.png) | ![플레이 화면](docs/03-game-mobile.png) |
+| 시작 화면 | 플레이 화면 | 선택 직후 피드백 |
+| --- | --- | --- |
+| ![시작 화면](docs/02-landing-mobile.png) | ![플레이 화면](docs/03-game-mobile.png) | ![마이크로 피드백](docs/04-feedback-mobile.png) |
 
-| 선택 직후 피드백 | 심층 결과 |
-| --- | --- |
-| ![마이크로 피드백](docs/04-feedback-mobile.png) | ![심층 결과](docs/09-result-deep-full.png) |
-
-| 라이트 → 심층 이어하기 |
-| --- |
-| ![이어하기](docs/07-continued-game.png) |
+| 라이트 결과 (이어하기 CTA) | 이어서 재개 (9 / 15) | 심층 결과 |
+| --- | --- | --- |
+| ![라이트 결과](docs/06-result-lite-full.png) | ![이어하기](docs/07-continued-game.png) | ![심층 결과](docs/09-result-deep-full.png) |
 
 ## 실행 방법
 

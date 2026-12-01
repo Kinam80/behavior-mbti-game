@@ -184,8 +184,8 @@ export function ResultScreen({ result, session, onContinue, onRestart }: ResultS
               8상황 기준 잠정치입니다. 남은 7상황까지 반영하면 단계가 달라질 수 있습니다.
             </p>
             <button className="btn btn--primary btn--full" type="button" onClick={onContinue}>
-              심층 모드로 이어서 정밀 분석하기
-              <span className="btn-sub">7상황 추가 · 지금까지의 선택 그대로</span>
+              심층 모드로 이어서 정밀 분석하기 (7상황 추가)
+              <span className="btn-sub">지금까지의 선택과 점수는 그대로 이어집니다</span>
             </button>
           </section>
         ) : null}
