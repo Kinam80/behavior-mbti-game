@@ -1,19 +1,67 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { buildDeepInsight } from "../data/deepInsight";
 import { DEEP_CODE_INFO, STAGE_DESCRIPTION, STAGE_LABEL } from "../data/deepCodes";
 import { buildShareText, computeDeepScores, computeMbti } from "../engine/scoring";
 import type { SessionState } from "../engine/session";
 import { copyText } from "../lib/clipboard";
+import {
+  buildChallengeText,
+  buildShareUrl,
+  type SharedChallenge,
+} from "../lib/share";
 import type { GameResult } from "../types/game";
+import type { MiniGameProgress } from "../types/minigame";
+import { AdBanner, RewardedAdButton } from "./AdOverlay";
 
 interface ResultScreenProps {
   result: GameResult;
   session: SessionState;
+  progress: MiniGameProgress;
+  challenge?: SharedChallenge | null;
+  shieldArmed?: boolean;
+  onStartMiniGame: () => void;
+  onArmShield: () => void;
+  onGrantAttempts: () => void;
+  onUnlockInsight: () => void;
   onContinue: () => void;
   onRestart: () => void;
 }
 
-export function ResultScreen({ result, session, onContinue, onRestart }: ResultScreenProps) {
-  const [copied, setCopied] = useState(false);
+function CooldownHint({ until }: { until: number }) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const remain = Math.max(0, until - now);
+  if (remain <= 0) {
+    return <p className="challenge-cooldown">무료 1회가 충전됐어요. 앱을 다시 열면 반영됩니다.</p>;
+  }
+  const minutes = Math.floor(remain / 60_000);
+  const seconds = Math.floor((remain % 60_000) / 1000);
+  return (
+    <p className="challenge-cooldown">
+      무료 1회 충전까지 {minutes}:{String(seconds).padStart(2, "0")} · 그 전에는 광고로 +2
+    </p>
+  );
+}
+
+export function ResultScreen({
+  result,
+  session,
+  progress,
+  challenge = null,
+  shieldArmed = false,
+  onStartMiniGame,
+  onArmShield,
+  onGrantAttempts,
+  onUnlockInsight,
+  onContinue,
+  onRestart,
+}: ResultScreenProps) {
+  const [toast, setToast] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -24,30 +72,50 @@ export function ResultScreen({ result, session, onContinue, onRestart }: ResultS
 
   const isDeep = result.mode === "deep";
   const primary = result.deepResults[0];
+  const primaryCode = primary?.code ?? "LG";
   const shareText = buildShareText(result);
   const breakdown = computeMbti(session.answers).breakdown;
   const details = computeDeepScores(session.answers);
   const detailByCode = new Map(details.map((detail) => [detail.code, detail]));
+  const insight = buildDeepInsight(result);
 
-  const flashCopied = useCallback(() => {
-    setCopied(true);
+  const flash = useCallback((message: string) => {
+    setToast(message);
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setCopied(false), 2200);
+    timerRef.current = window.setTimeout(() => setToast(null), 2200);
   }, []);
 
   const handleCopy = useCallback(async () => {
-    const ok = await copyText(shareText);
-    if (ok) flashCopied();
-  }, [flashCopied, shareText]);
+    if (await copyText(shareText)) flash("결과 문구를 복사했어요");
+  }, [flash, shareText]);
+
+  const challengePayload: SharedChallenge = {
+    v: 1,
+    m: result.mbti,
+    c: primaryCode,
+    s: progress.bestScore,
+    y: progress.bestSyncRate,
+  };
+  const challengeUrl = buildShareUrl(challengePayload);
+
+  const handleCopyLink = useCallback(async () => {
+    if (await copyText(challengeUrl)) flash("도전장 링크를 복사했어요");
+  }, [challengeUrl, flash]);
 
   const handleNativeShare = useCallback(async () => {
-    if (typeof navigator.share !== "function") return;
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
     try {
-      await navigator.share({ title: "행동으로 읽는 성향 코드", text: shareText });
+      await navigator.share({
+        title: "행동으로 읽는 성향 코드",
+        text: buildChallengeText(challengePayload),
+        url: challengeUrl,
+      });
     } catch {
       // 사용자가 공유를 취소한 경우입니다.
     }
-  }, [shareText]);
+  }, [challengePayload, challengeUrl]);
+
+  const attemptsLeft = progress.remainingAttempts;
 
   return (
     <div className="app-shell result-shell">
@@ -59,6 +127,77 @@ export function ResultScreen({ result, session, onContinue, onRestart }: ResultS
             {Math.round(session.trust)}
           </span>
         </header>
+
+        <section className="challenge-block" aria-label="성향 결단 챌린지">
+          <p className="eyebrow">5라운드 · 라운드당 6초</p>
+          <h2 className="challenge-title">🎮 내 성향 챌린지 도전하기</h2>
+          <p className="challenge-desc">
+            진단된 {result.mbti} · {primaryCode} 기준으로, 순간의 직감이 얼마나 붙어 있는지 점수와
+            싱크로율로 나옵니다.
+          </p>
+
+          <dl className="challenge-stats">
+            <div>
+              <dt>남은 도전</dt>
+              <dd>{attemptsLeft}회</dd>
+            </div>
+            <div>
+              <dt>최고 점수</dt>
+              <dd>{progress.bestScore}점</dd>
+            </div>
+            <div>
+              <dt>최고 싱크</dt>
+              <dd>{progress.bestSyncRate}%</dd>
+            </div>
+          </dl>
+
+          {challenge ? (
+            <p className="challenge-friend">
+              친구의 도전장 · MBTI {challenge.m} · {challenge.c} · {challenge.s}점
+            </p>
+          ) : null}
+
+          <button
+            className="btn btn--primary btn--full"
+            type="button"
+            disabled={attemptsLeft <= 0}
+            onClick={onStartMiniGame}
+          >
+            {attemptsLeft > 0 ? "지금 도전 시작" : "오늘 도전 횟수를 다 썼어요"}
+            <span className="btn-sub">
+              {attemptsLeft > 0
+                ? `${attemptsLeft}회 남음 · 최고 ${progress.bestScore}점`
+                : "아래에서 광고로 2회 충전할 수 있어요"}
+            </span>
+          </button>
+
+          <div className="challenge-extra">
+            {shieldArmed ? (
+              <span className="shield-armed">🛡 이번 도전 보호막 장착됨</span>
+            ) : (
+              <RewardedAdButton
+                className="btn btn--sm"
+                label="🛡 기록 보호막 준비"
+                hint="광고를 끝까지 보면 이번 도전에서 실수 1회를 보호합니다"
+                onReward={onArmShield}
+              />
+            )}
+          </div>
+
+          {attemptsLeft <= 0 ? (
+            <div className="challenge-reward">
+              <p className="challenge-reward-title">도전 횟수 충전</p>
+              <RewardedAdButton
+                label="광고 보고 도전 +2"
+                hint="끝까지 시청해야 지급됩니다"
+                onReward={onGrantAttempts}
+              />
+              {progress.cooldownUntil !== null ? (
+                <CooldownHint until={progress.cooldownUntil} />
+              ) : null}
+            </div>
+          ) : null}
+        </section>
 
         {isDeep && primary ? (
           <section className={`primary-block primary-block--${primary.code.toLowerCase()}`}>
@@ -190,11 +329,67 @@ export function ResultScreen({ result, session, onContinue, onRestart }: ResultS
           </section>
         ) : null}
 
+        <section className="insight-block" aria-label="딥 인사이트">
+          <div className="insight-head">
+            <h2 className="section-title">딥 인사이트 · 궁합 카드</h2>
+            <span className={`insight-state ${progress.unlockedDeepInsight ? "is-unlocked" : ""}`}>
+              {progress.unlockedDeepInsight ? "열림" : "🔒 잠김"}
+            </span>
+          </div>
+
+          {progress.unlockedDeepInsight ? (
+            <>
+              <p className="insight-headline">{insight.headline}</p>
+              <ul className="insight-lines">
+                {insight.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <p className="insight-caution">주의 · {insight.caution}</p>
+              <div className="match-grid">
+                <div className="match-card match-card--best">
+                  <span className="match-tag">찰떡 궁합</span>
+                  <span className="match-type">{insight.bestMatch.mbti}</span>
+                  <span className="match-title">{insight.bestMatch.title}</span>
+                  <p>{insight.bestMatch.reason}</p>
+                </div>
+                <div className="match-card match-card--worst">
+                  <span className="match-tag">부딪히는 조합</span>
+                  <span className="match-type">{insight.worstMatch.mbti}</span>
+                  <span className="match-title">{insight.worstMatch.title}</span>
+                  <p>{insight.worstMatch.reason}</p>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="insight-teaser">
+                주력 코드 뒤에 숨은 행동 패턴 3가지와 잘 맞는 MBTI·부딪히는 MBTI를 한 장으로
+                정리했습니다.
+              </p>
+              <div className="insight-blurred" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+              <RewardedAdButton
+                label="광고 보고 딥 인사이트 열기"
+                hint="한 번 열면 이 브라우저에서는 계속 볼 수 있어요"
+                onReward={onUnlockInsight}
+              />
+            </>
+          )}
+        </section>
+
         <section className="share-block">
           <p className="share-preview">{shareText}</p>
           <div className="share-actions">
             <button className="btn btn--primary" type="button" onClick={handleCopy}>
-              {copied ? "복사했어요 ✓" : "결과 문구 복사"}
+              결과 문구 복사
+            </button>
+            <button className="btn" type="button" onClick={handleCopyLink}>
+              도전장 링크 복사
             </button>
             {typeof navigator !== "undefined" && typeof navigator.share === "function" ? (
               <button className="btn" type="button" onClick={handleNativeShare}>
@@ -205,13 +400,14 @@ export function ResultScreen({ result, session, onContinue, onRestart }: ResultS
               처음부터
             </button>
           </div>
+          {toast ? (
+            <div className="toast" role="status" aria-live="polite">
+              {toast}
+            </div>
+          ) : null}
         </section>
 
-        <section className="ad-slot" aria-label="추후 광고·연계 영역">
-          {/* 향후 광고/제휴 링크 슬롯: 이 영역만 교체하면 됩니다. */}
-          <span className="ad-slot-label">AD</span>
-          <span className="ad-slot-text">추후 광고 · 연계 링크가 들어갈 자리</span>
-        </section>
+        <AdBanner />
 
         <details className="stage-legend">
           <summary>1~5단계 기준 보기</summary>
