@@ -1,11 +1,13 @@
 import { DEEP_CODE_INFO, DEEP_CODES } from "../data/deepCodes";
 import type { StartMode } from "../engine/session";
+import type { SharedChallenge } from "../lib/share";
 
 interface LandingProps {
   onStart: (mode: StartMode) => void;
+  challenge?: SharedChallenge | null;
 }
 
-export function Landing({ onStart }: LandingProps) {
+export function Landing({ onStart, challenge = null }: LandingProps) {
   return (
     <div className="app-shell landing">
       <div className="landing-inner">
@@ -28,6 +30,34 @@ export function Landing({ onStart }: LandingProps) {
             <br />
             &ldquo;나는 ~한 편이다&rdquo;라고 답하는 대신, 그 순간 무엇을 했는지가 남습니다.
           </p>
+
+          {challenge ? (
+            <section className="friend-challenge" aria-label="친구의 도전장">
+              <div className="friend-head">
+                <span className="friend-tag">친구의 도전장</span>
+                <span className="friend-score">
+                  {challenge.s}
+                  <em>점</em>
+                </span>
+              </div>
+              <p className="friend-line">
+                MBTI <strong>{challenge.m}</strong> ·{" "}
+                <strong className={`code-text--${challenge.c.toLowerCase()}`}>{challenge.c}</strong>{" "}
+                {DEEP_CODE_INFO[challenge.c].nameKo}
+              </p>
+              <p className="friend-sub">
+                성향 싱크로율 {challenge.y}% · 5라운드 성향 결단 챌린지 기록입니다.
+              </p>
+              <button
+                className="btn btn--primary btn--full"
+                type="button"
+                onClick={() => onStart("deep")}
+              >
+                나도 테스트 &amp; 기록 깨기
+                <span className="btn-sub">진단을 마치면 바로 도전할 수 있어요</span>
+              </button>
+            </section>
+          ) : null}
 
           <div className="mode-grid">
             <button className="mode-card" type="button" onClick={() => onStart("lite")}>
@@ -73,6 +103,10 @@ export function Landing({ onStart }: LandingProps) {
               </li>
               <li>
                 <span className="step-no">03</span>선택이 쌓여 MBTI와 심층 코드·단계가 됩니다.
+              </li>
+              <li>
+                <span className="step-no">04</span>결과 화면에서 5라운드 성향 챌린지로 직감을
+                확인합니다.
               </li>
             </ol>
           </section>

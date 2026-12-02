@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+import { RewardedAdButton } from "./components/AdOverlay";
+import { PROGRESS_STORAGE_KEY } from "./lib/storage";
+import { encodeChallenge } from "./lib/share";
+
+/**
+ * 실제 클릭 흐름 검증: 진단 → 결과 → 챌린지 1판 → 요약,
+ * 공유 링크 진입, 리워드 완료/취소.
+ */
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  window.localStorage.clear();
+  window.history.replaceState({}, "", "/");
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+});
+
+function findButton(text: string): HTMLButtonElement {
+  const button = Array.from(container.querySelectorAll("button")).find((item) =>
+    item.textContent?.includes(text),
+  );
+  if (!button) throw new Error(`버튼을 찾지 못했습니다: ${text}`);
+  return button;
+}
+
+function click(text: string) {
+  act(() => {
+    findButton(text).click();
+  });
+}
+
+function clickSeed(selector: string, index = 0) {
+  const element = container.querySelectorAll<HTMLButtonElement>(selector)[index];
+  if (!element) throw new Error(`요소를 찾지 못했습니다: ${selector} (${index})`);
+  act(() => {
+    element.click();
+  });
+}
+
+function advance(ms: number, step = 200) {
+  for (let elapsed = 0; elapsed < ms; elapsed += step) {
+    act(() => {
+      vi.advanceTimersByTime(step);
+    });
+  }
+}
+
+describe("앱 흐름", () => {
+  it("라이트 진단 → 결과 → 성향 챌린지 1판 → 요약까지 이어진다", () => {
+    act(() => root.render(<App />));
+    expect(container.textContent).toContain("행동으로 읽는");
+
+    click("가볍게 시작하기");
+    expect(container.textContent).toContain("1번째 상황");
+
+    for (let round = 0; round < 8; round += 1) {
+      clickSeed(".choice");
+      advance(800);
+    }
+
+    expect(container.textContent).toContain("라이트 분석 결과");
+    expect(container.textContent).toContain("지금 도전 시작");
+
+    click("지금 도전 시작");
+    expect(container.textContent).toContain("성향 결단 챌린지");
+    expect(container.textContent).toContain("6.0초");
+    expect(container.textContent).toContain("남은 도전 2회");
+
+    for (let round = 0; round < 5; round += 1) {
+      clickSeed(".mini-option");
+      advance(900);
+    }
+
+    // 미니게임 종료 → (목업) 전환형 광고 → 결과 요약
+    advance(6000);
+    expect(container.textContent).toContain("성향 결단 챌린지 결과");
+    expect(container.textContent).toContain("성향 싱크로율");
+    expect(container.textContent).toContain("한 번 더 도전");
+
+    const stored = JSON.parse(window.localStorage.getItem(PROGRESS_STORAGE_KEY) ?? "{}");
+    expect(stored.playCount).toBe(1);
+    expect(stored.remainingAttempts).toBe(2);
+    expect(stored.bestScore).toBeGreaterThan(0);
+  });
+
+  it("공유 링크로 들어오면 랜딩에 친구의 도전장이 보인다", () => {
+    const token = encodeChallenge({ v: 1, m: "ENFP", c: "ST", s: 845, y: 80 });
+    window.history.replaceState({}, "", `/?c=${token}`);
+
+    act(() => root.render(<App />));
+    expect(container.textContent).toContain("친구의 도전장");
+    expect(container.textContent).toContain("ENFP");
+    expect(container.textContent).toContain("845");
+    expect(container.textContent).toContain("80%");
+  });
+});
+
+describe("리워드 광고 (jsdom)", () => {
+  it("끝까지 본 뒤 보상을 눌렀을 때만 지급된다", () => {
+    let rewards = 0;
+    act(() =>
+      root.render(<RewardedAdButton label="광고 보고 도전 +2" onReward={() => (rewards += 1)} />),
+    );
+
+    click("광고 보고 도전 +2");
+    expect(container.textContent).toContain("리워드 광고");
+
+    advance(1200);
+    click("보상 없이 닫기");
+    expect(rewards).toBe(0);
+
+    click("광고 보고 도전 +2");
+    advance(7000);
+    expect(container.textContent).toContain("보상 받기");
+    expect(rewards).toBe(0);
+
+    click("보상 받기");
+    expect(rewards).toBe(1);
+  });
+
+  it("광고를 닫으면 보상이 없다", () => {
+    let completed = 0;
+    act(() =>
+      root.render(
+        <RewardedAdButton label="다시 열기" onReward={() => (completed += 1)} />,
+      ),
+    );
+    click("다시 열기");
+    advance(500);
+    click("보상 없이 닫기");
+    expect(completed).toBe(0);
+  });
+});
