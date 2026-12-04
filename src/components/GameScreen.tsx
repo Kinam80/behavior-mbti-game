@@ -130,7 +130,6 @@ export function GameScreen({
                     }
                   />
                 ))}
-                <span className="splash-ring" />
               </div>
             ) : null}
           </div>

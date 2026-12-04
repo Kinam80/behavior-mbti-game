@@ -651,7 +651,7 @@ function SceneFireAlarm() {
 function SceneTeamGap() {
   return (
     <>
-      <Calendar x={276} y={46} label="D-7" tone="#ff8f6b" />
+      <Calendar x={276} y={66} label="D-7" tone="#ff8f6b" />
       <g fill="#1c2340" stroke="#39456e" strokeWidth="1.2">
         <rect x="10" y="96" width="52" height="8" rx="4" />
         <rect x="84" y="96" width="52" height="8" rx="4" />
@@ -853,8 +853,11 @@ function SceneProposalDesk() {
     <>
       <StarField />
       <g transform="translate(196 34)">
+        <path d="M17 -40 V0" stroke="#8d9ac4" strokeWidth="1.4" />
+        <path d="M-20 18 L20 18 L38 66 L-38 66 Z" fill="#ffe08a" opacity="0.09" />
         <path d="M0 0 h34 l-12 18 h-22 z" fill="#ffe08a" opacity="0.9" />
         <path d="M34 0 l-12 18" stroke="#d9a531" strokeWidth="2" />
+        <circle cx="17" cy="20" r="3" fill="#fff6cf" />
       </g>
       <Desk x={20} y={132} w={280} />
       <Doc x={92} y={112} rotate={-6} />

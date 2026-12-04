@@ -23,7 +23,7 @@ const ROUND_SCENES: Record<string, SceneId> = {
   "j-pace": "commute",
   "j-dice": "quiz",
   "j-cards": "quiz",
-  "j-split": "team-gap",
+  "j-split": "quiz",
   "j-return": "quiz",
 };
 

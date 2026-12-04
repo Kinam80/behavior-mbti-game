@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEEP_CODE_INFO } from "../data/deepCodes";
 import { iconForOption, sceneForRound, shortLabelFor } from "../data/miniGameVisuals";
 import {
   MINI_GAME_RULES,
@@ -211,6 +210,9 @@ export function MiniGameScreen({
         <header className="mini-hud">
           <div className="mini-hud-top">
             <span className="mode-chip">성향 결단 챌린지</span>
+            <span className="mini-basis-chip">
+              기준 · {profile.primaryCode}
+            </span>
             <span className="mini-round-count">
               <strong>{Math.min(game.index + 1, game.rounds.length)}</strong> / {game.rounds.length}
             </span>
@@ -246,10 +248,6 @@ export function MiniGameScreen({
               <SceneArt scene={sceneForRound(round)} className="mini-scene-art" />
               <div className="mini-scene-top">
                 <span className={`mini-tag mini-tag--${round.kind}`}>{round.tag}</span>
-                <span className="mini-basis">
-                  기준 · {profile.primaryCode}
-                  <span className="mini-basis-name"> {DEEP_CODE_INFO[profile.primaryCode].nameKo}</span>
-                </span>
               </div>
             </div>
 
