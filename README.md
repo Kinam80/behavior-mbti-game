@@ -4,6 +4,8 @@
 라이트 모드에서는 8개 상황으로 MBTI 16유형을, 심층 모드에서는 15개 상황으로 MBTI와
 **LG / UT / ST / AN 심층 행동 코드 1~5단계**를 함께 산출합니다.
 
+- **2D 플래시 미니게임 화면** — 15개 상황 모두 SVG 일러스트 장면 + 한 줄 캡션 + 2~5단어 그림 선택지.
+  긴 문단 질문 없이, 그림을 보고 1초 안에 고르는 구조입니다.
 - 순수 정적 웹 앱 (백엔드·로그인·결제 없음)
 - Vite + React + TypeScript
 - 한국어 우선, 모바일 퍼스트 · 데스크톱 대응
@@ -25,9 +27,13 @@
 
 ## 미리보기
 
-| 시작 화면 | 플레이 화면 | 선택 직후 피드백 |
+| 시작 화면 | 그림 장면 플레이 | 선택 직후 스파클 피드백 |
 | --- | --- | --- |
-| ![시작 화면](docs/02-landing-mobile.png) | ![플레이 화면](docs/03-game-mobile.png) | ![마이크로 피드백](docs/04-feedback-mobile.png) |
+| ![시작 화면](docs/02-landing-mobile.png) | ![그림 장면 플레이](docs/03-game-mobile.png) | ![스파클 피드백](docs/04-feedback-mobile.png) |
+
+| 심층 화재경보 장면 (9 / 15) | 6초 성향 결단 챌린지 |
+| --- | --- |
+| ![심층 장면](docs/10-flash-scene.png) | ![6초 챌린지](docs/11-flash-challenge.png) |
 
 | 라이트 결과 (이어하기 CTA) | 이어서 재개 (9 / 15) | 심층 결과 |
 | --- | --- | --- |
@@ -129,27 +135,33 @@ npm run dev
 
 ## 데이터 모델 (`src/types/game.ts`)
 
-설계도에 전달된 인터페이스를 **이름·타입 그대로** 유지했습니다.
-화면 표시에만 필요한 두 필드를 optional로 덧붙였습니다.
+채점에 쓰이는 필드(`prompt`, `mbtiDelta`, `deepDelta`, `evidenceTag`)는 그대로 두고,
+화면에 그림을 그리는 필드만 더했습니다. 시각 메타데이터는 `src/data/scenarioVisuals.ts`에
+분리되어 있어 점수 가중치를 건드리지 않고 장면·문구를 바꿀 수 있습니다.
 
 ```ts
 export interface ChoiceOption {
   id: string;
-  label: string;
+  label: string;      // 결과 리포트·스크린리더용 전체 문장
+  shortLabel: string; // 그림 버튼의 2~5단어 라벨
+  icon: ChoiceIconId; // 2D 아이콘 키
   microFeedback: string;
   mbtiDelta: Partial<Record<MbtiAxis, number>>;
   deepDelta: Partial<Record<DeepCode, number>>;
   evidenceTag: string;
-  resourceDelta?: { energy?: number; trust?: number }; // 추가: HUD 게이지 변화
+  resourceDelta?: { energy?: number; trust?: number };
 }
 
 export interface ScenarioNode {
   id: string;
   mode: "lite" | "deep";
   category: "crisis" | "resource" | "uncertainty" | "social" | "rule";
-  prompt: string;
+  headline: string;   // 화면에 크게 보이는 한 줄 캡션
+  scene: SceneId;     // 2D SVG 장면 키 (15개 상황 = 15개 장면)
+  bubble?: string;    // 장면 속 인물의 짧은 한마디
+  prompt: string;     // 자료용 상세 설명 (게임 화면에는 노출하지 않음)
   choices: ChoiceOption[];
-  clue?: string; // 추가: 상황 카드 하단 한 줄 단서
+  clue?: string;
 }
 ```
 
@@ -183,18 +195,22 @@ src/
 │   ├── game.ts            # 데이터 모델 (설계도 인터페이스)
 │   └── minigame.ts        # 챌린지 라운드·진행 상태·요약 타입
 ├── data/
-│   ├── scenarios.ts       # 라이트 8 + 심층 7 시나리오
+│   ├── scenarios.ts       # 라이트 8 + 심층 7 시나리오(채점 원본)
+│   ├── scenarioVisuals.ts # 상황 캡션·장면·선택지 라벨/아이콘 메타데이터
 │   ├── mbtiProfiles.ts    # 16유형 한국어 별칭 + 3줄 요약
 │   ├── deepCodes.ts       # 4개 코드 정의, 단계 라벨/해설
 │   ├── deepInsight.ts     # 딥 인사이트 문장 + 궁합(최고/최악) MBTI 계산
-│   └── minigameRounds.ts  # 성향 결단 10 + 순간 판단 8 라운드 풀
+│   ├── minigameRounds.ts  # 성향 결단 10 + 순간 판단 8 라운드 풀
+│   └── miniGameVisuals.ts # 챌린지 라운드 장면·짧은 라벨·아이콘
 ├── engine/
 │   ├── scoring.ts         # MBTI · 심층 코드 채점, 근거 추출, 공유 문구
 │   ├── session.ts         # 진행 상태(모드·선택·게이지), 라이트→심층 이어하기
 │   └── minigame.ts        # 챌린지 채점(콤보·스피드·실드), 등급, 라운드 구성
 ├── components/
 │   ├── Landing.tsx        # 시작 / 모드 선택 / 친구의 도전장
-│   ├── GameScreen.tsx     # HUD · 상황 카드 · 선택지 · 피드백 배너
+│   ├── SceneArt.tsx       # 19개 2D SVG 장면 렌더러 (인물·소품·배경)
+│   ├── ChoiceIcon.tsx     # 39개 선택지 픽토그램 세트
+│   ├── GameScreen.tsx     # 장면 스테이지 · 그림 선택지 · 스파클 피드백
 │   ├── ResultScreen.tsx   # 결과, 챌린지 CTA, 딥 인사이트, 공유, 배너
 │   ├── MiniGameScreen.tsx # 5라운드 플레이 + 결과 요약
 │   └── AdOverlay.tsx      # 전환형/리워드 광고 모달, 배너, 리워드 버튼(폴백)
@@ -213,7 +229,7 @@ src/
 npm test
 ```
 
-113개 테스트가 다음을 검증합니다.
+118개 테스트가 다음을 검증합니다.
 
 - **MBTI 채점** (`src/engine/scoring.test.ts`): 축 누적, 승자-점수 일치, 동점 처리(직전 선택 / 기본값), 비율 범위, 16유형 프로필
 - **심층 코드 단계**: 정규화→단계 경계값, 코드별 5단계 도달, 정렬, 원점수가 같아도 일관성이 높으면 상위 단계, 보너스 계산
@@ -224,7 +240,9 @@ npm test
 - **도전 횟수·저장** (`src/lib/storage.test.ts`): 하루 3회, 소진 시 쿨다운, 쿨다운 후 무료 1회, 날짜 변경 리셋, 리워드 상한, 깨진 JSON/저장 실패 방어, SSR(null storage) 폴백
 - **광고 정책** (`src/lib/adManager.test.ts`): mock/adsense 설정 해석, 90초 쿨다운, 리워드 completed/canceled/failed, 예외·타임아웃 폴백, force 옵션
 - **공유 링크** (`src/lib/share.test.ts`): 인코딩 왕복, URL-safe 문자, 손상/조작 토큰, MBTI·코드·점수·싱크로율 검증, 링크 생성
-- **화면 렌더링** (`src/components/render.test.tsx`): 랜딩(도전장 유/무)/플레이/라이트·심층 결과/챌린지 CTA/횟수 소진 안내/딥 인사이트 잠금·해제/미니게임 첫 라운드/요약
+- **2D 장면 메타데이터** (`src/data/scenarios.test.ts`): 15개 상황의 한 줄 캡션·고유 장면, 선택지 2~5단어 라벨·아이콘, 라벨 중복 없음
+- **장면 아트** (`src/components/SceneArt.test.tsx`): 15개 장면 SVG 렌더, 선택지 아이콘 도형 렌더
+- **화면 렌더링** (`src/components/render.test.tsx`): 랜딩(도전장 유/무)/그림 장면·긴 문단 미노출/선택 직후 스파클·자원 변화/라이트·심층 결과/챌린지 CTA/횟수 소진 안내/딥 인사이트 잠금·해제/미니게임 첫 라운드/요약
 - **실제 클릭 흐름** (`src/App.test.tsx`, jsdom): 라이트 진단 8상황 → 결과 → 챌린지 5라운드 → 목업 전환 광고 → 요약, localStorage 기록, 공유 링크 진입, 리워드 완료/취소
 
 ## 확장 포인트

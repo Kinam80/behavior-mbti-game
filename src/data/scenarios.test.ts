@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEEP_CODE_INFO, DEEP_CODES, STAGE_DESCRIPTION, STAGE_LABEL } from "../data/deepCodes";
 import { LITE_SCENARIOS, DEEP_SCENARIOS, ALL_SCENARIOS } from "../data/scenarios";
 import { MBTI_PAIRS } from "../engine/scoring";
-import type { MbtiAxis } from "../types/game";
+import type { ChoiceIconId, MbtiAxis, SceneId } from "../types/game";
 
 const LETTERS: MbtiAxis[] = ["E", "I", "S", "N", "T", "F", "J", "P"];
 
@@ -134,6 +134,111 @@ describe("시나리오 데이터", () => {
         expect(STAGE_LABEL[stage].length).toBeGreaterThan(0);
         expect(STAGE_DESCRIPTION[stage]).toContain(`${stage}단계`);
       }
+    }
+  });
+});
+
+const SCENE_IDS: SceneId[] = [
+  "server-night",
+  "waiting-mail",
+  "party-claim",
+  "money-crossroads",
+  "office-door",
+  "dead-laptop",
+  "job-offers",
+  "meeting-number",
+  "fire-alarm",
+  "team-gap",
+  "startup-offer",
+  "blame-meeting",
+  "audit-papers",
+  "midnight-deadline",
+  "two-offers",
+  "commute",
+  "permission",
+  "proposal-desk",
+  "quiz",
+];
+
+const ICON_IDS: ChoiceIconId[] = [
+  "magnifier",
+  "restart",
+  "megaphone",
+  "book",
+  "mail",
+  "table",
+  "calendar",
+  "mic",
+  "whisper",
+  "hand",
+  "docshare",
+  "wrench",
+  "heart",
+  "calculator",
+  "scale",
+  "clock",
+  "badge",
+  "phone",
+  "box",
+  "note",
+  "handshake",
+  "rule",
+  "handup",
+  "chat",
+  "screen",
+  "database",
+  "elevator",
+  "exit",
+  "people",
+  "scissors",
+  "shuffle",
+  "shield",
+  "check",
+  "half",
+  "signal",
+  "split",
+  "bolt",
+  "gift",
+  "stamp",
+];
+
+describe("2D 플래시 장면 메타데이터", () => {
+  it("15개 상황 모두 한 줄 캡션과 서로 다른 장면을 가진다", () => {
+    const scenes = new Set<SceneId>();
+
+    for (const scenario of ALL_SCENARIOS) {
+      expect(scenario.headline.length).toBeGreaterThanOrEqual(7);
+      expect(scenario.headline.length).toBeLessThanOrEqual(24);
+      expect(scenario.headline).not.toContain("\n");
+      expect(SCENE_IDS).toContain(scenario.scene);
+      scenes.add(scenario.scene);
+
+      if (scenario.bubble) {
+        expect(scenario.bubble.length).toBeGreaterThan(2);
+        expect(scenario.bubble.length).toBeLessThanOrEqual(20);
+        expect(scenario.bubble).not.toContain("\n");
+      }
+    }
+
+    expect(scenes.size).toBe(15);
+  });
+
+  it("선택지마다 2~5단어 그림 라벨과 아이콘이 있다", () => {
+    for (const scenario of ALL_SCENARIOS) {
+      for (const choice of scenario.choices) {
+        const words = choice.shortLabel.trim().split(/\s+/);
+        expect(words.length).toBeGreaterThanOrEqual(2);
+        expect(words.length).toBeLessThanOrEqual(5);
+        expect(choice.shortLabel.length).toBeLessThanOrEqual(16);
+        expect(ICON_IDS).toContain(choice.icon);
+      }
+    }
+  });
+
+  it("한 상황 안에서 그림 라벨은 겹치지 않는다", () => {
+    for (const scenario of ALL_SCENARIOS) {
+      const labels = scenario.choices.map((choice) => choice.shortLabel);
+      expect(new Set(labels).size).toBe(labels.length);
     }
   });
 });

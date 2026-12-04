@@ -37,6 +37,7 @@ interface MiniRun {
 export default function App() {
   const [session, setSession] = useState<SessionState | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [picked, setPicked] = useState<ChoiceOption | null>(null);
   const [locked, setLocked] = useState(false);
   const [view, setView] = useState<"quiz" | "mini">("quiz");
   const [progress, setProgress] = useState<MiniGameProgress>(() => loadProgress());
@@ -55,6 +56,7 @@ export default function App() {
 
   const handleStart = useCallback((mode: StartMode) => {
     setFeedback(null);
+    setPicked(null);
     setLocked(false);
     setView("quiz");
     setMiniRun(null);
@@ -66,11 +68,13 @@ export default function App() {
       if (!session || locked) return;
       const next = answerChoice(session, choice.id);
       setFeedback(choice.microFeedback);
+      setPicked(choice);
       setLocked(true);
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => {
         setSession(next);
         setFeedback(null);
+        setPicked(null);
         setLocked(false);
       }, FEEDBACK_MS);
     },
@@ -78,11 +82,14 @@ export default function App() {
   );
 
   const handleContinue = useCallback(() => {
+    setFeedback(null);
+    setPicked(null);
     setSession((current) => (current ? continueToDeep(current) : current));
   }, []);
 
   const handleRestart = useCallback(() => {
     setFeedback(null);
+    setPicked(null);
     setLocked(false);
     setView("quiz");
     setMiniRun(null);
@@ -171,6 +178,8 @@ export default function App() {
       session={session}
       scenario={scenario}
       feedback={feedback}
+      lastChoice={picked}
+      pickedChoiceId={picked?.id ?? null}
       locked={locked}
       onChoose={handleChoose}
     />

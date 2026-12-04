@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEEP_CODE_INFO } from "../data/deepCodes";
+import { iconForOption, sceneForRound, shortLabelFor } from "../data/miniGameVisuals";
 import {
   MINI_GAME_RULES,
   answerRound,
@@ -28,6 +29,8 @@ import type {
   RoundResult,
 } from "../types/minigame";
 import { AdOverlay } from "./AdOverlay";
+import { ChoiceIcon } from "./ChoiceIcon";
+import { SceneArt } from "./SceneArt";
 
 /** 선택 직후 피드백이 머무는 시간 */
 const ROUND_FEEDBACK_MS = 780;
@@ -239,28 +242,41 @@ export function MiniGameScreen({
 
         {round ? (
           <main className="mini-card" key={round.id}>
-            <div className="mini-card-head">
-              <span className={`mini-tag mini-tag--${round.kind}`}>{round.tag}</span>
-              <span className="mini-basis">
-                기준 · {profile.primaryCode} {DEEP_CODE_INFO[profile.primaryCode].nameKo}
-              </span>
+            <div className="mini-scene">
+              <SceneArt scene={sceneForRound(round)} className="mini-scene-art" />
+              <div className="mini-scene-top">
+                <span className={`mini-tag mini-tag--${round.kind}`}>{round.tag}</span>
+                <span className="mini-basis">
+                  기준 · {profile.primaryCode}
+                  <span className="mini-basis-name"> {DEEP_CODE_INFO[profile.primaryCode].nameKo}</span>
+                </span>
+              </div>
             </div>
+
             <p className="mini-prompt">{round.prompt}</p>
             {round.hint ? <p className="mini-hint">{round.hint}</p> : null}
 
-            <div className="mini-options" role="group" aria-label="선택지">
+            <div
+              className={`mini-options${round.options.length === 2 ? " mini-options--two" : ""}`}
+              role="group"
+              aria-label="선택지"
+            >
               {round.options.map((option, index) => (
                 <button
                   key={option.id}
                   type="button"
                   className="mini-option"
                   disabled={locked}
+                  aria-label={option.label}
                   onClick={() => handleAnswer(option.id)}
                 >
                   <span className="mini-option-key" aria-hidden="true">
                     {String.fromCharCode(65 + index)}
                   </span>
-                  <span className="mini-option-label">{option.label}</span>
+                  <span className="mini-option-art" aria-hidden="true">
+                    <ChoiceIcon name={iconForOption(round, option)} />
+                  </span>
+                  <span className="mini-option-label">{shortLabelFor(option)}</span>
                 </button>
               ))}
             </div>

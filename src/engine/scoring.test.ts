@@ -40,14 +40,18 @@ function bestFor(code: DeepCode) {
 
 function syntheticScenario(
   id: string,
-  choices: Array<Partial<ChoiceOption> & { id: string; label: string }>,
+  choices: Array<Omit<Partial<ChoiceOption>, "shortLabel" | "icon"> & { id: string; label: string }>,
 ): ScenarioNode {
   return {
     id,
     mode: "lite",
     category: "rule",
+    headline: "테스트 상황",
+    scene: "quiz",
     prompt: "테스트용 상황입니다.",
     choices: choices.map((choice) => ({
+      shortLabel: "테스트 선택",
+      icon: "check",
       microFeedback: "확인했습니다.",
       mbtiDelta: {},
       deepDelta: {},

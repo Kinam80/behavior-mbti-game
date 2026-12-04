@@ -68,11 +68,19 @@ describe("앱 흐름", () => {
     expect(container.textContent).toContain("행동으로 읽는");
 
     click("가볍게 시작하기");
-    expect(container.textContent).toContain("1번째 상황");
+    expect(container.textContent).toContain("새벽 1시, 서버가 멈췄다!");
+    expect(container.querySelector('[data-scene="server-night"]')).not.toBeNull();
 
     for (let round = 0; round < 8; round += 1) {
+      const before = container.querySelector(".scene-art")?.getAttribute("data-scene");
       clickSeed(".choice");
+      // 누른 타일과 스플래시 피드백이 즉시 보인다
+      expect(container.querySelector(".choice.is-picked")).not.toBeNull();
+      expect(container.querySelector(".sparkle-layer")).not.toBeNull();
       advance(800);
+      if (round < 7) {
+        expect(container.querySelector(".scene-art")?.getAttribute("data-scene")).not.toBe(before);
+      }
     }
 
     expect(container.textContent).toContain("라이트 분석 결과");

@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { LITE_SCENARIOS } from "../data/scenarios";
 import { buildDeepInsight } from "../data/deepInsight";
 import { pickMiniGameRounds, rankFor } from "../engine/minigame";
 import { answerChoice, buildResult, createSession, currentScenario } from "../engine/session";
@@ -76,7 +75,7 @@ describe("화면 렌더링", () => {
     expect(html).toContain("기록 깨기");
   });
 
-  it("게임 화면에 진행률·게이지·상황·선택지가 보인다", () => {
+  it("게임 화면이 긴 문단 대신 장면 그림과 한 줄 캡션을 보여준다", () => {
     const session = createSession("lite");
     const scenario = currentScenario(session)!;
     const html = renderToStaticMarkup(
@@ -92,26 +91,48 @@ describe("화면 렌더링", () => {
     expect(html).toContain(`<strong>1</strong> / 8`);
     expect(html).toContain("에너지");
     expect(html).toContain("신뢰도");
-    expect(html).toContain(LITE_SCENARIOS[0].prompt.split("\n")[0].slice(0, 10));
+    expect(html).toContain("STEP 1");
+
+    // 장면 SVG가 상황마다 그려진다
+    expect(html).toContain(`data-scene="${scenario.scene}"`);
+    expect(html).toContain('viewBox="0 0 320 180"');
+    // 한 줄 캡션만 보이고, 예전의 긴 문단은 화면에 없다
+    expect(html).toContain(scenario.headline);
+    expect(html).not.toContain(scenario.prompt.slice(0, 12));
+
+    // 선택지는 짧은 그림 버튼 + 전체 문장 aria-label
     for (const choice of scenario.choices) {
-      expect(html).toContain(choice.label);
+      expect(html).toContain(`data-icon="${choice.icon}"`);
+      expect(html).toContain(choice.shortLabel);
+      expect(html).toContain(`aria-label="${choice.label}"`);
     }
-    expect(html).toContain("정답은 없습니다");
+    expect(html).not.toContain("정답은 없습니다");
+    expect(html).toContain("정답은 없어요");
   });
 
-  it("마이크로 피드백이 배너로 표시된다", () => {
+  it("선택 직후 고른 타일·스플래시·자원 변화가 표시된다", () => {
     const session = createSession("lite");
+    const scenario = currentScenario(session)!;
+    const choice = scenario.choices[1];
     const html = renderToStaticMarkup(
       <GameScreen
         session={session}
-        scenario={currentScenario(session)!}
-        feedback="확인 없이 손대지 않았습니다."
+        scenario={scenario}
+        feedback={choice.microFeedback}
+        lastChoice={choice}
+        pickedChoiceId={choice.id}
         locked
         onChoose={() => {}}
       />,
     );
-    expect(html).toContain("확인 없이 손대지 않았습니다.");
+    expect(html).toContain(choice.microFeedback);
     expect(html).toContain('role="status"');
+    expect(html).toContain("sparkle-layer");
+    expect(html).toContain("is-picked");
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain(choice.shortLabel);
+    expect(html).toContain("⚡");
+    expect(html).toContain("💬");
   });
 
   it("라이트 결과 화면에 챌린지 CTA·이어하기·공유·배너가 보인다", () => {

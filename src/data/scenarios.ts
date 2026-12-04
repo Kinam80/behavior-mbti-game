@@ -1,4 +1,29 @@
-import type { ScenarioNode } from "../types/game";
+import type { ChoiceOption, ScenarioNode } from "../types/game";
+import { CHOICE_VISUALS, SCENARIO_VISUALS } from "./scenarioVisuals";
+
+/**
+ * 채점 원본 데이터. 화면용 캡션·장면·아이콘은 scenarioVisuals.ts에서 붙입니다.
+ * (점수 가중치를 건드리지 않고 그림만 교체할 수 있게 분리했습니다.)
+ */
+type RawChoice = Omit<ChoiceOption, "shortLabel" | "icon">;
+type RawScenario = Omit<ScenarioNode, "headline" | "scene" | "bubble" | "choices"> & {
+  choices: RawChoice[];
+};
+
+function decorate(raw: RawScenario): ScenarioNode {
+  const visual = SCENARIO_VISUALS[raw.id];
+  if (!visual) throw new Error(`상황 장면 메타데이터가 없습니다: ${raw.id}`);
+
+  return {
+    ...raw,
+    ...visual,
+    choices: raw.choices.map((choice) => {
+      const choiceVisual = CHOICE_VISUALS[choice.id];
+      if (!choiceVisual) throw new Error(`선택지 그림 메타데이터가 없습니다: ${choice.id}`);
+      return { ...choice, ...choiceVisual };
+    }),
+  };
+}
 
 /**
  * 상황 시나리오 데이터.
@@ -9,7 +34,7 @@ import type { ScenarioNode } from "../types/game";
  * deepDelta의 주 코드는 3, 보조 코드는 1~2로 두어 "그 선택의 결"이 한 눈에 드러나게 했습니다.
  */
 
-export const LITE_SCENARIOS: ScenarioNode[] = [
+const LITE_RAW: RawScenario[] = [
   {
     id: "lite-01",
     mode: "lite",
@@ -380,7 +405,7 @@ export const LITE_SCENARIOS: ScenarioNode[] = [
   },
 ];
 
-export const DEEP_SCENARIOS: ScenarioNode[] = [
+const DEEP_RAW: RawScenario[] = [
   {
     id: "deep-01",
     mode: "deep",
@@ -704,6 +729,9 @@ export const DEEP_SCENARIOS: ScenarioNode[] = [
     ],
   },
 ];
+
+export const LITE_SCENARIOS: ScenarioNode[] = LITE_RAW.map(decorate);
+export const DEEP_SCENARIOS: ScenarioNode[] = DEEP_RAW.map(decorate);
 
 /** 라이트 → 심층 이어하기 시 사용하는 전체 순서 */
 export const ALL_SCENARIOS: ScenarioNode[] = [...LITE_SCENARIOS, ...DEEP_SCENARIOS];
