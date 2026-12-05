@@ -1,4 +1,5 @@
-import { DEEP_CODE_INFO, DEEP_CODES } from "../data/deepCodes";
+import { DEEP_CODE_INFO, DEEP_CODES, STAGE_LABEL } from "../data/deepCodes";
+import { MBTI_PROFILES } from "../data/mbtiProfiles";
 import type { StartMode } from "../engine/session";
 import type { SharedChallenge } from "../lib/share";
 
@@ -7,17 +8,43 @@ interface LandingProps {
   challenge?: SharedChallenge | null;
 }
 
+const FAQ_ITEMS: { q: string; a: string }[] = [
+  {
+    q: "설문 테스트와 무엇이 다른가요?",
+    a: "설문은 '나는 ~한 편이다'라고 스스로 답합니다. 이 게임은 남은 자원과 상황이 주어졌을 때 실제로 무엇을 골랐는지를 봅니다. 같은 문장이라도 선택지마다 에너지와 신뢰도가 다르게 움직여, 판단의 우선순위가 드러납니다.",
+  },
+  {
+    q: "얼마나 걸리나요?",
+    a: "라이트 모드는 8개 상황으로 약 1~2분, 심층 모드는 15개 상황으로 약 3분입니다. 선택 직후 짧은 피드백이 지나가고 다음 장면으로 넘어갑니다.",
+  },
+  {
+    q: "MBTI 결과가 평소와 다르게 나왔어요.",
+    a: "이 게임은 그날의 선택을 읽습니다. 컨디션, 상황, 최근의 고민에 따라 다른 글자가 나올 수 있습니다. 정확한 진단이 아니라 지금의 판단 경향을 보는 참고 자료로 봐 주세요.",
+  },
+  {
+    q: "결과가 저장되나요? 회원가입이 필요한가요?",
+    a: "회원가입과 로그인이 없습니다. 테스트 선택과 결과는 서버로 전송되지 않고 브라우저 안에서만 계산됩니다. 챌린지 최고 기록과 도전 횟수만 브라우저 저장소(localStorage)에 남습니다.",
+  },
+  {
+    q: "개인정보를 수집하나요?",
+    a: "이름, 이메일, 전화번호, 위치 등 개인을 식별하는 정보를 수집하지 않습니다. 광고가 켜진 경우 Google AdSense가 쿠키를 사용할 수 있으며, 자세한 내용은 개인정보처리방침에 정리해 두었습니다.",
+  },
+  {
+    q: "광고를 꺼도 이용할 수 있나요?",
+    a: "네. 광고 차단 프로그램이나 쿠키 차단을 사용해도 테스트, 결과, 챌린지가 모두 동작합니다. 리워드 광고는 도전 횟수 충전 같은 선택 기능에만 쓰이고, 실패하면 광고 없이 계속할 수 있습니다.",
+  },
+  {
+    q: "결과를 공유하거나 친구와 비교할 수 있나요?",
+    a: "결과 문구 복사와 도전장 링크 복사가 있습니다. 친구가 링크로 들어오면 첫 화면에 친구의 MBTI·주력 코드·챌린지 점수가 보이고, 같은 방식으로 도전해 기록을 겨룰 수 있습니다.",
+  },
+];
+
 export function Landing({ onStart, challenge = null }: LandingProps) {
+  const types = Object.keys(MBTI_PROFILES);
+
   return (
     <div className="app-shell landing">
       <div className="landing-inner">
-        <header className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            ◈
-          </span>
-          <span className="brand-text">BEHAVIOR CODE</span>
-        </header>
-
         <main>
           <p className="eyebrow">설문 대신, 상황 속 선택으로</p>
           <h1 className="hero-title">
@@ -30,6 +57,12 @@ export function Landing({ onStart, challenge = null }: LandingProps) {
             <br />
             &ldquo;나는 ~한 편이다&rdquo;라고 답하는 대신, 그 순간 무엇을 했는지가 남습니다.
           </p>
+
+          <ul className="hero-facts" aria-label="이용 요약">
+            <li>회원가입 없음</li>
+            <li>무료</li>
+            <li>라이트 1~2분 · 심층 약 3분</li>
+          </ul>
 
           {challenge ? (
             <section className="friend-challenge" aria-label="친구의 도전장">
@@ -63,7 +96,7 @@ export function Landing({ onStart, challenge = null }: LandingProps) {
             <button className="mode-card" type="button" onClick={() => onStart("lite")}>
               <span className="mode-tag">LITE</span>
               <span className="mode-title">라이트 모드</span>
-              <span className="mode-meta">1~2분 · 8상황</span>
+              <span className="mode-meta">약 1~2분 · 8상황</span>
               <span className="mode-desc">빠르게 MBTI 16유형과 행동 별칭까지.</span>
               <span className="mode-cta">가볍게 시작하기 →</span>
             </button>
@@ -71,14 +104,40 @@ export function Landing({ onStart, challenge = null }: LandingProps) {
             <button className="mode-card mode-card--deep" type="button" onClick={() => onStart("deep")}>
               <span className="mode-tag mode-tag--deep">DEEP</span>
               <span className="mode-title">심층 모드</span>
-              <span className="mode-meta">3~4분 · 15상황</span>
+              <span className="mode-meta">약 3분 · 15상황</span>
               <span className="mode-desc">MBTI + LG/UT/ST/AN 심층 코드 1~5단계.</span>
               <span className="mode-cta">정밀 분석 시작하기 →</span>
             </button>
           </div>
 
+          <section className="play-tips" aria-label="플레이 팁">
+            <h2 className="section-title">시작 전, 세 가지만</h2>
+            <ul className="tip-list">
+              <li>
+                <span className="tip-no">TIP 1</span>
+                <p>첫 직감을 고르세요. 오래 고민한 답보다 지금 실제로 할 행동이 더 정확합니다.</p>
+              </li>
+              <li>
+                <span className="tip-no">TIP 2</span>
+                <p>
+                  남에게 좋은 답이 아니라 내가 편한 답을 고르세요. 정답은 없고, 점수도 없습니다.
+                </p>
+              </li>
+              <li>
+                <span className="tip-no">TIP 3</span>
+                <p>
+                  라이트 결과가 아쉬우면 심층 모드로 이어서 7개 상황을 더 진행할 수 있습니다. 앞선
+                  선택은 그대로 유지됩니다.
+                </p>
+              </li>
+            </ul>
+          </section>
+
           <section className="code-legend" aria-label="심층 행동 코드 4축">
             <h2 className="section-title">심층 행동 코드 4축</h2>
+            <p className="legend-intro">
+              MBTI와 별개로, 결정할 때 무엇을 먼저 보는지를 1~5단계로 보여 줍니다.
+            </p>
             <ul className="legend-list">
               {DEEP_CODES.map((code) => (
                 <li key={code} className={`legend-item legend-item--${code.toLowerCase()}`}>
@@ -90,6 +149,13 @@ export function Landing({ onStart, challenge = null }: LandingProps) {
                 </li>
               ))}
             </ul>
+            <div className="stage-chips" aria-label="단계 표기">
+              {([1, 2, 3, 4, 5] as const).map((stage) => (
+                <span key={stage} className={`stage-chip stage-chip--${stage}`}>
+                  {stage}단계 · {STAGE_LABEL[stage]}
+                </span>
+              ))}
+            </div>
           </section>
 
           <section className="how-it-works" aria-label="진행 방식">
@@ -110,12 +176,68 @@ export function Landing({ onStart, challenge = null }: LandingProps) {
               </li>
             </ol>
           </section>
+
+          <section className="type-preview" aria-label="16가지 성향 유형">
+            <h2 className="section-title">16가지 성향, 미리 보기</h2>
+            <p className="legend-intro">
+              결과 화면에서 만나는 유형 별칭입니다. 유형은 결과에 따라 정해지며, 미리 고를 수는
+              없습니다.
+            </p>
+            <ul className="type-grid">
+              {types.map((mbti) => (
+                <li key={mbti} className="type-chip">
+                  <span className="type-chip-code">{mbti}</span>
+                  <span className="type-chip-title">{MBTI_PROFILES[mbti].title}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="faq" id="faq" aria-label="자주 묻는 질문">
+            <h2 className="section-title">자주 묻는 질문</h2>
+            <div className="faq-list">
+              {FAQ_ITEMS.map((item) => (
+                <details className="faq-item" key={item.q}>
+                  <summary>{item.q}</summary>
+                  <p>{item.a}</p>
+                </details>
+              ))}
+            </div>
+          </section>
+
+          <section className="landing-links" aria-label="더 알아보기">
+            <p>
+              서비스 운영 방식과 결과 해석 기준은{" "}
+              <a href="#/about" className="inline-link">
+                사이트 소개 · 이용안내
+              </a>
+              에, 브라우저 저장 정보와 광고 쿠키는{" "}
+              <a href="#/privacy" className="inline-link">
+                개인정보처리방침
+              </a>
+              에 정리해 두었습니다.
+            </p>
+          </section>
         </main>
 
         <footer className="disclaimer">
           <p>
             이 결과는 의학적·심리학적 진단이 아니라, 게임 안에서 관찰된 선택 단서로 만든 성향
             프로파일입니다. 자본 리스크나 사행성 요소는 없습니다.
+          </p>
+          <p className="disclaimer-note">
+            Behavior Code ·{" "}
+            <a href="#/about" className="inline-link">
+              이용안내
+            </a>{" "}
+            ·{" "}
+            <a href="#/privacy" className="inline-link">
+              개인정보처리방침
+            </a>{" "}
+            ·{" "}
+            <a href="#/contact" className="inline-link">
+              문의
+            </a>
           </p>
         </footer>
       </div>

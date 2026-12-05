@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AboutPage } from "./components/AboutPage";
+import { ContactPage } from "./components/ContactPage";
 import { GameScreen } from "./components/GameScreen";
 import { Landing } from "./components/Landing";
 import { MiniGameScreen } from "./components/MiniGameScreen";
+import { PrivacyPage } from "./components/PrivacyPage";
 import { ResultScreen } from "./components/ResultScreen";
+import { SiteFooter, SiteHeader } from "./components/SiteChrome";
 import { buildMiniGameProfile } from "./engine/minigame";
 import {
   answerChoice,
@@ -14,6 +18,7 @@ import {
   type StartMode,
 } from "./engine/session";
 import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
+import { ROUTE_TITLES, useRoute } from "./lib/router";
 import { readChallengeFromLocation, type SharedChallenge } from "./lib/share";
 import {
   consumeAttempt,
@@ -35,6 +40,7 @@ interface MiniRun {
 }
 
 export default function App() {
+  const route = useRoute();
   const [session, setSession] = useState<SessionState | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [picked, setPicked] = useState<ChoiceOption | null>(null);
@@ -53,6 +59,13 @@ export default function App() {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, []);
+
+  // 화면(해시 경로)이 바뀌면 제목과 스크롤 위치를 맞춥니다.
+  useEffect(() => {
+    document.title = ROUTE_TITLES[route];
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [route]);
 
   const handleStart = useCallback((mode: StartMode) => {
     setFeedback(null);
@@ -132,56 +145,70 @@ export default function App() {
     setView("quiz");
   }, []);
 
-  if (!session) {
-    return <Landing onStart={handleStart} challenge={challenge} />;
-  }
+  const renderContent = () => {
+    if (route === "about") return <AboutPage />;
+    if (route === "privacy") return <PrivacyPage />;
+    if (route === "contact") return <ContactPage />;
 
-  if (session.phase === "result" && view === "mini" && miniRun) {
-    return (
-      <MiniGameScreen
-        key={miniRun.id}
-        profile={buildMiniGameProfile(buildResult(session))}
-        seed={miniRun.seed}
-        shield={miniRun.shield}
-        challenge={challenge}
-        remainingAttempts={progress.remainingAttempts}
-        onFinish={handleMiniFinish}
-        onPlayAgain={startMiniGame}
-        onBack={handleBackToResult}
-      />
-    );
-  }
+    if (!session) {
+      return <Landing onStart={handleStart} challenge={challenge} />;
+    }
 
-  if (session.phase === "result") {
+    if (session.phase === "result" && view === "mini" && miniRun) {
+      return (
+        <MiniGameScreen
+          key={miniRun.id}
+          profile={buildMiniGameProfile(buildResult(session))}
+          seed={miniRun.seed}
+          shield={miniRun.shield}
+          challenge={challenge}
+          remainingAttempts={progress.remainingAttempts}
+          onFinish={handleMiniFinish}
+          onPlayAgain={startMiniGame}
+          onBack={handleBackToResult}
+        />
+      );
+    }
+
+    if (session.phase === "result") {
+      return (
+        <ResultScreen
+          result={buildResult(session)}
+          session={session}
+          progress={progress}
+          challenge={challenge}
+          shieldArmed={shieldArmed}
+          onStartMiniGame={startMiniGame}
+          onArmShield={handleArmShield}
+          onGrantAttempts={handleGrantAttempts}
+          onUnlockInsight={handleUnlockInsight}
+          onContinue={handleContinue}
+          onRestart={handleRestart}
+        />
+      );
+    }
+
+    const scenario = currentScenario(session);
+    if (!scenario) return null;
+
     return (
-      <ResultScreen
-        result={buildResult(session)}
+      <GameScreen
         session={session}
-        progress={progress}
-        challenge={challenge}
-        shieldArmed={shieldArmed}
-        onStartMiniGame={startMiniGame}
-        onArmShield={handleArmShield}
-        onGrantAttempts={handleGrantAttempts}
-        onUnlockInsight={handleUnlockInsight}
-        onContinue={handleContinue}
-        onRestart={handleRestart}
+        scenario={scenario}
+        feedback={feedback}
+        lastChoice={picked}
+        pickedChoiceId={picked?.id ?? null}
+        locked={locked}
+        onChoose={handleChoose}
       />
     );
-  }
-
-  const scenario = currentScenario(session);
-  if (!scenario) return null;
+  };
 
   return (
-    <GameScreen
-      session={session}
-      scenario={scenario}
-      feedback={feedback}
-      lastChoice={picked}
-      pickedChoiceId={picked?.id ?? null}
-      locked={locked}
-      onChoose={handleChoose}
-    />
+    <div className="site">
+      <SiteHeader route={route} />
+      <div className="site-main">{renderContent()}</div>
+      <SiteFooter />
+    </div>
   );
 }

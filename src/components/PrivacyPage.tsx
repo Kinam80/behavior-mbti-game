@@ -1,0 +1,235 @@
+import { GITHUB_PROFILE_URL } from "./SiteChrome";
+
+/**
+ * 개인정보처리방침.
+ * 실제 동작(서버 저장 없음, localStorage 2종, AdSense 선택적 로드)과 일치하게 작성합니다.
+ * 존재하지 않는 사업자등록번호·주소·이메일은 넣지 않습니다.
+ */
+export function PrivacyPage() {
+  return (
+    <article className="page">
+      <header className="page-head">
+        <p className="eyebrow">개인정보처리방침</p>
+        <h1 className="page-title">Behavior Code 개인정보처리방침</h1>
+        <p className="page-lede">
+          Behavior Code(이하 &ldquo;사이트&rdquo;)는 이용자의 개인정보를 수집하지 않는 것을 기본 원칙으로
+          운영됩니다. 이 문서는 사이트가 브라우저에 남기는 정보, 광고 제공 과정에서 발생할 수 있는
+          정보, 이용자가 이를 직접 관리하는 방법을 실제 동작에 맞춰 설명합니다.
+        </p>
+        <p className="page-meta">시행일 2026년 12월 5일 · 버전 1.0</p>
+      </header>
+
+      <nav className="page-toc" aria-label="페이지 목차">
+        <a href="#privacy-collect">수집하는 정보</a>
+        <a href="#privacy-local">브라우저 저장 정보</a>
+        <a href="#privacy-cookie">쿠키와 광고</a>
+        <a href="#privacy-third">제3자 제공</a>
+        <a href="#privacy-rights">이용자의 권리</a>
+        <a href="#privacy-child">아동의 개인정보</a>
+        <a href="#privacy-change">변경 및 문의</a>
+      </nav>
+
+      <section className="page-section" id="privacy-collect">
+        <h2>1. 수집하는 개인정보</h2>
+        <p>사이트는 다음 정보를 수집하거나 서버에 저장하지 않습니다.</p>
+        <ul className="page-list">
+          <li>이름, 생년월일, 전화번호, 이메일, 주소 등 이용자를 식별할 수 있는 정보</li>
+          <li>위치 정보, 연락처, 사진, 기기 식별자</li>
+          <li>테스트에서 고른 선택지와 그 결과</li>
+        </ul>
+        <p>
+          회원가입, 로그인, 결제, 댓글 기능이 없으며, 테스트 결과는 서버로 전송되지 않습니다. 결과는
+          이용자의 브라우저 안에서만 계산되고 화면에 표시됩니다. 사이트를 닫으면 다시 볼 수 없으며,
+          결과를 보관하려면 이용자가 직접 화면을 캡처하거나 공유 문구를 복사해야 합니다.
+        </p>
+      </section>
+
+      <section className="page-section" id="privacy-local">
+        <h2>2. 브라우저에 저장되는 정보(localStorage)</h2>
+        <p>
+          사이트는 편의 기능을 위해 이용자의 브라우저 저장소(localStorage)에 아래 두 가지 항목만
+          저장합니다. 이 값은 서버로 전송되지 않고, 같은 브라우저에서만 읽힙니다.
+        </p>
+        <div className="table-wrap">
+          <table className="page-table">
+            <caption>localStorage 저장 항목</caption>
+            <thead>
+              <tr>
+                <th scope="col">저장 키</th>
+                <th scope="col">내용</th>
+                <th scope="col">목적</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-label="저장 키">
+                  <code>bc:minigame:progress:v1</code>
+                </td>
+                <td data-label="내용">
+                  성향 결단 챌린지의 최고 점수·최고 콤보·최고 싱크로율·남은 도전 횟수·쿨다운
+                  시각·딥 인사이트 열람 여부
+                </td>
+                <td data-label="목적">하루 도전 횟수 제한과 최고 기록 표시</td>
+              </tr>
+              <tr>
+                <td data-label="저장 키">
+                  <code>bc:ads:state:v1</code>
+                </td>
+                <td data-label="내용">전환형 광고를 마지막으로 본 시각</td>
+                <td data-label="목적">광고 노출 간격(90초)을 지키기 위한 기록</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          두 항목 모두 개인을 식별하지 않으며, 이름·연락처·테스트 선택 내용은 포함되지 않습니다.
+          브라우저의 사이트 데이터 삭제 기능을 사용하면 언제든지 바로 지울 수 있습니다. 저장이
+          차단된 환경(시크릿 모드 등)에서도 테스트와 결과 확인은 정상적으로 동작하며, 이때 기록은
+          유지되지 않습니다.
+        </p>
+        <p>
+          사이트 자체는 쿠키를 발급하지 않습니다. 세션 쿠키, 로그인 쿠키, 분석용 쿠키를 사용하지
+          않습니다.
+        </p>
+      </section>
+
+      <section className="page-section" id="privacy-cookie">
+        <h2>3. 쿠키와 광고(Google AdSense)</h2>
+        <p>
+          사이트는 운영 비용을 충당하기 위해 Google AdSense 광고를 사용할 수 있습니다. 광고가
+          설정된 빌드에서만 Google의 광고 스크립트가 로드되며, 광고가 설정되지 않은 빌드에서는
+          스크립트를 불러오지 않습니다.
+        </p>
+        <p>
+          Google을 비롯한 제3자 광고 사업자는 광고 제공 과정에서 이용자의 브라우저에 쿠키를 저장하거나
+          웹 비콘을 사용할 수 있습니다. 이를 통해 이용자의 이전 방문 기록에 기반한 맞춤 광고가
+          표시될 수 있습니다. Google의 광고 쿠키 사용에 대한 자세한 내용은 아래 문서에서 확인할 수
+          있습니다.
+        </p>
+        <ul className="page-list page-list--links">
+          <li>
+            <a
+              href="https://policies.google.com/technologies/ads?hl=ko"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-link"
+            >
+              Google 광고 정책 및 쿠키 안내
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://policies.google.com/privacy?hl=ko"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-link"
+            >
+              Google 개인정보처리방침
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://adssettings.google.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-link"
+            >
+              Google 광고 설정(맞춤 광고 끄기)
+            </a>
+          </li>
+        </ul>
+        <p>
+          맞춤 광고를 원하지 않으면 위 Google 광고 설정에서 끌 수 있습니다. 브라우저의 쿠키 차단
+          설정이나 광고 차단 프로그램을 사용해도 사이트의 모든 기능을 그대로 이용할 수 있습니다.
+        </p>
+      </section>
+
+      <section className="page-section" id="privacy-third">
+        <h2>4. 제3자 제공 및 처리위탁</h2>
+        <p>
+          사이트는 이용자의 개인정보를 판매하거나 제3자에게 제공하지 않습니다. 다만 광고가 활성화된
+          경우 Google이 광고 제공을 위해 쿠키 등 브라우저 정보를 처리할 수 있으며, 이는 Google의
+          개인정보처리방침을 따릅니다. 그 밖의 외부 분석 도구, 소셜 로그인, 결제 대행은 사용하지
+          않습니다.
+        </p>
+        <p>
+          사이트의 정적 파일은 일반적인 웹 호스팅 서비스를 통해 제공될 수 있으며, 호스팅 사업자는
+          접속 기록(IP 주소, 접속 시각 등)을 자체 정책에 따라 처리할 수 있습니다. 이는 사이트가
+          직접 수집하거나 보관하는 정보가 아닙니다.
+        </p>
+      </section>
+
+      <section className="page-section" id="privacy-rights">
+        <h2>5. 이용자의 권리와 관리 방법</h2>
+        <ul className="page-list">
+          <li>
+            브라우저 설정에서 사이트 데이터를 삭제하면 localStorage에 저장된 기록이 즉시 지워집니다.
+            (Chrome: 설정 → 개인정보 및 보안 → 인터넷 사용 기록 삭제)
+          </li>
+          <li>시크릿 모드에서 이용하면 저장 없이 테스트할 수 있습니다.</li>
+          <li>Google 맞춤 광고는 Google 광고 설정에서 언제든지 끌 수 있습니다.</li>
+          <li>광고 차단 프로그램을 사용해도 테스트와 결과 확인에는 영향이 없습니다.</li>
+        </ul>
+        <p>
+          사이트가 별도로 보관하는 개인정보가 없으므로, 열람·정정·삭제를 요청할 대상 정보는
+          존재하지 않습니다. 그래도 문의가 있으면{" "}
+          <a href="#/contact" className="inline-link">
+            문의 안내
+          </a>
+          를 통해 연락해 주세요.
+        </p>
+      </section>
+
+      <section className="page-section" id="privacy-child">
+        <h2>6. 아동의 개인정보</h2>
+        <p>
+          사이트는 만 14세 미만 아동을 주 대상으로 하지 않으며, 연령과 관계없이 개인정보를 수집하지
+          않습니다. 보호자가 아동의 정보가 처리되었다고 판단할 만한 근거를 발견하면 문의 안내를 통해
+          알려 주세요. 확인 후 필요한 조치를 하겠습니다.
+        </p>
+      </section>
+
+      <section className="page-section" id="privacy-change">
+        <h2>7. 변경 및 문의</h2>
+        <p>
+          이 방침의 내용이 바뀌면 이 페이지에 변경 내용과 시행일을 함께 표시합니다. 중요한 변경이
+          있는 경우에는 사이트 화면에서도 안내합니다. 개인정보 처리와 관련한 문의는 아래 경로로
+          보내 주세요.
+        </p>
+        <ul className="page-list page-list--links">
+          <li>
+            GitHub{" "}
+            <a
+              href={GITHUB_PROFILE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-link"
+            >
+              @Kinam80
+            </a>{" "}
+            — 운영자에게 연락할 수 있는 경로입니다.
+          </li>
+          <li>
+            <a href="#/contact" className="inline-link">
+              문의 안내 페이지
+            </a>
+            에 문의 유형별 안내가 있습니다.
+          </li>
+        </ul>
+        <p className="page-note">
+          이 방침은 실제 서비스 동작을 기준으로 작성되었습니다. 광고 설정, 호스팅 방식, 문의 채널이
+          바뀌면 방침도 함께 갱신합니다.
+        </p>
+      </section>
+
+      <footer className="page-foot">
+        <p>공고일 2026년 12월 5일 · 시행일 2026년 12월 5일</p>
+        <p>
+          <a href="#/" className="inline-link">
+            테스트로 돌아가기
+          </a>
+        </p>
+      </footer>
+    </article>
+  );
+}

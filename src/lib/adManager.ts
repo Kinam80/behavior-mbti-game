@@ -15,9 +15,11 @@ export type AdMode = "mock" | "adsense";
 export interface AdConfig {
   mode: AdMode;
   clientId: string | null;
+  /** AdSense 광고 단위(slot) ID. 클라이언트 ID와 함께 있어야 실제 슬롯을 그립니다. */
+  slotId: string | null;
   /** 목업 광고 재생 시간 (ms) */
   mockDurationMs: number;
-  /** adsense 설정이 있었지만 클라이언트 ID가 없어 mock으로 내려온 경우 */
+  /** adsense 설정이 있었지만 클라이언트/슬롯 ID가 없어 mock으로 내려온 경우 */
   fallbackFrom?: "adsense";
 }
 
@@ -38,11 +40,34 @@ function readImportMetaEnv(): EnvRecord {
 export function resolveAdConfig(env: EnvRecord = readImportMetaEnv()): AdConfig {
   const requested = (env.VITE_AD_MODE ?? "").trim().toLowerCase();
   const clientId = (env.VITE_ADSENSE_CLIENT ?? "").trim();
-  const base: AdConfig = { mode: "mock", clientId: clientId || null, mockDurationMs: 3_200 };
+  const slotId = (env.VITE_ADSENSE_SLOT ?? "").trim();
+  const base: AdConfig = {
+    mode: "mock",
+    clientId: clientId || null,
+    slotId: slotId || null,
+    mockDurationMs: 3_200,
+  };
 
   if (requested !== "adsense") return base;
-  if (!clientId) return { ...base, fallbackFrom: "adsense" };
+  if (!clientId || !slotId) return { ...base, fallbackFrom: "adsense" };
   return { ...base, mode: "adsense" };
+}
+
+/**
+ * 목업 광고 UI(카운트다운 모달, AD 자리 표시)를 보여 줄지 여부.
+ * 개발 빌드에서만 보여 주고, 실제 배포 빌드에서는 빈 광고 박스가 남지 않게 감춥니다.
+ */
+export function showsMockAdUi(): boolean {
+  try {
+    return Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+  } catch {
+    return false;
+  }
+}
+
+/** 실제 AdSense 슬롯을 그릴 수 있는 상태인지 */
+export function hasLiveAdSlot(config: AdConfig = adConfig()): boolean {
+  return config.mode === "adsense" && Boolean(config.clientId) && Boolean(config.slotId);
 }
 
 export function adConfig(): AdConfig {

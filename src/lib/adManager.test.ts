@@ -5,6 +5,7 @@ import {
   createFailingAdProvider,
   createMockAdProvider,
   defaultAdState,
+  hasLiveAdSlot,
   loadAdState,
   markInterstitialShown,
   msUntilInterstitial,
@@ -39,23 +40,36 @@ describe("광고 설정", () => {
     const config = resolveAdConfig({});
     expect(config.mode).toBe("mock");
     expect(config.clientId).toBeNull();
+    expect(config.slotId).toBeNull();
     expect(config.fallbackFrom).toBeUndefined();
   });
 
-  it("adsense 모드는 클라이언트 ID가 있어야 켜진다", () => {
+  it("adsense 모드는 클라이언트 ID와 슬롯 ID가 모두 있어야 켜진다", () => {
     const config = resolveAdConfig({
       VITE_AD_MODE: " Adsense ",
       VITE_ADSENSE_CLIENT: "ca-pub-1234",
+      VITE_ADSENSE_SLOT: "9876543210",
     });
     expect(config.mode).toBe("adsense");
     expect(config.clientId).toBe("ca-pub-1234");
+    expect(config.slotId).toBe("9876543210");
     expect(config.fallbackFrom).toBeUndefined();
   });
 
   it("adsense 설정인데 클라이언트 ID가 없으면 mock으로 안전하게 내려온다", () => {
-    const config = resolveAdConfig({ VITE_AD_MODE: "adsense" });
+    const config = resolveAdConfig({ VITE_AD_MODE: "adsense", VITE_ADSENSE_SLOT: "111" });
     expect(config.mode).toBe("mock");
     expect(config.fallbackFrom).toBe("adsense");
+  });
+
+  it("슬롯 ID가 없으면 빈 광고 박스를 그리지 않도록 mock으로 내려온다", () => {
+    const config = resolveAdConfig({
+      VITE_AD_MODE: "adsense",
+      VITE_ADSENSE_CLIENT: "ca-pub-1234",
+    });
+    expect(config.mode).toBe("mock");
+    expect(config.fallbackFrom).toBe("adsense");
+    expect(hasLiveAdSlot(config)).toBe(false);
   });
 
   it("알 수 없는 모드는 mock으로 처리한다", () => {

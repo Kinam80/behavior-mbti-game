@@ -120,6 +120,45 @@ describe("앱 흐름", () => {
   });
 });
 
+describe("정책 페이지 라우팅", () => {
+  it("해시 경로로 이동하면 헤더 내비게이션과 문서가 함께 바뀐다", () => {
+    window.history.replaceState({}, "", "/#/privacy");
+    act(() => root.render(<App />));
+
+    expect(container.textContent).toContain("Behavior Code 개인정보처리방침");
+    expect(container.textContent).toContain("bc:minigame:progress:v1");
+    const current = container.querySelector('.site-nav a[aria-current="page"]');
+    expect(current?.textContent).toContain("개인정보처리방침");
+    expect(document.title).toContain("개인정보처리방침");
+
+    act(() => {
+      window.history.replaceState({}, "", "/#/about");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(container.textContent).toContain("이용 방법");
+    expect(container.textContent).toContain("행동으로 읽는 성향 코드");
+
+    act(() => {
+      window.history.replaceState({}, "", "/#/contact");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(container.textContent).toContain("문의는 이렇게 보내 주세요");
+
+    act(() => {
+      window.history.replaceState({}, "", "/#/");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(container.textContent).toContain("가볍게 시작하기");
+  });
+
+  it("처음 화면부터 상단 내비게이션과 푸터가 보인다", () => {
+    act(() => root.render(<App />));
+    expect(container.querySelector(".site-header")).not.toBeNull();
+    expect(container.querySelector(".site-footer")).not.toBeNull();
+    expect(container.querySelectorAll(".site-nav a").length).toBe(4);
+  });
+});
+
 describe("리워드 광고 (jsdom)", () => {
   it("끝까지 본 뒤 보상을 눌렀을 때만 지급된다", () => {
     let rewards = 0;

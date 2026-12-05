@@ -13,6 +13,7 @@ import {
   loadAdState,
   recordInterstitialShown,
   adConfig,
+  showsMockAdUi,
 } from "../lib/adManager";
 import { copyText } from "../lib/clipboard";
 import {
@@ -94,7 +95,8 @@ export function MiniGameScreen({
       const next = summarize(run);
       onFinish(next);
       const now = Date.now();
-      if (canShowInterstitial(loadAdState(), now)) {
+      const adUiAvailable = adConfig().mode === "adsense" || showsMockAdUi();
+      if (adUiAvailable && canShowInterstitial(loadAdState(), now)) {
         setPending(next);
         setInterstitialOpen(true);
       } else {

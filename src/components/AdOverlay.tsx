@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adConfig,
+  hasLiveAdSlot,
   loadAdsenseScript,
   pushAdsenseSlot,
+  showsMockAdUi,
   type AdConfig,
   type AdMode,
 } from "../lib/adManager";
@@ -139,6 +141,7 @@ export function AdOverlay({
               className="adsbygoogle ad-frame-ins"
               style={{ display: "block" }}
               data-ad-client={resolved.clientId ?? undefined}
+              data-ad-slot={resolved.slotId ?? undefined}
               data-ad-format="auto"
               data-full-width-responsive="true"
             />
@@ -193,15 +196,22 @@ interface AdBannerProps {
   mode?: AdMode;
 }
 
-/** 결과 화면 하단의 비침습 배너. 실패하면 자리만 남기고 조용히 사라집니다. */
+/**
+ * 결과 화면 하단의 비침습 배너.
+ *
+ * - AdSense 클라이언트/슬롯이 모두 설정된 경우에만 슬롯을 그립니다.
+ * - 목업 모드이거나 스크립트/광고가 채워지지 않으면 아무것도 그리지 않습니다.
+ *   (승인 전 빈 광고 박스·깨진 레이아웃 방지)
+ */
 export function AdBanner({ config }: AdBannerProps) {
   const resolved = config ?? adConfig();
   const [failed, setFailed] = useState(false);
   const insRef = useRef<HTMLDivElement | null>(null);
   const pushedRef = useRef(false);
+  const live = hasLiveAdSlot(resolved);
 
   useEffect(() => {
-    if (resolved.mode !== "adsense" || !insRef.current) return;
+    if (!live || !insRef.current) return;
     let cancelled = false;
     loadAdsenseScript(resolved.clientId).then((ok) => {
       if (cancelled) return;
@@ -213,33 +223,33 @@ export function AdBanner({ config }: AdBannerProps) {
         pushedRef.current = true;
         pushAdsenseSlot();
       }
+      // 광고가 실제로 채워지지 않으면(빈 ins) 자리를 남기지 않고 숨깁니다.
+      window.setTimeout(() => {
+        if (cancelled) return;
+        const ins = insRef.current?.querySelector<HTMLElement>("ins.adsbygoogle");
+        if (!ins || ins.getBoundingClientRect().height < 20) setFailed(true);
+      }, 2_000);
     });
     return () => {
       cancelled = true;
     };
-  }, [resolved.mode, resolved.clientId]);
+  }, [live, resolved.clientId]);
 
-  if (resolved.mode === "adsense" && !failed) {
-    return (
-      <section className="ad-slot ad-slot--live" aria-label="광고">
-        <div ref={insRef}>
-          <ins
-            className="adsbygoogle"
-            style={{ display: "block" }}
-            data-ad-client={resolved.clientId ?? undefined}
-            data-ad-format="auto"
-            data-full-width-responsive="true"
-          />
-        </div>
-        <span className="ad-slot-label">AD</span>
-      </section>
-    );
-  }
+  if (!live || failed) return null;
 
   return (
-    <section className="ad-slot" aria-label="광고">
+    <section className="ad-slot ad-slot--live" aria-label="광고">
+      <div ref={insRef}>
+        <ins
+          className="adsbygoogle"
+          style={{ display: "block" }}
+          data-ad-client={resolved.clientId ?? undefined}
+          data-ad-slot={resolved.slotId ?? undefined}
+          data-ad-format="auto"
+          data-full-width-responsive="true"
+        />
+      </div>
       <span className="ad-slot-label">AD</span>
-      <span className="ad-slot-text">광고 영역 · 무료로 계속 이용할 수 있게 도와줍니다</span>
     </section>
   );
 }
@@ -266,6 +276,8 @@ export function RewardedAdButton({
   disabled,
   onReward,
 }: RewardedAdButtonProps) {
+  const resolved = config ?? adConfig();
+  const mockUi = showsMockAdUi();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const grantedRef = useRef(false);
@@ -281,33 +293,32 @@ export function RewardedAdButton({
     grant();
   }, [grant]);
 
+  const handleOpen = useCallback(() => {
+    // 실제 배포 빌드에서 광고가 설정되지 않았으면(승인 전) 목업 광고를 띄우지 않고 바로 지급합니다.
+    if (resolved.mode === "mock" && !mockUi) {
+      grant();
+      return;
+    }
+    setFailed(false);
+    setOpen(true);
+  }, [grant, mockUi, resolved.mode]);
+
   return (
     <div className="rewarded">
-      <button
-        className={`btn ${className ?? "btn--primary"}`}
-        type="button"
-        disabled={disabled}
-        onClick={() => {
-          setFailed(false);
-          setOpen(true);
-        }}
-      >
+      <button className={`btn ${className ?? "btn--primary"}`} type="button" disabled={disabled} onClick={handleOpen}>
         {label}
       </button>
-      {hint ? <p className="rewarded-hint">{hint}</p> : null}
+      {hint ? (
+        <p className="rewarded-hint">
+          {resolved.mode === "mock" && !mockUi ? "지금은 광고 없이 바로 적용됩니다" : hint}
+        </p>
+      ) : null}
 
       {failed ? (
         <div className="ad-fallback" role="status">
           <p>광고를 불러오지 못했어요. 차단 프로그램이 켜져 있다면 잠시 꺼 보세요.</p>
           <div className="ad-fallback-actions">
-            <button
-              className="btn btn--sm"
-              type="button"
-              onClick={() => {
-                setFailed(false);
-                setOpen(true);
-              }}
-            >
+            <button className="btn btn--sm" type="button" onClick={handleOpen}>
               다시 시도
             </button>
             <button className="btn btn--sm btn--ghost" type="button" onClick={grant}>
@@ -320,7 +331,7 @@ export function RewardedAdButton({
       {open ? (
         <AdOverlay
           kind="rewarded"
-          config={config}
+          config={resolved}
           onComplete={handleComplete}
           onCancel={() => setOpen(false)}
           onFailed={() => {

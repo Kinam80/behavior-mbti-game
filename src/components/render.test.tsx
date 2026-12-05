@@ -6,6 +6,7 @@ import { answerChoice, buildResult, createSession, currentScenario } from "../en
 import type { SessionState } from "../engine/session";
 import type { MiniGameProgress, MiniGameSummary } from "../types/minigame";
 import type { SharedChallenge } from "../lib/share";
+import { AdBanner } from "./AdOverlay";
 import { MiniGameScreen, MiniGameSummaryView } from "./MiniGameScreen";
 import { GameScreen } from "./GameScreen";
 import { Landing } from "./Landing";
@@ -60,6 +61,25 @@ describe("화면 렌더링", () => {
     expect(html).toContain("의학적");
     // 공유 링크가 없으면 도전장 카드는 나오지 않는다
     expect(html).not.toContain("친구의 도전장");
+  });
+
+  it("랜딩에 목적·소요 시간·플레이 팁·FAQ·16유형 안내가 있다", () => {
+    const html = renderToStaticMarkup(<Landing onStart={() => {}} />);
+    expect(html).toContain("회원가입 없음");
+    expect(html).toContain("라이트 1~2분 · 심층 약 3분");
+    expect(html).toContain("약 1~2분 · 8상황");
+    expect(html).toContain("약 3분 · 15상황");
+    expect(html).toContain("플레이 팁");
+    expect(html).toContain("자주 묻는 질문");
+    expect(html).toContain("설문 테스트와 무엇이 다른가요?");
+    expect(html).toContain("개인정보를 수집하나요?");
+    expect(html).toContain("16가지 성향, 미리 보기");
+    expect(html).toContain("ENFP");
+    expect(html).toContain("흔들리지 않는 기준선");
+    expect(html).toContain("1단계");
+    expect(html).toContain("5단계");
+    expect(html).toContain('href="#/about"');
+    expect(html).toContain('href="#/privacy"');
   });
 
   it("공유 링크로 들어오면 친구의 도전장 카드가 보인다", () => {
@@ -160,8 +180,19 @@ describe("화면 렌더링", () => {
     expect(html).toContain("7상황 추가");
     expect(html).toContain("결과 문구 복사");
     expect(html).toContain("도전장 링크 복사");
-    expect(html).toContain("광고 영역 · 무료로 계속 이용할 수 있게 도와줍니다");
+    // 승인 전/목업 모드에서는 빈 광고 박스를 남기지 않는다
+    expect(html).not.toContain("ad-slot");
+    expect(html).not.toContain("광고 영역");
     expect(html).toContain("내 결과: MBTI");
+    // 유형 상세 해석
+    expect(html).toContain("유형 상세 해석");
+    expect(html).toContain("이런 점이 강해요");
+    expect(html).toContain("조심할 지점");
+    expect(html).toContain("실전에 쓰려면");
+    expect(html).toContain("한 글자만 다른 유형과 비교");
+    expect(html).toContain("전체 16유형 · 지표 한눈에 보기");
+    expect(html).toContain("자주 묻는");
+    expect(html).toContain('href="#/about"');
   });
 
   it("심층 결과 화면에 주력 코드·매트릭스·근거·면책이 보인다", () => {
@@ -190,6 +221,11 @@ describe("화면 렌더링", () => {
     }
     expect(html).toContain("의학적·심리학적 진단이 아닙니다");
     expect(html).toContain("내 결과: ");
+    // 주력 코드 깊이 읽기
+    expect(html).toContain("깊이 읽기");
+    expect(html).toContain("강점으로 나오는 순간");
+    expect(html).toContain("과해질 때의 그림자");
+    expect(html).toContain("다음 판에 써 볼 것");
     // 근거 문구가 화면에 그대로 노출된다
     expect(html).toContain(result.evidences[0].slice(0, 12));
   });
@@ -313,5 +349,25 @@ describe("화면 렌더링", () => {
     );
     expect(html).toContain("도전 횟수 소진");
     expect(html).toContain("단단한 감각");
+  });
+});
+
+describe("광고 슬롯", () => {
+  it("목업 모드에서는 빈 광고 박스를 그리지 않는다", () => {
+    const html = renderToStaticMarkup(
+      <AdBanner config={{ mode: "mock", clientId: null, slotId: null, mockDurationMs: 3200 }} />,
+    );
+    expect(html).toBe("");
+  });
+
+  it("AdSense 설정이 완전할 때만 슬롯 ID가 있는 광고 자리를 그린다", () => {
+    const html = renderToStaticMarkup(
+      <AdBanner
+        config={{ mode: "adsense", clientId: "ca-pub-1234", slotId: "9876543210", mockDurationMs: 3200 }}
+      />,
+    );
+    expect(html).toContain('data-ad-client="ca-pub-1234"');
+    expect(html).toContain('data-ad-slot="9876543210"');
+    expect(html).toContain('aria-label="광고"');
   });
 });

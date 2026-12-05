@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildDeepInsight } from "../data/deepInsight";
+import { CODE_GUIDE, CODE_STAGE_FOCUS } from "../data/deepCodeGuide";
 import { DEEP_CODE_INFO, STAGE_DESCRIPTION, STAGE_LABEL } from "../data/deepCodes";
+import { MBTI_PROFILES } from "../data/mbtiProfiles";
+import { neighborTypes, typeDetailOf } from "../data/typeDetails";
 import { buildShareText, computeDeepScores, computeMbti } from "../engine/scoring";
 import type { SessionState } from "../engine/session";
 import { copyText } from "../lib/clipboard";
@@ -78,6 +81,9 @@ export function ResultScreen({
   const details = computeDeepScores(session.answers);
   const detailByCode = new Map(details.map((detail) => [detail.code, detail]));
   const insight = buildDeepInsight(result);
+  const typeDetail = typeDetailOf(result.mbti);
+  const neighbors = neighborTypes(result.mbti);
+  const allTypes = Object.keys(MBTI_PROFILES);
 
   const flash = useCallback((message: string) => {
     setToast(message);
@@ -214,6 +220,119 @@ export function ResultScreen({
             <p className="primary-summary">{primary.summary}</p>
           </section>
         ) : null}
+
+        {isDeep && primary ? (
+          <section className="code-guide" aria-label="주력 코드 상세 해석">
+            <h2 className="section-title">
+              {primary.code} · {primary.nameKo} 깊이 읽기
+            </h2>
+            <p className="code-guide-lead">{CODE_GUIDE[primary.code].headline}</p>
+            <div className="detail-grid">
+              <div className="detail-card detail-card--strength">
+                <h3>강점으로 나오는 순간</h3>
+                <ul>
+                  {CODE_GUIDE[primary.code].strengths.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="detail-card detail-card--caution">
+                <h3>과해질 때의 그림자</h3>
+                <ul>
+                  {CODE_GUIDE[primary.code].watch.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="detail-card detail-card--tip">
+                <h3>다음 판에 써 볼 것</h3>
+                <ul>
+                  {CODE_GUIDE[primary.code].tips.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <p className="code-stage-note">
+              <span className={`stage-badge stage-badge--sm stage-badge--${primary.stage}`}>
+                {primary.stage}단계 · {STAGE_LABEL[primary.stage]}
+              </span>
+              {CODE_STAGE_FOCUS[primary.code][primary.stage]}
+            </p>
+          </section>
+        ) : null}
+
+        <section className={`type-detail type-detail--${primaryCode.toLowerCase()}`} aria-label="유형 상세 해석">
+          <p className="eyebrow">유형 상세 해석</p>
+          <h2 className="detail-title">
+            {result.mbti} · {result.mbtiTitle}
+          </h2>
+          <p className="detail-summary">{result.mbtiSummary.split("\n")[0]}</p>
+          <div className="detail-grid">
+            <div className="detail-card detail-card--strength">
+              <h3>이런 점이 강해요</h3>
+              <ul>
+                {typeDetail.strengths.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="detail-card detail-card--caution">
+              <h3>조심할 지점</h3>
+              <ul>
+                {typeDetail.cautions.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="detail-card detail-card--tip">
+              <h3>실전에 쓰려면</h3>
+              <ul>
+                {typeDetail.tips.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="neighbor-block">
+            <h3 className="neighbor-title">한 글자만 다른 유형과 비교</h3>
+            <p className="detail-lead">{typeDetail.compare}</p>
+            <ul className="neighbor-list">
+              {neighbors.map((neighbor) => {
+                const profile = MBTI_PROFILES[neighbor.mbti];
+                return (
+                  <li key={neighbor.mbti} className="neighbor-item">
+                    <span className="neighbor-code">{neighbor.mbti}</span>
+                    <span className="neighbor-change">{neighbor.changed}</span>
+                    <span className="neighbor-name">
+                      {profile ? profile.title : "다른 결의 유형"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <details className="all-types">
+            <summary>전체 16유형 · 지표 한눈에 보기</summary>
+            <ul className="type-grid">
+              {allTypes.map((mbti) => (
+                <li
+                  key={mbti}
+                  className={`type-chip ${mbti === result.mbti ? "is-current" : ""}`}
+                >
+                  <span className="type-chip-code">{mbti}</span>
+                  <span className="type-chip-title">{MBTI_PROFILES[mbti].title}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="matrix-note">
+              E/I · S/N · T/F · J/P 네 축 중 어느 쪽 선택이 더 자주 나왔는지를 4글자로 정리한
+              것입니다. 우세한 글자가 좋고 나쁜 것이 아니라, 이번 플레이의 경향을 뜻합니다.
+            </p>
+          </details>
+        </section>
 
         <section className="mbti-block">
           <div className="mbti-letters" aria-label={`MBTI ${result.mbti}`}>
@@ -380,6 +499,20 @@ export function ResultScreen({
               />
             </>
           )}
+        </section>
+
+        <section className="result-links" aria-label="결과 해석 안내">
+          <p>
+            결과를 더 읽는 방법과 자주 묻는 질문은{" "}
+            <a href="#/about" className="inline-link">
+              사이트 소개 · 이용안내
+            </a>
+            에, 브라우저에 남는 정보와 광고 쿠키는{" "}
+            <a href="#/privacy" className="inline-link">
+              개인정보처리방침
+            </a>
+            에 정리해 두었습니다.
+          </p>
         </section>
 
         <section className="share-block">
