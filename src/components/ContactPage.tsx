@@ -36,8 +36,8 @@ export function ContactPage() {
           </a>
         </div>
         <p className="page-note">
-          이 페이지에는 아직 별도의 이메일 주소를 표시하지 않습니다. 확인되지 않은 연락처를 적지
-          않기 위한 것이며, 운영용 이메일이 준비되면 이곳에 추가합니다.
+          GitHub 프로필에 안내된 방법으로 연락해 주시면 확인 후 답변드립니다. 문의를 위해 별도의
+          회원가입이나 개인정보 입력은 필요하지 않습니다.
         </p>
       </section>
 
@@ -98,10 +98,6 @@ export function ContactPage() {
           >
             @Kinam80
           </a>
-        </p>
-        <p className="page-note">
-          사업자등록번호, 주소, 대표자명 등 확인되지 않은 정보는 기재하지 않습니다. 향후 사업자 정보가
-          확정되면 이 페이지에 실제 정보로 추가합니다.
         </p>
       </section>
 

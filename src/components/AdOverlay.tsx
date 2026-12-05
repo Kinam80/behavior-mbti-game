@@ -278,6 +278,8 @@ export function RewardedAdButton({
 }: RewardedAdButtonProps) {
   const resolved = config ?? adConfig();
   const mockUi = showsMockAdUi();
+  const adFreeFallback = resolved.mode === "mock" && !mockUi;
+  const displayLabel = adFreeFallback ? label.replace(/^광고 보고 /, "") : label;
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const grantedRef = useRef(false);
@@ -306,11 +308,11 @@ export function RewardedAdButton({
   return (
     <div className="rewarded">
       <button className={`btn ${className ?? "btn--primary"}`} type="button" disabled={disabled} onClick={handleOpen}>
-        {label}
+        {displayLabel}
       </button>
       {hint ? (
         <p className="rewarded-hint">
-          {resolved.mode === "mock" && !mockUi ? "지금은 광고 없이 바로 적용됩니다" : hint}
+          {adFreeFallback ? "지금은 광고 없이 바로 적용됩니다" : hint}
         </p>
       ) : null}
 
