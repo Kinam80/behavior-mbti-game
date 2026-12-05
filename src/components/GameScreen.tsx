@@ -139,6 +139,7 @@ export function GameScreen({
             {scenario.bubble ? (
               <p className="scene-bubble">{scenario.bubble}</p>
             ) : null}
+            {scenario.clue ? <p className="scene-clue">{scenario.clue}</p> : null}
           </div>
         </main>
 
@@ -163,7 +164,10 @@ export function GameScreen({
                 <span className="choice-art" aria-hidden="true">
                   <ChoiceIcon name={choice.icon} />
                 </span>
-                <span className="choice-label">{choice.shortLabel}</span>
+                <span className="choice-body">
+                  <span className="choice-label">{choice.shortLabel}</span>
+                  {choice.detail ? <span className="choice-detail">{choice.detail}</span> : null}
+                </span>
               </button>
             );
           })}

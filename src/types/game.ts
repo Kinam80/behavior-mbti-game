@@ -85,6 +85,8 @@ export interface ChoiceOption {
   label: string;
   /** 그림 버튼에 크게 새기는 2~5단어 라벨 */
   shortLabel: string;
+  /** 그림 버튼 아래에 작게 붙는 한 줄 설명 (무슨 뜻인지) */
+  detail?: string;
   /** 그림 버튼의 2D 아이콘 */
   icon: ChoiceIconId;
   microFeedback: string;

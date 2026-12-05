@@ -68,7 +68,7 @@ describe("앱 흐름", () => {
     expect(container.textContent).toContain("행동으로 읽는");
 
     click("가볍게 시작하기");
-    expect(container.textContent).toContain("새벽 1시, 서버가 멈췄다!");
+    expect(container.textContent).toContain("서버가 멈췄어요, 뭘 먼저 할까요?");
     expect(container.querySelector('[data-scene="server-night"]')).not.toBeNull();
 
     for (let round = 0; round < 8; round += 1) {

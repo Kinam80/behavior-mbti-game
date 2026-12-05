@@ -528,7 +528,7 @@ function SceneOfficeDoor() {
       <path d="M237 42 v100" stroke="#4a5680" strokeWidth="1.6" />
       <rect x="252" y="84" width="5" height="12" rx="2.5" fill="#ffe08a" />
       <text x="237" y="76" textAnchor="middle" fontSize="7.5" fontWeight="800" fill="#dbe6ff" letterSpacing="0.5">
-        STAFF ONLY
+        직원만 출입
       </text>
       <rect x="286" y="76" width="8" height="18" rx="2" fill="#1b2033" stroke="#4a5680" strokeWidth="1" />
       <circle cx="290" cy="82" r="2" fill="#ff6b81" className="art-blink" />
@@ -580,7 +580,7 @@ function SceneJobOffers() {
         <Warning x={252} y={70} s={1.1} />
         <Warning x={278} y={70} s={1.1} />
         <text x="252" y="104" textAnchor="middle" fontSize="10" fontWeight="800" fill="#ffc78a">
-          리더 3번 교체
+          팀장이 자주 바뀜
         </text>
       </g>
       <Chibi x={160} y={152} shirt="#6ea8ff" expr="worried" mark="?" />

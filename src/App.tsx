@@ -67,6 +67,12 @@ export default function App() {
     document.body.scrollTop = 0;
   }, [route]);
 
+  // 새 상황·새 화면(질문 → 결과 → 챌린지)으로 넘어갈 때도 맨 위부터 보이게 합니다.
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [view, session]);
+
   const handleStart = useCallback((mode: StartMode) => {
     setFeedback(null);
     setPicked(null);
