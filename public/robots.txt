@@ -3,4 +3,4 @@ Allow: /
 
 # 해시 라우팅 앱이라 #/about 같은 주소는 크롤러가 별도 문서로 보지 않습니다.
 # 아래 정적 경로(/about/, /privacy/, /contact/)가 같은 화면을 HTTP 200으로 열어 줍니다.
-Sitemap: https://kinam80.github.io/behavior-mbti-game/sitemap.xml
+Sitemap: https://mbti.hancum.com/sitemap.xml

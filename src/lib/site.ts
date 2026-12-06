@@ -3,8 +3,8 @@
  * 문의 안내·개인정보처리방침·푸터가 모두 이 값을 쓰므로, 주소가 바뀌면 이 파일만 고치면 됩니다.
  */
 
-/** 공개 배포 주소 (GitHub Pages). */
-export const SITE_URL = "https://kinam80.github.io/behavior-mbti-game/";
+/** 공개 배포 주소 (커스텀 도메인 → GitHub Pages). */
+export const SITE_URL = "https://mbti.hancum.com/";
 
 /** 운영자 GitHub 프로필. */
 export const GITHUB_PROFILE_URL = "https://github.com/Kinam80";

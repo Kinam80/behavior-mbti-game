@@ -21,6 +21,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
 
+/** 공개 주소 — src/lib/site.ts 의 SITE_URL 과 같은 값이어야 합니다. */
+const SITE_URL = "https://mbti.hancum.com/";
+
 /** src/lib/router.ts 의 해시 경로와 src/lib/router.ts 의 제목·설명을 그대로 옮겨 적었습니다. */
 const PAGES = [
   {
@@ -57,8 +60,17 @@ const nestedAssets = source
 let made = 0;
 for (const { route, title, description } of PAGES) {
   const hash = `../#/${route}`;
+  const pageUrl = `${SITE_URL}${route}/`;
   const html = nestedAssets
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
+    .replace(
+      /(<link\s+rel="canonical"\s+href=")[^"]*(")/,
+      `$1${pageUrl}$2`,
+    )
+    .replace(
+      /(<meta\s+property="og:url"\s+content=")[^"]*(")/,
+      `$1${pageUrl}$2`,
+    )
     .replace(
       /(<meta\s+name="description"\s+content=")[^"]*(")/,
       `$1${description}$2`,

@@ -13,7 +13,7 @@
  * 환경(GitHub App 등)에서도 배포할 수 있습니다.
  */
 import { execFileSync, execSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +42,16 @@ try {
 
   const dist = join(ROOT, "dist");
   if (!existsSync(join(dist, "index.html"))) fail("dist/index.html 이 없습니다. 빌드 결과를 확인하세요.");
+
+  // 커스텀 도메인: public/CNAME 이 dist/CNAME 으로 복사되었는지 확인합니다.
+  // 이 파일이 gh-pages 루트에 없으면 GitHub Pages 가 커스텀 도메인 연결을 풀어 버립니다.
+  const cnamePath = join(dist, "CNAME");
+  const customDomain = existsSync(cnamePath) ? readFileSync(cnamePath, "utf8").trim() : "";
+  if (customDomain) {
+    console.log(`  커스텀 도메인: ${customDomain} (dist/CNAME)`);
+  } else {
+    console.warn("  ⚠ dist/CNAME 이 없습니다. public/CNAME(커스텀 도메인)이 빌드에 포함되는지 확인하세요.");
+  }
 
   // GitHub Pages 의 Jekyll 처리를 끄면 `_` 로 시작하는 파일도 그대로 올라갑니다.
   writeFileSync(join(dist, ".nojekyll"), "");
@@ -78,11 +88,18 @@ try {
   git(tmp, ["push", "--force", remoteUrl, `HEAD:${BRANCH}`]);
 
   const match = remoteUrl.match(/github\.com[:/]+([^/]+)\/([^/.]+?)(?:\.git)?$/);
-  const siteUrl = match
+  const pagesUrl = match
     ? `https://${match[1].toLowerCase()}.github.io/${match[2]}/`
-    : "(설정된 Pages 주소)";
+    : null;
 
-  console.log(`\n✅ 배포 완료: ${siteUrl}`);
+  if (customDomain) {
+    console.log(`\n✅ 배포 완료: https://${customDomain}/`);
+    if (pagesUrl) console.log(`   (기본 Pages 주소 ${pagesUrl} 는 커스텀 도메인으로 리다이렉트됩니다)`);
+  } else if (pagesUrl) {
+    console.log(`\n✅ 배포 완료: ${pagesUrl}`);
+  } else {
+    console.log("\n✅ 배포 완료 (설정된 Pages 주소로 확인하세요)");
+  }
   console.log("   GitHub Pages 반영까지 보통 1~2분 걸립니다.");
   console.log("   처음 한 번만 저장소 Settings → Pages 에서 Branch 를 gh-pages / (root) 로 지정하면 됩니다.");
 } catch (error) {

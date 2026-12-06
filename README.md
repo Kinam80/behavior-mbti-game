@@ -77,7 +77,8 @@ npm run dev
 
 ## 배포 (GitHub Pages)
 
-**라이브 주소: <https://kinam80.github.io/behavior-mbti-game/>**
+**라이브 주소: <https://mbti.hancum.com/>** (커스텀 도메인 · DNS: `mbti` CNAME → `kinam80.github.io`)
+기본 GitHub Pages 주소 <https://kinam80.github.io/behavior-mbti-game/> 는 커스텀 도메인으로 자동 리다이렉트됩니다.
 
 ```bash
 npm run deploy:gh-pages     # build → dist/ → gh-pages 브랜치 force push
@@ -85,7 +86,11 @@ npm run deploy:gh-pages     # build → dist/ → gh-pages 브랜치 force push
 
 - 워크플로(`.github/workflows/`)를 쓰지 않는 1줄 배포입니다. `scripts/deploy-gh-pages.mjs` 가
   orphan `gh-pages` 브랜치를 만들어 dist/ 를 그대로 올리고, `.nojekyll` 도 넣습니다.
-- `vite.config.ts` 의 `base` 는 `./`(상대 경로)이라 `/behavior-mbti-game/` 하위 경로에서도 에셋이 깨지지 않습니다.
+- 커스텀 도메인은 `public/CNAME`(내용: `mbti.hancum.com`)으로 관리합니다. `vite build` 가 이를 `dist/CNAME` 으로
+  복사하고, 배포 스크립트가 `gh-pages` 루트에 그대로 올립니다. GitHub 저장소 Settings → Pages 의
+  Custom domain 값과 `gh-pages` 의 `CNAME` 파일이 다르면 도메인이 풀리니 둘을 같이 맞춰 주세요.
+- `vite.config.ts` 의 `base` 는 `./`(상대 경로)이라 커스텀 도메인 루트(`/`)에서도, 예전
+  `/behavior-mbti-game/` 하위 경로에서도 에셋이 깨지지 않습니다.
 - 앱은 해시 라우터(`#/about`, `#/privacy`, `#/contact`)입니다. 그래서 `npm run build` 가
   `scripts/prerender-routes.mjs` 로 `dist/about/`, `dist/privacy/`, `dist/contact/` 정적 HTML 을 함께 만들어
   `/about` 같은 직접 주소도 **HTTP 200** 으로 응답하고 즉시 해시 화면으로 넘깁니다.
@@ -96,7 +101,7 @@ npm run deploy:gh-pages     # build → dist/ → gh-pages 브랜치 force push
 ### AdSense 심사 받기
 
 1. **adsense.google.com** 에서 구글 계정(`hancum2@gmail.com`)으로 사이트 추가 → URL 에
-   `https://kinam80.github.io/behavior-mbti-game/` 입력.
+   `https://mbti.hancum.com/` 입력.
 2. 소유 확인은 **ads.txt** 또는 **메타태그** 중 하나로 합니다.
    - ads.txt: 애드센스에서 받은 `pub-…` ID 로 `public/ads.txt` 를 만들어
      `google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0` 한 줄을 넣고 다시 배포합니다.
