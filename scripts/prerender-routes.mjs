@@ -53,6 +53,21 @@ if (!existsSync(indexPath)) {
 }
 
 const source = readFileSync(indexPath, "utf8");
+
+/**
+ * 애드센스 소유권 확인용 메타 태그가 dist/index.html 에 있는지 검사합니다.
+ * 아래 안내 페이지 3종은 이 HTML 을 복사해 만들기 때문에, 여기서 한 번만 확인하면
+ * /about/·/privacy/·/contact/ 에도 같은 태그가 들어간 것이 보장됩니다.
+ * (태그를 지우면 심사·소유권 확인이 풀리므로 빌드를 실패시킵니다.)
+ */
+const ADSENSE_CLIENT = "ca-pub-6398827381664797";
+if (!source.includes(`google-adsense-account`) || !source.includes(ADSENSE_CLIENT)) {
+  console.error(
+    `❌ dist/index.html 에 애드센스 태그(<meta name="google-adsense-account" content="${ADSENSE_CLIENT}">)가 없습니다.`,
+  );
+  process.exit(1);
+}
+
 const nestedAssets = source
   .replaceAll('"./assets/', '"../assets/')
   .replaceAll("'./assets/", "'../assets/");
