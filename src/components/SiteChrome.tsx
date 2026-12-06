@@ -1,4 +1,5 @@
 import { routeHref, type Route } from "../lib/router";
+import { GITHUB_PROFILE_URL } from "../lib/site";
 
 const NAV_ITEMS: { route: Route; label: string; short: string }[] = [
   { route: "home", label: "테스트", short: "테스트" },
@@ -6,7 +7,7 @@ const NAV_ITEMS: { route: Route; label: string; short: string }[] = [
   { route: "privacy", label: "개인정보처리방침", short: "개인정보" },
   { route: "contact", label: "문의 안내", short: "문의" },
 ];
-export const GITHUB_PROFILE_URL = "https://github.com/Kinam80";
+export { GITHUB_PROFILE_URL };
 
 export function SiteHeader({ route }: { route: Route }) {
   return (

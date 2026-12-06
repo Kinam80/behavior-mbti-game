@@ -1,9 +1,10 @@
-import { GITHUB_PROFILE_URL } from "./SiteChrome";
+import { CONTACT_EMAIL, GITHUB_PROFILE_URL, REPO_URL } from "../lib/site";
 
 /**
  * 개인정보처리방침.
  * 실제 동작(서버 저장 없음, localStorage 2종, AdSense 선택적 로드)과 일치하게 작성합니다.
- * 존재하지 않는 사업자등록번호·주소·이메일은 넣지 않습니다.
+ * 문의 창구는 운영자가 실제로 확인하는 이메일과 공개 저장소이고,
+ * 존재하지 않는 사업자등록번호·주소는 넣지 않습니다.
  */
 export function PrivacyPage() {
   return (
@@ -172,11 +173,15 @@ export function PrivacyPage() {
         </ul>
         <p>
           사이트가 별도로 보관하는 개인정보가 없으므로, 열람·정정·삭제를 요청할 대상 정보는
-          존재하지 않습니다. 그래도 문의가 있으면{" "}
+          존재하지 않습니다. 그래도 개인정보 처리에 관한 문의나 권리 행사 요청이 있으면{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`} className="inline-link">
+            {CONTACT_EMAIL}
+          </a>
+          로 보내 주세요.{" "}
           <a href="#/contact" className="inline-link">
             문의 안내
           </a>
-          를 통해 연락해 주세요.
+          에 채널별 안내가 있습니다.
         </p>
       </section>
 
@@ -196,7 +201,41 @@ export function PrivacyPage() {
           있는 경우에는 사이트 화면에서도 안내합니다. 개인정보 처리와 관련한 문의는 아래 경로로
           보내 주세요.
         </p>
+        <div className="contact-card">
+          <span className="contact-tag">개인정보 문의 · 주 창구</span>
+          <h3>{CONTACT_EMAIL}</h3>
+          <p>
+            운영자가 직접 읽는 문의 이메일입니다. 개인정보 관련 문의와 권리 행사 요청을 이 주소로
+            보내 주세요.
+          </p>
+          <a className="btn btn--primary" href={`mailto:${CONTACT_EMAIL}`}>
+            개인정보 문의 메일 보내기
+          </a>
+          <p>
+            <a className="inline-link" href={`mailto:${CONTACT_EMAIL}`}>
+              {CONTACT_EMAIL}
+            </a>
+          </p>
+        </div>
         <ul className="page-list page-list--links">
+          <li>
+            <a href="#/contact" className="inline-link">
+              문의 안내 페이지
+            </a>
+            에 문의 유형별 안내가 있습니다.
+          </li>
+          <li>
+            공개 저장소 이슈{" "}
+            <a
+              href={`${REPO_URL}/issues`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-link"
+            >
+              github.com/Kinam80/behavior-mbti-game/issues
+            </a>
+            {" "}— 다른 사람도 참고할 만한 문의에 쓸 수 있는 보조 창구입니다.
+          </li>
           <li>
             GitHub{" "}
             <a
@@ -206,14 +245,7 @@ export function PrivacyPage() {
               className="inline-link"
             >
               @Kinam80
-            </a>{" "}
-            — 운영자에게 연락할 수 있는 경로입니다.
-          </li>
-          <li>
-            <a href="#/contact" className="inline-link">
-              문의 안내 페이지
             </a>
-            에 문의 유형별 안내가 있습니다.
           </li>
         </ul>
         <p className="page-note">

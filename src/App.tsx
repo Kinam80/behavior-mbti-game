@@ -18,7 +18,7 @@ import {
   type StartMode,
 } from "./engine/session";
 import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
-import { ROUTE_TITLES, useRoute } from "./lib/router";
+import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, useRoute } from "./lib/router";
 import { readChallengeFromLocation, type SharedChallenge } from "./lib/share";
 import {
   consumeAttempt,
@@ -60,9 +60,13 @@ export default function App() {
     };
   }, []);
 
-  // 화면(해시 경로)이 바뀌면 제목과 스크롤 위치를 맞춥니다.
+  // 화면(해시 경로)이 바뀌면 제목·설명 메타태그와 스크롤 위치를 맞춥니다.
   useEffect(() => {
     document.title = ROUTE_TITLES[route];
+    const description = ROUTE_DESCRIPTIONS[route];
+    document.querySelector('meta[name="description"]')?.setAttribute("content", description);
+    document.querySelector('meta[property="og:description"]')?.setAttribute("content", description);
+    document.querySelector('meta[name="twitter:description"]')?.setAttribute("content", description);
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
   }, [route]);

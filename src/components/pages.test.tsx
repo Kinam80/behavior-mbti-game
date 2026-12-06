@@ -67,9 +67,11 @@ describe("개인정보처리방침", () => {
     expect(html).toContain("https://adssettings.google.com/");
   });
 
-  it("시행일과 문의 경로가 있다", () => {
+  it("문의·권리 행사 경로가 운영자 이메일로 연결된다", () => {
     expect(text).toContain("2026년 12월 5일");
     expect(html).toContain('href="#/contact"');
+    expect(html).toContain('href="mailto:hancum2@gmail.com"');
+    expect(text).toContain("개인정보 문의");
   });
 });
 
@@ -77,15 +79,18 @@ describe("문의 안내", () => {
   const html = renderToStaticMarkup(<ContactPage />);
   const text = stripTags(html);
 
-  it("실제로 연결 가능한 GitHub 경로만 안내한다", () => {
+  it("운영자 이메일을 주 창구로, GitHub 이슈를 보조 창구로 안내한다", () => {
+    expect(html).toContain('href="mailto:hancum2@gmail.com"');
+    expect(text).toContain("hancum2@gmail.com");
+    expect(html).toContain("https://github.com/Kinam80/behavior-mbti-game/issues");
     expect(text).toContain("@Kinam80");
-    expect(html).toContain("https://github.com/Kinam80");
     expect(text).toContain("오류 제보");
     expect(text).toContain("개인정보");
   });
 
   it("지어낸 이메일·사업자등록번호가 없다", () => {
-    expect(html).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.(com|net|org|co\.kr)/);
+    const mails = html.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? [];
+    expect(new Set(mails)).toEqual(new Set(["hancum2@gmail.com"]));
     expect(text).not.toMatch(/\d{3}-\d{2}-\d{5}/);
     expect(text).not.toContain("사업자등록번호 1");
   });

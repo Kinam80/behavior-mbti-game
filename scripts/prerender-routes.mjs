@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+/**
+ * 빌드 후처리: 안내 페이지의 정적 HTML 을 만들어 둡니다.
+ *
+ * 왜 필요한가
+ *   - 이 앱은 해시 라우터라 화면 주소가 `#/about` 형태입니다. 그래서 `/about` 같은 경로는
+ *     파일이 없어 GitHub Pages 가 404 로 응답합니다(애드센스 심사·검색엔진·링크 미리보기에는
+ *     "없는 페이지"로 보임).
+ *   - 그래서 dist/about/index.html 처럼 화면마다 실제 파일을 만들어 **HTTP 200** 으로 응답하게
+ *     하고, 열리는 즉시 `#/about` 해시 주소로 넘깁니다.
+ *
+ * 자산 경로
+ *   - 기본 base `./` 빌드에서는 `./assets/...` 를 `../assets/...` 로 바꿔 한 단계 깊은 폴더에서도
+ *     같은 파일을 찾게 합니다.
+ *   - `VITE_BASE_PATH=/behavior-mbti-game/` 처럼 절대 경로로 빌드했다면 바꿀 것이 없습니다.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DIST = join(ROOT, "dist");
+
+/** src/lib/router.ts 의 해시 경로와 src/lib/router.ts 의 제목·설명을 그대로 옮겨 적었습니다. */
+const PAGES = [
+  {
+    route: "about",
+    title: "사이트 소개 · 이용안내 | Behavior Code",
+    description:
+      "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
+  },
+  {
+    route: "privacy",
+    title: "개인정보처리방침 | Behavior Code",
+    description:
+      "Behavior Code 개인정보처리방침. 서버에 저장하지 않는 정보, 브라우저 localStorage 2종, Google AdSense 쿠키와 이용자의 권리, 문의 이메일을 안내합니다.",
+  },
+  {
+    route: "contact",
+    title: "문의 안내 | Behavior Code",
+    description:
+      "Behavior Code 문의 안내. 오류 제보, 콘텐츠 오류, 개인정보 관련 요청, 광고·제휴 문의를 보낼 수 있는 이메일과 공개 이슈 창구를 안내합니다.",
+  },
+];
+
+const indexPath = join(DIST, "index.html");
+if (!existsSync(indexPath)) {
+  console.error("❌ dist/index.html 이 없습니다. 먼저 vite build 를 실행하세요.");
+  process.exit(1);
+}
+
+const source = readFileSync(indexPath, "utf8");
+const nestedAssets = source
+  .replaceAll('"./assets/', '"../assets/')
+  .replaceAll("'./assets/", "'../assets/");
+
+let made = 0;
+for (const { route, title, description } of PAGES) {
+  const hash = `../#/${route}`;
+  const html = nestedAssets
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
+    .replace(
+      /(<meta\s+name="description"\s+content=")[^"]*(")/,
+      `$1${description}$2`,
+    )
+    .replace(
+      /(<meta\s+property="og:description"\s+content=")[^"]*(")/,
+      `$1${description}$2`,
+    )
+    .replace(
+      /(<meta\s+name="twitter:description"\s+content=")[^"]*(")/,
+      `$1${description}$2`,
+    )
+    .replace(
+      /<meta name="viewport"/,
+      `<script>location.replace(${JSON.stringify(hash)});</script>\n    <meta name="viewport"`,
+    )
+    .replace(
+      /<div id="root"><\/div>/,
+      `<div id="root"></div>\n    <noscript><p style="padding:24px;font-family:sans-serif;color:#e7ebf5;background:#0b0d15">` +
+        `이 화면은 자바스크립트가 필요합니다. <a href="${hash}" style="color:#8b7cff">여기</a>를 눌러 이동해 주세요.</p></noscript>`,
+    );
+
+  const dir = join(DIST, route);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "index.html"), html);
+  made += 1;
+}
+
+console.log(`✓ 안내 페이지 정적 HTML ${made}개 생성 (${PAGES.map((p) => p.route).join(", ")})`);

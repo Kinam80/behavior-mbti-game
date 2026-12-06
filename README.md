@@ -25,7 +25,8 @@
   로드 실패·AdBlock·타임아웃에는 "다시 시도 / 광고 없이 계속"으로 조용히 빠져나갑니다.
 - **정책·안내 페이지** — 해시 라우터(`#/about`, `#/privacy`, `#/contact`)로 사이트 소개·이용안내,
   개인정보처리방침, 문의 안내를 제공합니다. 모든 화면에 공통 헤더 내비게이션과 푸터가 붙습니다.
-  개인정보처리방침은 실제 localStorage 키와 AdSense 쿠키 범위만 기술하며, 확인되지 않은 사업자·연락처 정보는 넣지 않습니다.
+  개인정보처리방침은 실제 localStorage 키와 AdSense 쿠키 범위만 기술하며, 없는 사업자·주소 정보는 넣지 않습니다.
+  문의 창구는 운영자가 실제로 읽는 이메일(`hancum2@gmail.com`)을 주 창구로, 공개 저장소 이슈를 보조 창구로 쓸니다.
 - **공유** — 결과 문구 복사와 `?c=` 도전장 링크 복사. 링크를 받은 사람의 랜딩에는
   친구의 MBTI · 주력 코드 · 최고 점수 · 싱크로율이 담긴 **「친구의 도전장」** 카드가 뜹니다.
   토큰은 base64url이고, 검증에 실패하면 아무것도 표시하지 않습니다(개인 식별 정보 없음).
@@ -51,7 +52,7 @@ npm install
 npm run dev      # http://127.0.0.1:5173
 npm run build    # 타입 체크 + 프로덕션 빌드 (dist/)
 npm run preview  # 빌드 결과 미리보기
-npm test         # vitest (137개 테스트)
+npm test         # vitest (140개 테스트)
 ```
 
 Node 20 이상을 권장합니다.
@@ -73,6 +74,38 @@ npm run dev
 ```
 
 광고 스크립트가 차단(AdBlock)되거나 로드에 실패해도 앱은 멈추지 않고 폴백 UI를 보여 줍니다.
+
+## 배포 (GitHub Pages)
+
+**라이브 주소: <https://kinam80.github.io/behavior-mbti-game/>**
+
+```bash
+npm run deploy:gh-pages     # build → dist/ → gh-pages 브랜치 force push
+```
+
+- 워크플로(`.github/workflows/`)를 쓰지 않는 1줄 배포입니다. `scripts/deploy-gh-pages.mjs` 가
+  orphan `gh-pages` 브랜치를 만들어 dist/ 를 그대로 올리고, `.nojekyll` 도 넣습니다.
+- `vite.config.ts` 의 `base` 는 `./`(상대 경로)이라 `/behavior-mbti-game/` 하위 경로에서도 에셋이 깨지지 않습니다.
+- 앱은 해시 라우터(`#/about`, `#/privacy`, `#/contact`)입니다. 그래서 `npm run build` 가
+  `scripts/prerender-routes.mjs` 로 `dist/about/`, `dist/privacy/`, `dist/contact/` 정적 HTML 을 함께 만들어
+  `/about` 같은 직접 주소도 **HTTP 200** 으로 응답하고 즉시 해시 화면으로 넘깁니다.
+- `public/robots.txt`·`public/sitemap.xml` 이 빌드에 포함됩니다.
+- **처음 한 번만**: 저장소 Settings → Pages → Source `Deploy from a branch`,
+  Branch `gh-pages` / `/ (root)` → Save. (CLI: `gh api -X POST repos/Kinam80/behavior-mbti-game/pages -f 'source[branch]=gh-pages' -f 'source[path]=/'`)
+
+### AdSense 심사 받기
+
+1. **adsense.google.com** 에서 구글 계정(`hancum2@gmail.com`)으로 사이트 추가 → URL 에
+   `https://kinam80.github.io/behavior-mbti-game/` 입력.
+2. 소유 확인은 **ads.txt** 또는 **메타태그** 중 하나로 합니다.
+   - ads.txt: 애드센스에서 받은 `pub-…` ID 로 `public/ads.txt` 를 만들어
+     `google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0` 한 줄을 넣고 다시 배포합니다.
+   - 메타태그: `index.html` 의 `<head>` 에
+     `<meta name="google-adsense-account" content="ca-pub-XXXXXXXXXXXXXXXX">` 를 넣고 다시 배포합니다.
+   - **가짜 publisher ID 는 넣지 마세요.** ID 가 나오기 전에는 ads.txt 를 만들지 않습니다.
+3. 심사 신청 후 승인이 나면 `.env.local` 에 `VITE_AD_MODE=adsense`, `VITE_ADSENSE_CLIENT=ca-pub-…`,
+   `VITE_ADSENSE_SLOT=…` 을 넣고 다시 `npm run deploy:gh-pages` 합니다. 승인 전에는 광고 자리가
+   아예 그려지지 않으므로 빈 광고 박스가 생기지 않습니다.
 
 ## 화면 흐름
 
@@ -231,13 +264,20 @@ src/
 └── styles.css
 ```
 
+```
+public/                    # robots.txt, sitemap.xml (빌드에 그대로 포함)
+scripts/
+├── prerender-routes.mjs   # 빌드 후처리: /about·/privacy·/contact 정적 HTML(HTTP 200 → 해시 이동)
+└── deploy-gh-pages.mjs    # build → dist/ → gh-pages 브랜치 force push
+```
+
 ## 테스트
 
 ```bash
 npm test
 ```
 
-137개 테스트가 다음을 검증합니다.
+140개 테스트가 다음을 검증합니다.
 
 - **MBTI 채점** (`src/engine/scoring.test.ts`): 축 누적, 승자-점수 일치, 동점 처리(직전 선택 / 기본값), 비율 범위, 16유형 프로필
 - **심층 코드 단계**: 정규화→단계 경계값, 코드별 5단계 도달, 정렬, 원점수가 같아도 일관성이 높으면 상위 단계, 보너스 계산
@@ -251,7 +291,7 @@ npm test
 - **2D 장면 메타데이터** (`src/data/scenarios.test.ts`): 15개 상황의 한 줄 캡션·고유 장면, 선택지 2~5단어 라벨·아이콘, 라벨 중복 없음
 - **장면 아트** (`src/components/SceneArt.test.tsx`): 15개 장면 SVG 렌더, 선택지 아이콘 도형 렌더
 - **화면 렌더링** (`src/components/render.test.tsx`): 랜딩(도전장 유/무)/그림 장면·긴 문단 미노출/선택 직후 스파클·자원 변화/라이트·심층 결과/챌린지 CTA/횟수 소진 안내/딥 인사이트 잠금·해제/미니게임 첫 라운드/요약/유형 상세·이웃 유형/광고 슬롯 숨김
-- **정책 페이지** (`src/components/pages.test.tsx`): 소개·이용안내, 개인정보처리방침(localStorage 키·AdSense 쿠키 링크), 문의 안내, 지어낸 이메일·사업자번호 부재, 공통 헤더·푸터
+- **정책 페이지** (`src/components/pages.test.tsx`): 소개·이용안내, 개인정보처리방침(localStorage 키·AdSense 쿠키 링크·문의 이메일 mailto), 문의 안내(이메일 주 창구·GitHub 이슈 보조 창구), 지어낸 이메일·사업자번호 부재, 공통 헤더·푸터
 - **해시 라우터** (`src/lib/router.test.ts`): 경로 해석·별칭·알 수 없는 경로 폴백
 - **실제 클릭 흐름** (`src/App.test.tsx`, jsdom): 라이트 진단 8상황 → 결과 → 챌린지 5라운드 → 목업 전환 광고 → 요약, localStorage 기록, 공유 링크 진입, 리워드 완료/취소, 해시 경로로 정책 페이지 이동
 

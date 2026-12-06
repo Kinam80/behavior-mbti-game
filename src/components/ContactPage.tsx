@@ -1,9 +1,9 @@
-import { GITHUB_PROFILE_URL } from "./SiteChrome";
+import { CONTACT_EMAIL, CONTACT_ISSUES_URL, GITHUB_PROFILE_URL, REPO_URL } from "../lib/site";
 
 /**
  * 문의 안내.
- * 실제로 연결 가능한 경로(GitHub @Kinam80)만 안내합니다.
- * 이메일·주소·사업자번호 같은 확인되지 않은 정보는 넣지 않습니다.
+ * 운영자가 실제로 읽는 이메일(주 창구)과 공개 저장소 이슈(보조 창구)만 안내합니다.
+ * 주소·사업자번호 같은 확인되지 않은 정보는 넣지 않습니다.
  */
 export function ContactPage() {
   return (
@@ -21,23 +21,40 @@ export function ContactPage() {
       <section className="page-section">
         <h2>1. 문의 채널</h2>
         <div className="contact-card">
-          <span className="contact-tag">GitHub</span>
-          <h3>@Kinam80</h3>
+          <span className="contact-tag">이메일 · 주 창구</span>
+          <h3>{CONTACT_EMAIL}</h3>
           <p>
-            운영자의 GitHub 프로필입니다. 프로필에 안내된 방법으로 연락해 주시면 확인 후 답변드립니다.
+            운영자가 직접 읽는 문의 이메일입니다. 아래 버튼을 누르면 메일 앱이 열립니다. 메일 앱이
+            열리지 않는 기기에서는 주소를 복사해 보내 주세요.
+          </p>
+          <a className="btn btn--primary" href={`mailto:${CONTACT_EMAIL}`}>
+            이메일로 문의하기
+          </a>
+          <p>
+            <a className="inline-link" href={`mailto:${CONTACT_EMAIL}`}>
+              {CONTACT_EMAIL}
+            </a>
+          </p>
+        </div>
+        <div className="contact-card contact-card--sub">
+          <span className="contact-tag">공개 이슈 · 보조 창구</span>
+          <h3>GitHub @Kinam80</h3>
+          <p>
+            다른 사람도 참고할 만한 오류·개선 의견은 저장소 이슈에 남겨 주세요. 이메일과 함께
+            확인합니다.
           </p>
           <a
-            className="btn btn--primary"
-            href={GITHUB_PROFILE_URL}
+            className="btn"
+            href={CONTACT_ISSUES_URL}
             target="_blank"
             rel="noopener noreferrer"
           >
-            GitHub 프로필 열기
+            이슈 게시판 열기
           </a>
         </div>
         <p className="page-note">
-          GitHub 프로필에 안내된 방법으로 연락해 주시면 확인 후 답변드립니다. 문의를 위해 별도의
-          회원가입이나 개인정보 입력은 필요하지 않습니다.
+          문의를 위해 별도의 회원가입이나 개인정보 입력은 필요하지 않습니다. 보내 주신 메일 주소는
+          답변 목적으로만 사용합니다.
         </p>
       </section>
 
@@ -89,7 +106,23 @@ export function ContactPage() {
       <section className="page-section">
         <h2>5. 운영자 정보</h2>
         <p>
-          운영 · Behavior Code 개인 개발 프로젝트 · GitHub{" "}
+          운영 · Behavior Code 개인 개발 프로젝트
+        </p>
+        <p>
+          문의 이메일{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`} className="inline-link">
+            {CONTACT_EMAIL}
+          </a>
+          {" "}· 공개 저장소{" "}
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-link"
+          >
+            github.com/Kinam80/behavior-mbti-game
+          </a>
+          {" "}· GitHub 프로필{" "}
           <a
             href={GITHUB_PROFILE_URL}
             target="_blank"

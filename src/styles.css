@@ -3310,6 +3310,17 @@ body {
   text-decoration: none;
 }
 
+/* 이메일 카드 다음에 붙는 보조 창구(GitHub 이슈) 카드 */
+.contact-card--sub {
+  margin-top: 12px;
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.contact-card--sub .contact-tag {
+  color: var(--muted);
+}
+
 .page-foot {
   display: flex;
   flex-wrap: wrap;
