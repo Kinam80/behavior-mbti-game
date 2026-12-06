@@ -102,11 +102,12 @@ npm run deploy:gh-pages     # build → dist/ → gh-pages 브랜치 force push
 
 1. **adsense.google.com** 에서 구글 계정(`hancum2@gmail.com`)으로 사이트 추가 → URL 에
    `https://mbti.hancum.com/` 입력.
-2. 소유 확인은 **ads.txt** 또는 **메타태그** 중 하나로 합니다.
-   - ads.txt: 애드센스에서 받은 `pub-…` ID 로 `public/ads.txt` 를 만들어
-     `google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0` 한 줄을 넣고 다시 배포합니다.
-   - 메타태그: `index.html` 의 `<head>` 에
-     `<meta name="google-adsense-account" content="ca-pub-XXXXXXXXXXXXXXXX">` 를 넣고 다시 배포합니다.
+2. 소유 확인은 **ads.txt 와 메타태그 둘 다** 이미 넣어 두었습니다 (게시자 ID `ca-pub-6398827381664797`).
+   - `public/ads.txt` — `google.com, pub-6398827381664797, DIRECT, f08c47fec0942fa0`
+     → `https://mbti.hancum.com/ads.txt`
+   - `index.html` 의 `<head>` — `google-adsense-account` 메타 + `adsbygoogle.js` 로더(async·crossorigin).
+     `scripts/prerender-routes.mjs` 가 같은 HTML 을 복사해 `/about/`·`/privacy/`·`/contact/` 에도 넣고,
+     태그가 빠져 있으면 빌드를 실패시킵니다.
    - **가짜 publisher ID 는 넣지 마세요.** ID 가 나오기 전에는 ads.txt 를 만들지 않습니다.
 3. 심사 신청 후 승인이 나면 `.env.local` 에 `VITE_AD_MODE=adsense`, `VITE_ADSENSE_CLIENT=ca-pub-…`,
    `VITE_ADSENSE_SLOT=…` 을 넣고 다시 `npm run deploy:gh-pages` 합니다. 승인 전에는 광고 자리가
