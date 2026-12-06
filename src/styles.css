@@ -4404,3 +4404,54 @@ button.picker-card:focus-visible,
     animation: none;
   }
 }
+
+/* 첫 화면에서 세 가지 테스트가 더 빨리 보이도록 히어로·버튼 높이를 줄입니다. */
+.landing .hero-title {
+  margin: 8px 0 10px;
+  font-size: clamp(30px, 8.2vw, 48px);
+}
+
+.landing .lede {
+  margin-bottom: 16px;
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.landing .hero-facts {
+  margin-bottom: 4px;
+}
+
+.picker-buttons {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mode-btn {
+  min-height: 96px;
+  padding: 11px 12px;
+}
+
+.mode-btn-tag {
+  font-size: 14px;
+}
+
+.mode-btn-meta {
+  font-size: 11.5px;
+}
+
+.mode-btn-cta {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.picker-card {
+  padding: 16px 16px 14px;
+}
+
+@media (max-width: 360px) {
+  .picker-buttons {
+    grid-template-columns: 1fr;
+  }
+}
