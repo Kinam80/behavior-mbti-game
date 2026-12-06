@@ -4,10 +4,19 @@ import { ContactPage } from "./components/ContactPage";
 import { GameScreen } from "./components/GameScreen";
 import { Landing } from "./components/Landing";
 import { MiniGameScreen } from "./components/MiniGameScreen";
+import { ModeGameScreen } from "./components/ModeGameScreen";
+import { ModeResultScreen } from "./components/ModeResultScreen";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { ResultScreen } from "./components/ResultScreen";
 import { SiteFooter, SiteHeader } from "./components/SiteChrome";
 import { buildMiniGameProfile } from "./engine/minigame";
+import {
+  answerModeChoice,
+  buildModeResult,
+  createModeSession,
+  currentModeScenario,
+  type ModeSession,
+} from "./engine/modeTest";
 import {
   answerChoice,
   buildResult,
@@ -29,6 +38,7 @@ import {
 } from "./lib/storage";
 import type { MiniGameProgress, MiniGameSummary } from "./types/minigame";
 import type { ChoiceOption } from "./types/game";
+import type { ModeChoice, ModeKey } from "./types/modeTest";
 
 /** 선택 직후 마이크로 피드백이 머무는 시간 */
 const FEEDBACK_MS = 700;
@@ -51,12 +61,20 @@ export default function App() {
   const [shieldArmed, setShieldArmed] = useState(false);
   const [miniRun, setMiniRun] = useState<MiniRun | null>(null);
 
+  /** 어린이(kids)·MZ(mz) 테스트 세션 */
+  const [modeSession, setModeSession] = useState<ModeSession | null>(null);
+  const [modeFeedback, setModeFeedback] = useState<string | null>(null);
+  const [modePicked, setModePicked] = useState<ModeChoice | null>(null);
+  const [modeLocked, setModeLocked] = useState(false);
+
   const timerRef = useRef<number | null>(null);
+  const modeTimerRef = useRef<number | null>(null);
   const runCounter = useRef(0);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (modeTimerRef.current !== null) window.clearTimeout(modeTimerRef.current);
     };
   }, []);
 
@@ -83,7 +101,48 @@ export default function App() {
     setLocked(false);
     setView("quiz");
     setMiniRun(null);
+    setModeSession(null);
     setSession(createSession(mode));
+  }, []);
+
+  /* ---------------- 어린이·MZ 테스트 ---------------- */
+
+  const handleStartMode = useCallback((mode: ModeKey) => {
+    setFeedback(null);
+    setPicked(null);
+    setLocked(false);
+    setView("quiz");
+    setMiniRun(null);
+    setSession(null);
+    setModeFeedback(null);
+    setModePicked(null);
+    setModeLocked(false);
+    setModeSession(createModeSession(mode));
+  }, []);
+
+  const handleModeChoose = useCallback(
+    (choice: ModeChoice) => {
+      if (!modeSession || modeLocked) return;
+      const next = answerModeChoice(modeSession, choice.id);
+      setModeFeedback(choice.microFeedback);
+      setModePicked(choice);
+      setModeLocked(true);
+      if (modeTimerRef.current !== null) window.clearTimeout(modeTimerRef.current);
+      modeTimerRef.current = window.setTimeout(() => {
+        setModeSession(next);
+        setModeFeedback(null);
+        setModePicked(null);
+        setModeLocked(false);
+      }, FEEDBACK_MS);
+    },
+    [modeLocked, modeSession],
+  );
+
+  const handleModeRestart = useCallback(() => {
+    setModeFeedback(null);
+    setModePicked(null);
+    setModeLocked(false);
+    setModeSession((current) => (current ? createModeSession(current.mode) : current));
   }, []);
 
   const handleChoose = useCallback(
@@ -160,8 +219,35 @@ export default function App() {
     if (route === "privacy") return <PrivacyPage />;
     if (route === "contact") return <ContactPage />;
 
+    if (modeSession) {
+      if (modeSession.phase === "result") {
+        return (
+          <ModeResultScreen result={buildModeResult(modeSession)} onRestart={handleModeRestart} />
+        );
+      }
+      const modeScenario = currentModeScenario(modeSession);
+      if (!modeScenario) return null;
+      return (
+        <ModeGameScreen
+          session={modeSession}
+          scenario={modeScenario}
+          feedback={modeFeedback}
+          pickedId={modePicked?.id ?? null}
+          locked={modeLocked}
+          onChoose={handleModeChoose}
+        />
+      );
+    }
+
     if (!session) {
-      return <Landing onStart={handleStart} challenge={challenge} />;
+      return (
+        <Landing
+          onStart={handleStart}
+          onStartMode={handleStartMode}
+          highlight={route === "kids" || route === "mz" ? route : null}
+          challenge={challenge}
+        />
+      );
     }
 
     if (session.phase === "result" && view === "mini" && miniRun) {

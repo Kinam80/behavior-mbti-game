@@ -27,6 +27,18 @@ const SITE_URL = "https://mbti.hancum.com/";
 /** src/lib/router.ts 의 해시 경로와 src/lib/router.ts 의 제목·설명을 그대로 옮겨 적었습니다. */
 const PAGES = [
   {
+    route: "kids",
+    title: "어린이·초등 동물 테스트 | Behavior Code",
+    description:
+      "초등학생도 1초 만에 즐기는 어린이·초등 동물 테스트. 학교·쉬는 시간·급식·친구 상황 10문항으로 16종 귀여운 동물 캐릭터와 칭찬 가득한 결과를 만나 보세요. 무료, 회원가입 없음.",
+  },
+  {
+    route: "mz",
+    title: "MZ 일상·센스 테스트 | Behavior Code",
+    description:
+      "단톡방·약속 취소·카페 자리·썸까지, 요즘 일상 12문항으로 보는 MZ 일상·센스 테스트. 기분 좋은 칭찬과 유쾌한 팩폭 한 꼬집이 담긴 16종 결과를 친구에게 공유해 보세요. 무료.",
+  },
+  {
     route: "about",
     title: "사이트 소개 · 이용안내 | Behavior Code",
     description:

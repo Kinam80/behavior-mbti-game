@@ -2,9 +2,14 @@ import { DEEP_CODE_INFO, DEEP_CODES, STAGE_LABEL } from "../data/deepCodes";
 import { MBTI_PROFILES } from "../data/mbtiProfiles";
 import type { StartMode } from "../engine/session";
 import type { SharedChallenge } from "../lib/share";
+import type { ModeKey } from "../types/modeTest";
 
 interface LandingProps {
   onStart: (mode: StartMode) => void;
+  /** 어린이(kids)·MZ(mz) 테스트 시작 */
+  onStartMode?: (mode: ModeKey) => void;
+  /** #/kids · #/mz 로 들어왔을 때 해당 카드를 눈에 띄게 */
+  highlight?: ModeKey | null;
   challenge?: SharedChallenge | null;
 }
 
@@ -37,9 +42,17 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
     q: "결과를 공유하거나 친구와 비교할 수 있나요?",
     a: "결과 문구 복사와 도전장 링크 복사가 있습니다. 친구가 링크로 들어오면 첫 화면에 친구의 MBTI·주력 코드·챌린지 점수가 보이고, 같은 방식으로 도전해 기록을 겨룰 수 있습니다.",
   },
+  {
+    q: "어린이·초등 동물 테스트는 몇 살부터 할 수 있나요?",
+    a: "글을 읽을 수 있는 초등학생이라면 바로 할 수 있습니다. 학교·쉬는 시간·급식·친구·놀이처럼 아이가 아는 상황 10개에 짧은 보기가 3개씩 있고, 결과는 영어 알파벳 대신 16종 동물 캐릭터와 칭찬으로 나옵니다. 부모님과 함께 봐도 좋습니다.",
+  },
+  {
+    q: "MZ 일상·센스 테스트는 정밀 테스트와 무엇이 다른가요?",
+    a: "정밀 테스트는 상황 속 자원 선택으로 MBTI와 심층 코드를 계산합니다. MZ 센스 테스트는 단톡방·약속 취소·카페 자리·썸처럼 요즘 일상 12개를 가볍게 고르고, 결과는 '기분 좋은 칭찬 + 유쾌한 팩폭 한 꼬집'으로 읽는 재미에 맞췄습니다. 계산 방식은 같은 MBTI 4축입니다.",
+  },
 ];
 
-export function Landing({ onStart, challenge = null }: LandingProps) {
+export function Landing({ onStart, onStartMode, highlight = null, challenge = null }: LandingProps) {
   const types = Object.keys(MBTI_PROFILES);
 
   return (
@@ -61,6 +74,7 @@ export function Landing({ onStart, challenge = null }: LandingProps) {
           <ul className="hero-facts" aria-label="이용 요약">
             <li>회원가입 없음</li>
             <li>무료</li>
+            <li>테스트 3종</li>
             <li>라이트 1~2분 · 심층 약 3분</li>
           </ul>
 
@@ -92,23 +106,82 @@ export function Landing({ onStart, challenge = null }: LandingProps) {
             </section>
           ) : null}
 
-          <div className="mode-grid">
-            <button className="mode-card" type="button" onClick={() => onStart("lite")}>
-              <span className="mode-tag">LITE</span>
-              <span className="mode-title">라이트 모드</span>
-              <span className="mode-meta">약 1~2분 · 8상황</span>
-              <span className="mode-desc">빠르게 MBTI 16유형과 행동 별칭까지.</span>
-              <span className="mode-cta">가볍게 시작하기 →</span>
-            </button>
+          <section className="mode-picker" aria-label="테스트 고르기">
+            <div className="picker-head">
+              <h2 className="picker-title">오늘 끌리는 테스트로 시작해요</h2>
+              <p className="picker-sub">
+                정밀 분석부터 어린이 동물, MZ 센스까지 — 셋 다 무료이고 회원가입이 없어요.
+              </p>
+            </div>
 
-            <button className="mode-card mode-card--deep" type="button" onClick={() => onStart("deep")}>
-              <span className="mode-tag mode-tag--deep">DEEP</span>
-              <span className="mode-title">심층 모드</span>
-              <span className="mode-meta">약 3분 · 15상황</span>
-              <span className="mode-desc">MBTI + LG/UT/ST/AN 심층 코드 1~5단계.</span>
-              <span className="mode-cta">정밀 분석 시작하기 →</span>
-            </button>
-          </div>
+            <div className="picker-grid">
+              <article className="picker-card picker-card--precision">
+                <div className="picker-head-row">
+                  <span className="picker-emoji" aria-hidden="true">
+                    🔍
+                  </span>
+                  <div>
+                    <h3 className="picker-name">정밀 행동 MBTI</h3>
+                    <p className="picker-desc">
+                      상황 속 선택으로 MBTI 16유형과 LG·UT·ST·AN 심층 코드까지.
+                    </p>
+                  </div>
+                </div>
+                <div className="picker-buttons">
+                  <button className="mode-btn" type="button" onClick={() => onStart("lite")}>
+                    <span className="mode-btn-tag">라이트 모드</span>
+                    <span className="mode-btn-meta">약 1~2분 · 8상황</span>
+                    <span className="mode-btn-cta">가볍게 시작하기 →</span>
+                  </button>
+                  <button
+                    className="mode-btn mode-btn--deep"
+                    type="button"
+                    onClick={() => onStart("deep")}
+                  >
+                    <span className="mode-btn-tag">심층 모드</span>
+                    <span className="mode-btn-meta">약 3분 · 15상황</span>
+                    <span className="mode-btn-cta">정밀 분석 시작하기 →</span>
+                  </button>
+                </div>
+              </article>
+
+              <button
+                className={`picker-card picker-card--kids${
+                  highlight === "kids" ? " is-highlight" : ""
+                }`}
+                type="button"
+                onClick={() => onStartMode?.("kids")}
+              >
+                <span className="picker-emoji" aria-hidden="true">
+                  🐣
+                </span>
+                <span className="picker-name">어린이·초등 동물 테스트</span>
+                <span className="picker-desc">
+                  초등학생도 1초 만에 즐기는 귀여운 동물 찾기. 결과는 칭찬 가득한 동물 캐릭터로.
+                </span>
+                <span className="picker-meta">10문항 · 약 1분</span>
+                <span className="picker-cta">동물 친구 만나러 가기 →</span>
+              </button>
+
+              <button
+                className={`picker-card picker-card--mz${
+                  highlight === "mz" ? " is-highlight" : ""
+                }`}
+                type="button"
+                onClick={() => onStartMode?.("mz")}
+              >
+                <span className="picker-emoji" aria-hidden="true">
+                  ⚡
+                </span>
+                <span className="picker-name">MZ 일상·센스 테스트</span>
+                <span className="picker-desc">
+                  단톡방·약속·썸, 공감 100% 유쾌한 성향 찾기. 기분 좋은 칭찬으로 결과가 나와요.
+                </span>
+                <span className="picker-meta">12문항 · 약 2분</span>
+                <span className="picker-cta">내 센스 확인하기 →</span>
+              </button>
+            </div>
+          </section>
 
           <section className="play-tips" aria-label="플레이 팁">
             <h2 className="section-title">시작 전, 세 가지만</h2>

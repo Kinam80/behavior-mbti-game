@@ -58,7 +58,16 @@ export interface MbtiScore {
   breakdown: MbtiAxisBreakdown[];
 }
 
-export function scoreAxes(answers: AnswerLog[]): Record<MbtiAxis, number> {
+/**
+ * MBTI 축 계산에 필요한 최소 모양.
+ * 정밀 테스트(AnswerLog)와 어린이·MZ 테스트(ModeAnswer)가 같은 계산기를 쓰도록
+ * 선택지의 mbtiDelta 만 요구합니다.
+ */
+export interface MbtiAnswerLike {
+  choice: { mbtiDelta: Partial<Record<MbtiAxis, number>> };
+}
+
+export function scoreAxes(answers: readonly MbtiAnswerLike[]): Record<MbtiAxis, number> {
   const totals: Record<MbtiAxis, number> = {
     E: 0,
     I: 0,
@@ -80,7 +89,7 @@ export function scoreAxes(answers: AnswerLog[]): Record<MbtiAxis, number> {
 function resolvePair(
   pair: (typeof MBTI_PAIRS)[number],
   totals: Record<MbtiAxis, number>,
-  answers: AnswerLog[],
+  answers: readonly MbtiAnswerLike[],
 ): { winner: MbtiAxis; tieBreak: TieBreakKind } {
   const leftScore = totals[pair.left];
   const rightScore = totals[pair.right];
@@ -103,7 +112,7 @@ function resolvePair(
   return { winner: DEFAULT_AXIS_LETTER[pair.pair], tieBreak: "default" };
 }
 
-export function computeMbti(answers: AnswerLog[]): MbtiScore {
+export function computeMbti(answers: readonly MbtiAnswerLike[]): MbtiScore {
   const totals = scoreAxes(answers);
   const breakdown = MBTI_PAIRS.map((pair) => {
     const leftScore = totals[pair.left];
