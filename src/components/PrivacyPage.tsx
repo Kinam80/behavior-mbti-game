@@ -88,7 +88,7 @@ export function PrivacyPage() {
       <section className="page-section" id="privacy-local">
         <h2>2. 브라우저에 저장되는 정보(localStorage)</h2>
         <p>
-          사이트는 편의 기능을 위해 이용자의 브라우저 저장소(localStorage)에 아래 두 가지 항목만
+          사이트는 편의 기능을 위해 이용자의 브라우저 저장소(localStorage)에 아래 세 가지 항목만
           저장합니다. 이 값은 서버로 전송되지 않고, 같은 브라우저에서만 읽힙니다.
         </p>
         <div className="table-wrap">
