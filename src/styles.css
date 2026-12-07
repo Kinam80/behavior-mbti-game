@@ -5339,19 +5339,20 @@ button.picker-card:focus-visible,
   background: rgba(255, 255, 255, 0.35);
 }
 
+/* 앞 글자(함께·상상·방법·즉흥)는 가운데에서 왼쪽으로, 뒷 글자는 오른쪽으로 뻗는다. */
 .survival-axis-fill {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 50%;
+  right: 50%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #34d399, #86efac);
+  background: linear-gradient(270deg, #34d399, #86efac);
 }
 
 .survival-axis-bar.is-right .survival-axis-fill {
-  left: auto;
-  right: 50%;
-  background: linear-gradient(270deg, #6366f1, #93c5fd);
+  left: 50%;
+  right: auto;
+  background: linear-gradient(90deg, #6366f1, #93c5fd);
 }
 
 .survival-axis-ends {
