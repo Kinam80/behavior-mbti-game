@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { SURVIVAL_ITEMS } from "./data/survival/items";
 
 /**
  * 🎒 태린's 서바이벌 MBTI 실제 클릭 흐름.
@@ -150,5 +151,13 @@ describe("태린's 서바이벌 MBTI 흐름", () => {
     // 다시 누르면 선택이 풀린다
     click("손전등");
     expect(findButton("물건 3개를 골라 주세요").disabled).toBe(true);
+  });
+
+  it("랜덤 지역으로도 시작할 수 있다", () => {
+    act(() => root.render(<App />));
+    click("서바이벌 MBTI");
+    click("랜덤 지역으로 떠나기");
+    expect(container.textContent).toContain("가방을 챙겨요");
+    expect(container.querySelectorAll(".survival-item").length).toBe(SURVIVAL_ITEMS.length);
   });
 });
