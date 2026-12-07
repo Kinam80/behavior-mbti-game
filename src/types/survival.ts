@@ -81,8 +81,10 @@ export interface SurvivalBreakdown {
   letter: MbtiAxis;
   plusLabel: string;
   minusLabel: string;
-  /** 왼쪽 쪽이 얼마나 우세한지 50~100 */
+  /** 앞 글자 쪽 비율(0~100, 50이 반반) */
   plusPercent: number;
+  /** 가운데에서 뻗는 길이(0~50). 네 축 중 가장 센 축이 50 */
+  strength: number;
   /** 아이 말로 풀어 쓴 한 줄 */
   kidLine: string;
 }

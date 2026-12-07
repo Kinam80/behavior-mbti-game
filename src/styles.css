@@ -5329,16 +5329,29 @@ button.picker-card:focus-visible,
   background: rgba(255, 255, 255, 0.1);
 }
 
+.survival-axis-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
 .survival-axis-fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  top: 0;
+  bottom: 0;
+  left: 50%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #86efac, #34d399);
+  background: linear-gradient(90deg, #34d399, #86efac);
 }
 
 .survival-axis-bar.is-right .survival-axis-fill {
-  inset: 0 0 0 auto;
-  background: linear-gradient(270deg, #93c5fd, #6366f1);
+  left: auto;
+  right: 50%;
+  background: linear-gradient(270deg, #6366f1, #93c5fd);
 }
 
 .survival-axis-ends {

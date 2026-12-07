@@ -129,7 +129,8 @@ describe("태린's 서바이벌 MBTI 흐름", () => {
     const fills = Array.from(container.querySelectorAll<HTMLElement>(".survival-axis-fill"));
     expect(fills).toHaveLength(4);
     for (const fill of fills) {
-      expect(parseInt(fill.style.width, 10)).toBeGreaterThanOrEqual(50);
+      expect(parseInt(fill.style.width, 10)).toBeGreaterThanOrEqual(6);
+      expect(parseInt(fill.style.width, 10)).toBeLessThanOrEqual(50);
     }
   });
 

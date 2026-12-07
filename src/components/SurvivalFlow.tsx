@@ -567,7 +567,6 @@ function ResultStep({
         <ul className="survival-axes">
           {result.breakdown.map((axis) => {
             const plusWins = axis.letter === axis.plusLetter;
-            const plusShare = plusWins ? axis.plusPercent : 100 - axis.plusPercent;
             return (
               <li key={axis.key} className="survival-axis">
                 <div className="survival-axis-top">
@@ -577,9 +576,9 @@ function ResultStep({
                 <div
                   className={`survival-axis-bar${plusWins ? "" : " is-right"}`}
                   role="img"
-                  aria-label={`${axis.plusLabel} ${plusShare}%, ${axis.minusLabel} ${100 - plusShare}%`}
+                  aria-label={`${axis.plusLabel} ${axis.plusPercent}%, ${axis.minusLabel} ${100 - axis.plusPercent}%`}
                 >
-                  <span className="survival-axis-fill" style={{ width: `${axis.plusPercent}%` }} />
+                  <span className="survival-axis-fill" style={{ width: `${axis.strength}%` }} />
                 </div>
                 <div className="survival-axis-ends">
                   <span>{axis.plusLabel}</span>

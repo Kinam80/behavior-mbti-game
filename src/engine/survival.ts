@@ -268,17 +268,18 @@ export function buildBreakdown(
   axes: SurvivalAxes,
   winners: Partial<Record<SurvivalAxisKey, MbtiAxis>> = {},
 ): SurvivalBreakdown[] {
-  return (Object.keys(BREAKDOWN_COPY) as SurvivalAxisKey[]).map((key) => {
+  const keys = Object.keys(BREAKDOWN_COPY) as SurvivalAxisKey[];
+  // 네 축 중 가장 크게 기운 축을 가득 찬 막대로 두고 나머지를 비율로 보여 줍니다.
+  const maxAbs = Math.max(1, ...keys.map((key) => Math.abs(axes[key])));
+  return keys.map((key) => {
     const copy = BREAKDOWN_COPY[key];
     const score = axes[key];
     const plus = Math.max(0, score);
     const minus = Math.max(0, -score);
-    const total = plus + minus;
     // 결과 코드(computeMbti)의 승자와 반드시 같은 글자를 보여 줍니다.
     const letter = winners[key] ?? (score > 0 ? copy.plusLetter : copy.minusLetter);
     const plusWins = letter === copy.plusLetter;
-    const winnerScore = plusWins ? plus : minus;
-    const plusPercent = total === 0 ? 50 : Math.round((winnerScore / total) * 100);
+    const plusPercent = Math.round(50 + (score / maxAbs) * 50);
     return {
       key,
       plusLetter: copy.plusLetter,
@@ -288,7 +289,9 @@ export function buildBreakdown(
       letter,
       plusLabel: copy.plusLabel,
       minusLabel: copy.minusLabel,
-      plusPercent: Math.max(50, Math.min(100, plusPercent)),
+      plusPercent: Math.max(0, Math.min(100, plusPercent)),
+      // 0점이어도 결과 글자 쪽에 아주 작은 막대를 남겨, 빈 그래프로 보이지 않게 한다.
+      strength: Math.max(6, Math.round((Math.abs(score) / maxAbs) * 50)),
       kidLine: plusWins ? copy.plusKid : copy.minusKid,
     };
   });

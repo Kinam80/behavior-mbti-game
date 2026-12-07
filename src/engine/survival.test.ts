@@ -170,17 +170,32 @@ describe("결과 계산", () => {
     expect(result.mbti).toBe("INTJ");
   });
 
-  it("막대는 코드 글자와 같은 쪽을 채운다", () => {
+  it("막대는 코드 글자와 같은 쪽에서, 가장 센 축을 기준으로 뻗는다", () => {
     const breakdown = buildBreakdown({ E_I: -3, S_N: 0, T_F: 2, J_P: 0 }, {
       E_I: "I",
       S_N: "N",
       T_F: "T",
       J_P: "J",
     });
+    // I 쪽 3점 = 이번 판 최대 → 막대 절반을 가득 채운다.
     expect(breakdown[0].letter).toBe("I");
-    expect(breakdown[0].plusPercent).toBe(100);
+    expect(breakdown[0].strength).toBe(50);
+    expect(breakdown[0].plusPercent).toBe(0);
+    // 아무 쪽도 움직이지 않은 축은 최소 막대(6)와 반반.
+    expect(breakdown[1].strength).toBe(6);
     expect(breakdown[1].plusPercent).toBe(50);
-    expect(breakdown[2].plusPercent).toBe(100);
+    // T 쪽 2점은 최대의 2/3 → 33
+    expect(breakdown[2].strength).toBe(33);
+    expect(breakdown[2].plusPercent).toBe(83);
+  });
+
+  it("막대 길이는 항상 0~50 이고 가장 센 축이 50 이다", () => {
+    const breakdown = buildBreakdown({ E_I: 2, S_N: -1, T_F: 0, J_P: 1 });
+    for (const axis of breakdown) {
+      expect(axis.strength).toBeGreaterThanOrEqual(6);
+      expect(axis.strength).toBeLessThanOrEqual(50);
+    }
+    expect(breakdown[0].strength).toBe(50);
   });
 
   it("쓴 물건은 중복 없이 모으고 라운드 이야기를 남긴다", () => {
