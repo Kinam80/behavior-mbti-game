@@ -69,7 +69,9 @@ function draw<T extends AxisQuestion>(
   }
 
   const picked = result.items.map((question) => question.id);
-  const cap = Math.max(pool.length - picked.length, picked.length);
+  // 기록은 "최근 세 판"만 남깁니다. 은행을 다 비울 때까지 기다리면 마지막 몇 판이
+  // 남은 문항 몇 개로만 돌아가 그림과 내용이 반복되기 때문입니다.
+  const cap = picked.length * 3;
   saveDrawn(mode, { ids: [...base, ...picked].slice(-cap), last: picked }, storage);
 
   return result.items;

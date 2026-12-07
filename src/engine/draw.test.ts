@@ -44,27 +44,32 @@ describe("축 균형 랜덤 출제", () => {
     expect(AXES.reduce((sum, axis) => sum + kids[axis], 0)).toBe(10);
   });
 
-  it("라이트·심층·어린이·MZ 모두 50판을 돌려도 매번 네 축이 모두 들어온다", () => {
+  it("같은 브라우저에서 50판을 이어 풀어도 매번 네 축이 모두 들어오고, 앞 판과 겹치지 않는다", () => {
     const modes = [
-      { name: "lite", pool: LITE_POOL, run: () => drawQuiz("lite", { storage: memoryStorage() }), perAxis: 2 },
-      { name: "deep", pool: DEEP_POOL, run: () => drawQuiz("deep", { storage: memoryStorage() }), perAxis: 3 },
-      { name: "kids", pool: KIDS_POOL, run: () => drawModeQuestions("kids", { storage: memoryStorage() }), perAxis: 2 },
-      { name: "mz", pool: MZ_POOL, run: () => drawModeQuestions("mz", { storage: memoryStorage() }), perAxis: 3 },
+      { name: "lite", run: (storage: StorageLike) => drawQuiz("lite", { storage }), perAxis: 2 },
+      { name: "deep", run: (storage: StorageLike) => drawQuiz("deep", { storage }), perAxis: 3 },
+      { name: "kids", run: (storage: StorageLike) => drawModeQuestions("kids", { storage }), perAxis: 2 },
+      { name: "mz", run: (storage: StorageLike) => drawModeQuestions("mz", { storage }), perAxis: 3 },
     ] as const;
 
     for (const mode of modes) {
+      const storage = memoryStorage();
+      let previous: string[] = [];
+
       for (let round = 0; round < 50; round += 1) {
-        const drawn = mode.run();
+        const drawn = mode.run(storage);
         expect(drawn).toHaveLength(DRAW_COUNTS[mode.name]);
 
         const ids = drawn.map((question) => question.id);
         expect(new Set(ids).size, `${mode.name} ${round}판 중복`).toBe(ids.length);
+        expect(ids.filter((id) => previous.includes(id)), `${mode.name} ${round}판 앞 판과 겹침`).toEqual([]);
 
         for (const axis of AXES) {
           const count = drawn.filter((question) => question.axis === axis).length;
           expect(count, `${mode.name} ${round}판 ${axis}`).toBeGreaterThanOrEqual(mode.perAxis);
         }
         expect(new Set(drawn.map((question) => question.scene)).size, `${mode.name} ${round}판 그림`).toBeGreaterThan(1);
+        previous = ids;
       }
     }
   });
