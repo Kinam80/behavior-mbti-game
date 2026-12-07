@@ -6,6 +6,7 @@ import { Landing } from "./components/Landing";
 import { MiniGameScreen } from "./components/MiniGameScreen";
 import { ModeGameScreen } from "./components/ModeGameScreen";
 import { ModeResultScreen } from "./components/ModeResultScreen";
+import { SurvivalFlow } from "./components/SurvivalFlow";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { ResultScreen } from "./components/ResultScreen";
 import { SiteFooter, SiteHeader } from "./components/SiteChrome";
@@ -60,6 +61,9 @@ export default function App() {
   const [challenge] = useState<SharedChallenge | null>(() => readChallengeFromLocation());
   const [shieldArmed, setShieldArmed] = useState(false);
   const [miniRun, setMiniRun] = useState<MiniRun | null>(null);
+
+  /** 🎒 태린's 서바이벌 MBTI */
+  const [survivalOpen, setSurvivalOpen] = useState(false);
 
   /** 어린이(kids)·MZ(mz) 테스트 세션 */
   const [modeSession, setModeSession] = useState<ModeSession | null>(null);
@@ -219,6 +223,10 @@ export default function App() {
     if (route === "privacy") return <PrivacyPage />;
     if (route === "contact") return <ContactPage />;
 
+    if (survivalOpen) {
+      return <SurvivalFlow onExit={() => setSurvivalOpen(false)} />;
+    }
+
     if (modeSession) {
       if (modeSession.phase === "result") {
         return (
@@ -244,7 +252,9 @@ export default function App() {
         <Landing
           onStart={handleStart}
           onStartMode={handleStartMode}
+          onStartSurvival={() => setSurvivalOpen(true)}
           highlight={route === "kids" || route === "mz" ? route : null}
+          survivalHighlight={route === "survival"}
           challenge={challenge}
         />
       );

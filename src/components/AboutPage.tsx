@@ -53,7 +53,15 @@ export function AboutPage() {
           <li>
             <strong>성향 결단 챌린지</strong> · 결과를 본 뒤 6초×5라운드로 직감을 확인하는 미니게임
           </li>
+          <li>
+            <strong>🎒 태린&rsquo;s 서바이벌 MBTI</strong> · 6개 지역에서 물건 3개를 골라 3개의 위기를
+            서술형으로 넘기는 어린이용 모드. AI가 풀이를 읽고 칭찬과 성향 점수를 알려 줍니다.
+          </li>
         </ul>
+        <p>
+          사이트에는 이 밖에 어린이·초등 동물 테스트(10문항)와 MZ 일상·센스 테스트(12문항)가
+          있습니다. 모두 무료이고 회원가입이 없습니다.
+        </p>
       </section>
 
       <section className="page-section" id="about-how">

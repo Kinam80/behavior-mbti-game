@@ -8,8 +8,12 @@ interface LandingProps {
   onStart: (mode: StartMode) => void;
   /** 어린이(kids)·MZ(mz) 테스트 시작 */
   onStartMode?: (mode: ModeKey) => void;
+  /** 🎒 태린's 서바이벌 MBTI 시작 */
+  onStartSurvival?: () => void;
   /** #/kids · #/mz 로 들어왔을 때 해당 카드를 눈에 띄게 */
   highlight?: ModeKey | null;
+  /** #/survival 로 들어왔을 때 서바이벌 카드 강조 */
+  survivalHighlight?: boolean;
   challenge?: SharedChallenge | null;
 }
 
@@ -28,11 +32,11 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
   },
   {
     q: "결과가 저장되나요? 회원가입이 필요한가요?",
-    a: "회원가입과 로그인이 없습니다. 테스트 선택과 결과는 서버로 전송되지 않고 브라우저 안에서만 계산됩니다. 챌린지 최고 기록과 도전 횟수만 브라우저 저장소(localStorage)에 남습니다.",
+    a: "회원가입과 로그인이 없습니다. 정밀·어린이·MZ 테스트의 선택과 결과는 서버로 전송되지 않고 브라우저 안에서만 계산됩니다. 서바이벌 MBTI만 서술형 풀이를 채점을 위해 서버로 보내며, 저장하지는 않습니다(자세한 내용은 개인정보처리방침 1-1). 최고 기록과 도전 횟수는 브라우저 저장소(localStorage)에만 남습니다.",
   },
   {
     q: "개인정보를 수집하나요?",
-    a: "이름, 이메일, 전화번호, 위치 등 개인을 식별하는 정보를 수집하지 않습니다. 광고가 켜진 경우 Google AdSense가 쿠키를 사용할 수 있으며, 자세한 내용은 개인정보처리방침에 정리해 두었습니다.",
+    a: "이름, 이메일, 전화번호, 위치 등 개인을 식별하는 정보를 수집하지 않습니다. 서바이벌 MBTI의 서술형 풀이는 채점을 위해서만 서버로 전달되고 저장하지 않습니다. 광고가 켜진 경우 Google AdSense가 쿠키를 사용할 수 있으며, 자세한 내용은 개인정보처리방침에 정리해 두었습니다.",
   },
   {
     q: "같은 문제가 또 나오나요?",
@@ -51,12 +55,23 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
     a: "글을 읽을 수 있는 초등학생이라면 바로 할 수 있습니다. 학교·쉬는 시간·급식·친구·놀이처럼 아이 눈높이 문항 80개 중 매번 10개를 뽑아 짧은 보기 3개씩 보여 주고, 결과는 영어 알파벳 대신 16종 동물 캐릭터와 칭찬으로 나옵니다. 부모님과 함께 봐도 좋습니다.",
   },
   {
+    q: "태린's 서바이벌 MBTI는 어떻게 하나요?",
+    a: "아마존·북극·화산 등 6개 지역 중 하나를 고르고, 30가지 물건 중 3개를 가방에 넣어요. 3개의 위기마다 쓸 물건을 톡 누르고 '이 물건으로 어떻게 해결할까?'를 1~2줄 적으면, AI 선생님이 칭찬과 함께 성향 점수를 알려 줘요. 3라운드가 끝나면 16가지 동물 별명 결과와 내가 쓴 물건 활용 분석을 볼 수 있어요. 서술형이라 정답은 없고, 짧게 적어도 괜찮아요.",
+  },
+  {
     q: "MZ 일상·센스 테스트는 정밀 테스트와 무엇이 다른가요?",
     a: "정밀 테스트는 상황 속 자원 선택으로 MBTI와 심층 코드를 계산합니다. MZ 센스 테스트는 단톡방·약속 취소·카페 자리·썸처럼 요즘 일상 80문항 중 매번 12개를 가볍게 고르고, 결과는 '기분 좋은 칭찬 + 유쾌한 팩폭 한 꼬집'으로 읽는 재미에 맞췄습니다. 계산 방식은 같은 MBTI 4축입니다.",
   },
 ];
 
-export function Landing({ onStart, onStartMode, highlight = null, challenge = null }: LandingProps) {
+export function Landing({
+  onStart,
+  onStartMode,
+  onStartSurvival,
+  highlight = null,
+  survivalHighlight = false,
+  challenge = null,
+}: LandingProps) {
   const types = Object.keys(MBTI_PROFILES);
 
   return (
@@ -78,7 +93,7 @@ export function Landing({ onStart, onStartMode, highlight = null, challenge = nu
           <ul className="hero-facts" aria-label="이용 요약">
             <li>회원가입 없음</li>
             <li>무료</li>
-            <li>테스트 3종</li>
+            <li>테스트 4종</li>
             <li>라이트 1~2분 · 심층 약 3분</li>
           </ul>
 
@@ -114,7 +129,7 @@ export function Landing({ onStart, onStartMode, highlight = null, challenge = nu
             <div className="picker-head">
               <h2 className="picker-title">오늘 끌리는 테스트로 시작해요</h2>
               <p className="picker-sub">
-                정밀 분석부터 어린이 동물, MZ 센스까지 — 셋 다 무료이고 회원가입이 없어요.
+                정밀 분석부터 어린이 동물, 태린's 서바이벌, MZ 센스까지 — 모두 무료이고 회원가입이 없어요.
               </p>
             </div>
 
@@ -165,6 +180,26 @@ export function Landing({ onStart, onStartMode, highlight = null, challenge = nu
                 </span>
                 <span className="picker-meta">10문항 · 약 1분</span>
                 <span className="picker-cta">동물 친구 만나러 가기 →</span>
+              </button>
+
+              <button
+                className={`picker-card picker-card--survival${
+                  survivalHighlight ? " is-highlight" : ""
+                }`}
+                type="button"
+                onClick={() => onStartSurvival?.()}
+              >
+                <span className="picker-badge">Made by 태린 · 서술형 탈출 게임</span>
+                <span className="picker-emoji" aria-hidden="true">
+                  🎒
+                </span>
+                <span className="picker-name">태린&apos;s 서바이벌 MBTI</span>
+                <span className="picker-desc">
+                  아마존·북극·화산에서 물건 3개로 위기를 넘겨라! 내가 쓴 방법을 AI 선생님이
+                  읽고 칭찬해 줘요.
+                </span>
+                <span className="picker-meta">3라운드 · 서술형 · 약 2분</span>
+                <span className="picker-cta">서바이벌 떠나기 →</span>
               </button>
 
               <button

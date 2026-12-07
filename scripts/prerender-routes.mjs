@@ -39,6 +39,12 @@ const PAGES = [
       "단톡방·약속 취소·카페 자리·썸까지, 요즘 일상 12문항으로 보는 MZ 일상·센스 테스트. 기분 좋은 칭찬과 유쾌한 팩폭 한 꼬집이 담긴 16종 결과를 친구에게 공유해 보세요. 무료.",
   },
   {
+    route: "survival",
+    title: "🎒 태린's 서바이벌 MBTI | Behavior Code",
+    description:
+      "아마존 정글·북극 얼음섬·화산 지대 등 6개 지역에서 물건 3개를 골라 3개의 위기를 넘기는 초등학생 서술형 MBTI. 내가 쓴 방법을 AI 선생님이 읽고 칭찬해 주는 태린's 서바이벌 MBTI. 무료, 회원가입 없음.",
+  },
+  {
     route: "about",
     title: "사이트 소개 · 이용안내 | Behavior Code",
     description:

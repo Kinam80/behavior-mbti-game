@@ -8,12 +8,13 @@ import { useEffect, useState } from "react";
  *  - `#/` 또는 빈 해시 → 게임(홈)
  *  - `#/kids` → 어린이·초등 동물 테스트 입구
  *  - `#/mz` → MZ 일상·센스 테스트 입구
+ *  - `#/survival` → 🎒 태린's 서바이벌 MBTI 입구
  *  - `#/about` → 사이트 소개 / 이용안내
  *  - `#/privacy` → 개인정보처리방침
  *  - `#/contact` → 문의 안내
  */
 
-export const ROUTES = ["home", "kids", "mz", "about", "privacy", "contact"] as const;
+export const ROUTES = ["home", "kids", "mz", "survival", "about", "privacy", "contact"] as const;
 export type Route = (typeof ROUTES)[number];
 
 const ALIASES: Record<string, Route> = {
@@ -28,6 +29,9 @@ const ALIASES: Record<string, Route> = {
   mz: "mz",
   sense: "mz",
   daily: "mz",
+  survival: "survival",
+  survive: "survival",
+  taerin: "survival",
   about: "about",
   guide: "about",
   intro: "about",
@@ -76,6 +80,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   home: "행동으로 읽는 성향 코드 · Behavior MBTI",
   kids: "어린이·초등 동물 테스트 | Behavior Code",
   mz: "MZ 일상·센스 테스트 | Behavior Code",
+  survival: "🎒 태린's 서바이벌 MBTI | Behavior Code",
   about: "사이트 소개 · 이용안내 | Behavior Code",
   privacy: "개인정보처리방침 | Behavior Code",
   contact: "문의 안내 | Behavior Code",
@@ -85,6 +90,8 @@ export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
   home: "설문 대신 상황 속 선택으로 MBTI 16유형과 LG·UT·ST·AN 심층 성향 코드를 읽는 무료 웹게임. 라이트 1~2분, 심층 약 3분, 어린이 동물 테스트, MZ 센스 테스트까지.",
   kids: "초등학생도 1초 만에 즐기는 어린이·초등 동물 테스트. 학교·쉬는 시간·급식·친구 상황 80문항 중 매번 10문항으로 16종 귀여운 동물 캐릭터와 칭찬 가득한 결과를 만나 보세요. 무료, 회원가입 없음.",
   mz: "단톡방·약속 취소·카페 자리·썸까지, 요즘 일상 80문항 중 매번 12문항으로 보는 MZ 일상·센스 테스트. 기분 좋은 칭찬과 유쾌한 팩폭 한 꼬집이 담긴 16종 결과를 친구에게 공유해 보세요. 무료.",
+  survival:
+    "아마존 정글·북극 얼음섬·화산 지대 등 6개 지역에서 물건 3개를 골라 3개의 위기를 넘기는 초등학생 서술형 MBTI. 내가 쓴 방법을 AI 선생님이 읽고 칭찬해 주는 태린's 서바이벌 MBTI. 무료, 회원가입 없음.",
   about:
     "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
   privacy:

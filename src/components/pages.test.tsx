@@ -68,7 +68,7 @@ describe("개인정보처리방침", () => {
   });
 
   it("문의·권리 행사 경로가 운영자 이메일로 연결된다", () => {
-    expect(text).toContain("2026년 12월 5일");
+    expect(text).toContain("2026년 12월 7일");
     expect(html).toContain('href="#/contact"');
     expect(html).toContain('href="mailto:hancum2@gmail.com"');
     expect(text).toContain("개인정보 문의");
