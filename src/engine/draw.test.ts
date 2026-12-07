@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEEP_POOL, LITE_POOL } from "../data/pool/quizPool";
-import { KIDS_POOL, MZ_POOL } from "../data/pool/modePool";
+import { LITE_POOL } from "../data/pool/quizPool";
 import type { StorageLike } from "../lib/storage";
 import { DRAW_COUNTS, deepSlots, drawModeQuestions, drawQuiz, kidsSlots, LITE_SLOTS } from "./draw";
 import { sampleByAxis, shuffle } from "./sampler";
