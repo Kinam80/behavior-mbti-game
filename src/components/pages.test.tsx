@@ -24,7 +24,7 @@ describe("사이트 소개 · 이용안내", () => {
     expect(text).toContain("심층 모드");
     expect(text).toContain("약 1~2분");
     expect(text).toContain("약 3분");
-    expect(text).toContain("15개 상황");
+    expect(text).toContain("15문항");
     expect(text).toContain("이용 방법");
     expect(text).toContain("정답이 없습니다");
   });

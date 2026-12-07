@@ -59,6 +59,8 @@ export interface ModeScenario {
   headline: string;
   /** 장면 속 인물의 한마디 */
   bubble: string;
+  /** 상황 카드 아래 한 줄 단서 (없으면 그리지 않습니다) */
+  clue?: string;
   choices: ModeChoice[];
 }
 

@@ -118,7 +118,11 @@ describe("화면 렌더링", () => {
     expect(html).toContain('viewBox="0 0 320 180"');
     // 한 줄 캡션만 보이고, 예전의 긴 문단은 화면에 없다
     expect(html).toContain(scenario.headline);
-    expect(html).not.toContain(scenario.prompt.slice(0, 12));
+    expect(html).toContain(scenario.clue!);
+    // 자료용 상세 설명(prompt)은 화면에 그리지 않는다
+    if (scenario.prompt !== scenario.clue) {
+      expect(html).not.toContain(scenario.prompt.slice(0, 12));
+    }
 
     // 선택지는 짧은 그림 버튼 + 전체 문장 aria-label
     for (const choice of scenario.choices) {
@@ -177,7 +181,7 @@ describe("화면 렌더링", () => {
     expect(html).toContain("지금 도전 시작");
     expect(html).toContain("기록 보호막 준비");
     expect(html).toContain("심층 모드로 이어서 정밀 분석하기");
-    expect(html).toContain("7상황 추가");
+    expect(html).toContain("15문항 추가");
     expect(html).toContain("결과 문구 복사");
     expect(html).toContain("도전장 링크 복사");
     // 승인 전/목업 모드에서는 빈 광고 박스를 남기지 않는다

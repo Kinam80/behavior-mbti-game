@@ -52,7 +52,7 @@ describe("시나리오 데이터", () => {
       for (const choice of scenario.choices) {
         expect(choice.label.length).toBeGreaterThan(8);
         expect(choice.microFeedback.length).toBeGreaterThan(4);
-        expect(choice.evidenceTag.length).toBeGreaterThan(10);
+        expect(choice.evidenceTag!.length).toBeGreaterThan(10);
         expect(Object.keys(choice.deepDelta).length).toBeGreaterThan(0);
         expect(Object.keys(choice.mbtiDelta).length).toBeGreaterThan(0);
 

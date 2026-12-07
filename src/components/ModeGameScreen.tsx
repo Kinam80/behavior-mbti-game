@@ -113,6 +113,7 @@ export function ModeGameScreen({
           <div className="scene-caption">
             <h2 className="scene-headline">{scenario.headline}</h2>
             <p className="scene-bubble">{scenario.bubble}</p>
+            {scenario.clue ? <p className="scene-clue">{scenario.clue}</p> : null}
           </div>
         </main>
 

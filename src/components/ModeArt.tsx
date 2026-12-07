@@ -895,6 +895,9 @@ const SCENES: Record<ModeSceneId, () => ReactElement> = {
   "mz-early": SceneMzEarly,
 };
 
+/** 실제로 그림이 있는 장면 키 목록 (문제 은행이 빈 그림을 가리키지 않는지 검사할 때 씁니다) */
+export const MODE_SCENE_IDS = Object.keys(SCENES) as ModeSceneId[];
+
 const THEMES: Record<ModeSceneId, { top: string; bottom: string; glow: string; ground?: string }> = {
   "kids-recess": { top: "#8fd6ff", bottom: "#c8f0d6", glow: "#fff3b0" },
   "kids-lunch": { top: "#5d6a94", bottom: "#3d4868", glow: "#ffd9a0" },

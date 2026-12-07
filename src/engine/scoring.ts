@@ -6,14 +6,15 @@ import type {
   DeepCodeResult,
   GameResult,
   MbtiAxis,
+  MbtiPairKey,
   StageLevel,
 } from "../types/game";
+
+export type { MbtiPairKey };
 
 /* ------------------------------------------------------------------ *
  * MBTI
  * ------------------------------------------------------------------ */
-
-export type MbtiPairKey = "EI" | "SN" | "TF" | "JP";
 
 export const MBTI_PAIRS: ReadonlyArray<{
   pair: MbtiPairKey;
@@ -242,7 +243,8 @@ export function computeDeepResults(answers: AnswerLog[]): DeepCodeResult[] {
  * ------------------------------------------------------------------ */
 
 export function formatEvidence(answer: AnswerLog, code: DeepCode, delta: number): string {
-  return `${answer.round}번 상황 · 「${answer.choice.label}」를 선택 — ${answer.choice.evidenceTag} (${code} +${delta})`;
+  const note = answer.choice.evidenceTag ? ` — ${answer.choice.evidenceTag}` : "";
+  return `${answer.round}번 상황 · 「${answer.choice.label}」를 선택${note} (${code} +${delta})`;
 }
 
 /**

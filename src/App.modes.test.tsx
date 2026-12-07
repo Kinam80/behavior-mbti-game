@@ -119,6 +119,7 @@ describe("어린이·MZ 테스트 앱 흐름", () => {
     act(() => root.render(<App />));
     click("가볍게 시작하기");
     expect(container.textContent).toContain("라이트 모드");
-    expect(container.querySelector('[data-scene="server-night"]')).not.toBeNull();
+    expect(container.querySelector("[data-scene]")).not.toBeNull();
+    expect(container.querySelector(".hud-count")?.textContent).toContain("1 / 8");
   });
 });

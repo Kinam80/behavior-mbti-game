@@ -924,6 +924,9 @@ const SCENES: Record<SceneId, () => ReactElement> = {
   quiz: SceneQuiz,
 };
 
+/** 실제로 그림이 있는 장면 키 목록 (문제 은행이 빈 그림을 가리키지 않는지 검사할 때 씁니다) */
+export const SCENE_IDS = Object.keys(SCENES) as SceneId[];
+
 const THEMES: Record<SceneId, { top: string; bottom: string; glow: string }> = {
   "server-night": { top: "#111a36", bottom: "#0a0f22", glow: "#2b3f78" },
   "waiting-mail": { top: "#141b3a", bottom: "#0b1024", glow: "#3a2f68" },

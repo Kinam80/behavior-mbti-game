@@ -1,7 +1,7 @@
 import { KIDS_ANIMALS } from "../data/kidsAnimals";
-import { KIDS_SCENARIOS } from "../data/kidsScenarios";
 import { MZ_PROFILES } from "../data/mzProfiles";
-import { MZ_SCENARIOS } from "../data/mzScenarios";
+import type { ModeQuestion } from "../data/pool/authoring";
+import { MODE_POOLS } from "../data/pool/modePool";
 import type {
   ModeAnswer,
   ModeKey,
@@ -10,15 +10,18 @@ import type {
   ModeScenario,
 } from "../types/modeTest";
 import { computeMbti } from "./scoring";
+import { drawModeQuestions } from "./draw";
 
 /**
  * 어린이(kids)·MZ(mz) 테스트의 진행과 결과 계산.
+ *
+ * 문항은 매번 문제 은행에서 축 균형으로 새로 뽑습니다(어린이 10 · MZ 12).
  * MBTI 4축은 기존 정밀 테스트와 같은 계산기(computeMbti)를 씁니다.
  */
 
-export const MODE_SCENARIOS: Record<ModeKey, ModeScenario[]> = {
-  kids: KIDS_SCENARIOS,
-  mz: MZ_SCENARIOS,
+export const MODE_POOLS_BY_KEY: Record<ModeKey, ModeQuestion[]> = {
+  kids: MODE_POOLS.kids,
+  mz: MODE_POOLS.mz,
 };
 
 export const MODE_PROFILES: Record<ModeKey, Record<string, ModeProfile>> = {
@@ -31,18 +34,26 @@ export type ModePhase = "playing" | "result";
 export interface ModeSession {
   mode: ModeKey;
   phase: ModePhase;
+  /** 이번 판에 낼 문항 (뽑힌 순서) */
+  sequence: ModeScenario[];
   /** 지금까지 답한 수 = 다음 문제의 번호 */
   answered: number;
   answers: ModeAnswer[];
 }
 
-export function createModeSession(mode: ModeKey): ModeSession {
-  return { mode, phase: "playing", answered: 0, answers: [] };
+export function createModeSession(mode: ModeKey, sequence?: ModeScenario[]): ModeSession {
+  return {
+    mode,
+    phase: "playing",
+    sequence: sequence ?? drawModeQuestions(mode),
+    answered: 0,
+    answers: [],
+  };
 }
 
 export function currentModeScenario(session: ModeSession): ModeScenario | null {
   if (session.phase !== "playing") return null;
-  return MODE_SCENARIOS[session.mode][session.answered] ?? null;
+  return session.sequence[session.answered] ?? null;
 }
 
 export function modeProgress(session: ModeSession): {
@@ -50,7 +61,7 @@ export function modeProgress(session: ModeSession): {
   total: number;
   ratio: number;
 } {
-  const total = MODE_SCENARIOS[session.mode].length;
+  const total = session.sequence.length;
   const answered = session.answers.length;
   return { current: Math.min(answered + 1, total), total, ratio: total === 0 ? 0 : answered / total };
 }
@@ -65,13 +76,12 @@ export function answerModeChoice(session: ModeSession, choiceId: string): ModeSe
     ...session.answers,
     { round: session.answers.length + 1, scenario, choice },
   ];
-  const total = MODE_SCENARIOS[session.mode].length;
 
   return {
     ...session,
     answers,
     answered: answers.length,
-    phase: answers.length >= total ? "result" : "playing",
+    phase: answers.length >= session.sequence.length ? "result" : "playing",
   };
 }
 

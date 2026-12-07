@@ -12,6 +12,16 @@ import { Landing } from "./Landing";
 import { ModeGameScreen } from "./ModeGameScreen";
 import { ModeResultScreen } from "./ModeResultScreen";
 
+/** renderToStaticMarkup 은 따옴표를 &#x27; 로 바꿔 두므로, 비교 전에 되돌립니다. */
+function plain(html: string): string {
+  return html
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+}
+
 function playAll(mode: ModeKey, pick = 0): ModeSession {
   let session = createModeSession(mode);
   let guard = 0;
@@ -93,7 +103,7 @@ describe("어린이·MZ 테스트 화면", () => {
   it("어린이 결과는 동물 이름·칭찬 3줄·찰떡 짝꿍·자랑 버튼이 보인다", () => {
     const finished = playAll("kids");
     const result = buildModeResult(finished);
-    const html = renderToStaticMarkup(<ModeResultScreen result={result} onRestart={() => {}} />);
+    const html = plain(renderToStaticMarkup(<ModeResultScreen result={result} onRestart={() => {}} />));
 
     expect(html).toContain("🐣 어린이 동물 테스트 결과");
     expect(html).toContain(result.profile.name);
@@ -117,7 +127,7 @@ describe("어린이·MZ 테스트 화면", () => {
   it("MZ 결과는 칭찬·팩폭 한 꼬집·찰떡/환장 궁합·공유 버튼이 보인다", () => {
     const finished = playAll("mz", 1);
     const result = buildModeResult(finished);
-    const html = renderToStaticMarkup(<ModeResultScreen result={result} onRestart={() => {}} />);
+    const html = plain(renderToStaticMarkup(<ModeResultScreen result={result} onRestart={() => {}} />));
 
     expect(html).toContain("⚡ MZ 센스 테스트 결과");
     expect(html).toContain(result.profile.name);

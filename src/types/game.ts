@@ -8,6 +8,9 @@
 
 export type MbtiAxis = "E" | "I" | "S" | "N" | "T" | "F" | "J" | "P";
 
+/** MBTI 네 축(EI·SN·TF·JP). 문제 은행에서 축 균형 출제의 기준입니다. */
+export type MbtiPairKey = "EI" | "SN" | "TF" | "JP";
+
 export type DeepCode = "LG" | "UT" | "ST" | "AN";
 
 /**
@@ -92,8 +95,8 @@ export interface ChoiceOption {
   microFeedback: string;
   mbtiDelta: Partial<Record<MbtiAxis, number>>;
   deepDelta: Partial<Record<DeepCode, number>>;
-  /** 결과 리포트에 쓸 행동 근거 문구 */
-  evidenceTag: string;
+  /** 결과 리포트에 쓸 행동 근거 문구 (없으면 선택 문장으로 대신합니다) */
+  evidenceTag?: string;
   /** (표시용 확장) 선택 직후 HUD 게이지 변화 */
   resourceDelta?: { energy?: number; trust?: number };
 }

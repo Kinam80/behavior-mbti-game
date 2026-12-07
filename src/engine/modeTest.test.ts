@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KIDS_POOL, MZ_POOL } from "../data/pool/modePool";
 import {
   answerModeChoice,
   buildModeResult,
@@ -10,13 +11,27 @@ import {
   profileFor,
   type ModeSession,
 } from "./modeTest";
-import { KIDS_SCENARIOS } from "../data/kidsScenarios";
-import { MZ_SCENARIOS } from "../data/mzScenarios";
-import type { MbtiAxis } from "../types/game";
-import type { ModeKey } from "../types/modeTest";
+import type { MbtiAxis, MbtiPairKey } from "../types/game";
+import type { ModeKey, ModeScenario } from "../types/modeTest";
+
+/** 축마다 정해진 수만큼 문제 은행 앞에서부터 꺼내, 매번 같은 순서로 진행합니다. */
+function fixedSequence(mode: ModeKey, slots: Record<MbtiPairKey, number>): ModeScenario[] {
+  const pool = mode === "kids" ? KIDS_POOL : MZ_POOL;
+  const sequence: ModeScenario[] = [];
+  for (const pair of ["EI", "SN", "TF", "JP"] as MbtiPairKey[]) {
+    sequence.push(...pool.filter((question) => question.axis === pair).slice(0, slots[pair]));
+  }
+  return sequence;
+}
+
+const KIDS_SLOTS: Record<MbtiPairKey, number> = { EI: 3, SN: 3, TF: 2, JP: 2 };
+const MZ_SLOTS: Record<MbtiPairKey, number> = { EI: 3, SN: 3, TF: 3, JP: 3 };
 
 function playAll(mode: ModeKey, pick = 0): ModeSession {
-  let session = createModeSession(mode);
+  let session = createModeSession(
+    mode,
+    fixedSequence(mode, mode === "kids" ? KIDS_SLOTS : MZ_SLOTS),
+  );
   let guard = 0;
   while (session.phase === "playing" && guard < 40) {
     const scenario = currentModeScenario(session)!;
@@ -28,15 +43,16 @@ function playAll(mode: ModeKey, pick = 0): ModeSession {
 
 describe("어린이·MZ 테스트 진행", () => {
   it("세션은 첫 문제부터 시작하고 답할수록 진행률이 오른다", () => {
-    const session = createModeSession("kids");
+    const sequence = fixedSequence("kids", KIDS_SLOTS);
+    const session = createModeSession("kids", sequence);
     expect(session.phase).toBe("playing");
-    expect(modeProgress(session)).toEqual({ current: 1, total: KIDS_SCENARIOS.length, ratio: 0 });
+    expect(modeProgress(session)).toEqual({ current: 1, total: 10, ratio: 0 });
 
     const first = currentModeScenario(session)!;
     const next = answerModeChoice(session, first.choices[0].id);
     expect(next.answers).toHaveLength(1);
     expect(modeProgress(next).current).toBe(2);
-    expect(currentModeScenario(next)!.id).toBe(KIDS_SCENARIOS[1].id);
+    expect(currentModeScenario(next)!.id).toBe(sequence[1].id);
   });
 
   it("마지막 문항을 답하면 결과 단계가 된다", () => {
@@ -48,7 +64,7 @@ describe("어린이·MZ 테스트 진행", () => {
     }
   });
 
-  it("같은 선택을 하면 같은 결과가 나온다 (결정적)", () => {
+  it("같은 문제에 같은 선택을 하면 같은 결과가 나온다 (결정적)", () => {
     for (const mode of ["kids", "mz"] as const) {
       for (const pick of [0, 1, 2]) {
         const first = modeMbti(playAll(mode, pick).answers);
@@ -61,9 +77,9 @@ describe("어린이·MZ 테스트 진행", () => {
 
   it("두 모드 모두 네 축의 양쪽이 실제로 선택지에서 나온다", () => {
     for (const mode of ["kids", "mz"] as const) {
-      const scenarios = mode === "kids" ? KIDS_SCENARIOS : MZ_SCENARIOS;
+      const pool = mode === "kids" ? KIDS_POOL : MZ_POOL;
       const sides: Record<MbtiAxis, number> = { E: 0, I: 0, S: 0, N: 0, T: 0, F: 0, J: 0, P: 0 };
-      for (const scenario of scenarios) {
+      for (const scenario of pool) {
         for (const choice of scenario.choices) {
           for (const [axis, value] of Object.entries(choice.mbtiDelta)) {
             if ((value ?? 0) > 0) sides[axis as MbtiAxis] += value ?? 0;
@@ -91,7 +107,7 @@ describe("어린이·MZ 테스트 진행", () => {
   });
 
   it("모르는 보기 아이디는 아무것도 바꾸지 않는다", () => {
-    const session = createModeSession("kids");
+    const session = createModeSession("kids", fixedSequence("kids", KIDS_SLOTS));
     expect(answerModeChoice(session, "nope")).toBe(session);
   });
 

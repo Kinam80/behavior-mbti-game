@@ -68,18 +68,21 @@ describe("앱 흐름", () => {
     expect(container.textContent).toContain("행동으로 읽는");
 
     click("가볍게 시작하기");
-    expect(container.textContent).toContain("서버가 멈췄어요, 뭘 먼저 할까요?");
-    expect(container.querySelector('[data-scene="server-night"]')).not.toBeNull();
+    // 문제는 매번 축 균형으로 새로 뽑히므로, 어떤 문항이 나와도 화면 구조는 같아야 한다
+    expect(container.querySelector('[data-scene]')).not.toBeNull();
+    expect((container.querySelector(".scene-headline")?.textContent ?? "").length).toBeGreaterThan(6);
+    expect(container.querySelector(".hud-count")?.textContent).toContain("1 / 8");
 
     for (let round = 0; round < 8; round += 1) {
-      const before = container.querySelector(".scene-art")?.getAttribute("data-scene");
+      const before = container.querySelector(".scene-headline")?.textContent;
       clickSeed(".choice");
       // 누른 타일과 스플래시 피드백이 즉시 보인다
       expect(container.querySelector(".choice.is-picked")).not.toBeNull();
       expect(container.querySelector(".sparkle-layer")).not.toBeNull();
       advance(800);
       if (round < 7) {
-        expect(container.querySelector(".scene-art")?.getAttribute("data-scene")).not.toBe(before);
+        // 다음 문항으로 넘어가면 상황 문장이 바뀐다
+        expect(container.querySelector(".scene-headline")?.textContent).not.toBe(before);
       }
     }
 
