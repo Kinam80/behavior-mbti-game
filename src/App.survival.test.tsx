@@ -124,6 +124,13 @@ describe("태린's 서바이벌 MBTI 흐름", () => {
     expect(container.textContent).toContain("먼저 생각하는 늑대");
     // 라운드 3개가 모두 기록된다
     expect(container.querySelectorAll(".survival-round")).toHaveLength(3);
+
+    // 네 축 막대가 모두 채워진다(왼쪽·오른쪽 어느 쪽 승자든 폭 0 이 아니어야 함)
+    const fills = Array.from(container.querySelectorAll<HTMLElement>(".survival-axis-fill"));
+    expect(fills).toHaveLength(4);
+    for (const fill of fills) {
+      expect(parseInt(fill.style.width, 10)).toBeGreaterThanOrEqual(50);
+    }
   });
 
   it("물건을 3개 고르기 전에는 출발할 수 없다", () => {

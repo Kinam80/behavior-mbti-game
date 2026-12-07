@@ -565,28 +565,29 @@ function ResultStep({
       <div className="survival-card">
         <h2 className="survival-card-title">내 성향 네 가지</h2>
         <ul className="survival-axes">
-          {result.breakdown.map((axis) => (
-            <li key={axis.key} className="survival-axis">
-              <div className="survival-axis-top">
-                <span className="survival-axis-letter">{axis.letter}</span>
-                <span className="survival-axis-kid">{axis.kidLine}</span>
-              </div>
-              <div
-                className={`survival-axis-bar${axis.letter === axis.plusLetter ? "" : " is-right"}`}
-                role="img"
-                aria-label={`${axis.plusLabel} ${axis.plusPercent}%, ${axis.minusLabel} ${100 - axis.plusPercent}%`}
-              >
-                <span
-                  className="survival-axis-fill"
-                  style={{ width: `${axis.letter === axis.plusLetter ? axis.plusPercent : 100 - axis.plusPercent}%` }}
-                />
-              </div>
-              <div className="survival-axis-ends">
-                <span>{axis.plusLabel}</span>
-                <span>{axis.minusLabel}</span>
-              </div>
-            </li>
-          ))}
+          {result.breakdown.map((axis) => {
+            const plusWins = axis.letter === axis.plusLetter;
+            const plusShare = plusWins ? axis.plusPercent : 100 - axis.plusPercent;
+            return (
+              <li key={axis.key} className="survival-axis">
+                <div className="survival-axis-top">
+                  <span className="survival-axis-letter">{axis.letter}</span>
+                  <span className="survival-axis-kid">{axis.kidLine}</span>
+                </div>
+                <div
+                  className={`survival-axis-bar${plusWins ? "" : " is-right"}`}
+                  role="img"
+                  aria-label={`${axis.plusLabel} ${plusShare}%, ${axis.minusLabel} ${100 - plusShare}%`}
+                >
+                  <span className="survival-axis-fill" style={{ width: `${axis.plusPercent}%` }} />
+                </div>
+                <div className="survival-axis-ends">
+                  <span>{axis.plusLabel}</span>
+                  <span>{axis.minusLabel}</span>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </div>
 
