@@ -4,10 +4,10 @@ import { survivalProfile } from "../data/survival/profiles";
 import { situationsForMap } from "../data/survival/situations";
 import type { MbtiAxis } from "../types/game";
 import type {
+  SurvivalAnalysis,
   SurvivalAxes,
   SurvivalAxisKey,
   SurvivalBreakdown,
-  SurvivalEvaluation,
   SurvivalItem,
   SurvivalMap,
   SurvivalMapId,
@@ -15,7 +15,7 @@ import type {
   SurvivalRound,
   SurvivalSituation,
 } from "../types/survival";
-import { computeMbti, type MbtiAnswerLike } from "./scoring";
+import { computeMbti } from "./scoring";
 
 export const SURVIVAL_ROUNDS = 3;
 export const SURVIVAL_ITEM_COUNT = 3;
@@ -110,7 +110,7 @@ const KEYWORDS: Record<SurvivalAxisKey, { plus: string[]; minus: string[] }> = {
   },
   T_F: {
     plus: ["먼저", "순서", "계산", "효율", "확실", "방법", "판단", "정리", "빠르", "빨리", "안전하게"],
-    minus: ["걱정", "다칠", "다치", "무서", "친구가", "괜찮", "보호", "위로", "마음", "도와주", "울", "안아", "달래"],
+    minus: ["걱정", "다칠", "다치", "무서", "친구가", "괜찮", "보호", "위로", "마음", "도와주", "울었", "울고", "울어", "안아", "달래"],
   },
   J_P: {
     plus: ["일단", "바로", "그때", "아무거나", "즉석", "해보", "시도", "되는 대로", "그냥", "우선", "해볼"],
@@ -118,29 +118,12 @@ const KEYWORDS: Record<SurvivalAxisKey, { plus: string[]; minus: string[] }> = {
   },
 };
 
-const AXIS_PRAISE: Record<SurvivalAxisKey, { plus: string; minus: string }> = {
-  E_I: {
-    plus: "친구들과 힘을 모아 해결하는 마음이 정말 멋져요",
-    minus: "혼자서도 차분하게 방법을 찾아내는 힘이 있어요",
-  },
-  S_N: {
-    plus: "머릿속 상상으로 놀라운 새 방법을 만들어 냈어요",
-    minus: "눈앞의 물건을 실제로 써서 척척 해내는 센스가 좋아요",
-  },
-  T_F: {
-    plus: "빠르고 확실한 방법을 척척 찾아내는 똑똑함이 보여요",
-    minus: "친구가 다치지 않을까 먼저 걱정하는 따뜻한 마음이 보여요",
-  },
-  J_P: {
-    plus: "일단 해 보면서 답을 찾아가는 용감함이 멋져요",
-    minus: "미리 준비하고 차근차근 해내는 든든함이 있어요",
-  },
-};
+const AXIS_KEYS: readonly SurvivalAxisKey[] = ["E_I", "S_N", "T_F", "J_P"];
 
 export function keywordAxes(text: string): SurvivalAxes {
   const lowered = text.toLowerCase();
   const axes = emptyAxes();
-  for (const key of Object.keys(axes) as SurvivalAxisKey[]) {
+  for (const key of AXIS_KEYS) {
     let plus = 0;
     let minus = 0;
     for (const word of KEYWORDS[key].plus) plus += lowered.split(word.toLowerCase()).length - 1;
@@ -150,80 +133,334 @@ export function keywordAxes(text: string): SurvivalAxes {
   return axes;
 }
 
-export function praiseLine(axes: SurvivalAxes, items: readonly SurvivalItem[]): string {
-  const keys = Object.keys(axes) as SurvivalAxisKey[];
-  const strongest = keys.reduce((best, key) => (Math.abs(axes[key]) > Math.abs(axes[best]) ? key : best), keys[0]);
-  const score = axes[strongest];
-  const praise = score >= 0 ? AXIS_PRAISE[strongest].plus : AXIS_PRAISE[strongest].minus;
-  const itemName = items[0]?.name;
-  if (itemName) return `와, ${itemName}로 멋지게 해결했구나! ${praise}!`;
-  return `와, 정말 기발하게 해결했구나! ${praise}!`;
+/* ------------------------------------------------------------------ *
+ * 세 라운드 종합 분석 (규칙 폴백 — 서버 규칙과 같은 문장)
+ * ------------------------------------------------------------------ */
+
+const DEFAULT_AXIS_LETTER: Record<SurvivalAxisKey, string> = { E_I: "I", S_N: "N", T_F: "T", J_P: "J" };
+
+const SESSION_LABELS: Record<SurvivalAxisKey, { plus: string; minus: string }> = {
+  E_I: { plus: "친구와 함께", minus: "혼자 조용히" },
+  S_N: { plus: "새롭게 상상해서", minus: "있는 그대로 실제로" },
+  T_F: { plus: "빠르고 확실한 방법", minus: "친구 마음을 먼저" },
+  J_P: { plus: "일단 해 보기", minus: "미리 계획하기" },
+};
+
+const AXIS_NAMES: Record<SurvivalAxisKey, string> = {
+  E_I: "함께/혼자",
+  S_N: "상상/실제",
+  T_F: "방법/마음",
+  J_P: "즉흥/계획",
+};
+
+const EVIDENCE_TRAIT: Record<SurvivalAxisKey, { plus: string; minus: string }> = {
+  E_I: {
+    plus: "친구에게 알리거나 함께 해결하려는 쪽이 드러나요",
+    minus: "혼자 조용히 처리하는 쪽이 드러나요",
+  },
+  S_N: {
+    plus: "물건을 원래 쓰임과 다른 용도로 바꿔 생각했어요",
+    minus: "물건을 원래 쓰는 방식 그대로 썼어요",
+  },
+  T_F: {
+    plus: "방법과 순서를 먼저 따졌어요",
+    minus: "다칠 사람이나 친구 마음을 먼저 살폈어요",
+  },
+  J_P: {
+    plus: "계획보다 그때그때 해 보는 쪽이었어요",
+    minus: "미리 준비하거나 순서를 정하는 쪽이었어요",
+  },
+};
+
+const WEAKNESS_BY_AXIS: Record<SurvivalAxisKey, string> = {
+  E_I: "친구에게 알리거나 같이 하자는 말은 이번 세 라운드에 없었어요.",
+  S_N: "물건을 다른 용도로 바꿔 보는 시도는 이번 세 라운드에 없었어요.",
+  T_F: "다칠 수 있는 사람이나 친구 마음을 살피는 부분은 이번 답에 빠졌어요.",
+  J_P: "미리 준비하거나 순서를 정해 두는 부분은 이번 답에 빠졌어요.",
+};
+
+const IMPROVEMENT_BY_AXIS: Record<SurvivalAxisKey, string> = {
+  E_I: "다음에는 해결하기 전에 친구에게 한 번 알리고, 같이 방법을 정해 보면 좋겠어요.",
+  S_N: "다음에는 물건을 원래 쓰임이 아닌 다른 용도로 한 번 바꿔 써 보세요.",
+  T_F: "다음에는 해결한 뒤에 다친 사람이 없는지, 친구 기분은 어떤지 한 번만 더 확인해 보세요.",
+  J_P: "다음에는 물건을 쓰기 전에 할 일을 순서대로 한 줄 적어 두고 시작해 보세요.",
+};
+
+const EXPECTATION_BY_AXIS: Record<SurvivalAxisKey, { plus: string; minus: string }> = {
+  E_I: {
+    plus: "여러 사람을 움직여 판을 키우는 힘이 있어요. 친구들과 함께 풀어야 하는 문제에서 강해요.",
+    minus: "혼자 집중해서 끝까지 파고드는 힘이 있어요. 차분히 오래 생각해야 하는 문제에서 강해요.",
+  },
+  S_N: {
+    plus: "물건을 새롭게 바라보는 힘이 있어요. 정답이 없는 문제에서 강해요.",
+    minus: "눈앞의 물건을 정확하게 쓰는 힘이 있어요. 실제로 손을 움직여야 하는 문제에서 강해요.",
+  },
+  T_F: {
+    plus: "빠르게 핵심을 골라내는 힘이 있어요. 시간이 모자란 상황에서 강해요.",
+    minus: "사람을 먼저 살피는 힘이 있어요. 여럿이 함께하는 일에서 신뢰를 얻어요.",
+  },
+  J_P: {
+    plus: "일단 부딪혀 보는 힘이 있어요. 갑자기 생긴 일에 빠르게 적응해요.",
+    minus: "미리 준비해 두는 힘이 있어요. 단계가 많은 일을 안정적으로 끝내요.",
+  },
+};
+
+const SHORT_QUOTE_LIMIT = 44;
+
+function hasBatchim(word: string): boolean {
+  if (!word) return false;
+  const last = word[word.length - 1];
+  const code = last.charCodeAt(0);
+  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 !== 0;
+  if (last >= "0" && last <= "9") return "013678".includes(last);
+  return false;
 }
 
-/** AI가 막혔을 때 브라우저에서 쓰는 채점 (백엔드 폴백과 같은 규칙). */
-export function localEvaluate(input: {
-  freeText: string;
-  selectedItems: readonly SurvivalItem[];
-  usedItems?: readonly SurvivalItem[];
-}): SurvivalEvaluation {
-  const text = input.freeText.slice(0, SURVIVAL_MAX_TEXT);
-  const axes = keywordAxes(text);
-  const used = input.usedItems?.length
-    ? [...input.usedItems]
-    : input.selectedItems.filter((item) => text.includes(item.name));
+/** 받침에 맞춰 조사를 붙입니다. 예: josa("손거울", "을", "를") → "손거울을" */
+export function josa(word: string, withBatchim: string, without: string): string {
+  return word + (hasBatchim(word) ? withBatchim : without);
+}
+
+/** '으로/로' — ㄹ 받침과 받침 없음은 '로'. */
+export function roParticle(word: string): string {
+  if (!word) return word;
+  const last = word[word.length - 1];
+  const code = last.charCodeAt(0);
+  if (code >= 0xac00 && code <= 0xd7a3) {
+    const jong = (code - 0xac00) % 28;
+    return word + (jong === 0 || jong === 8 ? "로" : "으로");
+  }
+  return word + "로";
+}
+
+function letterOf(key: SurvivalAxisKey, score: number): string {
+  if (score > 0) return plusLetterOf(key);
+  if (score < 0) return minusLetterOf(key);
+  return DEFAULT_AXIS_LETTER[key];
+}
+
+const PLUS_LETTER: Record<SurvivalAxisKey, string> = { E_I: "E", S_N: "N", T_F: "T", J_P: "P" };
+const MINUS_LETTER: Record<SurvivalAxisKey, string> = { E_I: "I", S_N: "S", T_F: "F", J_P: "J" };
+
+function plusLetterOf(key: SurvivalAxisKey): string {
+  return PLUS_LETTER[key];
+}
+
+function minusLetterOf(key: SurvivalAxisKey): string {
+  return MINUS_LETTER[key];
+}
+
+function shortQuote(text: string, limit = SHORT_QUOTE_LIMIT): string {
+  const cleaned = text.replace(/\s+/g, " ").trim().slice(0, limit + 1);
+  return cleaned.length <= limit ? cleaned : `${cleaned.slice(0, limit).trimEnd()}…`;
+}
+
+function mentionedItems(text: string, selected: readonly SurvivalItem[]): string[] {
+  const found: string[] = [];
+  for (const item of selected) {
+    if (item.name && text.includes(item.name) && !found.includes(item.name)) found.push(item.name);
+  }
+  return found;
+}
+
+function roundUsed(round: SurvivalRound, selected: readonly SurvivalItem[]): string[] {
+  if (round.usedItems.length) return round.usedItems.map((item) => item.name);
+  return mentionedItems(round.freeText, selected);
+}
+
+function sessionAxes(rounds: readonly SurvivalRound[]): SurvivalAxes {
+  const totals = emptyAxes();
+  for (const round of rounds) {
+    const scores = keywordAxes(round.freeText);
+    for (const key of AXIS_KEYS) totals[key] += scores[key];
+  }
+  for (const key of AXIS_KEYS) totals[key] = clampAxis(totals[key]);
+  return totals;
+}
+
+function strongestAxis(axes: SurvivalAxes): SurvivalAxisKey {
+  return AXIS_KEYS.reduce((best, key) => (Math.abs(axes[key]) > Math.abs(axes[best]) ? key : best), AXIS_KEYS[0]);
+}
+
+function weakestAxis(axes: SurvivalAxes): SurvivalAxisKey {
+  return AXIS_KEYS.reduce((worst, key) => (Math.abs(axes[key]) < Math.abs(axes[worst]) ? key : worst), AXIS_KEYS[0]);
+}
+
+function bestRoundFor(axis: SurvivalAxisKey, letter: string, rounds: readonly SurvivalRound[]): { index: number; value: number } {
+  let bestIndex = -1;
+  let bestValue = 0;
+  rounds.forEach((round, index) => {
+    const score = keywordAxes(round.freeText)[axis];
+    const contribution = letter === plusLetterOf(axis) ? score : -score;
+    if (contribution > bestValue) {
+      bestIndex = index;
+      bestValue = contribution;
+    }
+  });
+  return { index: bestIndex, value: bestValue };
+}
+
+function axisEvidenceLine(
+  axis: SurvivalAxisKey,
+  score: number,
+  rounds: readonly SurvivalRound[],
+  selected: readonly SurvivalItem[],
+): string {
+  const letter = letterOf(axis, score);
+  const { index } = bestRoundFor(axis, letter, rounds);
+  if (index < 0) {
+    return `${AXIS_NAMES[axis]} 축은 세 라운드 모두 뚜렷한 말이 없어서 ${letter} 쪽으로 아주 약하게 잡았어요.`;
+  }
+  const round = rounds[index];
+  const quote = shortQuote(round.freeText);
+  const used = roundUsed(round, selected);
+  const trait = letter === plusLetterOf(axis) ? EVIDENCE_TRAIT[axis].plus : EVIDENCE_TRAIT[axis].minus;
+  if (used.length) {
+    return `${index + 1}라운드에서 '${quote}'라고 했어요. ${josa(used[0], "을", "를")} 쓴 이 답에서 ${trait}.`;
+  }
+  return `${index + 1}라운드에서 '${quote}'라고 했어요. 이 답에서 ${trait}.`;
+}
+
+function sessionSummary(axes: SurvivalAxes, rounds: readonly SurvivalRound[], selected: readonly SurvivalItem[]): string {
+  const strongest = strongestAxis(axes);
+  const letter = letterOf(strongest, axes[strongest]);
+  const label = letter === plusLetterOf(strongest) ? SESSION_LABELS[strongest].plus : SESSION_LABELS[strongest].minus;
+  const sentences = [`세 라운드를 모아 보면 '${label}' 쪽으로 기울었어요.`];
+
+  let busiest = 0;
+  let busiestScore = -1;
+  rounds.forEach((round, index) => {
+    const total = AXIS_KEYS.reduce((sum, key) => sum + Math.abs(keywordAxes(round.freeText)[key]), 0);
+    if (total > busiestScore) {
+      busiest = index;
+      busiestScore = total;
+    }
+  });
+  const entry = rounds[busiest];
+  if (entry) {
+    const used = roundUsed(entry, selected);
+    const quote = shortQuote(entry.freeText);
+    if (used.length) sentences.push(`${busiest + 1}라운드에서는 ${roParticle(used[0])} '${quote}'라고 했어요.`);
+    else sentences.push(`${busiest + 1}라운드에서는 '${quote}'라고 했어요.`);
+  }
+
+  const weakest = weakestAxis(axes);
+  if (Math.abs(axes[weakest]) <= 1 && weakest !== strongest) {
+    const weakLetter = letterOf(weakest, axes[weakest]);
+    const weakLabel = weakLetter === plusLetterOf(weakest) ? SESSION_LABELS[weakest].plus : SESSION_LABELS[weakest].minus;
+    sentences.push(`다만 '${weakLabel}' 쪽 말은 거의 나오지 않았어요.`);
+  } else {
+    sentences.push("세 라운드 모두 비슷한 방식으로 위기를 풀었어요.");
+  }
+  return sentences.join(" ");
+}
+
+function itemReview(rounds: readonly SurvivalRound[], selected: readonly SurvivalItem[]): string {
+  const picked = selected.map((item) => item.name);
+  const parts = [`가방에는 ${picked.length ? picked.join(", ") : "(기록 없음)"} 세 가지를 넣었어요.`];
+  const usedAny: string[] = [];
+  const roundBits: string[] = [];
+  rounds.forEach((round, index) => {
+    const used = roundUsed(round, selected);
+    for (const name of used) if (!usedAny.includes(name)) usedAny.push(name);
+    if (used.length) roundBits.push(`${index + 1}라운드는 ${used.map(roParticle).join(", ")}`);
+    else roundBits.push(`${index + 1}라운드는 쓴 물건 없이`);
+  });
+  if (roundBits.length) parts.push(`${roundBits.join(", ")} 해결했어요.`);
+  const unused = picked.filter((name) => !usedAny.includes(name));
+  if (unused.length) parts.push(`${unused.map((name) => josa(name, "은", "는")).join(", ")} 이번에는 쓰지 않았어요.`);
+  else if (picked.length) parts.push("세 물건을 모두 한 번 이상 써 봤어요.");
+  return parts.join(" ");
+}
+
+/** 세 라운드만 보고 만드는 규칙 기반 종합 분석 (AI 실패 시 화면 폴백). */
+export function analyseSessionLocally(
+  rounds: readonly SurvivalRound[],
+  selectedItems: readonly SurvivalItem[],
+): SurvivalAnalysis {
+  const axes = sessionAxes(rounds);
+  const strongest = strongestAxis(axes);
+  const strongestLetter = letterOf(strongest, axes[strongest]);
+  const weakest = weakestAxis(axes);
   return {
     axes,
-    reason: praiseLine(axes, used.length ? used : input.selectedItems),
-    usedItems: used.map((item) => item.name),
+    summary: sessionSummary(axes, rounds, selectedItems),
+    axisEvidence: {
+      E_I: axisEvidenceLine("E_I", axes.E_I, rounds, selectedItems),
+      S_N: axisEvidenceLine("S_N", axes.S_N, rounds, selectedItems),
+      T_F: axisEvidenceLine("T_F", axes.T_F, rounds, selectedItems),
+      J_P: axisEvidenceLine("J_P", axes.J_P, rounds, selectedItems),
+    },
+    weaknesses: WEAKNESS_BY_AXIS[weakest],
+    improvements: IMPROVEMENT_BY_AXIS[weakest],
+    expectations:
+      strongestLetter === plusLetterOf(strongest)
+        ? EXPECTATION_BY_AXIS[strongest].plus
+        : EXPECTATION_BY_AXIS[strongest].minus,
+    itemReview: itemReview(rounds, selectedItems),
     source: "local",
   };
 }
 
-/** 서버 응답·폴백을 화면에서 쓰는 모양으로 정리합니다. */
-export function normalizeEvaluation(raw: unknown): SurvivalEvaluation | null {
-  if (!raw || typeof raw !== "object") return null;
+/* ------------------------------------------------------------------ *
+ * 서버 응답 정리
+ * ------------------------------------------------------------------ */
+
+function textOr(value: unknown, fallback: string, limit = 300): string {
+  if (typeof value !== "string") return fallback;
+  const cleaned = value.replace(/\s+/g, " ").trim().slice(0, limit);
+  return cleaned || fallback;
+}
+
+/**
+ * `/evaluate-session` 응답을 화면 모양으로 정리합니다.
+ * 서버가 빠뜨린 항목은 규칙 기반 폴백 문장으로 채워 여섯 항목을 항상 갖춥니다.
+ */
+export function normalizeAnalysis(raw: unknown, fallback: SurvivalAnalysis): SurvivalAnalysis {
+  if (!raw || typeof raw !== "object") return fallback;
   const record = raw as Record<string, unknown>;
   const axesRaw = (record.axes ?? record.scores_delta ?? record.scores) as Record<string, unknown> | undefined;
-  const axes = normalizeAxes(axesRaw);
-  const reason = typeof record.reason === "string" ? record.reason.trim().slice(0, 220) : "";
-  const usedRaw = Array.isArray(record.used_items) ? record.used_items : [];
-  const usedItems = usedRaw
-    .filter((name): name is string => typeof name === "string")
-    .map((name) => name.trim())
-    .filter(Boolean)
-    .slice(0, 10);
-  const source = typeof record.source === "string" && record.source ? record.source : "fallback";
-  const model = typeof record.model === "string" ? record.model : undefined;
-  return { axes, reason, usedItems, source, model };
+  const axes = axesRaw && typeof axesRaw === "object" ? normalizeAxes(axesRaw) : fallback.axes;
+
+  const evidenceRaw = record.axis_evidence;
+  const evidence: Record<SurvivalAxisKey, string> = { ...fallback.axisEvidence };
+  if (evidenceRaw && typeof evidenceRaw === "object") {
+    for (const key of AXIS_KEYS) {
+      const value = (evidenceRaw as Record<string, unknown>)[key];
+      if (typeof value === "string" && value.trim()) evidence[key] = value.replace(/\s+/g, " ").trim().slice(0, 220);
+    }
+  }
+
+  const source = typeof record.source === "string" && record.source ? record.source : fallback.source;
+  const model = typeof record.model === "string" ? record.model : fallback.model;
+  return {
+    axes,
+    summary: textOr(record.summary, fallback.summary),
+    axisEvidence: evidence,
+    weaknesses: textOr(record.weaknesses, fallback.weaknesses),
+    improvements: textOr(record.improvements, fallback.improvements),
+    expectations: textOr(record.expectations, fallback.expectations),
+    itemReview: textOr(record.item_review ?? record.itemReview, fallback.itemReview),
+    source,
+    model,
+  };
 }
 
 /* ------------------------------------------------------------------ *
  * 결과 만들기
  * ------------------------------------------------------------------ */
 
-function axesToAnswers(rounds: readonly SurvivalRound[]): MbtiAnswerLike[] {
-  return rounds.map((round) => {
-    const axes = round.evaluation.axes;
-    const delta: Partial<Record<MbtiAxis, number>> = {
-      E: Math.max(0, axes.E_I),
-      I: Math.max(0, -axes.E_I),
-      N: Math.max(0, axes.S_N),
-      S: Math.max(0, -axes.S_N),
-      T: Math.max(0, axes.T_F),
-      F: Math.max(0, -axes.T_F),
-      P: Math.max(0, axes.J_P),
-      J: Math.max(0, -axes.J_P),
-    };
-    return { choice: { mbtiDelta: delta } };
-  });
-}
-
-export function totalAxes(rounds: readonly SurvivalRound[]): SurvivalAxes {
-  const totals = emptyAxes();
-  for (const round of rounds) {
-    for (const key of Object.keys(totals) as SurvivalAxisKey[]) totals[key] += round.evaluation.axes[key] ?? 0;
-  }
-  return totals;
+function axesToDelta(axes: SurvivalAxes): Partial<Record<MbtiAxis, number>> {
+  return {
+    E: Math.max(0, axes.E_I),
+    I: Math.max(0, -axes.E_I),
+    N: Math.max(0, axes.S_N),
+    S: Math.max(0, -axes.S_N),
+    T: Math.max(0, axes.T_F),
+    F: Math.max(0, -axes.T_F),
+    P: Math.max(0, axes.J_P),
+    J: Math.max(0, -axes.J_P),
+  };
 }
 
 const BREAKDOWN_COPY: Record<
@@ -304,9 +541,12 @@ const PAIR_TO_AXIS: Record<string, SurvivalAxisKey> = {
   JP: "J_P",
 };
 
-export function buildSurvivalResult(rounds: readonly SurvivalRound[]): SurvivalResult {
-  const axes = totalAxes(rounds);
-  const score = computeMbti(axesToAnswers(rounds));
+export function buildSurvivalResult(
+  rounds: readonly SurvivalRound[],
+  analysis: SurvivalAnalysis = analyseSessionLocally(rounds, []),
+): SurvivalResult {
+  const axes = analysis.axes;
+  const score = computeMbti([{ choice: { mbtiDelta: axesToDelta(axes) } }]);
   const winners: Partial<Record<SurvivalAxisKey, MbtiAxis>> = {};
   for (const pair of score.breakdown) {
     const key = PAIR_TO_AXIS[pair.pair];
@@ -326,8 +566,8 @@ export function buildSurvivalResult(rounds: readonly SurvivalRound[]): SurvivalR
       situation: round.situation.text,
       items: round.usedItems,
       text: round.freeText,
-      praise: round.evaluation.reason,
     })),
+    analysis,
   };
 }
 

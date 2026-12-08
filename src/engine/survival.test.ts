@@ -3,36 +3,47 @@ import { SURVIVAL_ITEMS, resolveItems } from "../data/survival/items";
 import {
   SURVIVAL_ITEM_COUNT,
   SURVIVAL_ROUNDS,
+  analyseSessionLocally,
   buildBreakdown,
   buildSurvivalResult,
   createSurvivalSession,
+  josa,
   keywordAxes,
-  localEvaluate,
   mergeRecentIds,
+  normalizeAnalysis,
   normalizeAxes,
-  normalizeEvaluation,
   pickSituations,
-  totalAxes,
+  roParticle,
 } from "./survival";
-import type { SurvivalEvaluation, SurvivalItem, SurvivalRound, SurvivalSituation } from "../types/survival";
+import type {
+  SurvivalAnalysis,
+  SurvivalAxes,
+  SurvivalItem,
+  SurvivalRound,
+  SurvivalSituation,
+} from "../types/survival";
 
 const ITEMS = resolveItems(["mirror", "duct-tape", "jelly"]);
-
-function evaluation(axes: Partial<SurvivalEvaluation["axes"]>): SurvivalEvaluation {
-  return {
-    axes: { E_I: 0, S_N: 0, T_F: 0, J_P: 0, ...axes },
-    reason: "와, 멋져요!",
-    usedItems: [],
-    source: "gemini",
-  };
-}
 
 function situation(id: string): SurvivalSituation {
   return { id, map: "amazon", text: `${id} 위기!`, hints: ["힌트1", "힌트2"] };
 }
 
-function round(index: number, axes: Partial<SurvivalEvaluation["axes"]>, items: SurvivalItem[] = [ITEMS[0]]): SurvivalRound {
-  return { situation: situation(`s${index}`), usedItems: items, freeText: "내가 해결했어요", evaluation: evaluation(axes) };
+function round(index: number, freeText: string, items: SurvivalItem[] = [ITEMS[0]]): SurvivalRound {
+  return { situation: situation(`s${index}`), usedItems: items, freeText };
+}
+
+function analysis(axes: Partial<SurvivalAxes>): SurvivalAnalysis {
+  return {
+    axes: { E_I: 0, S_N: 0, T_F: 0, J_P: 0, ...axes },
+    summary: "세 라운드 요약",
+    axisEvidence: { E_I: "E 근거", S_N: "N 근거", T_F: "T 근거", J_P: "J 근거" },
+    weaknesses: "아쉬운 점",
+    improvements: "보완할 점",
+    expectations: "바라는 점",
+    itemReview: "물건 분석",
+    source: "gemini",
+  };
 }
 
 describe("상황 뽑기", () => {
@@ -88,6 +99,8 @@ describe("규칙 기반 폴백", () => {
     expect(keywordAxes("친구가 다칠까 봐 걱정했어요").T_F).toBeLessThan(0);
     expect(keywordAxes("미리 계획하고 순서를 정했어요").J_P).toBeLessThan(0);
     expect(keywordAxes("일단 바로 해볼래요").J_P).toBeGreaterThan(0);
+    // '손거울'의 '울'을 우는 '울'로 잘못 읽지 않는다.
+    expect(keywordAxes("손거울로 햇빛을 반사했어요").T_F).toBe(0);
   });
 
   it("점수는 -3~+3 안으로 제한된다", () => {
@@ -97,31 +110,116 @@ describe("규칙 기반 폴백", () => {
     expect(solo.E_I).toBe(-3);
   });
 
-  it("AI가 없어도 칭찬과 쓴 물건을 돌려준다", () => {
-    const result = localEvaluate({
-      freeText: "손거울로 햇빛을 반사해서 악어 눈을 부시게 했어요",
-      selectedItems: ITEMS,
-    });
+  it("조사는 받침에 맞게 붙는다", () => {
+    expect(josa("손거울", "을", "를")).toBe("손거울을");
+    expect(josa("딸기 젤리", "은", "는")).toBe("딸기 젤리는");
+    expect(roParticle("손거울")).toBe("손거울로");
+    expect(roParticle("덕트테이프")).toBe("덕트테이프로");
+  });
+});
+
+describe("세 라운드 종합 분석(규칙 폴백)", () => {
+  const ROUNDS = [
+    round(1, "친구랑 같이 손거울로 햇빛을 반사해서 악어 눈을 부시게 했어요."),
+    round(2, "먼저 구멍을 찾아서 덕트테이프를 여러 겹 붙여 막았어요.", [ITEMS[1]]),
+    round(3, "손거울에 비친 빛을 따라 천천히 걸었어요.", []),
+  ];
+
+  it("여섯 항목을 모두 채우고 세 라운드 근거를 남긴다", () => {
+    const result = analyseSessionLocally(ROUNDS, ITEMS);
     expect(result.source).toBe("local");
-    expect(result.reason).toContain("손거울");
-    expect(result.usedItems).toEqual(["손거울"]);
+    expect(result.summary).toContain("1라운드");
+    for (const key of ["E_I", "S_N", "T_F", "J_P"] as const) {
+      expect(result.axisEvidence[key].length).toBeGreaterThan(10);
+    }
+    expect(result.summary + result.axisEvidence.E_I).toContain("친구랑 같이");
+    expect(result.weaknesses).toBeTruthy();
+    expect(result.improvements).toBeTruthy();
+    expect(result.expectations).toBeTruthy();
   });
 
-  it("톡 누른 물건이 있으면 그 물건을 칭찬에 쓴다", () => {
-    const result = localEvaluate({ freeText: "그냥 해봤어요", selectedItems: ITEMS, usedItems: [ITEMS[2]] });
-    expect(result.reason).toContain("딸기 젤리");
+  it("축 점수는 -3~+3이고 방향이 맞는다", () => {
+    const result = analyseSessionLocally(ROUNDS, ITEMS);
+    expect(result.axes.E_I).toBeGreaterThan(0);
+    for (const value of Object.values(result.axes)) {
+      expect(value).toBeGreaterThanOrEqual(-3);
+      expect(value).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("물건 활용 분석은 라운드별 물건과 안 쓴 물건을 짚는다", () => {
+    const result = analyseSessionLocally(ROUNDS, ITEMS);
+    expect(result.itemReview).toContain("1라운드는 손거울로");
+    expect(result.itemReview).toContain("2라운드는 덕트테이프로");
+    // 3라운드는 톡 누르지 않았지만 글에 '손거울'이 있어 쓴 것으로 읽는다.
+    expect(result.itemReview).toContain("3라운드는 손거울로");
+    expect(result.itemReview).toContain("딸기 젤리는 이번에는 쓰지 않았어요");
+  });
+
+  it("억지 칭찬 표현을 쓰지 않는다", () => {
+    const result = analyseSessionLocally(ROUNDS, ITEMS);
+    const joined = [
+      result.summary,
+      ...Object.values(result.axisEvidence),
+      result.weaknesses,
+      result.improvements,
+      result.expectations,
+      result.itemReview,
+    ].join(" ");
+    for (const banned of ["대단해요", "최고예요", "멋져요", "기발해요", "정말"]) {
+      expect(joined).not.toContain(banned);
+    }
+  });
+
+  it("근거가 없는 축은 솔직하게 0점 쪽으로 둔다", () => {
+    const result = analyseSessionLocally([round(1, "산으로 갔어요.", [])], ITEMS);
+    expect(result.axisEvidence.J_P).toContain("뚜렷한 말이 없어서");
+    expect(result.axes.J_P).toBe(0);
+  });
+
+  it("톡 누른 물건이 없고 글에도 없으면 '쓴 물건 없이'로 적는다", () => {
+    const result = analyseSessionLocally([round(1, "산으로 갔어요.", [])], ITEMS);
+    expect(result.itemReview).toContain("1라운드는 쓴 물건 없이");
   });
 });
 
 describe("서버 응답 정리", () => {
-  it("axes·scores_delta 어느 쪽이 와도 읽는다", () => {
-    expect(normalizeEvaluation({ axes: { E_I: 2, S_N: -1, T_F: 3, J_P: -4 } })?.axes).toEqual({
-      E_I: 2,
-      S_N: -1,
-      T_F: 3,
-      J_P: -3,
-    });
-    expect(normalizeEvaluation({ scores_delta: { E_I: -3 } })?.axes).toEqual({ E_I: -3, S_N: 0, T_F: 0, J_P: 0 });
+  const fallback = analysis({ E_I: 1 });
+
+  it("서버 필드를 화면 모양으로 옮긴다", () => {
+    const parsed = normalizeAnalysis(
+      {
+        axes: { E_I: 2, S_N: -1, T_F: 3, J_P: -4 },
+        summary: "세 라운드 종합",
+        axis_evidence: { E_I: "1라운드 근거", S_N: "2라운드 근거", T_F: "3라운드 근거", J_P: "4라운드 근거" },
+        weaknesses: "놓친 점",
+        improvements: "다음 방법",
+        expectations: "기대점",
+        item_review: "물건 활용",
+        source: "gemini",
+        model: "gemini:gemini-2.5-flash",
+      },
+      fallback,
+    );
+    expect(parsed.axes).toEqual({ E_I: 2, S_N: -1, T_F: 3, J_P: -3 });
+    expect(parsed.axisEvidence.S_N).toBe("2라운드 근거");
+    expect(parsed.weaknesses).toBe("놓친 점");
+    expect(parsed.itemReview).toBe("물건 활용");
+    expect(parsed.source).toBe("gemini");
+    expect(parsed.model).toBe("gemini:gemini-2.5-flash");
+  });
+
+  it("빠진 항목은 폴백 문장으로 채운다", () => {
+    const parsed = normalizeAnalysis({ axes: { E_I: 3 } }, fallback);
+    expect(parsed.axes.E_I).toBe(3);
+    expect(parsed.summary).toBe(fallback.summary);
+    expect(parsed.axisEvidence.E_I).toBe(fallback.axisEvidence.E_I);
+    expect(parsed.improvements).toBe(fallback.improvements);
+  });
+
+  it("객체가 아니면 폴백 그대로", () => {
+    expect(normalizeAnalysis(null, fallback)).toBe(fallback);
+    expect(normalizeAnalysis("nope", fallback)).toBe(fallback);
   });
 
   it("문자열·소수·이상한 값도 안전하게 정수로 바꾼다", () => {
@@ -132,51 +230,30 @@ describe("서버 응답 정리", () => {
       J_P: 0,
     });
   });
-
-  it("reason·used_items 가 없으면 빈 값으로 두고 source 는 fallback", () => {
-    const evaluation = normalizeEvaluation({ axes: {} });
-    expect(evaluation).not.toBeNull();
-    expect(evaluation?.reason).toBe("");
-    expect(evaluation?.source).toBe("fallback");
-  });
-
-  it("객체가 아니면 null", () => {
-    expect(normalizeEvaluation(null)).toBeNull();
-    expect(normalizeEvaluation("nope")).toBeNull();
-  });
 });
 
 describe("결과 계산", () => {
-  it("3라운드 점수를 축별로 합친다", () => {
-    const rounds = [round(1, { E_I: 2 }), round(2, { E_I: 1, T_F: -2 }), round(3, { E_I: -1 })];
-    expect(totalAxes(rounds)).toEqual({ E_I: 2, S_N: 0, T_F: -2, J_P: 0 });
-  });
-
-  it("누적 점수로 16유형 MBTI와 프로필을 만든다", () => {
-    const rounds = [
-      round(1, { E_I: 2, S_N: 2, T_F: 2, J_P: 2 }),
-      round(2, { E_I: 1, S_N: 1, T_F: 1, J_P: 1 }),
-      round(3, { E_I: 0, S_N: 0, T_F: 0, J_P: 0 }),
-    ];
-    const result = buildSurvivalResult(rounds);
+  it("종합 분석의 축으로 16유형 MBTI와 프로필을 만든다", () => {
+    const rounds = [round(1, "친구와 함께 소리쳤어요"), round(2, "일단 해봤어요"), round(3, "상상해서 만들었어요")];
+    const result = buildSurvivalResult(rounds, analysis({ E_I: 2, S_N: 2, T_F: 2, J_P: 2 }));
     expect(result.mbti).toBe("ENTP");
     expect(result.profile.code).toBe("ENTP");
     expect(result.breakdown.map((axis) => axis.letter).join("")).toBe("ENTP");
     expect(result.highlights).toHaveLength(3);
+    expect(result.analysis.summary).toBe("세 라운드 요약");
   });
 
   it("축이 비어 있으면 기존 계산기의 기본값(INTJ)을 따른다", () => {
-    const result = buildSurvivalResult([round(1, {}), round(2, {}), round(3, {})]);
+    const rounds = [round(1, "그냥 했어요"), round(2, "그냥 했어요"), round(3, "그냥 했어요")];
+    const result = buildSurvivalResult(rounds, analysis({}));
     expect(result.mbti).toBe("INTJ");
   });
 
   it("막대는 코드 글자와 같은 쪽에서, 가장 센 축을 기준으로 뻗는다", () => {
-    const breakdown = buildBreakdown({ E_I: -3, S_N: 0, T_F: 2, J_P: 0 }, {
-      E_I: "I",
-      S_N: "N",
-      T_F: "T",
-      J_P: "J",
-    });
+    const breakdown = buildBreakdown(
+      { E_I: -3, S_N: 0, T_F: 2, J_P: 0 },
+      { E_I: "I", S_N: "N", T_F: "T", J_P: "J" },
+    );
     // I 쪽 3점 = 이번 판 최대 → 막대 절반을 가득 채운다.
     expect(breakdown[0].letter).toBe("I");
     expect(breakdown[0].strength).toBe(50);
@@ -200,17 +277,18 @@ describe("결과 계산", () => {
 
   it("쓴 물건은 중복 없이 모으고 라운드 이야기를 남긴다", () => {
     const rounds = [
-      round(1, { E_I: 1 }, [ITEMS[0], ITEMS[1]]),
-      round(2, { E_I: 1 }, [ITEMS[0]]),
-      round(3, { E_I: 1 }, [ITEMS[2]]),
+      round(1, "손거울", [ITEMS[0], ITEMS[1]]),
+      round(2, "또 손거울", [ITEMS[0]]),
+      round(3, "젤리", [ITEMS[2]]),
     ];
-    const result = buildSurvivalResult(rounds);
+    const result = buildSurvivalResult(rounds, analysis({ E_I: 1 }));
     expect(result.usedItems.map((item) => item.id)).toEqual(["mirror", "duct-tape", "jelly"]);
     expect(result.highlights[0].items).toHaveLength(2);
   });
 
   it("아이템 없이도 결과가 만들어진다", () => {
-    const result = buildSurvivalResult([round(1, { E_I: 1 }, []), round(2, {}, []), round(3, {}, [])]);
+    const rounds = [round(1, "a", []), round(2, "b", []), round(3, "c", [])];
+    const result = buildSurvivalResult(rounds, analysis({ E_I: 1 }));
     expect(result.usedItems).toEqual([]);
     expect(result.mbti.length).toBe(4);
   });

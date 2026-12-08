@@ -4,16 +4,16 @@ import { SURVIVAL_MAPS } from "../data/survival/maps";
 import {
   SURVIVAL_ITEM_COUNT,
   SURVIVAL_MAX_TEXT,
+  analyseSessionLocally,
   buildSurvivalResult,
   createSurvivalSession,
-  localEvaluate,
   mergeRecentIds,
   type SurvivalSession,
 } from "../engine/survival";
 import { loadDrawn, saveDrawn } from "../lib/drawHistory";
-import { requestSurvivalEvaluation } from "../lib/survivalApi";
+import { requestSurvivalAnalysis } from "../lib/survivalApi";
 import type {
-  SurvivalEvaluation,
+  SurvivalAnalysis,
   SurvivalItem,
   SurvivalMap,
   SurvivalMapId,
@@ -24,11 +24,13 @@ import type {
 /**
  * 🎒 태린's 서바이벌 MBTI — 화면 흐름 전체.
  *
- * 지역 고르기 → 물건 3개 고르기 → 위기 3개(서술형) → 결과 리포트.
- * 기존 정밀·어린이·MZ 테스트의 상태와 분리되어 있어 서로 영향을 주지 않습니다.
+ * 지역 고르기 → 물건 3개 고르기 → 위기 3개(서술형) → 종합 분석 → 결과 리포트.
+ * 1·2라운드에서는 AI를 부르지 않고 바로 다음 위기로 넘어갑니다. 3라운드를 마치면
+ * 세 답변과 물건 사용을 한 번에 모아 `POST /api/mbti-survival/evaluate-session`
+ * 으로 종합 채점하고, 실패하면 브라우저 규칙 분석으로 결과를 냅니다.
  */
 
-type Phase = "map" | "items" | "play" | "result";
+type Phase = "map" | "items" | "play" | "analyzing" | "result";
 
 interface SurvivalFlowProps {
   onExit: () => void;
@@ -44,8 +46,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
   const [roundIndex, setRoundIndex] = useState(0);
   const [usedIds, setUsedIds] = useState<string[]>([]);
   const [text, setText] = useState("");
-  const [pending, setPending] = useState(false);
-  const [evaluation, setEvaluation] = useState<SurvivalEvaluation | null>(null);
+  const [analysis, setAnalysis] = useState<SurvivalAnalysis | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -61,12 +62,11 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
   );
 
   const selectedItems = useMemo(() => resolveItems(selectedIds), [selectedIds]);
-  const round = session?.rounds[roundIndex] ?? null;
   const situation = session?.situations[roundIndex] ?? null;
   const tappedItems = useMemo(() => resolveItems(usedIds), [usedIds]);
   const result = useMemo<SurvivalResult | null>(
-    () => (session && phase === "result" ? buildSurvivalResult(session.rounds) : null),
-    [phase, session],
+    () => (session && analysis && phase === "result" ? buildSurvivalResult(session.rounds, analysis) : null),
+    [phase, session, analysis],
   );
 
   /* ---------------------------------------------------------------- 지역 */
@@ -77,7 +77,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     setRoundIndex(0);
     setUsedIds([]);
     setText("");
-    setEvaluation(null);
+    setAnalysis(null);
     setPhase("items");
   }, []);
 
@@ -106,7 +106,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     setRoundIndex(0);
     setUsedIds([]);
     setText("");
-    setEvaluation(null);
+    setAnalysis(null);
     setPhase("play");
   }, [mapId, selectedIds, selectedItems.length]);
 
@@ -121,57 +121,50 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     setText((current) => (current.trim() ? `${current.trim()} ${hint}` : hint).slice(0, SURVIVAL_MAX_TEXT));
   }, []);
 
+  /**
+   * 라운드 제출 — 1·2라운드는 곧바로 다음 위기로, 3라운드는 세 답을 모아
+   * 한 번만 종합 채점합니다. (중간 AI 호출·중간 칭찬 화면 없음)
+   */
   const submit = useCallback(async () => {
-    if (!session || !situation || pending) return;
+    if (!session || !situation) return;
     const trimmed = text.trim();
     if (!trimmed || tappedItems.length === 0) return;
-    setPending(true);
-    const local = localEvaluate({ freeText: trimmed, selectedItems: session.items, usedItems: tappedItems });
+
+    const entry: SurvivalRound = { situation, usedItems: tappedItems, freeText: trimmed };
+    const rounds = [...session.rounds, entry];
+    setSession({ ...session, rounds });
+    setUsedIds([]);
+    setText("");
+
+    if (rounds.length < session.situations.length) {
+      setRoundIndex(rounds.length);
+      return;
+    }
+
+    setPhase("analyzing");
+    const local = analyseSessionLocally(rounds, session.items);
+    setAnalysis(local);
 
     const controller = new AbortController();
     abortRef.current = controller;
-    const remote = await requestSurvivalEvaluation(
+    const remote = await requestSurvivalAnalysis(
       {
         mapName: session.map.name,
-        situation: situation.text,
-        selectedItems: session.items.map((item) => item.name),
-        freeText: trimmed,
-        round: roundIndex + 1,
+        selectedItems: session.items,
+        rounds: rounds.map((item, index) => ({
+          round: index + 1,
+          situation: item.situation.text,
+          usedItems: item.usedItems,
+          freeText: item.freeText,
+        })),
       },
+      local,
       { signal: controller.signal },
     );
-
-    const finalEvaluation: SurvivalEvaluation = remote
-      ? {
-          ...remote,
-          reason: remote.reason || local.reason,
-          usedItems: remote.usedItems.length ? remote.usedItems : local.usedItems,
-        }
-      : local;
-
-    const entry: SurvivalRound = {
-      situation,
-      usedItems: tappedItems,
-      freeText: trimmed,
-      evaluation: finalEvaluation,
-    };
-    setSession((current) => (current ? { ...current, rounds: [...current.rounds, entry] } : current));
-    setEvaluation(finalEvaluation);
-    setPending(false);
     abortRef.current = null;
-  }, [pending, roundIndex, session, situation, tappedItems, text]);
-
-  const nextRound = useCallback(() => {
-    if (!session) return;
-    setEvaluation(null);
-    setUsedIds([]);
-    setText("");
-    if (roundIndex + 1 >= session.situations.length) {
-      setPhase("result");
-      return;
-    }
-    setRoundIndex((current) => current + 1);
-  }, [roundIndex, session]);
+    setAnalysis(remote);
+    setPhase("result");
+  }, [session, situation, tappedItems, text]);
 
   const replay = useCallback(() => {
     setPhase("map");
@@ -181,7 +174,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     setRoundIndex(0);
     setUsedIds([]);
     setText("");
-    setEvaluation(null);
+    setAnalysis(null);
   }, []);
 
   /* ---------------------------------------------------------------- 화면 */
@@ -207,22 +200,22 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
           <li className={phase === "items" ? "is-now" : phase === "map" ? "" : "is-done"}>
             <span>2</span> 물건 3개
           </li>
-          <li className={phase === "play" || phase === "result" ? "is-now" : ""}>
+          <li className={phase === "play" || phase === "analyzing" || phase === "result" ? "is-now" : ""}>
             <span>3</span> 위기 넘기기
           </li>
         </ol>
 
-        {phase === "map" ? (
-          <MapStep onPick={chooseMap} onRandom={chooseRandomMap} />
-        ) : null}
+        {phase === "map" ? <MapStep onPick={chooseMap} onRandom={chooseRandomMap} /> : null}
 
-        {phase === "items" && mapId ? <ItemsStep
-          mapId={mapId}
-          selectedIds={selectedIds}
-          onToggle={toggleItem}
-          onBack={() => setPhase("map")}
-          onStart={startRun}
-        /> : null}
+        {phase === "items" && mapId ? (
+          <ItemsStep
+            mapId={mapId}
+            selectedIds={selectedIds}
+            onToggle={toggleItem}
+            onBack={() => setPhase("map")}
+            onStart={startRun}
+          />
+        ) : null}
 
         {phase === "play" && session && situation ? (
           <PlayStep
@@ -233,17 +226,14 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
             hints={situation.hints}
             tapped={tappedItems}
             text={text}
-            pending={pending}
-            evaluation={evaluation}
             onToggleUsed={toggleUsed}
             onText={setText}
             onHint={addHint}
             onSubmit={submit}
-            onNext={nextRound}
-            done={Boolean(round)}
-            isLast={roundIndex + 1 >= total}
           />
         ) : null}
+
+        {phase === "analyzing" ? <AnalyzingStep /> : null}
 
         {phase === "result" && result ? (
           <ResultStep result={result} mapId={mapId ?? "amazon"} onReplay={replay} onExit={onExit} />
@@ -382,7 +372,7 @@ function ItemsStep({
 }
 
 /* ==================================================================== *
- * 3단계 — 위기 3개 (서술형)
+ * 3단계 — 위기 3개 (서술형, 라운드 사이에 끊김 없이)
  * ==================================================================== */
 function PlayStep({
   session,
@@ -392,15 +382,10 @@ function PlayStep({
   hints,
   tapped,
   text,
-  pending,
-  evaluation,
   onToggleUsed,
   onText,
   onHint,
   onSubmit,
-  onNext,
-  done,
-  isLast,
 }: {
   session: SurvivalSession;
   roundIndex: number;
@@ -409,17 +394,13 @@ function PlayStep({
   hints: [string, string];
   tapped: SurvivalItem[];
   text: string;
-  pending: boolean;
-  evaluation: SurvivalEvaluation | null;
   onToggleUsed: (item: SurvivalItem) => void;
   onText: (value: string) => void;
   onHint: (hint: string) => void;
   onSubmit: () => void;
-  onNext: () => void;
-  done: boolean;
-  isLast: boolean;
 }) {
-  const canSubmit = tapped.length > 0 && text.trim().length >= 2 && !pending && !done;
+  const isLast = roundIndex + 1 >= total;
+  const canSubmit = tapped.length > 0 && text.trim().length >= 2;
 
   return (
     <section className="survival-panel" aria-label={`${roundIndex + 1}번째 위기`}>
@@ -461,7 +442,6 @@ function PlayStep({
                 type="button"
                 className={`survival-bag-item${picked ? " is-picked" : ""}`}
                 aria-pressed={picked}
-                disabled={done || pending}
                 onClick={() => onToggleUsed(item)}
               >
                 <span aria-hidden="true">{item.emoji}</span>
@@ -483,56 +463,70 @@ function PlayStep({
           maxLength={SURVIVAL_MAX_TEXT}
           rows={4}
           placeholder="예: 손거울로 햇빛을 반사해서 악어 눈을 부시게 했어요."
-          disabled={done || pending}
           onChange={(event) => onText(event.target.value.slice(0, SURVIVAL_MAX_TEXT))}
         />
         <div className="survival-textmeta">
-          <span>{text.trim().length} / {SURVIVAL_MAX_TEXT}자</span>
+          <span>
+            {text.trim().length} / {SURVIVAL_MAX_TEXT}자
+          </span>
           <span>짧아도 괜찮아요!</span>
         </div>
 
-        {!done ? (
-          <div className="survival-hints">
-            <span className="survival-hints-label">막히면 눌러 봐요</span>
-            {hints.map((hint) => (
-              <button key={hint} type="button" className="survival-hint" onClick={() => onHint(hint)}>
-                💡 {hint}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        <div className="survival-hints">
+          <span className="survival-hints-label">막히면 눌러 봐요</span>
+          {hints.map((hint) => (
+            <button key={hint} type="button" className="survival-hint" onClick={() => onHint(hint)}>
+              💡 {hint}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {evaluation ? (
-        <div className="survival-praise" role="status" aria-live="polite">
-          <div className="survival-praise-head">
-            <span aria-hidden="true">🌟</span> AI 선생님의 칭찬
-          </div>
-          <p className="survival-praise-text">{evaluation.reason}</p>
-          {tapped.length ? (
-            <div className="survival-praise-items">
-              {tapped.map((item) => (
-                <span key={item.id} className="survival-praise-item">
-                  {item.emoji} {item.name}
-                </span>
-              ))}
-            </div>
-          ) : null}
-          <button className="survival-cta" type="button" onClick={onNext}>
-            {isLast ? "결과 보러 가기 🎉" : "다음 위기로 →"}
-          </button>
-        </div>
-      ) : (
-        <button className="survival-cta survival-cta--big" type="button" disabled={!canSubmit} onClick={onSubmit}>
-          {pending ? "AI 선생님이 읽고 있어요…" : tapped.length === 0 ? "쓸 물건을 먼저 톡 눌러요" : text.trim().length < 2 ? "내 생각을 적어 주세요" : "내 생각 보여주기 ✨"}
-        </button>
-      )}
+      <button className="survival-cta survival-cta--big" type="button" disabled={!canSubmit} onClick={onSubmit}>
+        {tapped.length === 0
+          ? "쓸 물건을 먼저 톡 눌러요"
+          : text.trim().length < 2
+            ? "내 생각을 적어 주세요"
+            : isLast
+              ? "3가지 답으로 결과 보기 ✨"
+              : "다음 위기로 →"}
+      </button>
+
+      {!isLast ? (
+        <p className="survival-next-note">답을 적으면 바로 다음 위기로 넘어가요. 3개를 다 쓰면 한 번에 분석해요.</p>
+      ) : null}
     </section>
   );
 }
 
 /* ==================================================================== *
- * 4단계 — 결과
+ * 4단계 — 종합 분석 중
+ * ==================================================================== */
+function AnalyzingStep() {
+  return (
+    <section className="survival-panel survival-analyzing" aria-live="polite">
+      <div className="survival-spinner" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+      <h1 className="survival-title survival-title--sm">3가지 위기 대처를 모아 종합 분석하고 있어요…</h1>
+      <p className="survival-lede">
+        세 라운드에 적은 답과 고른 물건을 한 번에 읽고 있어요.
+        <br />
+        잠시만 기다려 주세요.
+      </p>
+      <ul className="survival-analyzing-list">
+        <li>1·2·3라운드 답변 읽기</li>
+        <li>네 가지 성향의 행동 근거 찾기</li>
+        <li>아쉬운 점·보완할 점 정리하기</li>
+      </ul>
+    </section>
+  );
+}
+
+/* ==================================================================== *
+ * 5단계 — 결과
  * ==================================================================== */
 function ResultStep({
   result,
@@ -547,6 +541,7 @@ function ResultStep({
 }) {
   const map = SURVIVAL_MAPS.find((item) => item.id === mapId);
   const profile = result.profile;
+  const analysis = result.analysis;
 
   return (
     <section className={`survival-panel survival-result survival-result--${mapId}`} aria-label="결과">
@@ -558,12 +553,13 @@ function ResultStep({
         </span>
         <p className="survival-result-mbti">{profile.code}</p>
         <h1 className="survival-result-name">{profile.nickname}</h1>
-        <p className="survival-result-praise">{profile.praise}</p>
+        <p className="survival-result-summary">{analysis.summary}</p>
         <p className="survival-result-style">“{profile.style}”</p>
       </div>
 
       <div className="survival-card">
         <h2 className="survival-card-title">내 성향 네 가지</h2>
+        <p className="survival-card-sub">세 번의 위기에서 실제로 쓴 말과 물건을 근거로 봤어요.</p>
         <ul className="survival-axes">
           {result.breakdown.map((axis) => {
             const plusWins = axis.letter === axis.plusLetter;
@@ -584,6 +580,7 @@ function ResultStep({
                   <span>{axis.plusLabel}</span>
                   <span>{axis.minusLabel}</span>
                 </div>
+                <p className="survival-axis-evidence">{analysis.axisEvidence[axis.key]}</p>
               </li>
             );
           })}
@@ -591,24 +588,26 @@ function ResultStep({
       </div>
 
       <div className="survival-card">
-        <h2 className="survival-card-title">내가 잘하는 것</h2>
-        <ul className="survival-strengths">
-          {profile.strengths.map((strength) => (
-            <li key={strength}>
-              <span aria-hidden="true">⭐</span> {strength}
-            </li>
-          ))}
+        <h2 className="survival-card-title">아쉬운 점 · 보완할 점 · 바라는 점</h2>
+        <ul className="survival-feedback">
+          <li className="survival-feedback-row">
+            <span className="survival-feedback-label survival-feedback-label--weak">아쉬운 점</span>
+            <p className="survival-feedback-text">{analysis.weaknesses}</p>
+          </li>
+          <li className="survival-feedback-row">
+            <span className="survival-feedback-label survival-feedback-label--next">보완할 점</span>
+            <p className="survival-feedback-text">{analysis.improvements}</p>
+          </li>
+          <li className="survival-feedback-row">
+            <span className="survival-feedback-label survival-feedback-label--hope">바라는 점</span>
+            <p className="survival-feedback-text">{analysis.expectations}</p>
+          </li>
         </ul>
-        <p className="survival-cheer">
-          <span aria-hidden="true">🌱</span> {profile.cheer}
-        </p>
       </div>
 
       <div className="survival-card">
-        <h2 className="survival-card-title">내가 쓴 물건 활용 분석</h2>
-        <p className="survival-card-sub">
-          같은 물건이라도 태린이의 방법은 하나뿐이에요. 3번의 위기를 어떻게 넘겼는지 봐요!
-        </p>
+        <h2 className="survival-card-title">물건 활용 분석</h2>
+        <p className="survival-card-sub">{analysis.itemReview}</p>
         <ol className="survival-rounds">
           {result.highlights.map((highlight, index) => (
             <li key={`${highlight.situation}-${index}`} className="survival-round">
@@ -627,7 +626,6 @@ function ResultStep({
                 )}
               </div>
               <p className="survival-round-text">“{highlight.text}”</p>
-              <p className="survival-round-praise">{highlight.praise}</p>
             </li>
           ))}
         </ol>
@@ -647,9 +645,7 @@ function ResultStep({
         </button>
       </div>
 
-      <p className="survival-note">
-        이 결과는 재미로 보는 성향 놀이예요. 태린이의 오늘 선택을 칭찬해 주세요.
-      </p>
+      <p className="survival-note">이 결과는 재미로 보는 성향 놀이예요. 태린이의 오늘 선택을 이야기해 주세요.</p>
     </section>
   );
 }
