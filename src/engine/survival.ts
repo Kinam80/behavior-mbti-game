@@ -529,7 +529,8 @@ export function buildBreakdown(
       plusPercent: Math.max(0, Math.min(100, plusPercent)),
       // 0점이어도 결과 글자 쪽에 아주 작은 막대를 남겨, 빈 그래프로 보이지 않게 한다.
       strength: Math.max(6, Math.round((Math.abs(score) / maxAbs) * 50)),
-      kidLine: plusWins ? copy.plusKid : copy.minusKid,
+      // 0점이면 결과 글자는 기본값으로 정해지지만, 아이에게 단정하지 않는다.
+      kidLine: score === 0 ? "이번 세 라운드에서는 어느 쪽도 뚜렷하지 않았어요" : plusWins ? copy.plusKid : copy.minusKid,
     };
   });
 }
