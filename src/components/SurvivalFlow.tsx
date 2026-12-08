@@ -48,6 +48,8 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
   const [text, setText] = useState("");
   const [analysis, setAnalysis] = useState<SurvivalAnalysis | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  /** 아이가 버튼을 두 번 눌러도 한 번만 제출되게 막는 잠금 */
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     document.documentElement.scrollTop = 0;
@@ -107,6 +109,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     setUsedIds([]);
     setText("");
     setAnalysis(null);
+    submittingRef.current = false;
     setPhase("play");
   }, [mapId, selectedIds, selectedItems.length]);
 
@@ -126,10 +129,11 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
    * 한 번만 종합 채점합니다. (중간 AI 호출·중간 칭찬 화면 없음)
    */
   const submit = useCallback(async () => {
-    if (!session || !situation) return;
+    if (!session || !situation || submittingRef.current) return;
     const trimmed = text.trim();
     if (!trimmed || tappedItems.length === 0) return;
 
+    submittingRef.current = true;
     const entry: SurvivalRound = { situation, usedItems: tappedItems, freeText: trimmed };
     const rounds = [...session.rounds, entry];
     setSession({ ...session, rounds });
@@ -138,6 +142,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
 
     if (rounds.length < session.situations.length) {
       setRoundIndex(rounds.length);
+      submittingRef.current = false;
       return;
     }
 
@@ -164,6 +169,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     abortRef.current = null;
     setAnalysis(remote);
     setPhase("result");
+    submittingRef.current = false;
   }, [session, situation, tappedItems, text]);
 
   const replay = useCallback(() => {
@@ -175,6 +181,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     setUsedIds([]);
     setText("");
     setAnalysis(null);
+    submittingRef.current = false;
   }, []);
 
   /* ---------------------------------------------------------------- 화면 */

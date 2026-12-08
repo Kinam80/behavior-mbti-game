@@ -186,10 +186,14 @@ describe("태린's 서바이벌 MBTI v2 흐름", () => {
 
     typeAnswer("손전등으로 앞을 비추었어요");
     await tapFirstBagItem();
+    const submitLast = findButton("3가지 답으로 결과 보기");
     await act(async () => {
-      findButton("3가지 답으로 결과 보기").click();
+      // 아이가 두 번 빠르게 눌러도 종합 채점은 한 번만
+      submitLast.click();
+      submitLast.click();
       await Promise.resolve();
     });
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(1);
 
     // 로딩 화면
     expect(container.textContent).toContain("3가지 위기 대처를 모아 종합 분석하고 있어요");
