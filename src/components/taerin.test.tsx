@@ -153,7 +153,7 @@ describe("태린이 지도", () => {
     expect(school?.textContent).toContain("4교시 12문항");
     expect(school?.querySelectorAll(".taerin-school-plate")).toHaveLength(3);
     expect(school?.querySelector(".taerin-school-plates")?.textContent).toContain("1등");
-    expect(school?.querySelector(".taerin-school-plates")?.textContent).toContain("아직 없음");
+    expect(school?.querySelector(".taerin-school-plates")?.textContent).toContain("—");
 
     // 독서실(왼쪽 · 1인용) — 칭호가 걸릴 명판 자리
     const study = container.querySelector<HTMLAnchorElement>(".taerin-card--study");

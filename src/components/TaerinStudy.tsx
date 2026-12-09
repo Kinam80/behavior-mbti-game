@@ -29,6 +29,11 @@ export function TaerinStudy() {
   const [phase, setPhase] = useState<Phase>("intro");
   const [nickname, setNickname] = useState<string>(() => recallStudyNickname());
   const [session, setSession] = useState<StudyState | null>(null);
+  /**
+   * 화면에 보이는 문제 — 서버는 답을 받자마자 **다음 문제**를 함께 내려 주기 때문에,
+   * 해설을 읽는 동안에는 방금 푼 문제를 그대로 보여 주고 ‘다음 문제’를 눌렀을 때 바꿉니다.
+   */
+  const [displayQuestion, setDisplayQuestion] = useState<StudyState["question"]>(null);
   const [finished, setFinished] = useState<StudyFinished | null>(null);
   const [board, setBoard] = useState<StudyLeaderboard | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +84,7 @@ export function TaerinStudy() {
       rememberStudyNickname(cleanName);
       const next = await startSession();
       setSession(next);
+      setDisplayQuestion(next.question);
       setFinished(null);
       setShowingResult(false);
       setPhase("play");
@@ -98,8 +104,7 @@ export function TaerinStudy() {
         const next = await answerQuestion(session.session_id, choice);
         if (!alive.current) return;
         setSession(next);
-        setShowingResult(true);
-        if (next.done) {
+        setShowingResult(true);        if (next.done) {
           // 마지막 문제까지 풀었으면 바로 기록을 남긴다
           try {
             const saved = await finishSession(next.session_id, cleanName || recallStudyNickname());
@@ -128,6 +133,7 @@ export function TaerinStudy() {
       const next = await easierLevel(session.session_id);
       if (!alive.current) return;
       setSession(next);
+      setDisplayQuestion(next.question);
       setShowingResult(false);
     } catch (caught) {
       setError(caught instanceof StudyError ? caught.message : "단계를 바꾸지 못했어요.");
@@ -137,11 +143,13 @@ export function TaerinStudy() {
   }, [busy, session]);
 
   const nextQuestion = useCallback(() => {
+    setDisplayQuestion(session?.question ?? null);
     setShowingResult(false);
-  }, []);
+  }, [session?.question]);
 
   const restart = useCallback(() => {
     setSession(null);
+    setDisplayQuestion(null);
     setFinished(null);
     setShowingResult(false);
     setPhase("intro");
@@ -149,7 +157,7 @@ export function TaerinStudy() {
   }, [loadBoard]);
 
   const result = showingResult ? session?.result ?? null : null;
-  const question = session?.question ?? null;
+  const question = displayQuestion;
 
   return (
     <div className="app-shell lounge-shell study-shell">

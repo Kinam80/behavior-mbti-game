@@ -250,7 +250,7 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
                             title={plate?.nameplate ?? undefined}
                           >
                             <em>{rank}등</em>
-                            <b>{plate?.nickname ?? "아직 없음"}</b>
+                            <b>{plate?.nickname ?? "—"}</b>
                           </span>
                         );
                       })}
