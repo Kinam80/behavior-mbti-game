@@ -112,10 +112,12 @@ function HairBack({ style, hair }: { style: string; hair: Tone }) {
           d="M60 21 C42 21 32 33 32 51 L31 88 C31 104 44 110 60 110 C76 110 89 104 89 88 L88 51 C88 33 78 21 60 21 Z"
           fill={hair.base}
         />
-        <ellipse cx="25" cy="78" rx="10" ry="17" fill={hair.base} transform="rotate(-10 25 78)" />
-        <ellipse cx="95" cy="78" rx="10" ry="17" fill={hair.base} transform="rotate(10 95 78)" />
-        <ellipse cx="25" cy="64" rx="4" ry="3.4" fill={RIBBON} />
-        <ellipse cx="95" cy="64" rx="4" ry="3.4" fill={RIBBON} />
+        <ellipse cx="24" cy="86" rx="9.4" ry="22" fill={hair.base} transform="rotate(-9 24 86)" />
+        <ellipse cx="96" cy="86" rx="9.4" ry="22" fill={hair.base} transform="rotate(9 96 86)" />
+        <ellipse cx="24" cy="65" rx="4.2" ry="3.6" fill={RIBBON} />
+        <ellipse cx="96" cy="65" rx="4.2" ry="3.6" fill={RIBBON} />
+        <path d="M19 74 C18 88 19 100 22 106" stroke="rgba(255,255,255,0.14)" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        <path d="M101 74 C102 88 101 100 98 106" stroke="rgba(255,255,255,0.14)" strokeWidth="2.4" fill="none" strokeLinecap="round" />
         <path d="M37 48 C38 76 40 92 46 102" stroke={highlight} strokeWidth="3" fill="none" strokeLinecap="round" />
       </g>
     );

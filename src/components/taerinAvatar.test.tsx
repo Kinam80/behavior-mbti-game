@@ -100,7 +100,7 @@ describe("내 아바타 꾸미기", () => {
 
     const input = container.querySelector<HTMLInputElement>('input[aria-label="태린 접속 키"]');
     expect(input).not.toBeNull();
-    typeInto(input!, "태린123");
+    typeInto(input!, "테스트키12");
     click("열기");
     await act(async () => {
       await Promise.resolve();
