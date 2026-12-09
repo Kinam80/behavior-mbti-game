@@ -146,7 +146,6 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
   }, []);
 
   const soon = useCallback(() => showToast("아직 길이 나고 있어요 ☁️"), [showToast]);
-  const soonLounge = useCallback(() => showToast("곧 친구랑 놀 수 있어요 🛋️"), [showToast]);
   const soonSchool = useCallback(() => showToast("학교는 곧 문을 열어요 🏫"), [showToast]);
   const soonStudy = useCallback(() => showToast("독서실은 곧 불이 켜져요 📚"), [showToast]);
 
@@ -291,15 +290,15 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
                 </div>
               }
               right={
-                <div className="taerin-card taerin-card--lounge" onClick={soonLounge}>
-                  <span className="taerin-card-tag">같이 놀기 · 공사 중 🔒</span>
+                <a className="taerin-card taerin-card--lounge is-now" href="#/taerin-lounge">
+                  <span className="taerin-card-tag">같이 놀기 · 이번에 연 놀이</span>
                   <span className="taerin-card-emoji" aria-hidden="true">
                     🛋️
                   </span>
                   <span className="taerin-card-name">휴게실</span>
-                  <span className="taerin-card-desc">친구랑 모여 노는 자리</span>
+                  <span className="taerin-card-desc">친구랑 방 코드로 모여 노는 자리</span>
 
-                  {/* 인원 고르기 — 다음 단계에서 실제 기능이 붙습니다 */}
+                  {/* 인원 고르기 — 휴게실 안에서 실제로 고릅니다 */}
                   <span className="taerin-lounge-preview" aria-hidden="true">
                     <span className="taerin-lounge-label">몇 명이서?</span>
                     <span className="taerin-lounge-chips">
@@ -312,17 +311,8 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
                     <span className="taerin-lounge-more">5명 넘으면 직접 입력</span>
                   </span>
 
-                  <button
-                    className="taerin-lounge-btn"
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      soonLounge();
-                    }}
-                  >
-                    곧 열려요
-                  </button>
-                </div>
+                  <span className="taerin-card-cta">들어가기 →</span>
+                </a>
               }
             />
 

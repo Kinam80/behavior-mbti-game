@@ -8,6 +8,7 @@ import { MiniGameScreen } from "./components/MiniGameScreen";
 import { ModeGameScreen } from "./components/ModeGameScreen";
 import { ModeResultScreen } from "./components/ModeResultScreen";
 import { SurvivalFlow } from "./components/SurvivalFlow";
+import { TaerinLounge } from "./components/TaerinLounge";
 import { TaerinMap } from "./components/TaerinMap";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { ResultScreen } from "./components/ResultScreen";
@@ -226,6 +227,9 @@ export default function App() {
     if (route === "contact") return <ContactPage />;
 
     if (route === "taerin-color") return <ColorMbtiScreen />;
+
+    /** 🛋️ 휴게실 — 혼자 하는 색깔 기억 · 친구와 하는 색깔 스피드 */
+    if (route === "taerin-lounge") return <TaerinLounge />;
 
     /** 🗺️ 태린이 지도 — 서바이벌 언덕은 기존 서바이벌 흐름을 그대로 띄웁니다 */
     if (route === "taerin" && !survivalOpen) {

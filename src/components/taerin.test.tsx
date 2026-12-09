@@ -108,12 +108,12 @@ describe("태린이 지도", () => {
       expect(row.querySelectorAll(".taerin-card")).toHaveLength(2);
     }
 
-    // 길 중간의 휴게실 — 아직 공사 중
-    const lounge = container.querySelector(".taerin-card--lounge");
+    // 길 중간의 휴게실 — 이제 실제 화면으로 이어진다
+    const lounge = container.querySelector<HTMLAnchorElement>(".taerin-card--lounge");
     expect(lounge).not.toBeNull();
+    expect(lounge?.getAttribute("href")).toBe("#/taerin-lounge");
     expect(lounge?.textContent).toContain("휴게실");
-    expect(lounge?.textContent).toContain("공사 중");
-    // 인원 고르기(2~5명 + 직접 입력) 자리를 미리 그려 둔다
+    // 인원 고르기(2~5명 + 직접 입력)를 미리 보여 준다
     for (const count of ["2", "3", "4", "5"]) {
       expect(lounge?.querySelector(".taerin-lounge-chips")?.textContent).toContain(count);
     }
@@ -172,19 +172,15 @@ describe("태린이 지도", () => {
     expect(container.querySelector(".taerin-toast")).toBeNull();
   });
 
-  it("휴게실은 공사 중이라고 알려 주고, 실제 인원 선택은 아직 동작하지 않는다", () => {
+  it("휴게실 카드는 들어갈 수 있고, 학교·독서실은 아직 공사 중이다", () => {
     renderAt("#/taerin");
 
     // 인원 칩은 보여 주기만 하는 자리(버튼이 아니다)
     expect(container.querySelectorAll(".taerin-lounge-chip")).toHaveLength(4);
-    expect(container.querySelectorAll(".taerin-card--lounge button")).toHaveLength(1);
-
-    act(() => {
-      container.querySelectorAll<HTMLButtonElement>(".taerin-card--lounge button")[0].click();
-    });
-    expect(container.querySelector(".taerin-toast")?.textContent).toContain(
-      "곧 친구랑 놀 수 있어요",
-    );
+    expect(container.querySelectorAll(".taerin-card--lounge button")).toHaveLength(0);
+    expect(
+      container.querySelector<HTMLAnchorElement>(".taerin-card--lounge")?.getAttribute("href"),
+    ).toBe("#/taerin-lounge");
 
     // 학교도 공사 중 — 별도 안내 문구
     act(() => {

@@ -46,9 +46,10 @@ export function PrivacyPage() {
           복사해야 합니다.
         </p>
         <p>
-          <strong>&ldquo;🎒 태린&rsquo;s 서바이벌 MBTI&rdquo; 모드만</strong> 예외적으로, 아이가
-          서술형 입력창에 적은 풀이 문장을 채점을 위해서만 사무실 서버
-          (<code>api.hancum.com</code>)로 보냅니다. 자세한 내용은 바로 아래 항목에서 설명합니다.
+          <strong>&ldquo;🎒 태린&rsquo;s 서바이벌 MBTI&rdquo; 모드</strong>는 아이가 서술형 입력창에
+          적은 풀이 문장을 채점을 위해서만, <strong>&ldquo;🛋️ 휴게실&rdquo;의 같이 놀기</strong>는
+          방을 맞추기 위해서만 사무실 서버(<code>api.hancum.com</code>)를 씁니다. 자세한 내용은
+          바로 아래 항목에서 설명합니다.
         </p>
       </section>
 
@@ -86,10 +87,37 @@ export function PrivacyPage() {
         </p>
       </section>
 
+      <section className="page-section" id="privacy-lounge">
+        <h2>1-2. 휴게실 &lsquo;같이 놀기&rsquo;에서 서버로 가는 것</h2>
+        <p>
+          친구와 같은 방에서 색깔 놀이를 하려면 방 코드가 필요해서, 이때만 아래 정보가 사무실
+          서버(<code>api.hancum.com</code>)로 갑니다.
+        </p>
+        <ul className="page-list">
+          <li>
+            <strong>보내는 것:</strong> 놀이방에서 쓰기로 적은 이름(최대 12자, 별명을 권합니다),
+            방 코드, 그 방의 점수와 라운드 진행 상황
+          </li>
+          <li>
+            <strong>보내지 않는 것:</strong> 이메일, 전화번호, 학교, 위치, 기기 정보, 로그인 정보
+          </li>
+          <li>
+            <strong>처리 방식:</strong> 방은 서버 메모리에만 있고 데이터베이스에 저장하지 않습니다.
+            마지막 활동이 있은 뒤 <strong>30분이 지나면 자동으로 지워지고</strong>, 방장이
+            &lsquo;나가기&rsquo;를 누르면 바로 사라집니다. 혼자 하는 &lsquo;색깔 기억&rsquo; 놀이는
+            서버를 쓰지 않습니다.
+          </li>
+        </ul>
+        <p className="page-note">
+          이름 칸에는 실명 대신 별명을 적어 주세요. 방 코드를 아는 사람은 그 방에 들어올 수 있으니
+          낯선 사람에게는 알려 주지 않는 것이 좋습니다.
+        </p>
+      </section>
+
       <section className="page-section" id="privacy-local">
         <h2>2. 브라우저에 저장되는 정보(localStorage)</h2>
         <p>
-          사이트는 편의 기능을 위해 이용자의 브라우저 저장소(localStorage)에 아래 세 가지 항목만
+          사이트는 편의 기능을 위해 이용자의 브라우저 저장소(localStorage)에 아래 항목만
           저장합니다. 이 값은 서버로 전송되지 않고, 같은 브라우저에서만 읽힙니다.
         </p>
         <div className="table-wrap">
@@ -129,11 +157,32 @@ export function PrivacyPage() {
                 <td data-label="내용">전환형 광고를 마지막으로 본 시각</td>
                 <td data-label="목적">광고 노출 간격(90초)을 지키기 위한 기록</td>
               </tr>
+              <tr>
+                <td data-label="저장 키">
+                  <code>taerin:color-memory:best</code>
+                </td>
+                <td data-label="내용">휴게실 &lsquo;색깔 기억&rsquo; 놀이의 최고 라운드</td>
+                <td data-label="목적">내 최고 기록 보여 주기</td>
+              </tr>
+              <tr>
+                <td data-label="저장 키">
+                  <code>taerin:lounge:nickname</code>
+                </td>
+                <td data-label="내용">휴게실에서 마지막으로 쓴 별명</td>
+                <td data-label="목적">다음에 방을 만들 때 다시 적지 않게</td>
+              </tr>
+              <tr>
+                <td data-label="저장 키">
+                  <code>taerin:town:score</code> · <code>taerin:town:muted</code>
+                </td>
+                <td data-label="내용">지도에서 모은 별 점수와 소리 끄기 설정</td>
+                <td data-label="목적">점수 누적과 음소거 유지</td>
+              </tr>
             </tbody>
           </table>
         </div>
         <p>
-          세 항목 모두 개인을 식별하지 않으며, 이름·연락처·테스트 선택 내용은 포함되지 않습니다.
+          어떤 항목도 개인을 식별하지 않으며, 연락처·테스트 선택 내용은 포함되지 않습니다.
           브라우저의 사이트 데이터 삭제 기능을 사용하면 언제든지 바로 지울 수 있습니다. 저장이
           차단된 환경(시크릿 모드 등)에서도 테스트와 결과 확인은 정상적으로 동작하며, 이때 기록은
           유지되지 않습니다.

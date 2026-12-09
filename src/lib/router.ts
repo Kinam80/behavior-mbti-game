@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
  *  - `#/survival` → 🎒 태린's 서바이벌 MBTI 입구
  *  - `#/taerin` → 🗺️ 태린이 지도 (마을 4곳)
  *  - `#/taerin-color` → 🎨 색깔 MBTI
+ *  - `#/taerin-lounge` → 🛋️ 휴게실 (색깔 기억 · 색깔 스피드)
  *  - `#/about` → 사이트 소개 / 이용안내
  *  - `#/privacy` → 개인정보처리방침
  *  - `#/contact` → 문의 안내
@@ -23,6 +24,7 @@ export const ROUTES = [
   "survival",
   "taerin",
   "taerin-color",
+  "taerin-lounge",
   "about",
   "privacy",
   "contact",
@@ -49,6 +51,9 @@ const ALIASES: Record<string, Route> = {
   "taerin/color-mbti": "taerin-color",
   "taerin-color": "taerin-color",
   "taerin/color/mbti": "taerin-color",
+  "taerin/lounge": "taerin-lounge",
+  "taerin-lounge": "taerin-lounge",
+  "lounge": "taerin-lounge",
   color: "taerin-color",
   about: "about",
   guide: "about",
@@ -101,6 +106,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   survival: "🎒 태린's 서바이벌 MBTI | Behavior Code",
   taerin: "🗺️ 태린이 지도 | Behavior Code",
   "taerin-color": "🎨 색깔 MBTI · 태린이 지도 | Behavior Code",
+  "taerin-lounge": "🛋️ 휴게실 · 태린이 지도 | Behavior Code",
   about: "사이트 소개 · 이용안내 | Behavior Code",
   privacy: "개인정보처리방침 | Behavior Code",
   contact: "문의 안내 | Behavior Code",
@@ -116,6 +122,8 @@ export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
     "태린이 지도 — 색깔 마을·서바이벌 언덕·일기 골목·비밀 숲 네 마을을 점선 길로 잇는 아이들 놀이터. 좋아하는 색으로 보는 색깔 MBTI와 서바이벌 MBTI를 한곳에서 만나 보세요. 무료, 회원가입 없음.",
   "taerin-color":
     "좋아하는 색을 네 번 고르면 네 글자 MBTI가 나오는 색깔 MBTI. 진한 밤색·수채색·청록·로열 블루 중 끌리는 색을 고르는 재미로 보는 색깔 놀이예요. 무료, 회원가입 없음.",
+  "taerin-lounge":
+    "태린이 지도 휴게실 — 혼자 하는 색깔 기억 놀이와 방 코드로 친구와 겨루는 색깔 스피드를 한곳에서. 2~10명, 5라운드, 무료·회원가입 없음.",
   about:
     "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
   privacy:
