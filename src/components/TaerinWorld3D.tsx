@@ -212,12 +212,13 @@ export function TaerinWorld3D({
         element.style.visibility = "hidden";
         return;
       }
-      // 화면 가장자리에서 잘리지 않게 조금 안쪽으로 당깁니다.
+      // 화면 가장자리·위아래 바에 가리지 않게 조금 안쪽으로 당깁니다.
       const edge = 54;
       const x = Math.min(sizeRef.current.width - edge, Math.max(edge, beat.x));
+      const y = Math.min(sizeRef.current.height - 96, Math.max(62, beat.y));
       element.style.visibility = "visible";
       element.style.opacity = String(beat.opacity);
-      element.style.transform = `translate3d(${x}px, ${beat.y}px, 0) translate(-50%, -100%)`;
+      element.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`;
     };
     const loop = (now: number) => {
       raf = window.requestAnimationFrame(loop);

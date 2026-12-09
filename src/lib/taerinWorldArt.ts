@@ -455,6 +455,15 @@ export function makeFurniture(): THREE.Group {
     parts.push(box(0.1, 0.46, 0.1, "#8f6d4c", { x: x + 0.48, y: 0.23, z, ry }));
   }
 
+  // 길 끝 — 아직 길을 놓는 중인 차단막
+  for (const side of [-1, 1] as const) {
+    parts.push(box(0.12, 1.15, 0.12, "#9a9daa", { x: side * 1.55, y: 0.58, z: -30.4 }));
+  }
+  for (let i = 0; i < 9; i += 1) {
+    parts.push(box(0.36, 0.3, 0.08, i % 2 === 0 ? "#ff8b3d" : "#ffffff", { x: -1.44 + i * 0.36, y: 0.95, z: -30.4 }));
+  }
+  parts.push(box(0.36, 0.26, 0.08, "#ffd166", { x: 0, y: 0.5, z: -30.4 }));
+
   // 길가 돌
   const random = makeRandom(303);
   for (let i = 0; i < 16; i += 1) {
