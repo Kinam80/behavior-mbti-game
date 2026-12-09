@@ -75,6 +75,7 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
   const soon = useCallback(() => showToast("아직 길이 나고 있어요 ☁️"), [showToast]);
   const soonLounge = useCallback(() => showToast("곧 친구랑 놀 수 있어요 🛋️"), [showToast]);
   const soonSchool = useCallback(() => showToast("학교는 곧 문을 열어요 🏫"), [showToast]);
+  const soonStudy = useCallback(() => showToast("독서실은 곧 불이 켜져요 📚"), [showToast]);
 
   return (
     <div className="app-shell taerin-shell">
@@ -200,6 +201,37 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
                   onClick={(event) => {
                     event.stopPropagation();
                     soonSchool();
+                  }}
+                >
+                  곧 열려요
+                </button>
+              </div>
+            </RoadRow>
+
+            <RoadRow side="left">
+              <div className="taerin-card taerin-card--study" onClick={soonStudy}>
+                <span className="taerin-card-tag">혼자 놀기 · 공사 중 🔒</span>
+                <span className="taerin-card-emoji" aria-hidden="true">
+                  📚
+                </span>
+                <span className="taerin-card-name">독서실</span>
+                <span className="taerin-card-desc">혼자 문제를 풀어 기록을 세워요</span>
+
+                {/* 입구에 걸릴 칭호 명판 자리 — 다음 단계에서 채워집니다 */}
+                <span className="taerin-study-board" aria-hidden="true">
+                  <span className="taerin-study-board-title">🏅 명예의 명판</span>
+                  <span className="taerin-study-plates">
+                    <span className="taerin-study-plate">독서실의 왕자</span>
+                    <span className="taerin-study-plate">엉덩이 무거운 ○○</span>
+                  </span>
+                </span>
+
+                <button
+                  className="taerin-study-btn"
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    soonStudy();
                   }}
                 >
                   곧 열려요

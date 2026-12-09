@@ -6358,6 +6358,59 @@ a.picker-card:hover {
   cursor: pointer;
 }
 
+/* 📚 독서실 — 입구에 칭호 명판 자리를 비워 둡니다 */
+.taerin-card--study {
+  background: linear-gradient(150deg, #eef1ff 0%, #e6ecff 46%, #f6f1ff 100%);
+  border-color: rgba(255, 255, 255, 0.95);
+}
+
+.taerin-study-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px dashed rgba(140, 150, 210, 0.6);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.taerin-study-board-title {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #6a6aa0;
+}
+
+.taerin-study-plates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.taerin-study-plate {
+  padding: 3px 6px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #9a9ab8;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px dashed rgba(160, 170, 220, 0.75);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.taerin-study-btn {
+  margin-top: 7px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #5f6497;
+  border-radius: 999px;
+  border: 1px solid rgba(160, 170, 220, 0.65);
+  background: #ffffff;
+  cursor: pointer;
+}
+
 /* ---------------- 색깔 MBTI ---------------- */
 
 .color-shell {

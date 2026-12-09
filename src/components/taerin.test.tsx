@@ -133,9 +133,16 @@ describe("태린이 지도", () => {
     expect(school?.querySelectorAll(".taerin-school-plate")).toHaveLength(3);
     expect(school?.querySelector(".taerin-school-plates")?.textContent).toContain("1등");
 
-    // 가운데 길: 하늘 길 1 + 마을 줄마다 1 (카드 8개)
-    expect(container.querySelectorAll(".taerin-lane")).toHaveLength(9);
-    expect(container.querySelectorAll(".taerin-row")).toHaveLength(8);
+    // 독서실(왼쪽 · 1인용) — 칭호가 걸릴 빈 명판 자리
+    const study = container.querySelector(".taerin-card--study");
+    expect(study).not.toBeNull();
+    expect(study?.textContent).toContain("독서실");
+    expect(study?.querySelectorAll(".taerin-study-plate")).toHaveLength(2);
+    expect(study?.textContent).toContain("독서실의 왕자");
+
+    // 가운데 길: 하늘 길 1 + 마을 줄마다 1 (카드 9개)
+    expect(container.querySelectorAll(".taerin-lane")).toHaveLength(10);
+    expect(container.querySelectorAll(".taerin-row")).toHaveLength(9);
 
     const colorVillage = container.querySelector<HTMLAnchorElement>(
       '.taerin-card--color[href="#/taerin-color"]',
@@ -178,6 +185,12 @@ describe("태린이 지도", () => {
       container.querySelectorAll<HTMLButtonElement>(".taerin-card--school button")[0].click();
     });
     expect(container.querySelector(".taerin-toast")?.textContent).toContain("학교는 곧 문을 열어요");
+
+    // 독서실도 공사 중
+    act(() => {
+      container.querySelectorAll<HTMLButtonElement>(".taerin-card--study button")[0].click();
+    });
+    expect(container.querySelector(".taerin-toast")?.textContent).toContain("독서실은 곧 불이 켜져요");
   });
 
   it("서술형 언덕은 기존 서바이벌 흐름을 그대로 연다", () => {
