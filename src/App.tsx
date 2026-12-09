@@ -3,10 +3,12 @@ import { AboutPage } from "./components/AboutPage";
 import { ContactPage } from "./components/ContactPage";
 import { GameScreen } from "./components/GameScreen";
 import { Landing } from "./components/Landing";
+import { ColorMbtiScreen } from "./components/ColorMbtiScreen";
 import { MiniGameScreen } from "./components/MiniGameScreen";
 import { ModeGameScreen } from "./components/ModeGameScreen";
 import { ModeResultScreen } from "./components/ModeResultScreen";
 import { SurvivalFlow } from "./components/SurvivalFlow";
+import { TaerinMap } from "./components/TaerinMap";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { ResultScreen } from "./components/ResultScreen";
 import { SiteFooter, SiteHeader } from "./components/SiteChrome";
@@ -222,6 +224,13 @@ export default function App() {
     if (route === "about") return <AboutPage />;
     if (route === "privacy") return <PrivacyPage />;
     if (route === "contact") return <ContactPage />;
+
+    if (route === "taerin-color") return <ColorMbtiScreen />;
+
+    /** 🗺️ 태린이 지도 — 서바이벌 언덕은 기존 서바이벌 흐름을 그대로 띄웁니다 */
+    if (route === "taerin" && !survivalOpen) {
+      return <TaerinMap onStartSurvival={() => setSurvivalOpen(true)} />;
+    }
 
     if (survivalOpen) {
       return <SurvivalFlow onExit={() => setSurvivalOpen(false)} />;

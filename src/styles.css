@@ -5673,3 +5673,969 @@ button.picker-card:focus-visible,
     display: none;
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * 🗺️ 태린이 지도 · 🎨 색깔 MBTI
+ * ------------------------------------------------------------------ */
+
+a.picker-card {
+  text-decoration: none;
+}
+
+a.picker-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 24px 46px -34px rgba(255, 209, 102, 0.85);
+}
+
+.picker-card--taerin {
+  overflow: hidden;
+  border-color: rgba(255, 214, 165, 0.55);
+  background: linear-gradient(150deg, #fef7e8 0%, #f5f0ff 54%, #e7f6ec 100%);
+  color: #362e50;
+}
+
+.picker-card--taerin::after {
+  content: "";
+  position: absolute;
+  right: -46px;
+  bottom: -54px;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 34%, rgba(255, 255, 255, 0.95), rgba(255, 219, 178, 0.5) 58%, rgba(255, 219, 178, 0) 72%);
+  pointer-events: none;
+}
+
+.picker-card--taerin > * {
+  position: relative;
+  z-index: 1;
+}
+
+.picker-card--taerin .picker-badge {
+  color: #6c3fb8;
+  background: rgba(255, 255, 255, 0.7);
+  border-color: rgba(180, 150, 255, 0.45);
+}
+
+.picker-card--taerin .picker-emoji {
+  background: rgba(255, 255, 255, 0.75);
+  border-color: rgba(180, 150, 255, 0.4);
+}
+
+.picker-card--taerin .picker-name {
+  font-size: 20px;
+  color: #312a49;
+}
+
+.picker-card--taerin .picker-desc {
+  color: #5c5476;
+  font-weight: 600;
+}
+
+.picker-card--taerin .picker-meta {
+  color: #7b7095;
+}
+
+.picker-card--taerin .picker-cta {
+  color: #7a4bd6;
+}
+
+/* ---------------- 지도 화면 (태린이 도안: 세로 길) ---------------- */
+
+.taerin-shell {
+  padding: 16px 14px calc(30px + env(safe-area-inset-bottom));
+}
+
+.taerin-inner {
+  width: 100%;
+  max-width: 660px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 auto;
+}
+
+.taerin-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.taerin-home {
+  align-self: flex-start;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.taerin-home:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.taerin-title {
+  margin: 6px 0 0;
+  font-size: clamp(30px, 8.6vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.taerin-lede {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.taerin-board {
+  position: relative;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: linear-gradient(180deg, #e6e5ff 0%, #eef6ff 24%, #fdf8ef 46%, #f9fcf4 100%);
+  box-shadow: 0 34px 64px -42px rgba(150, 130, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+}
+
+/* 맨 위 — 나라 · 세계 · 지구 · 우주로 열린 하늘 */
+.taerin-sky {
+  position: relative;
+  height: 214px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #cdd6ff 0%, #e2e6ff 32%, #eef4ff 62%, #fdf8ef 100%);
+}
+
+.taerin-star {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+  animation: taerinTwinkle 3.2s ease-in-out infinite;
+}
+
+.taerin-star--1 {
+  top: 20px;
+  left: 24px;
+}
+
+.taerin-star--2 {
+  top: 46px;
+  left: 62%;
+  animation-delay: 0.8s;
+}
+
+.taerin-star--3 {
+  top: 14px;
+  right: 46px;
+  width: 4px;
+  height: 4px;
+  animation-delay: 1.4s;
+}
+
+.taerin-star--4 {
+  top: 74px;
+  left: 40%;
+  animation-delay: 2s;
+}
+
+@keyframes taerinTwinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.taerin-moon {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fffdf4, #ffe9b8 70%, #f6d98d);
+  box-shadow: 0 0 22px rgba(255, 233, 184, 0.75);
+}
+
+.taerin-sky-cloud {
+  position: absolute;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.taerin-sky-cloud--one {
+  top: 58px;
+  left: 12px;
+  width: 62px;
+  height: 18px;
+  box-shadow: -12px 7px 0 -3px rgba(255, 255, 255, 0.65);
+}
+
+.taerin-sky-cloud--two {
+  top: 108px;
+  right: 8px;
+  width: 48px;
+  height: 14px;
+  opacity: 0.7;
+}
+
+/* 하늘로 이어지는 길 — 위로 갈수록 흐려집니다 */
+.taerin-lane--sky {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 40px;
+  margin-left: -20px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 248, 233, 0) 0%,
+    rgba(255, 248, 233, 0.35) 52%,
+    rgba(255, 244, 224, 0.95) 82%,
+    #fff3dc 100%
+  );
+}
+
+.taerin-zones {
+  position: absolute;
+  top: 20px;
+  left: 10px;
+  width: calc(50% - 34px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: flex-end;
+}
+
+.taerin-zone {
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #6f7396;
+  border-radius: 999px;
+  border: 1px dashed rgba(150, 155, 200, 0.55);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.taerin-zone--space {
+  opacity: 0.42;
+}
+
+.taerin-zone--earth {
+  opacity: 0.55;
+}
+
+.taerin-zone--world {
+  opacity: 0.7;
+}
+
+.taerin-zone--land {
+  opacity: 0.85;
+}
+
+.taerin-sky-note {
+  position: absolute;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #8a7f9d;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* 길과 좌우 마을 카드 */
+.taerin-road {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr);
+  align-items: center;
+  padding: 0 10px;
+}
+
+.taerin-row--left .taerin-card {
+  grid-column: 1;
+  grid-row: 1;
+  margin-right: 8px;
+}
+
+.taerin-row--right .taerin-card {
+  grid-column: 3;
+  grid-row: 1;
+  margin-left: 8px;
+}
+
+.taerin-lane {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: stretch;
+  position: relative;
+  background: linear-gradient(180deg, #fff8e9, #fff2da);
+  border-left: 1px solid rgba(206, 160, 100, 0.5);
+  border-right: 1px solid rgba(206, 160, 100, 0.5);
+}
+
+.taerin-lane::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(198, 150, 92, 0.6) 0 7px,
+    rgba(198, 150, 92, 0) 7px 15px
+  );
+}
+
+.taerin-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 12px 0;
+  padding: 12px 13px;
+  text-align: left;
+  text-decoration: none;
+  font: inherit;
+  color: #332c4a;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: #ffffff;
+  box-shadow: 0 14px 24px -22px rgba(90, 70, 140, 0.95);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.taerin-card:hover {
+  transform: translateY(-2px);
+}
+
+.taerin-card:focus-visible {
+  outline: 2px solid #8b7cff;
+  outline-offset: 2px;
+}
+
+/* 길과 카드를 잇는 짧은 점선 */
+.taerin-card::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  border-top: 2px dashed rgba(198, 150, 92, 0.65);
+}
+
+.taerin-row--left .taerin-card::after {
+  right: -8px;
+}
+
+.taerin-row--right .taerin-card::after {
+  left: -8px;
+}
+
+.taerin-card--color {
+  background: linear-gradient(150deg, #ffeef5 0%, #ffe4ef 44%, #eef3ff 100%);
+}
+
+.taerin-card--hill {
+  background: linear-gradient(150deg, #eaf6ec 0%, #e3f2ff 100%);
+}
+
+.taerin-card.is-now {
+  box-shadow: 0 0 0 2px rgba(255, 183, 196, 0.55), 0 16px 30px -20px rgba(160, 120, 255, 0.95);
+}
+
+.taerin-card.is-now::before {
+  content: "✨";
+  position: absolute;
+  top: -9px;
+  right: -7px;
+  font-size: 14px;
+  animation: taerinTwinkle 2.4s ease-in-out infinite;
+}
+
+.taerin-card--cloud {
+  justify-content: center;
+  align-items: center;
+  gap: 1px;
+  min-height: 78px;
+  text-align: center;
+  color: #8a86a8;
+  border: 1.5px dashed rgba(150, 150, 200, 0.55);
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: none;
+}
+
+.taerin-card-emoji {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.taerin-card-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.taerin-card-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #8a5bd0;
+}
+
+.taerin-card-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #6a6280;
+}
+
+.taerin-card-cta {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #7a4bd6;
+}
+
+.taerin-card--hill .taerin-card-cta {
+  color: #2f7f5a;
+}
+
+.taerin-ground {
+  position: relative;
+  height: 54px;
+  background: linear-gradient(180deg, #f9fcf4, #eaf6ee);
+}
+
+.taerin-ground::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 20px;
+  left: 50%;
+  width: 40px;
+  margin-left: -20px;
+  background: linear-gradient(180deg, #fff2da, #f6e7c9);
+  border-left: 1px solid rgba(206, 160, 100, 0.5);
+  border-right: 1px solid rgba(206, 160, 100, 0.5);
+}
+
+.taerin-ground-bush {
+  position: absolute;
+  bottom: 8px;
+  left: 16px;
+  width: 44px;
+  height: 16px;
+  border-radius: 999px 999px 8px 8px;
+  background: rgba(150, 210, 175, 0.55);
+}
+
+.taerin-ground-bush--two {
+  left: auto;
+  right: 18px;
+  width: 34px;
+  height: 13px;
+}
+
+.taerin-foot {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted-dim);
+}
+
+.taerin-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  z-index: 40;
+  max-width: min(320px, 88vw);
+  padding: 11px 16px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3a3050;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 209, 102, 0.7);
+  background: #fff8e8;
+  box-shadow: 0 20px 34px -20px rgba(0, 0, 0, 0.75);
+  animation: taerinToastIn 0.2s ease;
+}
+
+@keyframes taerinToastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* 1인용 · 같이 놀기 구분 */
+.taerin-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr);
+  align-items: center;
+  padding: 10px 10px 0;
+}
+
+.taerin-side {
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  border-radius: 999px;
+}
+
+.taerin-side--solo {
+  justify-self: end;
+  color: #8a6a3a;
+  background: rgba(255, 236, 199, 0.9);
+  border: 1px solid rgba(214, 176, 120, 0.55);
+}
+
+.taerin-side--multi {
+  grid-column: 3;
+  justify-self: start;
+  color: #6a5bab;
+  background: rgba(232, 228, 255, 0.92);
+  border: 1px solid rgba(160, 150, 220, 0.5);
+}
+
+/* 오른쪽(같이 놀기) 카드로 이어지는 점선은 보랏빛으로 */
+.taerin-row--right .taerin-card::after {
+  border-top-color: rgba(150, 132, 210, 0.65);
+}
+
+.taerin-card--cloud {
+  min-height: 70px;
+  margin: 10px 0;
+}
+
+/* 🛋️ 휴게실 — 준비 중이지만 인원 고르는 자리를 미리 보여 줍니다 */
+.taerin-card--lounge {
+  background: linear-gradient(150deg, #efeaff 0%, #e8e2ff 48%, #f5f1ff 100%);
+  border-color: rgba(255, 255, 255, 0.95);
+}
+
+.taerin-lounge-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px dashed rgba(150, 132, 210, 0.55);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.taerin-lounge-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #7a6aa8;
+}
+
+.taerin-lounge-chips {
+  display: flex;
+  gap: 4px;
+}
+
+.taerin-lounge-chip {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #5f5390;
+  border-radius: 7px;
+  border: 1px solid rgba(160, 150, 220, 0.45);
+  background: #ffffff;
+}
+
+.taerin-lounge-more {
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: #7a6aa8;
+}
+
+.taerin-lounge-btn {
+  margin-top: 7px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #5f5390;
+  border-radius: 999px;
+  border: 1px solid rgba(160, 150, 220, 0.55);
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.taerin-card--lounge:focus-visible {
+  outline: 2px solid #8b7cff;
+  outline-offset: 2px;
+}
+
+/* 🏫 학교 — 간판에 1·2·3등 명찰 자리를 비워 둡니다 */
+.taerin-card--school {
+  background: linear-gradient(150deg, #fff3e0 0%, #ffe8d6 46%, #f4efff 100%);
+  border-color: rgba(255, 255, 255, 0.95);
+}
+
+.taerin-school-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px dashed rgba(214, 160, 110, 0.6);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.taerin-school-board-title {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #9a7040;
+}
+
+.taerin-school-plates {
+  display: flex;
+  gap: 4px;
+}
+
+.taerin-school-plate {
+  display: grid;
+  place-items: center;
+  flex: 1 1 0;
+  padding: 3px 0;
+  font-size: 9px;
+  font-weight: 800;
+  color: #b09a7c;
+  border-radius: 6px;
+  border: 1px dashed rgba(200, 170, 130, 0.75);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.taerin-school-btn {
+  margin-top: 7px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #8a6a3a;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 176, 120, 0.6);
+  background: #ffffff;
+  cursor: pointer;
+}
+
+/* ---------------- 색깔 MBTI ---------------- */
+
+.color-shell {
+  padding: 16px 14px calc(30px + env(safe-area-inset-bottom));
+}
+
+.color-inner {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 auto;
+}
+
+.color-home {
+  align-self: flex-start;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.color-home:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.color-intro,
+.color-play {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.color-title {
+  margin: 4px 0 0;
+  font-size: clamp(32px, 9vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.color-lede {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.color-intro-steps {
+  list-style: none;
+  margin: 14px 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.color-intro-steps li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.color-step-no {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2c2540;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffe1ef, #cfe6ff);
+}
+
+.color-start {
+  margin-top: 2px;
+}
+
+.color-play-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.color-dots {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.color-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.color-dot.is-done {
+  background: linear-gradient(135deg, #ff9aa2, #8fc0de);
+}
+
+.color-dot.is-current {
+  background: #ffffff;
+  transform: scale(1.3);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16);
+}
+
+.color-round-label {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #9fb0d8;
+}
+
+.color-question {
+  margin: 0;
+  font-size: clamp(21px, 5.6vw, 27px);
+  letter-spacing: -0.02em;
+}
+
+.color-hint {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.color-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.color-grid li {
+  display: flex;
+}
+
+.color-tile {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition: transform 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.color-tile:hover {
+  transform: translateY(-2px);
+}
+
+.color-tile:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.color-tile.is-picked {
+  transform: scale(1.09);
+  box-shadow: 0 0 0 3px #ffffff, 0 12px 22px -14px rgba(0, 0, 0, 0.9);
+}
+
+.color-tile.is-dim {
+  opacity: 0.55;
+}
+
+.color-inner--result {
+  gap: 16px;
+}
+
+.color-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 17px;
+  border-radius: 22px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+}
+
+.color-result-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.color-result-swatches span {
+  height: 10px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.color-result-name {
+  margin: 0;
+  font-size: 12.5px;
+  color: #c9d3ea;
+}
+
+.color-result-code {
+  margin: 2px 0 0;
+  font-size: clamp(36px, 12vw, 46px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  background: linear-gradient(100deg, #ffb7c4, #c7ceea 45%, #b5ead7 78%, #d4f7ac);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.color-result-title {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+
+.color-result-lines {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.color-result-lines li::before {
+  content: "✿ ";
+  color: #ffb7c4;
+}
+
+.color-result-note {
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: #8b93ab;
+}
+
+.color-result-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+@media (max-width: 380px) {
+  .taerin-board {
+    padding: 20px 10px 6px;
+  }
+
+  .color-grid {
+    gap: 6px;
+  }
+
+  .color-tile {
+    border-radius: 14px;
+  }
+}

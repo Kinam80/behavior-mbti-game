@@ -129,7 +129,8 @@ export function Landing({
             <div className="picker-head">
               <h2 className="picker-title">오늘 끌리는 테스트로 시작해요</h2>
               <p className="picker-sub">
-                정밀 분석부터 어린이 동물, 태린's 서바이벌, MZ 센스까지 — 모두 무료이고 회원가입이 없어요.
+                정밀 분석부터 어린이 동물, 태린이 지도, 태린's 서바이벌, MZ 센스까지 — 모두
+                무료이고 회원가입이 없어요.
               </p>
             </div>
 
@@ -163,6 +164,17 @@ export function Landing({
                   </button>
                 </div>
               </article>
+
+              <a className="picker-card picker-card--taerin" href="#/taerin">
+                <span className="picker-badge">Made by 태린 · 색깔 놀이터</span>
+                <span className="picker-emoji" aria-hidden="true">
+                  🗺️
+                </span>
+                <span className="picker-name">태린이 지도</span>
+                <span className="picker-desc">태린이의 아이디어 놀이터 · 색깔 MBTI</span>
+                <span className="picker-meta">색깔 마을 · 서술형 언덕 · 휴게실 준비 중</span>
+                <span className="picker-cta">지도 펼치기 →</span>
+              </a>
 
               <button
                 className={`picker-card picker-card--kids${

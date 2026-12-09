@@ -45,6 +45,18 @@ const PAGES = [
       "아마존 정글·북극 얼음섬·화산 지대 등 6개 지역에서 물건 3개를 골라 3개의 위기를 넘기는 초등학생 서술형 MBTI. 내가 쓴 방법을 AI 선생님이 읽고 칭찬해 주는 태린's 서바이벌 MBTI. 무료, 회원가입 없음.",
   },
   {
+    route: "taerin",
+    title: "🗺️ 태린이 지도 | Behavior Code",
+    description:
+      "태린이 지도 — 세로 길을 따라 서술형 언덕과 색깔 마을을 잇는 아이들 놀이터. 좋아하는 색으로 보는 색깔 MBTI와 서술형 서바이벌 MBTI를 한곳에서 만나 보세요. 무료, 회원가입 없음.",
+  },
+  {
+    route: "taerin-color",
+    title: "🎨 색깔 MBTI · 태린이 지도 | Behavior Code",
+    description:
+      "좋아하는 색을 네 번 고르면 네 글자 MBTI가 나오는 색깔 MBTI. 진한 밤색·수채색·청록·로열 블루 중 끌리는 색을 고르는 재미로 보는 색깔 놀이예요. 무료, 회원가입 없음.",
+  },
+  {
     route: "about",
     title: "사이트 소개 · 이용안내 | Behavior Code",
     description:

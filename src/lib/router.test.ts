@@ -17,6 +17,18 @@ describe("해시 라우터", () => {
     expect(parseRoute("#/policy/")).toBe("privacy");
   });
 
+  it("태린이 지도와 색깔 MBTI 경로를 읽는다", () => {
+    expect(parseRoute("#/taerin")).toBe("taerin");
+    expect(parseRoute("#/taerin/")).toBe("taerin");
+    expect(parseRoute("#/taerin-color")).toBe("taerin-color");
+    expect(parseRoute("#/taerin/color")).toBe("taerin-color");
+    expect(parseRoute("#/taerin/color-mbti")).toBe("taerin-color");
+    expect(routeHref("taerin")).toBe("#/taerin");
+    expect(routeHref("taerin-color")).toBe("#/taerin-color");
+    expect(ROUTE_TITLES.taerin).toContain("태린이 지도");
+    expect(ROUTE_TITLES["taerin-color"]).toContain("색깔 MBTI");
+  });
+
   it("알 수 없는 경로는 홈으로 돌린다", () => {
     expect(parseRoute("#/unknown")).toBe("home");
     expect(parseRoute("#/about?x=1")).toBe("about");

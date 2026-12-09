@@ -9,12 +9,24 @@ import { useEffect, useState } from "react";
  *  - `#/kids` → 어린이·초등 동물 테스트 입구
  *  - `#/mz` → MZ 일상·센스 테스트 입구
  *  - `#/survival` → 🎒 태린's 서바이벌 MBTI 입구
+ *  - `#/taerin` → 🗺️ 태린이 지도 (마을 4곳)
+ *  - `#/taerin-color` → 🎨 색깔 MBTI
  *  - `#/about` → 사이트 소개 / 이용안내
  *  - `#/privacy` → 개인정보처리방침
  *  - `#/contact` → 문의 안내
  */
 
-export const ROUTES = ["home", "kids", "mz", "survival", "about", "privacy", "contact"] as const;
+export const ROUTES = [
+  "home",
+  "kids",
+  "mz",
+  "survival",
+  "taerin",
+  "taerin-color",
+  "about",
+  "privacy",
+  "contact",
+] as const;
 export type Route = (typeof ROUTES)[number];
 
 const ALIASES: Record<string, Route> = {
@@ -31,7 +43,13 @@ const ALIASES: Record<string, Route> = {
   daily: "mz",
   survival: "survival",
   survive: "survival",
-  taerin: "survival",
+  taerin: "taerin",
+  map: "taerin",
+  "taerin/color": "taerin-color",
+  "taerin/color-mbti": "taerin-color",
+  "taerin-color": "taerin-color",
+  "taerin/color/mbti": "taerin-color",
+  color: "taerin-color",
   about: "about",
   guide: "about",
   intro: "about",
@@ -81,6 +99,8 @@ export const ROUTE_TITLES: Record<Route, string> = {
   kids: "어린이·초등 동물 테스트 | Behavior Code",
   mz: "MZ 일상·센스 테스트 | Behavior Code",
   survival: "🎒 태린's 서바이벌 MBTI | Behavior Code",
+  taerin: "🗺️ 태린이 지도 | Behavior Code",
+  "taerin-color": "🎨 색깔 MBTI · 태린이 지도 | Behavior Code",
   about: "사이트 소개 · 이용안내 | Behavior Code",
   privacy: "개인정보처리방침 | Behavior Code",
   contact: "문의 안내 | Behavior Code",
@@ -92,6 +112,10 @@ export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
   mz: "단톡방·약속 취소·카페 자리·썸까지, 요즘 일상 80문항 중 매번 12문항으로 보는 MZ 일상·센스 테스트. 기분 좋은 칭찬과 유쾌한 팩폭 한 꼬집이 담긴 16종 결과를 친구에게 공유해 보세요. 무료.",
   survival:
     "아마존 정글·북극 얼음섬·화산 지대 등 6개 지역에서 물건 3개를 골라 3개의 위기를 넘기는 초등학생 서술형 MBTI. 내가 쓴 방법을 AI 선생님이 읽고 칭찬해 주는 태린's 서바이벌 MBTI. 무료, 회원가입 없음.",
+  taerin:
+    "태린이 지도 — 색깔 마을·서바이벌 언덕·일기 골목·비밀 숲 네 마을을 점선 길로 잇는 아이들 놀이터. 좋아하는 색으로 보는 색깔 MBTI와 서바이벌 MBTI를 한곳에서 만나 보세요. 무료, 회원가입 없음.",
+  "taerin-color":
+    "좋아하는 색을 네 번 고르면 네 글자 MBTI가 나오는 색깔 MBTI. 진한 밤색·수채색·청록·로열 블루 중 끌리는 색을 고르는 재미로 보는 색깔 놀이예요. 무료, 회원가입 없음.",
   about:
     "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
   privacy:

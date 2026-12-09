@@ -1,0 +1,252 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+import { buildColorRounds } from "../data/colorMbti";
+import { MBTI_PROFILES } from "../data/mbtiProfiles";
+
+/**
+ * 🗺️ 태린이 지도 · 🎨 색깔 MBTI 화면 흐름.
+ *
+ * - 홈 포탈 카드 → 지도 → (색깔 마을) 인트로 → 4라운드 → 결과
+ * - 준비 중 마을은 "곧 열려요" 안내
+ * - 서바이벌 언덕은 기존 서바이벌 흐름을 그대로 띄운다
+ */
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  window.localStorage.clear();
+  window.history.replaceState({}, "", "/");
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+});
+
+function renderAt(hash: string) {
+  window.history.replaceState({}, "", `/${hash}`);
+  act(() => root.render(<App />));
+}
+
+function findButton(text: string): HTMLButtonElement {
+  const button = Array.from(container.querySelectorAll("button")).find((item) =>
+    item.textContent?.includes(text),
+  );
+  if (!button) throw new Error(`버튼을 찾지 못했습니다: ${text}`);
+  return button;
+}
+
+function click(text: string) {
+  act(() => {
+    findButton(text).click();
+  });
+}
+
+function advance(ms: number, step = 100) {
+  for (let elapsed = 0; elapsed < ms; elapsed += step) {
+    act(() => {
+      vi.advanceTimersByTime(step);
+    });
+  }
+}
+
+function pickTile(index: number) {
+  const tile = container.querySelectorAll<HTMLButtonElement>(".color-tile")[index];
+  if (!tile) throw new Error(`색 타일을 찾지 못했습니다: ${index}`);
+  act(() => {
+    tile.click();
+  });
+}
+
+describe("홈 포탈 카드", () => {
+  it("태린이 지도 카드가 지도로 이어진다", () => {
+    renderAt("");
+
+    const card = container.querySelector<HTMLAnchorElement>(".picker-card--taerin");
+    expect(card).not.toBeNull();
+    expect(card?.getAttribute("href")).toBe("#/taerin");
+    expect(card?.textContent).toContain("태린이 지도");
+    expect(card?.textContent).toContain("태린이의 아이디어 놀이터 · 색깔 MBTI");
+    expect(card?.textContent).not.toContain("마음 지도");
+  });
+});
+
+describe("태린이 지도", () => {
+  it("세로 길을 따라 마을이 좌우로 놓이고, 색깔 마을은 색깔 MBTI로 이어진다", () => {
+    renderAt("#/taerin");
+
+    expect(container.textContent).toContain("태린이 지도");
+    expect(document.title).toContain("태린이 지도");
+
+    const text = container.textContent ?? "";
+    // 맨 아래(처음 만든 놀이) = 서술형 언덕, 그 위 = 색깔 마을
+    expect(text).toContain("서술형 언덕");
+    expect(text).toContain("처음 만든 놀이");
+    expect(text).toContain("색깔 마을");
+    expect(text).toContain("이번에 만든 놀이");
+
+    // 왼쪽 = 1인용, 오른쪽 = 같이 놀기
+    expect(text).toContain("1인용");
+    expect(text).toContain("같이 놀기");
+
+    // 앞으로 채울 자리: 오른쪽 예정 구름 3개 + 왼쪽 1인용 놀이 자리 1개
+    expect(container.querySelectorAll(".taerin-card--cloud")).toHaveLength(4);
+    expect(text).toContain("예정 구름");
+    expect(text).toContain("1인용 놀이 자리");
+
+    // 길 중간의 휴게실 — 아직 공사 중
+    const lounge = container.querySelector(".taerin-card--lounge");
+    expect(lounge).not.toBeNull();
+    expect(lounge?.textContent).toContain("휴게실");
+    expect(lounge?.textContent).toContain("공사 중");
+    // 인원 고르기(2~5명 + 직접 입력) 자리를 미리 그려 둔다
+    for (const count of ["2", "3", "4", "5"]) {
+      expect(lounge?.querySelector(".taerin-lounge-chips")?.textContent).toContain(count);
+    }
+    expect(lounge?.textContent).toContain("직접 입력");
+
+    // '마음'은 부끄럽다고 빼 달라고 해서 화면 어디에도 쓰지 않는다
+    expect(text).not.toContain("마음");
+    expect(text).not.toContain("일기 골목");
+    expect(text).not.toContain("비밀 숲");
+
+    // 위로 자랄 방향(나라 → 세계 → 지구 → 우주)이 보인다
+    for (const zone of ["나라", "세계", "지구", "우주"]) {
+      expect(text).toContain(zone);
+    }
+
+    // 휴게실 옆의 학교 — 아직 공사 중이고, 간판에 1·2·3등 명찰 자리가 비어 있다
+    const school = container.querySelector(".taerin-card--school");
+    expect(school).not.toBeNull();
+    expect(school?.textContent).toContain("학교");
+    expect(school?.querySelectorAll(".taerin-school-plate")).toHaveLength(3);
+    expect(school?.querySelector(".taerin-school-plates")?.textContent).toContain("1등");
+
+    // 가운데 길: 하늘 길 1 + 마을 줄마다 1 (카드 8개)
+    expect(container.querySelectorAll(".taerin-lane")).toHaveLength(9);
+    expect(container.querySelectorAll(".taerin-row")).toHaveLength(8);
+
+    const colorVillage = container.querySelector<HTMLAnchorElement>(
+      '.taerin-card--color[href="#/taerin-color"]',
+    );
+    expect(colorVillage).not.toBeNull();
+
+    // 상단에 홈으로 돌아가는 버튼
+    expect(container.querySelector<HTMLAnchorElement>(".taerin-home")?.getAttribute("href")).toBe(
+      "#/",
+    );
+  });
+
+  it("예정 구름을 누르면 아직 길이 나고 있다고 알려 준다", () => {    renderAt("#/taerin");
+
+    click("예정 구름");
+    expect(container.querySelector(".taerin-toast")?.textContent).toContain(
+      "아직 길이 나고 있어요",
+    );
+
+    advance(2600);
+    expect(container.querySelector(".taerin-toast")).toBeNull();
+  });
+
+  it("휴게실은 공사 중이라고 알려 주고, 실제 인원 선택은 아직 동작하지 않는다", () => {
+    renderAt("#/taerin");
+
+    // 인원 칩은 보여 주기만 하는 자리(버튼이 아니다)
+    expect(container.querySelectorAll(".taerin-lounge-chip")).toHaveLength(4);
+    expect(container.querySelectorAll(".taerin-card--lounge button")).toHaveLength(1);
+
+    act(() => {
+      container.querySelectorAll<HTMLButtonElement>(".taerin-card--lounge button")[0].click();
+    });
+    expect(container.querySelector(".taerin-toast")?.textContent).toContain(
+      "곧 친구랑 놀 수 있어요",
+    );
+
+    // 학교도 공사 중 — 별도 안내 문구
+    act(() => {
+      container.querySelectorAll<HTMLButtonElement>(".taerin-card--school button")[0].click();
+    });
+    expect(container.querySelector(".taerin-toast")?.textContent).toContain("학교는 곧 문을 열어요");
+  });
+
+  it("서술형 언덕은 기존 서바이벌 흐름을 그대로 연다", () => {
+    renderAt("#/taerin");
+
+    click("서술형 언덕");
+    expect(container.textContent).toContain("어디로");
+    expect(container.textContent).toContain("아마존 정글");
+  });
+});
+
+describe("색깔 MBTI", () => {
+  it("인트로에서 시작해 네 번 고르면 네 글자 결과가 나온다", () => {
+    const rounds = buildColorRounds();
+    const expectedCode = rounds.map((round) => round.tiles[0].letter).join("");
+
+    renderAt("#/taerin-color");
+    expect(container.textContent).toContain("좋아하는 색을 하나씩 골라 봐");
+    expect(document.title).toContain("색깔 MBTI");
+
+    click("시작");
+    expect(container.textContent).toContain("1라운드");
+
+    for (let round = 0; round < 4; round += 1) {
+      // 20색이 4×5로 놓이고, 색 이름을 노출하지 않는 번호형 이름을 쓴다
+      const tiles = Array.from(container.querySelectorAll<HTMLButtonElement>(".color-tile"));
+      expect(tiles).toHaveLength(20);
+      expect(tiles[0].getAttribute("aria-label")).toBe("색 1");
+      expect(tiles[19].getAttribute("aria-label")).toBe("색 20");
+      expect(container.querySelectorAll(".color-dot.is-done")).toHaveLength(round);
+
+      pickTile(0);
+      // 고른 색만 살짝 커진다
+      expect(container.querySelectorAll(".color-tile.is-picked")).toHaveLength(1);
+      advance(320);
+    }
+
+    expect(container.textContent).toContain("색깔 MBTI 결과");
+    expect(container.textContent).toContain(expectedCode);
+    expect(container.textContent).toContain(MBTI_PROFILES[expectedCode].title);
+    expect(container.textContent).toContain("재미로 보는 색깔 놀이예요");
+
+    // 고른 네 색이 그대로 보인다
+    expect(container.querySelectorAll(".color-result-swatches span")).toHaveLength(4);
+
+    // 다시 하기 / 지도로
+    expect(findButton("다시 하기")).not.toBeNull();
+    expect(
+      container.querySelector<HTMLAnchorElement>('a.btn[href="#/taerin"]')?.textContent,
+    ).toContain("지도로");
+
+    click("다시 하기");
+    expect(container.textContent).toContain("1라운드");
+  });
+
+  it("1라운드에서는 처음으로 돌아갈 수 있다", () => {
+    renderAt("#/taerin-color");
+
+    click("시작");
+    expect(container.querySelectorAll(".color-tile")).toHaveLength(20);
+
+    click("처음으로");
+    expect(container.textContent).toContain("좋아하는 색을 하나씩 골라 봐");
+  });
+
+  it("별칭 주소(#/taerin/color)로도 들어온다", () => {
+    renderAt("#/taerin/color");
+
+    expect(container.textContent).toContain("색깔 MBTI");
+    expect(container.textContent).toContain("좋아하는 색을 하나씩 골라 봐");
+  });
+});
