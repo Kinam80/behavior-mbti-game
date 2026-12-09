@@ -23,6 +23,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   window.localStorage.clear();
   window.history.replaceState({}, "", "/");
+  // 지도는 명찰·명판(api.hancum.com)을 읽으려 하지만, 테스트에서는 밖으로 나가지 않는다.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("offline");
+    }),
+  );
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -32,6 +39,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 function renderAt(hash: string) {
@@ -59,6 +67,14 @@ function advance(ms: number, step = 100) {
       vi.advanceTimersByTime(step);
     });
   }
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return {
+    ok: status < 400,
+    status,
+    json: async () => body,
+  } as unknown as Response;
 }
 
 function pickTile(index: number) {
@@ -129,16 +145,20 @@ describe("태린이 지도", () => {
       expect(text).toContain(zone);
     }
 
-    // 휴게실 옆의 학교 — 아직 공사 중이고, 간판에 1·2·3등 명찰 자리가 비어 있다
-    const school = container.querySelector(".taerin-card--school");
+    // 휴게실 옆의 학교 — 이제 실제 교실로 이어지고, 간판에 1·2·3등 명찰 자리가 있다
+    const school = container.querySelector<HTMLAnchorElement>(".taerin-card--school");
     expect(school).not.toBeNull();
+    expect(school?.getAttribute("href")).toBe("#/taerin-school");
     expect(school?.textContent).toContain("학교");
+    expect(school?.textContent).toContain("4교시 12문항");
     expect(school?.querySelectorAll(".taerin-school-plate")).toHaveLength(3);
     expect(school?.querySelector(".taerin-school-plates")?.textContent).toContain("1등");
+    expect(school?.querySelector(".taerin-school-plates")?.textContent).toContain("아직 없음");
 
-    // 독서실(왼쪽 · 1인용) — 칭호가 걸릴 빈 명판 자리
-    const study = container.querySelector(".taerin-card--study");
+    // 독서실(왼쪽 · 1인용) — 칭호가 걸릴 명판 자리
+    const study = container.querySelector<HTMLAnchorElement>(".taerin-card--study");
     expect(study).not.toBeNull();
+    expect(study?.getAttribute("href")).toBe("#/taerin-study");
     expect(study?.textContent).toContain("독서실");
     expect(study?.querySelectorAll(".taerin-study-plate")).toHaveLength(2);
     expect(study?.textContent).toContain("독서실의 1인자");
@@ -172,7 +192,7 @@ describe("태린이 지도", () => {
     expect(container.querySelector(".taerin-toast")).toBeNull();
   });
 
-  it("휴게실 카드는 들어갈 수 있고, 학교·독서실은 아직 공사 중이다", () => {
+  it("휴게실·학교·독서실 카드는 모두 실제 화면으로 이어진다", () => {
     renderAt("#/taerin");
 
     // 인원 칩은 보여 주기만 하는 자리(버튼이 아니다)
@@ -182,17 +202,58 @@ describe("태린이 지도", () => {
       container.querySelector<HTMLAnchorElement>(".taerin-card--lounge")?.getAttribute("href"),
     ).toBe("#/taerin-lounge");
 
-    // 학교도 공사 중 — 별도 안내 문구
-    act(() => {
-      container.querySelectorAll<HTMLButtonElement>(".taerin-card--school button")[0].click();
-    });
-    expect(container.querySelector(".taerin-toast")?.textContent).toContain("학교는 곧 문을 열어요");
+    expect(
+      container.querySelector<HTMLAnchorElement>(".taerin-card--school")?.getAttribute("href"),
+    ).toBe("#/taerin-school");
+    expect(
+      container.querySelector<HTMLAnchorElement>(".taerin-card--study")?.getAttribute("href"),
+    ).toBe("#/taerin-study");
+    // ‘공사 중’ 표시는 이제 없다
+    expect(container.textContent).not.toContain("공사 중");
+    expect(container.textContent).not.toContain("곧 열려요");
+  });
 
-    // 독서실도 공사 중
-    act(() => {
-      container.querySelectorAll<HTMLButtonElement>(".taerin-card--study button")[0].click();
+  it("서버에 기록이 있으면 지도 카드에 1등 명찰과 명판 이름이 붙는다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          ok: true,
+          school: {
+            latest: { finished_at: "2026-12-10T00:00:00+09:00" },
+            plates: [
+              { rank: 1, nickname: "태린", nameplate: "5학년 3반 태린", grade: 5, class_no: 3, correct: 12, total_ms: 12000 },
+              { rank: 2, nickname: "기남", nameplate: "4학년 2반 기남", grade: 4, class_no: 2, correct: 10, total_ms: 20000 },
+            ],
+          },
+          study: {
+            plates: {
+              first: { plate: "독서실의 1인자", nickname: "태린", score: 230 },
+              star: { plate: "독서실의 우주 대스타", nickname: "기남", solved_total: 40 },
+            },
+          },
+        }),
+      ),
+    );
+
+    renderAt("#/taerin");
+    await act(async () => {
+      await Promise.resolve();
     });
-    expect(container.querySelector(".taerin-toast")?.textContent).toContain("독서실은 곧 불이 켜져요");
+
+    const school = container.querySelector(".taerin-card--school");
+    expect(school?.querySelectorAll(".taerin-school-plate.is-filled")).toHaveLength(2);
+    expect(school?.textContent).toContain("태린");
+    expect(school?.textContent).toContain("기남");
+    // 작은 칸에는 이름만, 전체 명찰은 title 로 남긴다
+    expect(school?.querySelector(".taerin-school-plate.is-filled")?.getAttribute("title")).toBe(
+      "5학년 3반 태린",
+    );
+
+    const study = container.querySelector(".taerin-card--study");
+    expect(study?.querySelectorAll(".taerin-study-plate.is-filled")).toHaveLength(2);
+    expect(study?.textContent).toContain("태린");
+    expect(study?.textContent).toContain("기남");
   });
 
   it("서술형 언덕은 기존 서바이벌 흐름을 그대로 연다", () => {

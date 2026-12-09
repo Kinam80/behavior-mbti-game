@@ -57,6 +57,24 @@ const PAGES = [
       "좋아하는 색을 네 번 고르면 네 글자 MBTI가 나오는 색깔 MBTI. 진한 밤색·수채색·청록·로열 블루 중 끌리는 색을 고르는 재미로 보는 색깔 놀이예요. 무료, 회원가입 없음.",
   },
   {
+    route: "taerin-lounge",
+    title: "🛋️ 휴게실 · 태린이 지도 | Behavior Code",
+    description:
+      "태린이 지도 휴게실 — 혼자 하는 색깔 기억 놀이와 방 코드로 친구와 겨루는 색깔 스피드를 한곳에서. 2~10명, 5라운드, 무료·회원가입 없음.",
+  },
+  {
+    route: "taerin-school",
+    title: "🏫 학교 · 태린이 지도 | Behavior Code",
+    description:
+      "태린이 지도 학교 — 학년·반 명찰을 달고 4교시 12문항(국어·수학·영어·상식) 시험을 친구와 겨루는 교실. 문제마다 15초, 맞힌 개수가 같으면 걸린 시간이 짧은 사람이 이겨요. 2~10명, 무료·회원가입 없음.",
+  },
+  {
+    route: "taerin-study",
+    title: "📚 독서실 · 태린이 지도 | Behavior Code",
+    description:
+      "태린이 지도 독서실 — 초등부터 대학·심화까지, 문제를 연속으로 맞히면 단계가 올라가는 1인용 문제 연습. 10문항마다 칭호와 명예의 명판 기록. 무료·회원가입 없음.",
+  },
+  {
     route: "about",
     title: "사이트 소개 · 이용안내 | Behavior Code",
     description:

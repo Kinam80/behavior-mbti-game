@@ -12,7 +12,7 @@ export const TAERIN_API_BASE = (
 export const TAERIN_API = `${TAERIN_API_BASE}/api/taerin`;
 
 export type RoomStatus = "lobby" | "playing" | "finished";
-export type RoomPhase = "lobby" | "playing" | "reveal" | "finished";
+export type RoomPhase = "lobby" | "playing" | "reveal" | "finished" | "intro" | "question";
 
 export interface RoomPlayer {
   id: string;
@@ -21,6 +21,16 @@ export interface RoomPlayer {
   ready: boolean;
   is_host: boolean;
   picked: boolean;
+  /** 🏫 학교 명찰(예: `5학년 3반 태린`) */
+  nameplate: string;
+  grade: number;
+  class_no: number;
+  /** 🏫 지금까지 맞힌 문제 수 */
+  correct: number;
+  /** 🏫 지금까지 문제에 쓴 시간의 합(ms) */
+  total_ms: number;
+  /** 🏫 이번 문제에 답했는지 */
+  answered: boolean;
 }
 
 export interface RoomRank {
@@ -28,6 +38,13 @@ export interface RoomRank {
   id: string;
   nickname: string;
   score: number;
+  /** 🏫 학교 결과에만 붙습니다 */
+  nameplate?: string;
+  grade?: number;
+  class_no?: number;
+  correct?: number;
+  total_ms?: number;
+  total_questions?: number;
 }
 
 export interface RoundResult {
@@ -36,6 +53,50 @@ export interface RoundResult {
   winner_nickname: string | null;
   answer: string | null;
   reason: "correct" | "timeout";
+}
+
+/** 🏫 학교 — 서버가 내려 주는 현재 교시·문항 상태 */
+export interface SchoolQuestion {
+  no: number;
+  period: number;
+  subject: string;
+  prompt: string;
+  choices: string[];
+}
+
+export interface SchoolRevealEntry {
+  id: string;
+  nickname: string;
+  nameplate: string;
+  answered: boolean;
+  choice: number | null;
+  correct: boolean;
+  ms: number;
+  correct_count: number;
+}
+
+export interface SchoolState {
+  period: number;
+  periods: number;
+  questions_per_period: number;
+  total_questions: number;
+  question_no: number;
+  subject: string | null;
+  subjects: string[];
+  question: SchoolQuestion | null;
+  /** 정답 번호 — 정답 공개(reveal) 뒤에만 내려 옵니다 */
+  answer: number | null;
+  explain: string | null;
+  reveal: {
+    question_no: number;
+    period: number;
+    answer: number;
+    explain: string;
+    results: SchoolRevealEntry[];
+  } | null;
+  question_sec: number;
+  intro_sec: number;
+  reveal_sec: number;
 }
 
 export interface RoomState {
@@ -55,7 +116,13 @@ export interface RoomState {
   palette: Record<string, { label: string; hex: string }>;
   round_winner_id: string | null;
   round_result: RoundResult | null;
-  result: { game: string; total_rounds: number; ranking: RoomRank[] } | null;
+  result: {
+    game: string;
+    total_rounds: number;
+    total_questions?: number;
+    ranking: RoomRank[];
+  } | null;
+  school: SchoolState | null;
   you: {
     id: string;
     is_host: boolean;
@@ -63,6 +130,10 @@ export interface RoomState {
     ready: boolean;
     picked: boolean;
     can_start: boolean;
+    correct: number;
+    total_ms: number;
+    answered: boolean;
+    choice: number | null;
   } | null;
 }
 
@@ -152,18 +223,27 @@ function toSeat(body: SeatBody): Seat {
   return { code: body.code, playerId: body.player_id, token: body.token, state: body.state };
 }
 
-export async function createRoom(game: string, nickname: string, maxPlayers: number): Promise<Seat> {
+export async function createRoom(
+  game: string,
+  nickname: string,
+  maxPlayers: number,
+  extra: { grade?: number; class_no?: number } = {},
+): Promise<Seat> {
   const body = await request<SeatBody>("/rooms", {
     method: "POST",
-    body: JSON.stringify({ game, nickname, max_players: maxPlayers }),
+    body: JSON.stringify({ game, nickname, max_players: maxPlayers, ...extra }),
   });
   return toSeat(body);
 }
 
-export async function joinRoom(code: string, nickname: string): Promise<Seat> {
+export async function joinRoom(
+  code: string,
+  nickname: string,
+  extra: { grade?: number; class_no?: number } = {},
+): Promise<Seat> {
   const body = await request<SeatBody>(`/rooms/${encodeURIComponent(code.trim().toUpperCase())}/join`, {
     method: "POST",
-    body: JSON.stringify({ nickname }),
+    body: JSON.stringify({ nickname, ...extra }),
   });
   return toSeat(body);
 }

@@ -10,6 +10,8 @@ import { ModeResultScreen } from "./components/ModeResultScreen";
 import { SurvivalFlow } from "./components/SurvivalFlow";
 import { TaerinLounge } from "./components/TaerinLounge";
 import { TaerinMap } from "./components/TaerinMap";
+import { TaerinSchool } from "./components/TaerinSchool";
+import { TaerinStudy } from "./components/TaerinStudy";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { ResultScreen } from "./components/ResultScreen";
 import { SiteFooter, SiteHeader } from "./components/SiteChrome";
@@ -230,6 +232,12 @@ export default function App() {
 
     /** 🛋️ 휴게실 — 혼자 하는 색깔 기억 · 친구와 하는 색깔 스피드 */
     if (route === "taerin-lounge") return <TaerinLounge />;
+
+    /** 🏫 학교 — 4교시 12문항 시험(명찰·교시·제한 시간) */
+    if (route === "taerin-school") return <TaerinSchool />;
+
+    /** 📚 독서실 — 1인용 계단식 난이도 연습 */
+    if (route === "taerin-study") return <TaerinStudy />;
 
     /** 🗺️ 태린이 지도 — 서바이벌 언덕은 기존 서바이벌 흐름을 그대로 띄웁니다 */
     if (route === "taerin" && !survivalOpen) {

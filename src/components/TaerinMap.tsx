@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { TaerinCrossing } from "./TaerinTraffic";
 import { TaerinMulbora, TaerinTown } from "./TaerinTown";
 import { useTaerinTown } from "../lib/useTaerinTown";
+import { useTaerinBoards, type SchoolPlate } from "../lib/taerinBoards";
 
 /**
  * 🗺️ 태린이 지도 — 태린 양이 그린 도안대로, 화면 가운데를 세로로 지나는 길 하나에
@@ -13,8 +14,9 @@ import { useTaerinTown } from "../lib/useTaerinTown";
  * - 아래에서 위로 갈수록 새로 만든 놀이입니다. 맨 아래 두 칸이 지금 놀 수 있는 놀이.
  *
  * 상태 표기
- * - 만드는 중(🛋️ 휴게실 · 🏫 학교 · 📚 독서실): `공사 중` 배지 + "곧 열려요" 토스트
+ * - 지금 놀 수 있는 놀이: `이번에 연 놀이` + 바로 들어가는 카드(휴게실 · 학교 · 독서실)
  * - 아직 아무것도 없는 자리: ☁️ 예정 구름(점선) + "아직 길이 나고 있어요" 토스트
+ * - 학교 카드의 ‘오늘의 명찰’과 독서실 카드의 ‘명예의 명판’은 서버 기록이 있을 때만 이름이 붙는다.
  */
 
 interface TaerinMapProps {
@@ -132,6 +134,7 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
   const town = useTaerinTown();
+  const boards = useTaerinBoards();
 
   useEffect(() => {
     return () => {
@@ -146,8 +149,10 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
   }, []);
 
   const soon = useCallback(() => showToast("아직 길이 나고 있어요 ☁️"), [showToast]);
-  const soonSchool = useCallback(() => showToast("학교는 곧 문을 열어요 🏫"), [showToast]);
-  const soonStudy = useCallback(() => showToast("독서실은 곧 불이 켜져요 📚"), [showToast]);
+
+  const schoolPlates: SchoolPlate[] = boards.school.plates;
+  const studyFirst = boards.study.plates.first;
+  const studyStar = boards.study.plates.star;
 
   const cloudSoon = <CloudCard note="아직 길이 나지 않았어요" onPress={soon} />;
   const cloudIdea = <CloudCard note="새 아이디어를 기다려요" onPress={soon} />;
@@ -224,70 +229,66 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
             <RoadRow
               left={cloudSoon}
               right={
-                <div className="taerin-card taerin-card--school" onClick={soonSchool}>
-                  <span className="taerin-card-tag">같이 놀기 · 공사 중 🔒</span>
+                <a className="taerin-card taerin-card--school is-now" href="#/taerin-school">
+                  <span className="taerin-card-tag">같이 놀기 · 이번에 연 놀이</span>
                   <span className="taerin-card-emoji" aria-hidden="true">
                     🏫
                   </span>
                   <span className="taerin-card-name">학교</span>
-                  <span className="taerin-card-desc">12문항 시험으로 겨루는 교실</span>
+                  <span className="taerin-card-desc">4교시 12문항 시험으로 겨루는 교실</span>
 
-                  {/* 간판에 1·2·3등 명찰이 붙을 자리 — 다음 단계에서 채워집니다 */}
+                  {/* 간판에 최근 시험 1·2·3등 명찰 — 기록이 없으면 빈 자리로 둡니다 */}
                   <span className="taerin-school-board" aria-hidden="true">
                     <span className="taerin-school-board-title">🏫 오늘의 명찰</span>
                     <span className="taerin-school-plates">
-                      {["1등", "2등", "3등"].map((rank) => (
-                        <span key={rank} className="taerin-school-plate">
-                          {rank}
-                        </span>
-                      ))}
+                      {[1, 2, 3].map((rank) => {
+                        const plate = schoolPlates.find((entry) => entry.rank === rank);
+                        return (
+                          <span
+                            key={rank}
+                            className={plate?.nickname ? "taerin-school-plate is-filled" : "taerin-school-plate"}
+                            title={plate?.nameplate ?? undefined}
+                          >
+                            <em>{rank}등</em>
+                            <b>{plate?.nickname ?? "아직 없음"}</b>
+                          </span>
+                        );
+                      })}
                     </span>
                   </span>
 
-                  <button
-                    className="taerin-school-btn"
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      soonSchool();
-                    }}
-                  >
-                    곧 열려요
-                  </button>
-                </div>
+                  <span className="taerin-card-cta">교실 가기 →</span>
+                </a>
               }
             />
 
             <RoadRow
               left={
-                <div className="taerin-card taerin-card--study" onClick={soonStudy}>
-                  <span className="taerin-card-tag">1인용 · 공사 중 🔒</span>
+                <a className="taerin-card taerin-card--study is-now" href="#/taerin-study">
+                  <span className="taerin-card-tag">1인용 · 이번에 연 놀이</span>
                   <span className="taerin-card-emoji" aria-hidden="true">
                     📚
                   </span>
                   <span className="taerin-card-name">독서실</span>
                   <span className="taerin-card-desc">혼자 문제를 풀어 기록을 세워요</span>
 
-                  {/* 입구에 걸릴 칭호 명판 자리 — 다음 단계에서 채워집니다 */}
+                  {/* 입구에 걸린 칭호 명판 — 기록이 있을 때만 이름이 붙습니다 */}
                   <span className="taerin-study-board" aria-hidden="true">
                     <span className="taerin-study-board-title">🏅 명예의 명판</span>
                     <span className="taerin-study-plates">
-                      <span className="taerin-study-plate">독서실의 1인자</span>
-                      <span className="taerin-study-plate">독서실의 우주 대스타</span>
+                      <span className={studyFirst?.nickname ? "taerin-study-plate is-filled" : "taerin-study-plate"}>
+                        {studyFirst?.plate ?? "독서실의 1인자"}
+                        <b>{studyFirst?.nickname ?? "아직 없음"}</b>
+                      </span>
+                      <span className={studyStar?.nickname ? "taerin-study-plate is-filled" : "taerin-study-plate"}>
+                        {studyStar?.plate ?? "독서실의 우주 대스타"}
+                        <b>{studyStar?.nickname ?? "아직 없음"}</b>
+                      </span>
                     </span>
                   </span>
 
-                  <button
-                    className="taerin-study-btn"
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      soonStudy();
-                    }}
-                  >
-                    곧 열려요
-                  </button>
-                </div>
+                  <span className="taerin-card-cta">들어가기 →</span>
+                </a>
               }
               right={
                 <a className="taerin-card taerin-card--lounge is-now" href="#/taerin-lounge">

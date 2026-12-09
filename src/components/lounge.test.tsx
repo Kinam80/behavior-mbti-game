@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { DEFAULT_PALETTE, type RoomState } from "../lib/taerinRooms";
+import { DEFAULT_PALETTE, type RoomPlayer, type RoomState } from "../lib/taerinRooms";
 
 /**
  * 🛋️ 휴게실 — 화면 흐름·서버 요청·폴링·색깔 기억.
@@ -84,6 +84,24 @@ function jsonResponse(body: unknown, status = 200) {
   } as unknown as Response;
 }
 
+function makePlayer(overrides: Partial<RoomPlayer> = {}): RoomPlayer {
+  return {
+    id: "p1",
+    nickname: "태린",
+    nameplate: "태린",
+    grade: 0,
+    class_no: 0,
+    score: 0,
+    ready: false,
+    is_host: false,
+    picked: false,
+    correct: 0,
+    total_ms: 0,
+    answered: false,
+    ...overrides,
+  };
+}
+
 function makeState(overrides: Partial<RoomState> = {}): RoomState {
   return {
     code: "AB2C",
@@ -96,16 +114,26 @@ function makeState(overrides: Partial<RoomState> = {}): RoomState {
     server_ms: 1_700_000_000_000,
     max_players: 4,
     host_id: "p1",
-    players: [
-      { id: "p1", nickname: "태린", score: 0, ready: false, is_host: true, picked: false },
-    ],
+    players: [makePlayer({ is_host: true })],
     tiles: [],
     target: null,
     palette: DEFAULT_PALETTE,
     round_winner_id: null,
     round_result: null,
     result: null,
-    you: { id: "p1", is_host: true, score: 0, ready: false, picked: false, can_start: false },
+    school: null,
+    you: {
+      id: "p1",
+      is_host: true,
+      score: 0,
+      ready: false,
+      picked: false,
+      can_start: false,
+      correct: 0,
+      total_ms: 0,
+      answered: false,
+      choice: null,
+    },
     ...overrides,
   };
 }
@@ -225,8 +253,8 @@ describe("방 만들기", () => {
   });
 
   it("1초마다 방 상태를 다시 받아 친구가 들어온 것을 보여 준다", async () => {
-    const me = { id: "p1", nickname: "태린", score: 0, ready: false, is_host: true, picked: false };
-    const friend = { id: "p2", nickname: "기남", score: 0, ready: true, is_host: false, picked: false };
+    const me = makePlayer({ id: "p1", nickname: "태린", is_host: true });
+    const friend = makePlayer({ id: "p2", nickname: "기남", ready: true });
 
     let calls = 0;
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

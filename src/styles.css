@@ -8246,3 +8246,918 @@ a.btn {
     border-radius: 14px;
   }
 }
+
+/* ===================== 🏫 학교 · 📚 독서실 ===================== */
+/* 지도 카드에 붙는 실제 명찰·명판 (기록이 있으면 이름이 들어갑니다) */
+.taerin-school-plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 3px 2px;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #b09a7c;
+  border-radius: 6px;
+  border: 1px dashed rgba(200, 170, 130, 0.75);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.taerin-school-plate em {
+  font-style: normal;
+  font-size: 8px;
+  opacity: 0.85;
+}
+
+.taerin-school-plate b {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taerin-school-plate.is-filled {
+  color: #7c4f13;
+  border-style: solid;
+  border-color: rgba(226, 166, 92, 0.85);
+  background: #fff6e7;
+}
+
+.taerin-study-plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 6px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #9a9ab8;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px dashed rgba(160, 170, 220, 0.75);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.taerin-study-plate b {
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.taerin-study-plate.is-filled {
+  color: #4a4b86;
+  border-style: solid;
+  border-color: rgba(139, 124, 255, 0.7);
+  background: #f4f2ff;
+}
+
+/* ---------- 준비 화면 ---------- */
+.school-setup .setup-title,
+.study-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: #3b3260;
+}
+
+.study-title {
+  font-size: 19px;
+}
+
+.school-nameplate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(226, 176, 108, 0.7);
+  background: linear-gradient(135deg, #fff7e9, #ffeede);
+}
+
+.school-nameplate.is-empty {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.school-nameplate-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #a97b3c;
+}
+
+.school-nameplate-text {
+  font-size: 15px;
+  font-weight: 900;
+  color: #6b4715;
+}
+
+.school-plate-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.school-plate-fields .setup-input {
+  padding: 9px 10px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* ---------- 학교 로비 · 진행 ---------- */
+.school-players .school-plate-mini {
+  font-weight: 800;
+}
+
+.school-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 22px 12px;
+  text-align: center;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 205, 150, 0.8);
+  background: linear-gradient(160deg, #fff8ee, #ffeede);
+}
+
+.school-intro-emoji {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.school-intro-title {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 900;
+  color: #7c4f13;
+}
+
+.school-intro-subject {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #a3651f;
+}
+
+.school-intro-note {
+  margin: 0;
+  font-size: 11px;
+  color: #a08a6c;
+}
+
+.school-intro-bar {
+  width: 100%;
+  height: 6px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(214, 170, 110, 0.25);
+}
+
+.school-intro-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffc46b, #f59e0b);
+  transition: width 0.15s linear;
+}
+
+.school-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.school-chip {
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 999px;
+}
+
+.school-chip--period {
+  color: #8a5a16;
+  background: #fff1dc;
+}
+
+.school-chip--subject {
+  color: #4a3f8f;
+  background: #eeeaff;
+}
+
+.school-chip--no {
+  color: #6a6280;
+  background: #f1eff7;
+}
+
+.school-timer-text {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #c2410c;
+  font-variant-numeric: tabular-nums;
+}
+
+.school-prompt {
+  margin: 2px 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  color: #2f2846;
+  word-break: keep-all;
+}
+
+.school-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.school-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 10px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #332c4a;
+  text-align: left;
+  border-radius: 13px;
+  border: 1.5px solid rgba(170, 162, 210, 0.5);
+  background: #fbfaff;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.school-choice:hover:not(:disabled) {
+  border-color: rgba(139, 124, 255, 0.8);
+  background: #f4f1ff;
+}
+
+.school-choice:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.school-choice:disabled {
+  cursor: default;
+}
+
+.school-choice-mark {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 900;
+  color: #8b7cff;
+}
+
+.school-choice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: keep-all;
+}
+
+.school-choice-tag {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #ffffff;
+  border-radius: 999px;
+  background: #6b5cf0;
+}
+
+.school-choice.is-mine {
+  border-color: rgba(139, 124, 255, 0.95);
+  background: #f0ecff;
+}
+
+.school-choice.is-answer {
+  border-color: #22c55e;
+  background: #eafaf0;
+}
+
+.school-choice.is-answer .school-choice-tag {
+  background: #16a34a;
+}
+
+.school-choice.is-wrong {
+  border-color: #ef4444;
+  background: #fdeeee;
+}
+
+.school-choice.is-wrong .school-choice-tag {
+  background: #dc2626;
+}
+
+.school-waiting {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7a7490;
+  text-align: center;
+}
+
+.school-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  border: 1px solid rgba(170, 162, 210, 0.5);
+  background: #faf8ff;
+}
+
+.school-reveal-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+  color: #b45309;
+}
+
+.school-reveal-title.is-good {
+  color: #15803d;
+}
+
+.school-explain {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #4b4560;
+  word-break: keep-all;
+}
+
+.school-results {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.school-results li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #6a6280;
+}
+
+.school-results li.is-good {
+  color: #15803d;
+  font-weight: 800;
+}
+
+.school-result-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.school-result-mark {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.school-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.school-scores li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  color: #5f5878;
+  border-radius: 9px;
+  background: #f7f5fd;
+}
+
+.school-scores li.is-me {
+  color: #4a3f8f;
+  font-weight: 800;
+  background: #efeaff;
+}
+
+.school-scores li span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.school-scores li strong {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 학교 결과 ---------- */
+.school-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.school-podium {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.school-podium-item {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  grid-template-areas: "rank name" "rank stat";
+  gap: 1px 8px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  border: 1px solid rgba(170, 162, 210, 0.45);
+  background: #fbfaff;
+}
+
+.school-podium-item--1 {
+  border-color: rgba(245, 197, 66, 0.95);
+  background: linear-gradient(135deg, #fffbeb, #fff3cf);
+}
+
+.school-podium-item--2 {
+  border-color: rgba(190, 195, 210, 0.95);
+  background: linear-gradient(135deg, #fafbfe, #eef1f7);
+}
+
+.school-podium-item--3 {
+  border-color: rgba(214, 168, 126, 0.9);
+  background: linear-gradient(135deg, #fffaf5, #fdf0e4);
+}
+
+.school-podium-rank {
+  grid-area: rank;
+  align-self: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #8a6a3a;
+  text-align: center;
+}
+
+.school-podium-name {
+  grid-area: name;
+  font-size: 14px;
+  font-weight: 900;
+  color: #3b3260;
+  word-break: keep-all;
+}
+
+.school-podium-stat {
+  grid-area: stat;
+  font-size: 11px;
+  color: #6a6280;
+  font-variant-numeric: tabular-nums;
+}
+
+.school-ranking-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.school-ranking-rest li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  color: #5f5878;
+  border-radius: 9px;
+  background: #f7f5fd;
+}
+
+.school-ranking-rest li.is-me {
+  color: #4a3f8f;
+  font-weight: 800;
+  background: #efeaff;
+}
+
+.school-ranking-rest li span:nth-child(2) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.school-result-note {
+  margin: 0;
+  font-size: 10.5px;
+  color: #8b85a3;
+  text-align: center;
+}
+
+/* ---------- 독서실 ---------- */
+.study-panel {
+  gap: 9px;
+}
+
+.study-intro,
+.study-play,
+.study-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.study-lede {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #5f5878;
+}
+
+.study-lede strong {
+  color: #4a3f8f;
+}
+
+.study-ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  border-radius: 11px;
+  background: #f7f5fd;
+}
+
+.study-step--1 {
+  background: #f0faf2;
+}
+
+.study-step--2 {
+  background: #eef7f4;
+}
+
+.study-step--3 {
+  background: #eef5ff;
+}
+
+.study-step--4 {
+  background: #f4efff;
+}
+
+.study-step-emoji {
+  font-size: 13px;
+}
+
+.study-step-name {
+  flex: 1 1 auto;
+  font-weight: 800;
+  color: #4a4468;
+}
+
+.study-step-points {
+  font-size: 10px;
+  color: #8b85a3;
+}
+
+.study-rule {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #6a6280;
+  border-radius: 10px;
+  background: #f7f5fd;
+  word-break: keep-all;
+}
+
+.study-hud {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.study-level {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #2f6b45;
+  border-radius: 999px;
+  background: #e8f7ee;
+}
+
+.study-level--2 {
+  color: #1f6b5c;
+  background: #e3f5f1;
+}
+
+.study-level--3 {
+  color: #2a4f96;
+  background: #e6efff;
+}
+
+.study-level--4 {
+  color: #5b36a8;
+  background: #efe6ff;
+}
+
+.study-score {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 900;
+  color: #6b5cf0;
+  font-variant-numeric: tabular-nums;
+}
+
+.study-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(139, 124, 255, 0.16);
+}
+
+.study-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a78bfa, #6b5cf0);
+  transition: width 0.25s ease;
+}
+
+.study-streak {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #c2410c;
+  text-align: center;
+}
+
+.study-levelup {
+  margin: 0;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #5b36a8;
+  text-align: center;
+  border-radius: 10px;
+  background: #f2eaff;
+}
+
+.study-question-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.study-prompt {
+  font-size: 15px;
+}
+
+.study-loading {
+  margin: 0;
+  padding: 20px 0;
+  font-size: 12px;
+  color: #8b85a3;
+  text-align: center;
+}
+
+.study-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  border: 1px solid rgba(170, 162, 210, 0.5);
+  background: #faf8ff;
+}
+
+.study-feedback.is-good {
+  border-color: rgba(34, 197, 94, 0.55);
+  background: #f0fbf4;
+}
+
+.study-feedback.is-bad {
+  border-color: rgba(244, 158, 11, 0.55);
+  background: #fffaef;
+}
+
+.study-feedback-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #15803d;
+}
+
+.study-feedback.is-bad .study-feedback-title {
+  color: #b45309;
+}
+
+.study-feedback-explain {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #4b4560;
+  word-break: keep-all;
+}
+
+.study-feedback-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.study-feedback-actions .btn {
+  flex: 1 1 0;
+}
+
+.study-result-big {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 0 2px;
+}
+
+.study-result-big strong {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+  color: #6b5cf0;
+  font-variant-numeric: tabular-nums;
+}
+
+.study-result-big span {
+  font-size: 14px;
+  font-weight: 800;
+  color: #8b85a3;
+}
+
+.study-result-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  color: #3b3260;
+  text-align: center;
+}
+
+.study-result-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-result-rows li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  font-size: 12px;
+  color: #5f5878;
+  border-radius: 10px;
+  background: #f7f5fd;
+}
+
+.study-result-rows li span {
+  flex: 1 1 auto;
+}
+
+.study-result-rows li strong {
+  font-weight: 900;
+  color: #3b3260;
+}
+
+.study-result-title-text {
+  color: #6b5cf0 !important;
+}
+
+/* 명예의 명판 */
+.study-board {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px dashed rgba(160, 170, 220, 0.7);
+  background: linear-gradient(160deg, #fbfbff, #f3f0ff);
+}
+
+.study-board-title {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #5f6497;
+}
+
+.study-board-plates {
+  gap: 4px;
+}
+
+.study-board-plates .taerin-study-plate {
+  flex: 1 1 0;
+}
+
+.study-board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-board-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  font-size: 11px;
+  color: #5f5878;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.study-board-list li.is-me {
+  color: #4a3f8f;
+  font-weight: 800;
+  background: #efeaff;
+}
+
+.study-board-rank {
+  flex: 0 0 auto;
+  font-weight: 900;
+  color: #8b7cff;
+}
+
+.study-board-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 800;
+}
+
+.study-board-title-text {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  color: #8b85a3;
+}
+
+.study-board-list li strong {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.study-board-empty {
+  margin: 0;
+  font-size: 10.5px;
+  color: #8b85a3;
+  text-align: center;
+}
+
+@media (max-width: 390px) {
+  .school-prompt {
+    font-size: 14.5px;
+  }
+
+  .school-choice {
+    padding: 10px 9px;
+    font-size: 13px;
+  }
+
+  .study-result-big strong {
+    font-size: 36px;
+  }
+}
