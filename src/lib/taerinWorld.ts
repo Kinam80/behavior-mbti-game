@@ -238,8 +238,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   for (let i = 0; i < 3; i += 1) {
     const bird = new THREE.Group();
     const wing = new THREE.Mesh(
-      new THREE.ConeGeometry(0.22, 0.7, 3),
-      new THREE.MeshLambertMaterial({ color: "#6f7a92", flatShading: true }),
+      new THREE.ConeGeometry(0.18, 0.58, 3),
+      new THREE.MeshLambertMaterial({ color: "#9aa4bb", flatShading: true }),
     );
     wing.rotation.z = Math.PI / 2;
     bird.add(wing);
