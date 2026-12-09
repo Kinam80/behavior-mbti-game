@@ -42,7 +42,7 @@ export interface WorldPlace {
 export const SOON_MESSAGE = "아직 길이 나고 있어요 ☁️";
 
 /** 걸을 수 있는 범위 — 길(±1.6)과 길가 잔디까지 */
-export const WORLD_BOUNDS = { minX: -3.3, maxX: 3.3, minZ: -25.5, maxZ: 16.4 } as const;
+export const WORLD_BOUNDS = { minX: -3.3, maxX: 3.3, minZ: -23.5, maxZ: 16.4 } as const;
 
 /** 내 캐릭터가 서서 시작하는 자리 */
 export const START_POSITION = { x: 0, z: 15.2 } as const;
