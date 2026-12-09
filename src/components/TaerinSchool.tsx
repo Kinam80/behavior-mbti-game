@@ -245,6 +245,8 @@ function SchoolRoom({ seat, onExit, onSeatChange }: SchoolRoomProps) {
   const apply = useCallback(
     (next: RoomState) => {
       setState(next);
+      // 로비로 돌아가면(‘한 번 더’) 다음 시험의 같은 번호 문제를 다시 고를 수 있게 비운다
+      if (next.status === "lobby" || next.round === 0) setChosenRound(null);
       onSeatChange({ ...seatRef.current, state: next });
     },
     [onSeatChange],
