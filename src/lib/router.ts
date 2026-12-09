@@ -117,11 +117,11 @@ export function useRoute(): Route {
 }
 
 export const ROUTE_TITLES: Record<Route, string> = {
-  home: "행동으로 읽는 성향 코드 · Behavior MBTI",
+  home: "행동 MBTI 게임 · 태린이 지도 | Behavior Code",
   kids: "어린이·초등 동물 테스트 | Behavior Code",
   mz: "MZ 일상·센스 테스트 | Behavior Code",
   survival: "🎒 태린's 서바이벌 MBTI | Behavior Code",
-  taerin: "🗺️ 태린이 지도 | Behavior Code",
+  taerin: "🗺️ 태린이 지도 · 3D 마을 | Behavior Code",
   "taerin-color": "🎨 색깔 MBTI · 태린이 지도 | Behavior Code",
   "taerin-lounge": "🛋️ 휴게실 · 태린이 지도 | Behavior Code",
   "taerin-school": "🏫 학교 · 태린이 지도 | Behavior Code",
@@ -133,13 +133,13 @@ export const ROUTE_TITLES: Record<Route, string> = {
 };
 
 export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
-  home: "설문 대신 상황 속 선택으로 MBTI 16유형과 LG·UT·ST·AN 심층 성향 코드를 읽는 무료 웹게임. 라이트 1~2분, 심층 약 3분, 어린이 동물 테스트, MZ 센스 테스트까지.",
+  home: "설문 대신 상황 속 선택으로 MBTI 16유형과 LG·UT·ST·AN 심층 성향 코드를 읽는 무료 행동 MBTI 게임. 첫 화면이 3D 마을 길 태린이 지도(태린이의 비밀 놀이터)로 펼쳐지고, 행동 MBTI·색깔 MBTI·어린이 동물 테스트·MZ 센스 테스트·서바이벌 MBTI를 그 길에서 골라 들어가요.",
   kids: "초등학생도 1초 만에 즐기는 어린이·초등 동물 테스트. 학교·쉬는 시간·급식·친구 상황 80문항 중 매번 10문항으로 16종 귀여운 동물 캐릭터와 칭찬 가득한 결과를 만나 보세요. 무료, 회원가입 없음.",
   mz: "단톡방·약속 취소·카페 자리·썸까지, 요즘 일상 80문항 중 매번 12문항으로 보는 MZ 일상·센스 테스트. 기분 좋은 칭찬과 유쾌한 팩폭 한 꼬집이 담긴 16종 결과를 친구에게 공유해 보세요. 무료.",
   survival:
     "아마존 정글·북극 얼음섬·화산 지대 등 6개 지역에서 물건 3개를 골라 3개의 위기를 넘기는 초등학생 서술형 MBTI. 내가 쓴 방법을 AI 선생님이 읽고 칭찬해 주는 태린's 서바이벌 MBTI. 무료, 회원가입 없음.",
   taerin:
-    "태린이 지도 — 색깔 마을·서바이벌 언덕·일기 골목·비밀 숲 네 마을을 점선 길로 잇는 아이들 놀이터. 좋아하는 색으로 보는 색깔 MBTI와 서바이벌 MBTI를 한곳에서 만나 보세요. 무료, 회원가입 없음.",
+    "태린이 지도(태린이의 비밀 놀이터) — 3D 로우폴리 마을 길을 걸으며 색깔 마을·휴게실·학교·독서실·아바타 공방·서술형 언덕을 찾아가는 아이들 놀이터. 행동 MBTI 연구소와 동물 파크·센스 클럽도 같은 길 위에 있어요. 무료, 회원가입 없음.",
   "taerin-color":
     "좋아하는 색을 네 번 고르면 네 글자 MBTI가 나오는 색깔 MBTI. 진한 밤색·수채색·청록·로열 블루 중 끌리는 색을 고르는 재미로 보는 색깔 놀이예요. 무료, 회원가입 없음.",
   "taerin-lounge":

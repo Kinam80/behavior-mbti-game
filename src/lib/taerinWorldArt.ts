@@ -1,0 +1,1936 @@
+/**
+ * 🧱 태린이 지도 3D — 마을을 이루는 조각들.
+ *
+ * 외부 GLB 를 받지 않고 **Three.js 기본 도형만** 이어 붙여 만듭니다(폰에서 가볍게 돌도록).
+ * - 정적인 것(길·건물·나무·꽃)은 색을 정점 색으로 구워 **한 메시로 합칩니다**(draw call 절약).
+ * - 움직이는 것(내 캐릭터·동물·자동차·구름)만 따로 두고 `update` 에서 살짝 흔듭니다.
+ * - 좌표 규칙은 `taerinWorldPlaces.ts` 를 그대로 따릅니다(z 가 작을수록 지도 위쪽).
+ */
+
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { AvatarParts } from "./taerinAvatar";
+
+/* ------------------------------------------------------------------ *
+ * 1. 색을 구워 한 덩어리로 합치는 도구
+ * ------------------------------------------------------------------ */
+
+export interface Part {
+  geo: THREE.BufferGeometry;
+  color: string;
+}
+
+export interface Transform {
+  x?: number;
+  y?: number;
+  z?: number;
+  rx?: number;
+  ry?: number;
+  rz?: number;
+  sx?: number;
+  sy?: number;
+  sz?: number;
+}
+
+const _matrix = new THREE.Matrix4();
+const _pos = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _scale = new THREE.Vector3();
+const _euler = new THREE.Euler();
+
+/** 도형 하나에 위치·회전·크기를 적어 둡니다(나중에 한 번에 합칩니다). */
+export function part(geo: THREE.BufferGeometry, color: string, t: Transform = {}): Part {
+  _pos.set(t.x ?? 0, t.y ?? 0, t.z ?? 0);
+  _euler.set(t.rx ?? 0, t.ry ?? 0, t.rz ?? 0);
+  _quat.setFromEuler(_euler);
+  _scale.set(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1);
+  _matrix.compose(_pos, _quat, _scale);
+  geo.applyMatrix4(_matrix);
+  return { geo, color };
+}
+
+export function box(w: number, h: number, d: number, color: string, t?: Transform): Part {
+  return part(new THREE.BoxGeometry(w, h, d), color, t);
+}
+
+export function ball(r: number, color: string, t?: Transform, seg = 12): Part {
+  return part(new THREE.SphereGeometry(r, seg, Math.max(6, Math.round(seg * 0.7))), color, t);
+}
+
+export function cyl(rt: number, rb: number, h: number, color: string, t?: Transform, seg = 10): Part {
+  return part(new THREE.CylinderGeometry(rt, rb, h, seg), color, t);
+}
+
+export function cone(r: number, h: number, color: string, t?: Transform, seg = 8): Part {
+  return part(new THREE.ConeGeometry(r, h, seg), color, t);
+}
+
+/** 지붕 — 용마루가 z 축을 따라가는 삼각기둥(박공지붕) */
+export function gableRoof(width: number, depth: number, height: number): THREE.BufferGeometry {
+  const w = width / 2;
+  const d = depth / 2;
+  const h = height;
+  const vertices = [
+    // 앞쪽 삼각형 (+z)
+    -w, 0, d, w, 0, d, 0, h, d,
+    // 뒤쪽 삼각형 (-z)
+    w, 0, -d, -w, 0, -d, 0, h, -d,
+    // 왼쪽 경사
+    -w, 0, d, 0, h, d, 0, h, -d,
+    -w, 0, d, 0, h, -d, -w, 0, -d,
+    // 오른쪽 경사
+    w, 0, d, w, 0, -d, 0, h, -d,
+    w, 0, d, 0, h, -d, 0, h, d,
+  ];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * 조각들을 **정점 색이 구워진 메시 하나**로 합칩니다.
+ * `glow: true` 면 빛나는 재질(불 켜진 창·가로등·별)이 됩니다.
+ */
+export function mergeParts(parts: Part[], opts: { flat?: boolean; glow?: boolean } = {}): THREE.Mesh {
+  const geometries = parts.map(({ geo, color }) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    g.deleteAttribute("uv");
+    const c = new THREE.Color(color);
+    const count = g.attributes.position.count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+  });
+  const merged =
+    geometries.length === 1 ? geometries[0] : (mergeGeometries(geometries, false) ?? geometries[0]);
+  const material = opts.glow
+    ? new THREE.MeshBasicMaterial({ vertexColors: true })
+    : new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: opts.flat !== false });
+  const mesh = new THREE.Mesh(merged, material);
+  mesh.frustumCulled = true;
+  return mesh;
+}
+
+/* ------------------------------------------------------------------ *
+ * 2. 재질·그림자
+ * ------------------------------------------------------------------ */
+
+const materialCache = new Map<string, THREE.MeshLambertMaterial>();
+/** 같은 색은 같은 재질을 씁니다(프로그램·메모리 절약) */
+function lambert(color: string, flat = false): THREE.MeshLambertMaterial {
+  const key = `${color}:${flat ? 1 : 0}`;
+  const cached = materialCache.get(key);
+  if (cached) return cached;
+  const made = new THREE.MeshLambertMaterial({ color, flatShading: flat });
+  materialCache.set(key, made);
+  return made;
+}
+
+let shadowTexture: THREE.Texture | null = null;
+function softShadowTexture(): THREE.Texture {
+  if (shadowTexture) return shadowTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const gradient = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gradient.addColorStop(0, "rgba(46, 58, 82, 0.42)");
+    gradient.addColorStop(0.55, "rgba(46, 58, 82, 0.2)");
+    gradient.addColorStop(1, "rgba(46, 58, 82, 0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  shadowTexture = new THREE.CanvasTexture(canvas);
+  return shadowTexture;
+}
+
+/** 발밑에 까는 동그란 그림자 — 진짜 그림자 맵 대신 씁니다(훨씬 가볍습니다). */
+export function blobShadow(radius: number, opacity = 1): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(radius * 2, radius * 2),
+    new THREE.MeshBasicMaterial({
+      map: softShadowTexture(),
+      transparent: true,
+      opacity,
+      depthWrite: false,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.14;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+/* ------------------------------------------------------------------ *
+ * 3. 하늘·땅·길
+ * ------------------------------------------------------------------ */
+
+export function makeSky(): THREE.Mesh {
+  const geometry = new THREE.SphereGeometry(120, 24, 14);
+  const position = geometry.attributes.position;
+  const colors = new Float32Array(position.count * 3);
+  const top = new THREE.Color("#5fb2f0");
+  const bottom = new THREE.Color("#e9f7ff");
+  const mixed = new THREE.Color();
+  for (let i = 0; i < position.count; i += 1) {
+    const normalized = position.getY(i) / 120; // -1 ~ 1
+    const k = THREE.MathUtils.clamp((normalized + 0.12) / 0.85, 0, 1);
+    mixed.copy(bottom).lerp(top, k);
+    colors[i * 3] = mixed.r;
+    colors[i * 3 + 1] = mixed.g;
+    colors[i * 3 + 2] = mixed.b;
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    }),
+  );
+}
+
+/** 먼 산·언덕 — 안개에 잠겨 지평선을 가립니다. */
+export function makeDistantHills(): THREE.Mesh {
+  const parts: Part[] = [];
+  const spots: [number, number, number, number, string][] = [
+    [-34, -58, 26, 9, "#a8c9d8"],
+    [10, -62, 34, 12, "#b6d3de"],
+    [46, -50, 24, 8, "#a3c6d5"],
+    [-62, -44, 22, 7, "#b2d0db"],
+    [70, -70, 30, 10, "#b9d5e0"],
+  ];
+  for (const [x, z, r, h, color] of spots) {
+    parts.push(ball(r, color, { x, y: -r * 0.45, z, sy: h / r }, 10));
+  }
+  return mergeParts(parts, { flat: true });
+}
+
+/** 땅 — 잔디 한 장 + 색이 다른 잔디 얼룩 몇 개 */
+export function makeGround(): THREE.Group {
+  const group = new THREE.Group();
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), lambert("#a2d68c"));
+  lawn.rotation.x = -Math.PI / 2;
+  group.add(lawn);
+
+  const patches: Part[] = [];
+  const random = makeRandom(7);
+  const tones = ["#9bd086", "#abdc95", "#97cb80"];
+  for (let i = 0; i < 26; i += 1) {
+    const x = (random() - 0.5) * 44;
+    const z = 14 - random() * 58;
+    const radius = 1.6 + random() * 3.4;
+    patches.push(
+      part(new THREE.CircleGeometry(radius, 9), tones[i % tones.length], {
+        x,
+        y: 0.02,
+        z,
+        rx: -Math.PI / 2,
+      }),
+    );
+  }
+  group.add(mergeParts(patches, { flat: false }));
+  return group;
+}
+
+/** 가운데 돌길 — 판석을 한 장씩 놓고 살짝씩 어긋나게 */
+export function makePath(): THREE.Group {
+  const group = new THREE.Group();
+  const slabs: Part[] = [];
+  const random = makeRandom(21);
+  const tones = ["#cfd2da", "#c6cad3", "#d6d9e0", "#cacdd7"];
+  let index = 0;
+  for (let z = 18; z > -30; z -= 1.22) {
+    const width = 3.24 + (random() - 0.5) * 0.14;
+    slabs.push(
+      box(width, 0.14, 1.08, tones[index % tones.length], {
+        x: (random() - 0.5) * 0.08,
+        y: 0.05,
+        z,
+        ry: (random() - 0.5) * 0.035,
+      }),
+    );
+    index += 1;
+  }
+  // 길 가장자리 돌 — 턱을 만들어 길이 도드라지게
+  for (let z = 18.2; z > -30; z -= 1.9) {
+    for (const side of [-1, 1] as const) {
+      slabs.push(
+        box(0.42, 0.2, 1.5, "#b9bcc9", {
+          x: side * 1.86,
+          y: 0.03,
+          z,
+          ry: (random() - 0.5) * 0.1,
+        }),
+      );
+    }
+  }
+  group.add(mergeParts(slabs, { flat: true }));
+  return group;
+}
+
+/** 길을 가로지르는 횡단보도·차도·신호등 */
+export function makeCrossing(z: number): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  // 차도
+  parts.push(box(70, 0.1, 3.9, "#8f95a3", { y: 0.04, z }));
+  parts.push(box(70, 0.02, 0.16, "#f4f6fa", { y: 0.1, z }));
+  // 차선(중앙 점선)
+  for (let x = -34; x <= 34; x += 2.6) {
+    parts.push(box(1.2, 0.02, 0.12, "#ffe9a8", { x, y: 0.1, z }));
+  }
+  // 횡단보도 줄무늬 — 길을 따라 걷는 방향
+  for (let i = 0; i < 6; i += 1) {
+    parts.push(box(3.05, 0.02, 0.34, "#ffffff", { y: 0.11, z: z - 1.35 + i * 0.54 }));
+  }
+  // 신호등 두 그루
+  for (const side of [-1, 1] as const) {
+    parts.push(cyl(0.08, 0.09, 2.5, "#6f7486", { x: side * 2.45, y: 1.25, z: z + 2.35 }, 8));
+    parts.push(box(0.34, 0.8, 0.3, "#5d6274", { x: side * 2.45, y: 2.4, z: z + 2.35 }));
+    parts.push(ball(0.09, "#ff6b6b", { x: side * 2.45, y: 2.65, z: z + 2.52 }, 8));
+    parts.push(ball(0.09, "#ffd166", { x: side * 2.45, y: 2.4, z: z + 2.52 }, 8));
+    parts.push(ball(0.09, "#63d39a", { x: side * 2.45, y: 2.15, z: z + 2.52 }, 8));
+  }
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+/* ------------------------------------------------------------------ *
+ * 4. 길가 장식 — 나무·꽃·풀·가로등·벤치·돌
+ * ------------------------------------------------------------------ */
+
+function makeRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const TREE_SPOTS: [number, number, number][] = [
+  // [x, z, 잎 색 index] — 건물 사이·길 바깥쪽에만 놓습니다
+  [-6.9, 15.4, 0],
+  [-9.4, 12.0, 1],
+  [7.0, 15.8, 1],
+  [9.2, 13.0, 0],
+  [-7.4, 7.4, 1],
+  [7.6, 7.2, 0],
+  [-3.7, 5.8, 2],
+  [3.8, 5.4, 1],
+  [-6.8, -6.4, 0],
+  [7.4, -6.2, 2],
+  [-7.2, -14.2, 1],
+  [7.6, -13.6, 0],
+  [-6.9, -20.6, 2],
+  [7.6, -20.2, 1],
+  [-3.9, -20.2, 0],
+  [3.9, -20.4, 2],
+  [-8.4, -25.6, 0],
+  [8.4, -26.4, 1],
+  [-9.8, 2.0, 1],
+  [10.0, 0.5, 0],
+];
+
+const LEAVES = ["#f08a5d", "#ef9a5a", "#f6b93b", "#e76f51", "#8fc06a", "#7bb85e"];
+
+export function makeTrees(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  TREE_SPOTS.forEach(([x, z, tone], index) => {
+    const random = makeRandom(101 + index * 7);
+    const height = 1.8 + random() * 1.1;
+    const trunk = 0.16 + random() * 0.05;
+    parts.push(cyl(trunk * 0.8, trunk, height * 0.62, "#b08a63", { x, y: height * 0.31, z }, 7));
+    const leaf = LEAVES[(tone + index) % LEAVES.length];
+    const leaf2 = LEAVES[(tone + index + 3) % LEAVES.length];
+    parts.push(ball(0.95 + random() * 0.25, leaf, { x, y: height * 0.78, z, sy: 0.92 }, 9));
+    parts.push(ball(0.62, leaf2, { x: x + 0.45, y: height * 0.94, z: z - 0.2 }, 8));
+    parts.push(ball(0.5, leaf2, { x: x - 0.42, y: height * 0.88, z: z + 0.25 }, 8));
+  });
+  // 덤불
+  const bushes: [number, number][] = [
+    [-2.4, 5.2],
+    [2.3, 9.6],
+    [-2.4, -0.8],
+    [2.1, -7.4],
+    [-2.2, -14.8],
+    [2.4, -20.6],
+  ];
+  for (const [x, z] of bushes) {
+    const random = makeRandom(Math.round((x + 10) * 31 + (z + 30) * 7));
+    parts.push(ball(0.5 + random() * 0.2, "#7fbe69", { x, y: 0.34, z, sy: 0.72 }, 8));
+    parts.push(ball(0.36, "#8fce77", { x: x + 0.34, y: 0.3, z: z + 0.2, sy: 0.7 }, 8));
+  }
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+export function makeFlowers(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const random = makeRandom(77);
+  const petals = ["#ffb3c8", "#ffd6e2", "#fff3b0", "#c9b6ff", "#ffffff", "#ffc9a3"];
+  let i = 0;
+  for (let z = 17; z > -28; z -= 0.78) {
+    for (const side of [-1, 1] as const) {
+      if (random() > 0.52) continue;
+      const x = side * (1.98 + random() * 1.25);
+      const top = z > 9.6 && z < 6.2 ? 0 : 1; // 횡단보도 자리는 비워 둡니다
+      if (!top) continue;
+      const h = 0.18 + random() * 0.16;
+      parts.push(cyl(0.014, 0.018, h, "#7dbb63", { x, y: h / 2, z }, 5));
+      parts.push(ball(0.075 + random() * 0.035, petals[i % petals.length], { x, y: h + 0.03, z }, 6));
+      parts.push(ball(0.032, "#ffe08a", { x, y: h + 0.05, z }, 5));
+      i += 1;
+    }
+  }
+  // 길가 풀
+  for (let z = 17.4; z > -28; z -= 1.35) {
+    for (const side of [-1, 1] as const) {
+      if (random() > 0.6) continue;
+      const x = side * (1.92 + random() * 1.5);
+      for (let k = 0; k < 3; k += 1) {
+        parts.push(
+          cone(0.05, 0.24 + random() * 0.14, "#86c66b", {
+            x: x + (random() - 0.5) * 0.18,
+            y: 0.13,
+            z: z + (random() - 0.5) * 0.2,
+            rz: (random() - 0.5) * 0.3,
+          }, 4),
+        );
+      }
+    }
+  }
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+/** 가로등 — 기둥은 어두운 메시, 불빛은 따로(발광) */
+export function makeLamps(): THREE.Group {
+  const group = new THREE.Group();
+  const posts: Part[] = [];
+  const glows: Part[] = [];
+  const spots: [number, number][] = [
+    [-2.05, 13.6],
+    [2.05, 0.8],
+    [-2.05, -12.8],
+    [2.05, -21.2],
+  ];
+  for (const [x, z] of spots) {
+    posts.push(cyl(0.05, 0.06, 2.1, "#6d6f86", { x, y: 1.05, z }, 7));
+    posts.push(box(0.3, 0.08, 0.3, "#5a5c72", { x, y: 2.14, z }));
+    glows.push(ball(0.13, "#fff0b8", { x, y: 2.16, z }, 8));
+  }
+  group.add(mergeParts(posts, { flat: true }));
+  group.add(mergeParts(glows, { glow: true }));
+  return group;
+}
+
+export function makeFurniture(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+
+  // 벤치 두 개
+  const benches: [number, number, number][] = [
+    [-2.5, 10.8, 0.2],
+    [2.5, -0.6, -0.15],
+  ];
+  for (const [x, z, ry] of benches) {
+    parts.push(box(1.2, 0.12, 0.42, "#c89a6b", { x, y: 0.46, z, ry }));
+    parts.push(box(1.2, 0.38, 0.1, "#c89a6b", { x, y: 0.66, z: z - 0.18, ry }));
+    parts.push(box(0.1, 0.46, 0.1, "#8f6d4c", { x: x - 0.48, y: 0.23, z, ry }));
+    parts.push(box(0.1, 0.46, 0.1, "#8f6d4c", { x: x + 0.48, y: 0.23, z, ry }));
+  }
+
+  // 길가 돌
+  const random = makeRandom(303);
+  for (let i = 0; i < 16; i += 1) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const x = side * (2.1 + random() * 1.1);
+    const z = 16 - random() * 42;
+    if (z > 6.2 && z < 9.9) continue;
+    parts.push(
+      ball(0.14 + random() * 0.1, "#c3c6d1", { x, y: 0.06, z, sy: 0.6 }, 6),
+    );
+  }
+
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+/* ------------------------------------------------------------------ *
+ * 5. 건물 — 구역마다 모양이 다릅니다
+ * ------------------------------------------------------------------ */
+
+interface HouseOptions {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+  wall: string;
+  roof: string;
+  door?: string;
+  window?: string;
+}
+
+function addHouse(parts: Part[], options: HouseOptions): void {
+  const { x, z, w, d, h, wall, roof } = options;
+  parts.push(box(w, h, d, wall, { x, y: h / 2, z }));
+  parts.push(part(gableRoof(w + 0.36, d + 0.36, h * 0.52), roof, { x, y: h, z }));
+  parts.push(box(0.46, 0.86, 0.08, options.door ?? "#8a6a52", { x, y: 0.43, z: z + d / 2 + 0.02 }));
+  const windowColor = options.window ?? "#bfe4ff";
+  for (const offset of [-w * 0.28, w * 0.28]) {
+    parts.push(box(0.44, 0.44, 0.08, windowColor, { x: x + offset, y: h * 0.62, z: z + d / 2 + 0.02 }));
+    parts.push(box(0.52, 0.06, 0.06, "#ffffff", { x: x + offset, y: h * 0.62 - 0.26, z: z + d / 2 + 0.03 }));
+  }
+  parts.push(box(0.24, 0.6, 0.24, "#d9c1a8", { x: x + w * 0.3, y: h + 0.5, z: z - d * 0.2 }));
+}
+
+function buildColorTown(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+
+  // 무지개 — 색깔 마을 위로 살짝
+  const arcs: [number, string][] = [
+    [3.5, "#ff9aa2"],
+    [3.0, "#ffd166"],
+    [2.5, "#8fd6c4"],
+    [2.0, "#b7a6f5"],
+  ];
+  for (const [radius, color] of arcs) {
+    parts.push(
+      part(new THREE.TorusGeometry(radius, 0.14, 6, 18, Math.PI), color, {
+        x: 0.2,
+        y: 1.1,
+        z: -1.5,
+      }),
+    );
+  }
+
+  addHouse(parts, { x: -1.5, z: 0.3, w: 2.2, d: 2.0, h: 1.7, wall: "#ffd6e2", roof: "#ef8a92", door: "#e07a86" });
+  addHouse(parts, { x: 1.4, z: -0.8, w: 2.0, d: 1.9, h: 1.95, wall: "#cdeee2", roof: "#59b9a6", door: "#3f9a88" });
+  addHouse(parts, { x: 1.7, z: 1.5, w: 1.6, d: 1.7, h: 1.4, wall: "#e2d8ff", roof: "#8f7ae0", door: "#7159c9" });
+
+  // 물감 팻말 — 나무 판에 색 동그라미
+  parts.push(box(0.1, 1.1, 0.1, "#a97c53", { x: -2.5, y: 0.55, z: 2.0 }));
+  parts.push(box(1.25, 0.62, 0.1, "#f6e7cf", { x: -2.5, y: 1.12, z: 2.0 }));
+  const dots = ["#ff8fa3", "#ffcf5c", "#6cc3b0", "#8fa7f2"];
+  dots.forEach((color, index) => {
+    parts.push(ball(0.11, color, { x: -2.86 + index * 0.24, y: 1.12, z: 2.06 }, 8));
+  });
+
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+function buildLounge(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  // 둥근 몸통 + 뾰족 지붕
+  parts.push(cyl(1.55, 1.65, 2.1, "#fff1de", { y: 1.05 }, 12));
+  parts.push(cyl(1.75, 1.75, 0.22, "#f4e0c6", { y: 0.11 }, 12));
+  parts.push(cone(2.15, 1.35, "#ef8a92", { y: 2.78 }, 12));
+  parts.push(ball(0.16, "#ffd166", { y: 3.5 }, 8));
+
+  // 문과 둥근 창
+  parts.push(box(0.62, 1.05, 0.14, "#8a6a52", { y: 0.55, z: 1.6 }));
+  parts.push(box(0.78, 0.12, 0.18, "#f6e7cf", { y: 1.12, z: 1.6 }));
+  glow.push(cyl(0.42, 0.42, 0.12, "#d9f0ff", { x: 0, y: 1.72, z: 1.5, rx: Math.PI / 2 }, 12));
+  parts.push(cyl(0.48, 0.48, 0.1, "#ffffff", { x: 0, y: 1.72, z: 1.44, rx: Math.PI / 2 }, 12));
+
+  // 차양(줄무늬)
+  for (let i = 0; i < 6; i += 1) {
+    parts.push(
+      box(0.28, 0.08, 0.7, i % 2 === 0 ? "#ef8a92" : "#fff6e8", {
+        x: -0.7 + i * 0.28,
+        y: 1.4,
+        z: 1.78,
+        rx: -0.32,
+      }),
+    );
+  }
+
+  // 밖에 놓인 소파·탁자·음료
+  parts.push(box(1.05, 0.34, 0.62, "#8fb8e8", { x: -1.9, y: 0.34, z: 1.1, ry: 0.3 }));
+  parts.push(box(1.05, 0.42, 0.16, "#7aa6dd", { x: -1.9, y: 0.62, z: 0.83, ry: 0.3 }));
+  parts.push(box(0.16, 0.42, 0.62, "#7aa6dd", { x: -2.4, y: 0.5, z: 1.26, ry: 0.3 }));
+  parts.push(box(0.16, 0.42, 0.62, "#7aa6dd", { x: -1.4, y: 0.5, z: 0.92, ry: 0.3 }));
+  parts.push(cyl(0.34, 0.34, 0.08, "#e9c49a", { x: -1.9, y: 0.36, z: 2.0 }, 10));
+  parts.push(cyl(0.04, 0.05, 0.32, "#b0895f", { x: -1.9, y: 0.16, z: 2.0 }, 6));
+  parts.push(cyl(0.07, 0.06, 0.16, "#ffb3c8", { x: -2.05, y: 0.46, z: 1.98 }, 8));
+  parts.push(cyl(0.07, 0.06, 0.16, "#9be0c9", { x: -1.75, y: 0.46, z: 2.02 }, 8));
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
+function buildSchool(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  // 본관
+  parts.push(box(4.6, 2.5, 2.5, "#fff3d6", { y: 1.25 }));
+  parts.push(box(4.8, 0.18, 2.7, "#f0dfc0", { y: 2.55 }));
+  parts.push(part(gableRoof(4.9, 2.85, 1.05), "#e2726b", { y: 2.6 }));
+
+  // 창문 두 줄
+  for (let row = 0; row < 2; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      const x = -1.55 + col * 1.05;
+      const y = 0.75 + row * 0.85;
+      glow.push(box(0.56, 0.52, 0.06, "#cdeaff", { x, y, z: 1.26 }));
+      parts.push(box(0.64, 0.6, 0.05, "#ffffff", { x, y, z: 1.24 }));
+    }
+  }
+
+  // 현관
+  parts.push(box(1.15, 1.25, 0.2, "#c96f5f", { y: 0.63, z: 1.28 }));
+  parts.push(box(1.35, 0.16, 0.5, "#f6e7cf", { y: 1.3, z: 1.4 }));
+  parts.push(box(1.5, 0.12, 0.7, "#dfd3bd", { y: 0.06, z: 1.55 }));
+
+  // 시계탑
+  parts.push(box(0.9, 1.1, 0.9, "#fff3d6", { x: 0.9, y: 3.55, z: -0.2 }));
+  parts.push(part(gableRoof(1.15, 1.15, 0.5), "#e2726b", { x: 0.9, y: 4.1, z: -0.2 }));
+  glow.push(cyl(0.28, 0.28, 0.06, "#ffffff", { x: 0.9, y: 3.62, z: 0.26, rx: Math.PI / 2 }, 14));
+  parts.push(box(0.06, 0.18, 0.04, "#4a4356", { x: 0.9, y: 3.66, z: 0.3 }));
+  parts.push(box(0.13, 0.05, 0.04, "#4a4356", { x: 0.95, y: 3.62, z: 0.3 }));
+
+  // 깃대와 종
+  parts.push(cyl(0.05, 0.06, 2.6, "#cfd4de", { x: -2.05, y: 1.3, z: 0.6 }, 7));
+  parts.push(box(0.9, 0.5, 0.05, "#8fd6c4", { x: -1.58, y: 2.35, z: 0.6 }));
+  parts.push(ball(0.12, "#ffd166", { x: 1.62, y: 2.9, z: 0.9 }, 8));
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
+function buildStudy(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  parts.push(box(3.9, 2.6, 2.3, "#dfe8ff", { y: 1.3 }));
+  parts.push(box(4.05, 0.16, 2.45, "#c3d0ea", { y: 2.62 }));
+  parts.push(box(4.05, 0.42, 0.14, "#b3c1df", { y: 2.85, z: 1.18 }));
+  parts.push(box(4.05, 0.42, 0.14, "#b3c1df", { y: 2.85, z: -1.18 }));
+
+  // 큰 창
+  glow.push(box(1.5, 1.3, 0.06, "#e8f6ff", { x: -0.55, y: 1.45, z: 1.16 }));
+  parts.push(box(1.66, 1.46, 0.05, "#ffffff", { x: -0.55, y: 1.45, z: 1.14 }));
+  parts.push(box(0.07, 1.3, 0.09, "#b3c1df", { x: -0.55, y: 1.45, z: 1.19 }));
+  parts.push(box(1.5, 0.07, 0.09, "#b3c1df", { x: -0.55, y: 1.45, z: 1.19 }));
+
+  // 문
+  parts.push(box(0.72, 1.2, 0.14, "#8e9dc0", { x: 1.05, y: 0.6, z: 1.16 }));
+  parts.push(ball(0.05, "#f6e7cf", { x: 1.28, y: 0.66, z: 1.26 }, 6));
+
+  // 지붕 위 책 더미
+  const books: [number, number, number, string][] = [
+    [1.3, 0.16, 0.9, "#ef8a92"],
+    [1.2, 0.14, 0.84, "#6cc3b0"],
+    [1.1, 0.14, 0.78, "#ffd166"],
+    [0.95, 0.12, 0.7, "#8fa7f2"],
+  ];
+  let bookY = 2.7;
+  books.forEach(([w, h, d, color], index) => {
+    parts.push(box(w, h, d, color, { x: -0.9, y: bookY + h / 2, z: -0.1, ry: index * 0.12 - 0.1 }));
+    bookY += h;
+  });
+
+  // 밖에 둔 독서대와 화분
+  parts.push(box(0.7, 0.08, 0.5, "#c9a273", { x: -2.6, y: 0.5, z: 1.2, rx: -0.25 }));
+  parts.push(box(0.08, 0.5, 0.08, "#a97c53", { x: -2.85, y: 0.25, z: 1.2 }));
+  parts.push(box(0.08, 0.5, 0.08, "#a97c53", { x: -2.35, y: 0.25, z: 1.2 }));
+  parts.push(cyl(0.24, 0.18, 0.34, "#d98f74", { x: 2.0, y: 0.17, z: 1.5 }, 9));
+  parts.push(ball(0.3, "#8fce77", { x: 2.0, y: 0.45, z: 1.5 }, 8));
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
+function buildAvatarShop(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  parts.push(box(2.6, 2.0, 1.9, "#ffe6ef", { y: 1.0 }));
+  parts.push(part(gableRoof(2.9, 2.2, 0.7), "#f2a0bd", { y: 2.0 }));
+
+  // 줄무늬 차양
+  for (let i = 0; i < 7; i += 1) {
+    parts.push(
+      box(0.26, 0.07, 0.62, i % 2 === 0 ? "#ff9dc0" : "#ffffff", {
+        x: -0.78 + i * 0.26,
+        y: 1.62,
+        z: 1.16,
+        rx: -0.34,
+      }),
+    );
+  }
+
+  // 문과 창
+  parts.push(box(0.6, 1.1, 0.1, "#c98aa4", { y: 0.55, z: 0.97 }));
+  glow.push(box(0.7, 0.6, 0.06, "#ffeef6", { x: 0.78, y: 1.15, z: 0.97 }));
+  parts.push(box(0.8, 0.7, 0.05, "#ffffff", { x: 0.78, y: 1.15, z: 0.95 }));
+
+  // 거울·모자 걸이·옷걸이
+  parts.push(cyl(0.4, 0.4, 0.06, "#f2c2d3", { x: -1.75, y: 1.15, z: 0.7, rx: Math.PI / 2 }, 14));
+  glow.push(cyl(0.33, 0.33, 0.05, "#e6f5ff", { x: -1.75, y: 1.15, z: 0.74, rx: Math.PI / 2 }, 14));
+  parts.push(box(0.07, 1.6, 0.07, "#a97c53", { x: -1.75, y: 0.8, z: 0.52 }));
+  parts.push(cyl(0.24, 0.24, 0.04, "#a97c53", { x: -1.75, y: 0.06, z: 0.7 }, 10));
+
+  parts.push(box(0.08, 1.7, 0.08, "#b98d63", { x: 1.7, y: 0.85, z: 0.8 }));
+  for (let i = 0; i < 3; i += 1) {
+    parts.push(ball(0.14, ["#ffd166", "#8fd6c4", "#b7a6f5"][i], { x: 1.7, y: 1.7 - i * 0.06, z: 0.8 }, 8));
+  }
+  // 옷 두 벌 (마네킹 대신 걸린 옷)
+  parts.push(box(0.34, 0.5, 0.12, "#8fd6c4", { x: 1.7, y: 1.15, z: 0.8, ry: 0.3 }));
+  parts.push(box(0.34, 0.5, 0.12, "#b7a6f5", { x: 1.7, y: 0.62, z: 0.8, ry: -0.2 }));
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
+function buildHill(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+
+  // 동글동글한 언덕
+  parts.push(ball(4.4, "#9ed17f", { y: -0.9, sy: 0.55 }, 14));
+  parts.push(ball(2.6, "#acd98c", { x: 0.6, y: 0.5, z: 0.9, sy: 0.5 }, 12));
+
+  // 언덕을 감아 오르는 돌계단
+  const steps: [number, number, number, number][] = [
+    [-0.9, 0.34, 2.9, 1.1],
+    [-0.2, 0.62, 2.2, 0.9],
+    [0.5, 0.9, 1.5, 0.8],
+    [0.1, 1.16, 0.8, 0.7],
+    [-0.5, 1.42, 0.2, 0.6],
+  ];
+  for (const [x, y, z, w] of steps) {
+    parts.push(box(w, 0.12, 0.5, "#d8dbe4", { x, y, z, ry: 0.25 }));
+  }
+
+  // 꼭대기 깃발
+  parts.push(cyl(0.05, 0.06, 1.5, "#c9ccd8", { x: -0.7, y: 1.9, z: -0.2 }, 7));
+  parts.push(box(0.7, 0.4, 0.04, "#ef8a92", { x: -0.95, y: 2.45, z: -0.2 }));
+  parts.push(ball(0.1, "#ffd166", { x: -0.7, y: 2.68, z: -0.2 }, 8));
+
+  // 아래쪽 나무 팻말
+  parts.push(box(0.1, 0.9, 0.1, "#a97c53", { x: 1.2, y: 0.45, z: 3.2 }));
+  parts.push(box(1.0, 0.5, 0.1, "#f6e7cf", { x: 1.2, y: 1.0, z: 3.2, ry: -0.2 }));
+
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+function buildConstruction(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+
+  // 흙바닥
+  parts.push(cyl(1.9, 1.9, 0.1, "#c9a27a", { y: 0.05 }, 12));
+  parts.push(ball(0.6, "#bf9668", { x: 0.8, y: 0.16, z: -0.4, sy: 0.4 }, 8));
+
+  // 차단막 — 주황·흰 줄
+  for (let i = 0; i < 8; i += 1) {
+    parts.push(box(0.42, 0.34, 0.06, i % 2 === 0 ? "#ff8b3d" : "#ffffff", { x: -1.75 + i * 0.42, y: 0.86, z: 1.35 }));
+  }
+  for (const x of [-1.85, 1.85]) {
+    parts.push(box(0.1, 1.1, 0.1, "#9a9daa", { x, y: 0.55, z: 1.35 }));
+  }
+
+  // 라바콘
+  for (const [x, z] of [[-1.2, 0.4], [0.1, 0.9], [1.35, 0.3]] as const) {
+    parts.push(cone(0.17, 0.5, "#ff7a45", { x, y: 0.25, z }, 8));
+    parts.push(cyl(0.2, 0.22, 0.06, "#ffffff", { x, y: 0.06, z }, 8));
+    parts.push(cyl(0.12, 0.13, 0.07, "#ffffff", { x, y: 0.32, z }, 8));
+  }
+
+  // 공사 중 팻말
+  parts.push(box(0.1, 1.1, 0.1, "#a97c53", { x: -0.6, y: 0.55, z: 1.7 }));
+  parts.push(box(0.1, 1.1, 0.1, "#a97c53", { x: 0.6, y: 0.55, z: 1.7 }));
+  parts.push(box(1.35, 0.7, 0.08, "#f4d06f", { x: 0, y: 1.05, z: 1.7 }));
+  for (let i = 0; i < 4; i += 1) {
+    parts.push(box(0.28, 0.1, 0.1, "#3d3a44", { x: -0.45 + i * 0.3, y: 1.2, z: 1.72 }));
+  }
+
+  // 비계
+  for (const x of [-1.2, 0.9]) {
+    parts.push(box(0.08, 1.9, 0.08, "#b6bac6", { x, y: 0.95, z: -1.1 }));
+  }
+  parts.push(box(2.2, 0.08, 0.08, "#b6bac6", { x: -0.15, y: 1.85, z: -1.1 }));
+  parts.push(box(2.2, 0.08, 0.08, "#b6bac6", { x: -0.15, y: 1.05, z: -1.1 }));
+
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+/* ---- 기존 MBTI 테스트가 사는 건물들 ---- */
+
+function buildMindLab(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  parts.push(box(3.3, 2.15, 2.1, "#fff6ea", { y: 1.08 }));
+  parts.push(part(gableRoof(3.6, 2.4, 0.95), "#7fd6c0", { y: 2.15 }));
+  parts.push(box(3.5, 0.14, 2.3, "#f2e6d2", { y: 0.07 }));
+
+  // 둥근 창(현관 홀)
+  parts.push(cyl(0.5, 0.5, 0.1, "#ffffff", { x: 0.05, y: 1.32, z: 1.06, rx: Math.PI / 2 }, 16));
+  glow.push(cyl(0.42, 0.42, 0.08, "#d6f5ff", { x: 0.05, y: 1.32, z: 1.1, rx: Math.PI / 2 }, 16));
+
+  // 문과 꽃 상자
+  parts.push(box(0.62, 1.02, 0.12, "#8a6a52", { x: -1.0, y: 0.51, z: 1.06 }));
+  parts.push(ball(0.045, "#ffd166", { x: -0.88, y: 0.55, z: 1.15 }, 6));
+  parts.push(box(1.15, 0.2, 0.32, "#d9b18c", { x: 0.05, y: 0.82, z: 1.12 }));
+  ["#ffb3c8", "#ffd166", "#c9b6ff"].forEach((color, index) => {
+    parts.push(ball(0.09, color, { x: -0.28 + index * 0.3, y: 0.96, z: 1.14 }, 7));
+  });
+
+  // 지붕 위 하트 — 마음을 읽는 연구소
+  parts.push(cyl(0.045, 0.05, 0.9, "#cfd4de", { x: 0.9, y: 2.9, z: -0.2 }, 6));
+  parts.push(ball(0.17, "#ff9db4", { x: 0.79, y: 3.34, z: -0.2 }, 9));
+  parts.push(ball(0.17, "#ff9db4", { x: 1.01, y: 3.34, z: -0.2 }, 9));
+  parts.push(cone(0.3, 0.4, "#ff9db4", { x: 0.9, y: 3.09, z: -0.2, rz: Math.PI }, 7));
+
+  // 안내 원판
+  parts.push(cyl(0.26, 0.26, 0.06, "#ffffff", { x: -1.15, y: 1.62, z: 1.08, rx: Math.PI / 2 }, 14));
+  parts.push(ball(0.09, "#7fd6c0", { x: -1.15, y: 1.62, z: 1.13 }, 8));
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
+function buildDeepLab(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  parts.push(box(3.2, 2.35, 2.15, "#46527f", { y: 1.18 }));
+  parts.push(box(3.35, 0.16, 2.3, "#5a679a", { y: 2.42 }));
+  parts.push(part(new THREE.SphereGeometry(1.05, 16, 9, 0, Math.PI * 2, 0, Math.PI / 2), "#6f7fbf", { y: 2.45, sx: 1.35, sy: 0.85 }));
+
+  // 계단과 문
+  for (let i = 0; i < 3; i += 1) {
+    parts.push(box(1.35, 0.12, 0.28 + i * 0.28, "#7d87a8", { y: 0.06 + i * 0.1, z: 1.2 - i * 0.14 }));
+  }
+  parts.push(box(0.72, 1.2, 0.12, "#2f3a63", { x: 0.2, y: 0.72, z: 1.06 }));
+  glow.push(box(0.5, 0.9, 0.06, "#bfe0ff", { x: 0.2, y: 0.74, z: 1.13 }));
+
+  // 창문 — 밤에도 켜져 있는 연구실
+  for (let row = 0; row < 2; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      glow.push(box(0.36, 0.3, 0.05, row === 0 ? "#cdeaff" : "#ffe9a8", { x: -1.05 + col * 0.52, y: 1.85 - row * 0.55, z: 1.08 }));
+    }
+  }
+
+  // 안테나와 망원경
+  parts.push(cyl(0.035, 0.045, 1.25, "#cfd4de", { x: 1.0, y: 3.3, z: -0.2 }, 6));
+  glow.push(ball(0.1, "#9ff5e0", { x: 1.0, y: 3.96, z: -0.2 }, 8));
+  parts.push(cyl(0.34, 0.4, 0.22, "#5a679a", { x: -1.1, y: 3.02, z: 0.4 }, 9));
+  parts.push(cyl(0.11, 0.13, 0.92, "#cfd4de", { x: -1.1, y: 3.28, z: 0.72, rx: -0.9 }, 8));
+  parts.push(cyl(0.16, 0.13, 0.16, "#9fa8c8", { x: -1.1, y: 3.62, z: 1.08, rx: -0.9 }, 8));
+  glow.push(cyl(0.12, 0.12, 0.04, "#bfe0ff", { x: -1.1, y: 3.68, z: 1.12, rx: -0.9 }, 8));
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
+function buildAnimalPark(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+
+  // 헛간
+  parts.push(box(3.0, 1.9, 2.0, "#e0816d", { y: 0.95 }));
+  parts.push(part(gableRoof(3.3, 2.35, 0.95), "#c25a4f", { y: 1.9 }));
+  parts.push(box(1.1, 1.25, 0.1, "#fff4e2", { x: -0.1, y: 0.63, z: 1.02 }));
+  parts.push(box(0.09, 1.2, 0.12, "#c25a4f", { x: -0.1, y: 0.63, z: 1.06, rz: 0.68 }));
+  parts.push(box(0.09, 1.2, 0.12, "#c25a4f", { x: -0.1, y: 0.63, z: 1.06, rz: -0.68 }));
+  parts.push(box(0.5, 0.4, 0.08, "#ffe9a8", { x: 1.0, y: 1.35, z: 1.03 }));
+  parts.push(box(0.5, 0.4, 0.08, "#ffe9a8", { x: -1.15, y: 1.35, z: 1.03 }));
+
+  // 울타리
+  for (let i = 0; i <= 8; i += 1) {
+    parts.push(box(0.08, 0.5, 0.08, "#f0dcc0", { x: -2.4 + i * 0.6, y: 0.25, z: 1.7 }));
+  }
+  parts.push(box(4.9, 0.08, 0.06, "#f7e7cf", { y: 0.4, z: 1.7 }));
+  parts.push(box(4.9, 0.06, 0.06, "#f7e7cf", { y: 0.2, z: 1.7 }));
+
+  // 미끄럼틀
+  parts.push(box(0.56, 0.1, 1.5, "#8fd6c4", { x: 1.9, y: 0.82, z: 1.9, rx: 0.5 }));
+  parts.push(box(0.08, 1.0, 0.08, "#ffffff", { x: 1.68, y: 0.5, z: 2.5 }));
+  parts.push(box(0.08, 1.0, 0.08, "#ffffff", { x: 2.12, y: 0.5, z: 2.5 }));
+
+  // 연못과 오리
+  parts.push(part(new THREE.CircleGeometry(0.8, 14), "#9fd8f0", { x: -2.4, y: 0.03, z: 2.3, rx: -Math.PI / 2 }));
+  parts.push(ball(0.12, "#ffd166", { x: -2.3, y: 0.16, z: 2.2 }, 8));
+  parts.push(cone(0.05, 0.12, "#ff9f43", { x: -2.16, y: 0.16, z: 2.2, rz: -Math.PI / 2 }, 6));
+
+  // 건초 더미
+  parts.push(cyl(0.3, 0.3, 0.5, "#e9c96a", { x: -1.7, y: 0.3, z: 0.4, rz: Math.PI / 2 }, 9));
+
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+function buildMzClub(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  parts.push(box(2.9, 2.1, 2.1, "#ffe3f1", { y: 1.05 }));
+  parts.push(box(2.55, 0.85, 1.85, "#d9ccff", { y: 2.5 }));
+  parts.push(box(3.05, 0.14, 2.2, "#ffffff", { y: 2.05 }));
+  parts.push(box(2.7, 0.12, 2.0, "#ffffff", { y: 2.95 }));
+
+  // 네온 간판
+  glow.push(box(2.0, 0.1, 0.08, "#ff7ac2", { y: 2.62, z: 0.94 }));
+  glow.push(box(2.0, 0.1, 0.08, "#7ad8ff", { y: 2.44, z: 0.94 }));
+  glow.push(box(0.1, 0.36, 0.08, "#ffe066", { x: -0.95, y: 2.53, z: 0.94 }));
+  glow.push(box(0.1, 0.36, 0.08, "#ffe066", { x: 0.95, y: 2.53, z: 0.94 }));
+
+  // 큰 창과 문
+  glow.push(box(1.5, 1.05, 0.06, "#fff2fb", { x: -0.35, y: 1.3, z: 1.06 }));
+  parts.push(box(1.62, 1.15, 0.05, "#ffffff", { x: -0.35, y: 1.3, z: 1.03 }));
+  parts.push(box(0.6, 1.2, 0.12, "#c98ab0", { x: 1.1, y: 0.6, z: 1.06 }));
+
+  // 줄무늬 차양
+  for (let i = 0; i < 7; i += 1) {
+    parts.push(box(0.24, 0.07, 0.56, i % 2 === 0 ? "#ff9dc0" : "#ffffff", { x: -0.78 + i * 0.26, y: 1.82, z: 1.18, rx: -0.34 }));
+  }
+
+  // 야외 테이블과 의자
+  parts.push(cyl(0.38, 0.38, 0.08, "#f6e7cf", { x: -2.2, y: 0.62, z: 1.6 }, 12));
+  parts.push(cyl(0.045, 0.06, 0.6, "#b0895f", { x: -2.2, y: 0.31, z: 1.6 }, 7));
+  for (const side of [-1, 1] as const) {
+    parts.push(box(0.32, 0.06, 0.32, "#8fd6c4", { x: -2.2 + side * 0.62, y: 0.34, z: 1.6 }));
+    parts.push(box(0.06, 0.3, 0.32, "#8fd6c4", { x: -2.2 + side * 0.76, y: 0.18, z: 1.6 }));
+  }
+  parts.push(cyl(0.09, 0.07, 0.22, "#ffb3c8", { x: -2.34, y: 0.78, z: 1.58 }, 8));
+  parts.push(cyl(0.09, 0.07, 0.22, "#9be0c9", { x: -2.06, y: 0.78, z: 1.62 }, 8));
+
+  // 스케이트 램프
+  parts.push(box(1.0, 0.1, 1.2, "#b7a6f5", { x: 2.1, y: 0.36, z: 1.9, rx: 0.42 }));
+  parts.push(box(0.08, 0.5, 0.08, "#a08ff0", { x: 1.62, y: 0.25, z: 2.4 }));
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
+/** 입구 안내판 — 누르면 동네 전체 목록이 열립니다. */
+export function buildSignpost(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+
+  for (const side of [-1, 1] as const) {
+    parts.push(box(0.12, 2.25, 0.12, "#a97c53", { x: side * 0.78, y: 1.12, z: 0 }));
+  }
+  parts.push(box(1.92, 1.25, 0.12, "#f6e7cf", { y: 1.6, z: 0.04 }));
+  parts.push(box(2.06, 0.12, 0.16, "#b98d63", { y: 2.26, z: 0.04 }));
+  parts.push(box(2.06, 0.12, 0.16, "#b98d63", { y: 0.97, z: 0.04 }));
+  parts.push(box(0.1, 1.3, 0.16, "#b98d63", { x: -0.99, y: 1.6, z: 0.04 }));
+  parts.push(box(0.1, 1.3, 0.16, "#b98d63", { x: 0.99, y: 1.6, z: 0.04 }));
+
+  // 작은 지붕
+  parts.push(part(gableRoof(2.2, 0.5, 0.32), "#ef8a92", { y: 2.32, z: 0.02 }));
+
+  // 안내판 위의 작은 마을 지도 — 길 하나에 색 점들
+  parts.push(box(0.2, 0.95, 0.04, "#e4d3b6", { x: 0, y: 1.6, z: 0.11 }));
+  const dots: [number, number, string][] = [
+    [-0.45, 1.9, "#7fd6c0"],
+    [0.45, 1.75, "#ff9dc0"],
+    [-0.45, 1.45, "#ffd166"],
+    [0.45, 1.3, "#8fa7f2"],
+  ];
+  for (const [x, y, color] of dots) {
+    parts.push(box(0.34, 0.2, 0.04, color, { x, y, z: 0.11 }));
+  }
+
+  // 오른쪽을 가리키는 화살표
+  parts.push(box(0.42, 0.1, 0.05, "#8f6a48", { x: 0.5, y: 1.05, z: 0.12 }));
+  parts.push(cone(0.11, 0.2, "#8f6a48", { x: 0.76, y: 1.05, z: 0.12, rz: -Math.PI / 2 }, 4));
+
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+/** 구역 하나를 만듭니다. (side 에 맞춰 길 쪽으로 돌려 세웁니다) */
+export function buildPlace(
+  id: string,
+  side: "left" | "right",
+): { group: THREE.Group; anchorY: number } {
+  let group: THREE.Group;
+  let anchorY = 3.6;
+  switch (id) {
+    case "sign":
+      group = buildSignpost();
+      anchorY = 3.1;
+      group.rotation.y = 0;
+      return { group, anchorY };
+    case "light":
+      group = buildMindLab();
+      anchorY = 3.9;
+      break;
+    case "deep":
+      group = buildDeepLab();
+      anchorY = 4.4;
+      break;
+    case "kids":
+      group = buildAnimalPark();
+      anchorY = 3.9;
+      break;
+    case "mz":
+      group = buildMzClub();
+      anchorY = 3.5;
+      break;
+    case "color":
+      group = buildColorTown();
+      anchorY = 4.4;
+      break;
+    case "lounge":
+      group = buildLounge();
+      anchorY = 3.7;
+      break;
+    case "school":
+      group = buildSchool();
+      anchorY = 5.0;
+      break;
+    case "study":
+      group = buildStudy();
+      anchorY = 3.9;
+      break;
+    case "avatar":
+      group = buildAvatarShop();
+      anchorY = 3.3;
+      break;
+    case "hill":
+      group = buildHill();
+      anchorY = 3.4;
+      break;
+    default:
+      group = buildConstruction();
+      anchorY = 2.7;
+      break;
+  }
+  group.rotation.y = side === "right" ? -Math.PI / 2 : Math.PI / 2;
+  return { group, anchorY };
+}
+
+/* ------------------------------------------------------------------ *
+ * 6. 구름·자동차
+ * ------------------------------------------------------------------ */
+
+export interface BuiltCloud {
+  group: THREE.Group;
+  anchor: THREE.Object3D;
+  update: (t: number) => void;
+}
+
+export function buildCloud(x: number, y: number, z: number, seed: number): BuiltCloud {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const random = makeRandom(seed);
+  const puffs: [number, number, number, number][] = [
+    [0, 0, 0, 0.85],
+    [0.8, -0.1, 0.1, 0.62],
+    [-0.8, -0.08, -0.05, 0.6],
+    [0.2, 0.35, -0.1, 0.55],
+  ];
+  for (const [px, py, pz, r] of puffs) {
+    parts.push(ball(r, "#ffffff", { x: px, y: py, z: pz, sy: 0.85 }, 9));
+  }
+  parts.push(ball(0.18, "#eaf4ff", { x: 1.25, y: -0.15, z: 0.05 }, 7));
+  parts.push(ball(0.14, "#eaf4ff", { x: -1.25, y: -0.1, z: 0 }, 7));
+  group.add(mergeParts(parts, { flat: true }));
+  group.position.set(x, y, z);
+  const anchor = new THREE.Object3D();
+  anchor.position.set(0, 1.0, 0);
+  group.add(anchor);
+  const phase = random() * Math.PI * 2;
+  const baseY = y;
+  return {
+    group,
+    anchor,
+    update: (t) => {
+      group.position.y = baseY + Math.sin(t * 0.6 + phase) * 0.22;
+      group.rotation.y = Math.sin(t * 0.2 + phase) * 0.08;
+    },
+  };
+}
+
+export type CarKind = "sedan" | "bus" | "truck";
+
+export function buildCar(kind: CarKind): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+  const wheels: [number, number][] = [
+    [-0.95, 0.28],
+    [0.95, 0.28],
+    [-0.95, -0.28],
+    [0.95, -0.28],
+  ];
+
+  if (kind === "sedan") {
+    parts.push(box(2.5, 0.42, 1.2, "#f7a0b8", { y: 0.52 }));
+    parts.push(box(1.35, 0.42, 1.08, "#ffc0d1", { y: 0.86, z: -0.02 }));
+    glow.push(box(0.42, 0.3, 0.98, "#eaf5ff", { x: 0.35, y: 0.88, z: 0 }));
+    glow.push(box(0.06, 0.16, 0.16, "#ffe9a8", { x: 1.26, y: 0.55, z: 0.4 }));
+    glow.push(box(0.06, 0.16, 0.16, "#ffe9a8", { x: 1.26, y: 0.55, z: -0.4 }));
+  } else if (kind === "bus") {
+    parts.push(box(3.4, 0.95, 1.35, "#ffd166", { y: 0.85 }));
+    parts.push(box(3.44, 0.18, 1.37, "#ffe3a1", { y: 1.28 }));
+    for (let i = 0; i < 4; i += 1) {
+      glow.push(box(0.52, 0.36, 0.06, "#eaf5ff", { x: -1.1 + i * 0.72, y: 0.98, z: 0.7 }));
+    }
+    parts.push(box(0.28, 0.62, 1.3, "#f3c14f", { x: 1.72, y: 0.8 }));
+    glow.push(box(0.08, 0.2, 0.2, "#ffe9a8", { x: 1.86, y: 0.6, z: 0.42 }));
+  } else {
+    parts.push(box(1.9, 0.5, 1.25, "#8ed8bd", { y: 0.6, z: -0.25 }));
+    parts.push(box(1.75, 0.62, 1.2, "#a9e5cf", { y: 0.98, z: -0.25 }));
+    parts.push(box(0.95, 0.75, 1.15, "#78c9ac", { x: 1.4, y: 0.68 }));
+    glow.push(box(0.36, 0.3, 0.9, "#eaf5ff", { x: 1.42, y: 0.86, z: 0 }));
+    glow.push(box(0.06, 0.16, 0.16, "#ffe9a8", { x: 1.9, y: 0.55, z: 0.4 }));
+  }
+
+  for (const [x, z] of wheels) {
+    parts.push(cyl(0.26, 0.26, 0.16, "#4f4a63", { x, y: 0.26, z, rx: Math.PI / 2 }, 10));
+    parts.push(cyl(0.1, 0.1, 0.18, "#d9d6e6", { x, y: 0.26, z, rx: Math.PI / 2 }, 8));
+  }
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  const shadow = blobShadow(1.5, 0.75);
+  shadow.position.set(0, 0.15, 0);
+  group.add(shadow);
+  return group;
+}
+
+/* ------------------------------------------------------------------ *
+ * 7. 내 캐릭터 — 저장한 아바타(머리·옷·색)를 3D 로 옮깁니다
+ * ------------------------------------------------------------------ */
+
+export interface Figure {
+  root: THREE.Group;
+  body: THREE.Group;
+  legs: [THREE.Group, THREE.Group];
+  arms: [THREE.Group, THREE.Group];
+  headTop: THREE.Object3D;
+  star: THREE.Mesh | null;
+}
+
+const AVATAR_COLORS: Record<string, Record<string, string>> = {
+  skin: { light: "#ffe6d8", peach: "#ffd6bf", tan: "#d9a06f", deep: "#8f5a3c" },
+  hairColor: {
+    black: "#2e2836",
+    brown: "#6b4a35",
+    caramel: "#b07a48",
+    pink: "#e98fb6",
+    mint: "#7ec9bb",
+    silver: "#cfd3dd",
+  },
+  outfitColor: {
+    navy: "#2f3d66",
+    cream: "#f6efdf",
+    mint: "#8fd6c4",
+    pink: "#ffb3c8",
+    lavender: "#b7a6f5",
+    sky: "#8fc7ee",
+    red: "#e05a5e",
+    black: "#3a3644",
+  },
+};
+
+function colorOf(slot: "skin" | "hairColor" | "outfitColor", id: string, fallback: string): string {
+  return AVATAR_COLORS[slot]?.[id] ?? fallback;
+}
+
+function mesh(geo: THREE.BufferGeometry, color: string, flat = false): THREE.Mesh {
+  return new THREE.Mesh(geo, lambert(color, flat));
+}
+
+function addLimb(
+  parent: THREE.Object3D,
+  color: string,
+  radius: number,
+  length: number,
+  offsetY: number,
+): THREE.Mesh {
+  const limb = mesh(new THREE.CapsuleGeometry(radius, length, 4, 8), color);
+  limb.position.y = offsetY;
+  parent.add(limb);
+  return limb;
+}
+
+/** 내 캐릭터 — 카메라 뒤통수를 보는 3인칭 시점이라 머리 모양·옷 색이 잘 보입니다. */
+export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
+  const skin = colorOf("skin", parts.skin, "#ffd6bf");
+  const hair = colorOf("hairColor", parts.hairColor, "#6b4a35");
+  const outfit = colorOf("outfitColor", parts.outfitColor, "#2f3d66");
+  const isSkirt = parts.outfit === "dress" || parts.outfit === "hanbok";
+
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const shadow = blobShadow(0.52, 0.9);
+  root.add(shadow);
+
+  // 다리
+  const legY = 0.56;
+  const legA = new THREE.Group();
+  const legB = new THREE.Group();
+  legA.position.set(-0.13, legY, 0);
+  legB.position.set(0.13, legY, 0);
+  for (const leg of [legA, legB]) {
+    addLimb(leg, isSkirt ? skin : "#4a4f6b", 0.075, 0.3, -0.24);
+    const shoe = mesh(new THREE.BoxGeometry(0.17, 0.1, 0.26), "#f6f3ea");
+    shoe.position.set(0, -0.46, 0.03);
+    leg.add(shoe);
+  }
+  body.add(legA, legB);
+
+  // 몸통
+  const torso = mesh(new THREE.CapsuleGeometry(0.24, 0.16, 4, 10), outfit);
+  torso.position.y = 0.9;
+  body.add(torso);
+
+  if (parts.outfit === "dress") {
+    const skirt = mesh(new THREE.ConeGeometry(0.4, 0.34, 12), outfit);
+    skirt.position.y = 0.64;
+    body.add(skirt);
+  } else if (parts.outfit === "hanbok") {
+    const skirt = mesh(new THREE.ConeGeometry(0.44, 0.5, 12), "#f6c6d8");
+    skirt.position.y = 0.58;
+    body.add(skirt);
+    const jacket = mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.26, 10), "#ffe3ec");
+    jacket.position.y = 0.94;
+    body.add(jacket);
+  } else if (parts.outfit === "hoodie") {
+    const hood = mesh(new THREE.SphereGeometry(0.2, 10, 8), outfit);
+    hood.position.set(0, 1.06, -0.16);
+    hood.scale.set(1, 0.8, 0.7);
+    body.add(hood);
+    const pocket = mesh(new THREE.BoxGeometry(0.26, 0.12, 0.06), outfit);
+    pocket.position.set(0, 0.76, 0.22);
+    body.add(pocket);
+  } else if (parts.outfit === "sailor") {
+    const collar = mesh(new THREE.BoxGeometry(0.34, 0.1, 0.3), "#f6efdf");
+    collar.position.y = 1.1;
+    body.add(collar);
+    const tie = mesh(new THREE.ConeGeometry(0.07, 0.16, 4), "#e05a5e");
+    tie.position.set(0, 0.99, 0.2);
+    tie.rotation.x = Math.PI;
+    body.add(tie);
+  } else if (parts.outfit === "coat") {
+    const flap = mesh(new THREE.BoxGeometry(0.44, 0.4, 0.06), outfit);
+    flap.position.set(0, 0.72, 0.18);
+    body.add(flap);
+  }
+
+  // 팔
+  const armA = new THREE.Group();
+  const armB = new THREE.Group();
+  armA.position.set(-0.29, 1.1, 0);
+  armB.position.set(0.29, 1.1, 0);
+  for (const arm of [armA, armB]) {
+    addLimb(arm, outfit, 0.08, 0.26, -0.2);
+    const hand = mesh(new THREE.SphereGeometry(0.075, 8, 6), skin);
+    hand.position.y = -0.42;
+    arm.add(hand);
+  }
+  body.add(armA, armB);
+
+  // 머리
+  const head = new THREE.Group();
+  head.position.y = 1.26;
+  body.add(head);
+
+  const skull = mesh(new THREE.SphereGeometry(0.33, 14, 10), skin);
+  head.add(skull);
+
+  // 앞머리·정수리
+  const crown = mesh(
+    new THREE.SphereGeometry(0.345, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    hair,
+  );
+  crown.position.y = 0.015;
+  head.add(crown);
+  const fringe = mesh(new THREE.SphereGeometry(0.16, 10, 8), hair);
+  fringe.position.set(0, 0.16, 0.24);
+  fringe.scale.set(1.5, 0.6, 0.7);
+  head.add(fringe);
+
+  if (parts.hair === "long") {
+    const back = mesh(new THREE.CapsuleGeometry(0.165, 0.24, 4, 8), hair);
+    back.position.set(0, -0.18, -0.21);
+    back.scale.set(1, 1.05, 0.5);
+    head.add(back);
+  } else if (parts.hair === "bob") {
+    const back = mesh(new THREE.SphereGeometry(0.34, 12, 9), hair);
+    back.position.set(0, -0.04, -0.05);
+    back.scale.set(1.02, 1.05, 1.02);
+    head.add(back);
+  } else if (parts.hair === "twin") {
+    for (const side of [-1, 1] as const) {
+      const tail = mesh(new THREE.CapsuleGeometry(0.075, 0.3, 4, 8), hair);
+      tail.position.set(side * 0.34, -0.12, -0.06);
+      tail.rotation.z = side * 0.22;
+      head.add(tail);
+    }
+  } else if (parts.hair === "pony") {
+    const tail = mesh(new THREE.CapsuleGeometry(0.085, 0.34, 4, 8), hair);
+    tail.position.set(0, -0.14, -0.3);
+    tail.rotation.x = 0.45;
+    head.add(tail);
+  } else if (parts.hair === "wave") {
+    for (const side of [-1, 1] as const) {
+      const sideHair = mesh(new THREE.BoxGeometry(0.12, 0.34, 0.28), hair);
+      sideHair.position.set(side * 0.28, -0.1, 0.02);
+      head.add(sideHair);
+    }
+  }
+
+  // 얼굴 (뒤통수를 보지만 돌아볼 때 보이도록)
+  const eyeColor = "#3a3348";
+  for (const side of [-1, 1] as const) {
+    if (parts.eyes === "wink" && side === 1) continue;
+    const eye = mesh(new THREE.SphereGeometry(parts.eyes === "round" ? 0.052 : 0.045, 8, 6), eyeColor);
+    eye.position.set(side * 0.115, 0.03, 0.3);
+    if (parts.eyes === "happy") eye.scale.set(1.2, 0.5, 0.8);
+    if (parts.eyes === "calm") eye.scale.set(1.1, 0.7, 0.8);
+    head.add(eye);
+  }
+  const mouth = mesh(new THREE.BoxGeometry(0.08, 0.026, 0.02), "#c4657a");
+  mouth.position.set(0, -0.09, 0.32);
+  if (parts.mouth === "open") mouth.scale.set(1.2, 1.8, 1);
+  if (parts.mouth === "small") mouth.scale.set(0.7, 0.9, 1);
+  if (parts.mouth === "pout") mouth.position.y = -0.08;
+  head.add(mouth);
+
+  // 소품
+  if (parts.accessory === "ribbon") {
+    const knot = mesh(new THREE.SphereGeometry(0.06, 8, 6), "#ff9dc0");
+    knot.position.set(0.18, 0.26, 0.05);
+    head.add(knot);
+    for (const side of [-1, 1] as const) {
+      const bow = mesh(new THREE.ConeGeometry(0.07, 0.12, 6), "#ffb3c8");
+      bow.position.set(0.18 + side * 0.09, 0.28, 0.05);
+      bow.rotation.z = side * Math.PI * 0.5;
+      head.add(bow);
+    }
+  } else if (parts.accessory === "crown") {
+    const band = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 6), "#ffd166");
+    band.position.y = 0.34;
+    head.add(band);
+    for (let i = 0; i < 3; i += 1) {
+      const spike = mesh(new THREE.ConeGeometry(0.04, 0.1, 4), "#ffe08a");
+      spike.position.set(-0.08 + i * 0.08, 0.43, 0);
+      head.add(spike);
+    }
+  } else if (parts.accessory === "headphones") {
+    const band = mesh(new THREE.TorusGeometry(0.33, 0.045, 6, 12, Math.PI), "#5b5670");
+    band.position.y = 0.06;
+    head.add(band);
+    for (const side of [-1, 1] as const) {
+      const ear = mesh(new THREE.SphereGeometry(0.1, 8, 6), "#7a7490");
+      ear.position.set(side * 0.3, 0.04, 0);
+      head.add(ear);
+    }
+  } else if (parts.accessory === "star-band") {
+    const starMesh = mesh(new THREE.OctahedronGeometry(0.09), "#ffd166");
+    starMesh.position.set(0.16, 0.3, 0.12);
+    head.add(starMesh);
+  } else if (parts.accessory === "wings") {
+    for (const side of [-1, 1] as const) {
+      const wing = mesh(new THREE.ConeGeometry(0.16, 0.42, 5), "#eaf6ff");
+      wing.position.set(side * 0.26, 0.9, -0.24);
+      wing.rotation.set(0.3, 0, side * 0.9);
+      body.add(wing);
+    }
+  }
+
+  const headTop = new THREE.Object3D();
+  headTop.position.set(0, 1.98, 0);
+  root.add(headTop);
+
+  let starMesh: THREE.Mesh | null = null;
+  if (star) {
+    starMesh = mesh(new THREE.OctahedronGeometry(0.14), "#ffd166");
+    starMesh.position.set(0, 2.16, 0);
+    starMesh.scale.set(1, 1.6, 1);
+    root.add(starMesh);
+  }
+
+  return { root, body, legs: [legA, legB], arms: [armA, armB], headTop, star: starMesh };
+}
+
+/** 길 위를 같이 걷는 장식 아이 */
+export function buildKid(shirt: string, hair: string, skin: string): Figure {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  root.add(blobShadow(0.38, 0.7));
+
+  const legA = new THREE.Group();
+  const legB = new THREE.Group();
+  legA.position.set(-0.1, 0.46, 0);
+  legB.position.set(0.1, 0.46, 0);
+  for (const leg of [legA, legB]) {
+    addLimb(leg, "#4a4f6b", 0.06, 0.22, -0.18);
+    const shoe = mesh(new THREE.BoxGeometry(0.14, 0.08, 0.2), "#f6f3ea");
+    shoe.position.set(0, -0.36, 0.02);
+    leg.add(shoe);
+  }
+  body.add(legA, legB);
+
+  const torso = mesh(new THREE.CapsuleGeometry(0.19, 0.14, 4, 9), shirt);
+  torso.position.y = 0.74;
+  body.add(torso);
+
+  const armA = new THREE.Group();
+  const armB = new THREE.Group();
+  armA.position.set(-0.24, 0.9, 0);
+  armB.position.set(0.24, 0.9, 0);
+  for (const arm of [armA, armB]) {
+    addLimb(arm, shirt, 0.06, 0.2, -0.16);
+    const hand = mesh(new THREE.SphereGeometry(0.06, 8, 6), skin);
+    hand.position.y = -0.34;
+    arm.add(hand);
+  }
+  body.add(armA, armB);
+
+  const head = new THREE.Group();
+  head.position.y = 1.02;
+  body.add(head);
+  const skull = mesh(new THREE.SphereGeometry(0.27, 12, 9), skin);
+  head.add(skull);
+  const crown = mesh(new THREE.SphereGeometry(0.285, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.55), hair);
+  head.add(crown);
+
+  const headTop = new THREE.Object3D();
+  headTop.position.set(0, 1.5, 0);
+  root.add(headTop);
+  return { root, body, legs: [legA, legB], arms: [armA, armB], headTop, star: null };
+}
+
+/* ------------------------------------------------------------------ *
+ * 8. 동물·산타·어른·물보라 — 누르면 소리가 나는 친구들
+ * ------------------------------------------------------------------ */
+
+export type CritterId = "cat" | "dog" | "elephant" | "gorilla" | "santa" | "adult" | "mulbora";
+export type MulboraLook = "none" | "detective" | "astronaut" | "cat" | "santa" | "rain";
+
+export interface BuiltCritter {
+  id: CritterId;
+  group: THREE.Group;
+  anchor: THREE.Object3D;
+  height: number;
+  update: (t: number) => void;
+  bounce: () => void;
+}
+
+function critterShell(height: number, radius: number): {
+  group: THREE.Group;
+  body: THREE.Group;
+  anchor: THREE.Object3D;
+} {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const shadow = blobShadow(radius, 0.75);
+  group.add(shadow);
+  const anchor = new THREE.Object3D();
+  anchor.position.set(0, height + 0.28, 0);
+  group.add(anchor);
+  return { group, body, anchor };
+}
+
+function addEyes(head: THREE.Object3D, size: number, y: number, z: number, gap = 0.075): void {
+  for (const side of [-1, 1] as const) {
+    const eye = mesh(new THREE.SphereGeometry(size, 8, 6), "#3a3348");
+    eye.position.set(side * gap, y, z);
+    head.add(eye);
+    const shine = mesh(new THREE.SphereGeometry(size * 0.32, 6, 5), "#ffffff");
+    shine.position.set(side * gap + size * 0.3, y + size * 0.35, z + size * 0.55);
+    head.add(shine);
+  }
+}
+
+function buildCat(): BuiltCritter {
+  const { group, body, anchor } = critterShell(0.62, 0.42);
+  const torso = mesh(new THREE.CapsuleGeometry(0.16, 0.26, 4, 9), "#f5b06a");
+  torso.rotation.x = Math.PI / 2;
+  torso.position.set(0, 0.3, -0.02);
+  body.add(torso);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.42, 0.24);
+  body.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.17, 12, 9), "#fbc98f"));
+  for (const side of [-1, 1] as const) {
+    const ear = mesh(new THREE.ConeGeometry(0.07, 0.13, 5), "#f5b06a");
+    ear.position.set(side * 0.1, 0.15, 0.01);
+    ear.rotation.z = side * 0.22;
+    head.add(ear);
+    const inner = mesh(new THREE.ConeGeometry(0.04, 0.08, 5), "#ffc9d8");
+    inner.position.set(side * 0.1, 0.15, 0.03);
+    inner.rotation.z = side * 0.22;
+    head.add(inner);
+  }
+  addEyes(head, 0.03, 0.02, 0.16, 0.065);
+  const nose = mesh(new THREE.SphereGeometry(0.026, 6, 5), "#e08e8e");
+  nose.position.set(0, -0.03, 0.17);
+  head.add(nose);
+  for (const side of [-1, 1] as const) {
+    for (let i = 0; i < 2; i += 1) {
+      const whisker = mesh(new THREE.BoxGeometry(0.12, 0.008, 0.008), "#ffffff");
+      whisker.position.set(side * 0.12, -0.02 - i * 0.03, 0.15);
+      whisker.rotation.y = side * 0.4;
+      head.add(whisker);
+    }
+  }
+
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.36, -0.3);
+  const tailMesh = mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.34, 6), "#f5b06a");
+  tailMesh.position.y = 0.15;
+  tail.add(tailMesh);
+  body.add(tail);
+
+  for (const [x, z] of [[-0.1, 0.18], [0.1, 0.18], [-0.1, -0.2], [0.1, -0.2]] as const) {
+    const leg = mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.2, 6), "#e79a58");
+    leg.position.set(x, 0.1, z);
+    body.add(leg);
+  }
+  return {
+    id: "cat",
+    group,
+    anchor,
+    height: 0.62,
+    update: (t) => {
+      tail.rotation.z = Math.sin(t * 2.4) * 0.4;
+      head.rotation.z = Math.sin(t * 0.8) * 0.05;
+    },
+    bounce: () => {
+      group.userData.bounce = 1;
+    },
+  };
+}
+
+function buildDog(): BuiltCritter {
+  const { group, body, anchor } = critterShell(0.72, 0.5);
+  const torso = mesh(new THREE.CapsuleGeometry(0.2, 0.3, 4, 9), "#d79c62");
+  torso.rotation.x = Math.PI / 2;
+  torso.position.set(0, 0.36, -0.02);
+  body.add(torso);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.5, 0.3);
+  body.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.2, 12, 9), "#e0ae78"));
+  const snout = mesh(new THREE.SphereGeometry(0.11, 10, 7), "#f0c79a");
+  snout.position.set(0, -0.05, 0.16);
+  head.add(snout);
+  const nose = mesh(new THREE.SphereGeometry(0.04, 6, 5), "#4a4159");
+  nose.position.set(0, -0.02, 0.25);
+  head.add(nose);
+  for (const side of [-1, 1] as const) {
+    const ear = mesh(new THREE.SphereGeometry(0.1, 8, 6), "#b8834f");
+    ear.position.set(side * 0.16, -0.02, -0.02);
+    ear.scale.set(0.7, 1.25, 0.7);
+    head.add(ear);
+  }
+  addEyes(head, 0.032, 0.05, 0.17, 0.08);
+
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.46, -0.34);
+  const tailMesh = mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.26, 6), "#c08a53");
+  tailMesh.position.y = 0.12;
+  tail.add(tailMesh);
+  body.add(tail);
+
+  for (const [x, z] of [[-0.13, 0.2], [0.13, 0.2], [-0.13, -0.22], [0.13, -0.22]] as const) {
+    const leg = mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.24, 6), "#c08a53");
+    leg.position.set(x, 0.12, z);
+    body.add(leg);
+  }
+  return {
+    id: "dog",
+    group,
+    anchor,
+    height: 0.72,
+    update: (t) => {
+      tail.rotation.z = Math.sin(t * 6) * 0.7;
+      head.rotation.y = Math.sin(t * 0.7) * 0.16;
+    },
+    bounce: () => {
+      group.userData.bounce = 1;
+    },
+  };
+}
+
+function buildElephant(): BuiltCritter {
+  const { group, body, anchor } = critterShell(1.55, 0.9);
+  const torso = mesh(new THREE.SphereGeometry(0.5, 12, 9), "#b9c4d8");
+  torso.position.set(0, 0.82, -0.05);
+  torso.scale.set(1, 0.92, 1.15);
+  body.add(torso);
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.05, 0.44);
+  body.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.33, 12, 9), "#c6d1e2"));
+  for (const side of [-1, 1] as const) {
+    const ear = mesh(new THREE.SphereGeometry(0.26, 10, 8), "#aab7cd");
+    ear.position.set(side * 0.3, 0.02, -0.04);
+    ear.scale.set(0.55, 1, 0.3);
+    head.add(ear);
+  }
+  addEyes(head, 0.04, 0.06, 0.28, 0.14);
+
+  const trunk = new THREE.Group();
+  trunk.position.set(0, -0.12, 0.26);
+  const trunkParts: [number, number, number][] = [
+    [0.1, 0.1, 0.02],
+    [0.085, 0.085, -0.08],
+    [0.07, 0.07, -0.16],
+  ];
+  trunkParts.forEach(([top, bottom, y], index) => {
+    const seg = mesh(new THREE.CylinderGeometry(top, bottom, 0.16, 7), "#c6d1e2");
+    seg.position.set(0, y, 0.1 + index * 0.06);
+    seg.rotation.x = 0.3 + index * 0.25;
+    trunk.add(seg);
+  });
+  head.add(trunk);
+
+  for (const [x, z] of [[-0.26, 0.34], [0.26, 0.34], [-0.26, -0.34], [0.26, -0.34]] as const) {
+    const leg = mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.42, 8), "#aab7cd");
+    leg.position.set(x, 0.21, z);
+    body.add(leg);
+  }
+  const tail = mesh(new THREE.CylinderGeometry(0.02, 0.015, 0.34, 5), "#aab7cd");
+  tail.position.set(0, 0.72, -0.62);
+  tail.rotation.x = -0.3;
+  body.add(tail);
+
+  return {
+    id: "elephant",
+    group,
+    anchor,
+    height: 1.55,
+    update: (t) => {
+      trunk.rotation.x = Math.sin(t * 1.1) * 0.12;
+      head.rotation.y = Math.sin(t * 0.5) * 0.1;
+    },
+    bounce: () => {
+      group.userData.bounce = 1;
+    },
+  };
+}
+
+function buildGorilla(): BuiltCritter {
+  const { group, body, anchor } = critterShell(1.6, 0.75);
+  const torso = mesh(new THREE.SphereGeometry(0.42, 12, 9), "#6f677c");
+  torso.position.set(0, 0.86, 0);
+  torso.scale.set(1, 1.05, 0.9);
+  body.add(torso);
+  const chest = mesh(new THREE.SphereGeometry(0.3, 10, 8), "#9a90a6");
+  chest.position.set(0, 0.9, 0.24);
+  chest.scale.set(1, 1.1, 0.5);
+  body.add(chest);
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.36, 0.06);
+  body.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.26, 12, 9), "#5d566a"));
+  const face = mesh(new THREE.SphereGeometry(0.19, 10, 8), "#a395a8");
+  face.position.set(0, -0.03, 0.16);
+  face.scale.set(1, 0.9, 0.6);
+  head.add(face);
+  addEyes(head, 0.035, 0.04, 0.3, 0.09);
+  const mouth = mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), "#4a4356");
+  mouth.position.set(0, -0.1, 0.32);
+  head.add(mouth);
+
+  for (const side of [-1, 1] as const) {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.44, 1.16, 0);
+    const armMesh = mesh(new THREE.CapsuleGeometry(0.12, 0.5, 4, 8), "#6f677c");
+    armMesh.position.y = -0.3;
+    arm.add(armMesh);
+    const fist = mesh(new THREE.SphereGeometry(0.13, 8, 6), "#5d566a");
+    fist.position.set(0, -0.62, 0.04);
+    arm.add(fist);
+    body.add(arm);
+  }
+  for (const [x, z] of [[-0.18, 0.06], [0.18, 0.06]] as const) {
+    const leg = mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.3, 7), "#5d566a");
+    leg.position.set(x, 0.15, z);
+    body.add(leg);
+  }
+
+  return {
+    id: "gorilla",
+    group,
+    anchor,
+    height: 1.6,
+    update: (t) => {
+      body.rotation.z = Math.sin(t * 0.9) * 0.04;
+      head.rotation.y = Math.sin(t * 0.6) * 0.18;
+    },
+    bounce: () => {
+      group.userData.bounce = 1;
+    },
+  };
+}
+
+function buildSanta(): BuiltCritter {
+  const { group, body, anchor } = critterShell(1.75, 0.62);
+  const torso = mesh(new THREE.CapsuleGeometry(0.28, 0.3, 4, 10), "#e05a5e");
+  torso.position.y = 0.82;
+  body.add(torso);
+  const belt = mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.1, 10), "#3a3644");
+  belt.position.y = 0.7;
+  body.add(belt);
+  const buckle = mesh(new THREE.BoxGeometry(0.1, 0.1, 0.04), "#ffd166");
+  buckle.position.set(0, 0.7, 0.29);
+  body.add(buckle);
+
+  for (const side of [-1, 1] as const) {
+    const leg = mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.42, 7), "#c94f52");
+    leg.position.set(side * 0.13, 0.22, 0);
+    body.add(leg);
+    const boot = mesh(new THREE.BoxGeometry(0.18, 0.12, 0.26), "#3a3644");
+    boot.position.set(side * 0.13, 0.06, 0.04);
+    body.add(boot);
+  }
+
+  const head = new THREE.Group();
+  head.position.y = 1.28;
+  body.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.25, 12, 9), "#ffd9c2"));
+  const beard = mesh(new THREE.SphereGeometry(0.22, 10, 8), "#ffffff");
+  beard.position.set(0, -0.14, 0.1);
+  beard.scale.set(1, 0.8, 0.7);
+  head.add(beard);
+  addEyes(head, 0.03, 0.06, 0.22, 0.08);
+  const hat = mesh(new THREE.ConeGeometry(0.24, 0.36, 10), "#e05a5e");
+  hat.position.y = 0.34;
+  hat.rotation.z = 0.16;
+  head.add(hat);
+  const brim = mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.07, 10), "#ffffff");
+  brim.position.y = 0.19;
+  head.add(brim);
+  const pom = mesh(new THREE.SphereGeometry(0.07, 8, 6), "#ffffff");
+  pom.position.set(0.13, 0.51, 0);
+  head.add(pom);
+
+  const arm = new THREE.Group();
+  arm.position.set(0.32, 1.02, 0);
+  const armMesh = mesh(new THREE.CapsuleGeometry(0.075, 0.24, 4, 8), "#e05a5e");
+  armMesh.position.y = -0.18;
+  arm.add(armMesh);
+  const hand = mesh(new THREE.SphereGeometry(0.075, 8, 6), "#ffd9c2");
+  hand.position.y = -0.36;
+  arm.add(hand);
+  body.add(arm);
+  const otherArm = mesh(new THREE.CapsuleGeometry(0.075, 0.24, 4, 8), "#e05a5e");
+  otherArm.position.set(-0.32, 0.84, 0);
+  body.add(otherArm);
+
+  const sack = mesh(new THREE.SphereGeometry(0.3, 10, 8), "#8f6a48");
+  sack.position.set(-0.45, 0.34, -0.1);
+  body.add(sack);
+
+  return {
+    id: "santa",
+    group,
+    anchor,
+    height: 1.75,
+    update: (t) => {
+      arm.rotation.z = -0.5 + Math.sin(t * 2.2) * 0.45;
+    },
+    bounce: () => {
+      group.userData.bounce = 1;
+    },
+  };
+}
+
+function buildAdult(): BuiltCritter {
+  const { group, body, anchor } = critterShell(1.9, 0.55);
+  const torso = mesh(new THREE.CapsuleGeometry(0.24, 0.42, 4, 10), "#6f7fb8");
+  torso.position.y = 1.0;
+  body.add(torso);
+  const strap = mesh(new THREE.BoxGeometry(0.06, 0.4, 0.04), "#5a659a");
+  strap.position.set(0.08, 1.02, 0.23);
+  body.add(strap);
+
+  for (const side of [-1, 1] as const) {
+    const leg = mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.6, 7), "#4c536e");
+    leg.position.set(side * 0.12, 0.32, 0);
+    body.add(leg);
+    const shoe = mesh(new THREE.BoxGeometry(0.18, 0.1, 0.28), "#3f4560");
+    shoe.position.set(side * 0.12, 0.05, 0.04);
+    body.add(shoe);
+    const arm = mesh(new THREE.CapsuleGeometry(0.07, 0.34, 4, 8), "#6f7fb8");
+    arm.position.set(side * 0.29, 0.98, 0);
+    body.add(arm);
+    const hand = mesh(new THREE.SphereGeometry(0.07, 8, 6), "#ffd9c2");
+    hand.position.set(side * 0.29, 0.72, 0);
+    body.add(hand);
+  }
+
+  const head = new THREE.Group();
+  head.position.y = 1.55;
+  body.add(head);
+  head.add(mesh(new THREE.SphereGeometry(0.26, 12, 9), "#ffd9c2"));
+  const hair = mesh(new THREE.SphereGeometry(0.275, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.5), "#4a3f3a");
+  hair.position.y = 0.02;
+  head.add(hair);
+  addEyes(head, 0.03, 0.02, 0.23, 0.085);
+  const mouth = mesh(new THREE.BoxGeometry(0.07, 0.025, 0.02), "#b5666f");
+  mouth.position.set(0, -0.1, 0.24);
+  head.add(mouth);
+
+  return {
+    id: "adult",
+    group,
+    anchor,
+    height: 1.9,
+    update: (t) => {
+      head.rotation.y = Math.sin(t * 0.6) * 0.2;
+      body.rotation.z = Math.sin(t * 0.4) * 0.02;
+    },
+    bounce: () => {
+      group.userData.bounce = 1;
+    },
+  };
+}
+
+function buildMulbora(look: MulboraLook): BuiltCritter {
+  const { group, body, anchor } = critterShell(0.7, 0.4);
+  const blob = mesh(new THREE.SphereGeometry(0.3, 12, 10), "#cdeeff");
+  blob.position.y = 0.38;
+  blob.scale.set(1.12, 1.05, 0.72);
+  body.add(blob);
+  const face = mesh(new THREE.SphereGeometry(0.24, 12, 10), "#e8f8ff");
+  face.position.set(0, 0.38, 0.14);
+  face.scale.set(1.05, 0.95, 0.5);
+  body.add(face);
+  addEyes(face, 0.036, 0.02, 0.19, 0.1);
+  const smile = mesh(new THREE.TorusGeometry(0.06, 0.012, 5, 10, Math.PI), "#5a7590");
+  smile.position.set(0, -0.07, 0.22);
+  smile.rotation.z = Math.PI;
+  body.add(smile);
+  for (const side of [-1, 1] as const) {
+    const blush = mesh(new THREE.SphereGeometry(0.035, 6, 5), "#ffb3c8");
+    blush.position.set(side * 0.15, -0.04, 0.19);
+    blush.scale.set(1, 0.7, 0.4);
+    body.add(blush);
+    const foot = mesh(new THREE.BoxGeometry(0.09, 0.06, 0.1), "#7cc7f0");
+    foot.position.set(side * 0.12, 0.06, 0.02);
+    body.add(foot);
+  }
+
+  if (look === "detective") {
+    const brim = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 12), "#8c6a45");
+    brim.position.y = 0.62;
+    body.add(brim);
+    const top = mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.18, 10), "#7a5b3c");
+    top.position.y = 0.72;
+    body.add(top);
+  } else if (look === "astronaut") {
+    const helmet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 14, 10),
+      new THREE.MeshLambertMaterial({ color: "#dff2ff", transparent: true, opacity: 0.4 }),
+    );
+    helmet.position.y = 0.44;
+    body.add(helmet);
+    const ring = mesh(new THREE.TorusGeometry(0.36, 0.035, 6, 14), "#9fd8f5");
+    ring.position.y = 0.24;
+    ring.rotation.x = Math.PI / 2;
+    body.add(ring);
+  } else if (look === "cat") {
+    for (const side of [-1, 1] as const) {
+      const ear = mesh(new THREE.ConeGeometry(0.09, 0.16, 5), "#cdeeff");
+      ear.position.set(side * 0.16, 0.63, 0);
+      ear.rotation.z = side * 0.2;
+      body.add(ear);
+    }
+  } else if (look === "santa") {
+    const hat = mesh(new THREE.ConeGeometry(0.22, 0.3, 10), "#e05a5e");
+    hat.position.set(0, 0.7, 0);
+    hat.rotation.z = 0.15;
+    body.add(hat);
+    const brim = mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.07, 10), "#ffffff");
+    brim.position.y = 0.6;
+    body.add(brim);
+  } else if (look === "rain") {
+    const hood = mesh(new THREE.SphereGeometry(0.32, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), "#ffd166");
+    hood.position.y = 0.48;
+    body.add(hood);
+    const coat = mesh(new THREE.CylinderGeometry(0.34, 0.44, 0.3, 12), "#ffd166");
+    coat.position.y = 0.16;
+    body.add(coat);
+  }
+
+  return {
+    id: "mulbora",
+    group,
+    anchor,
+    height: 0.7,
+    update: (t) => {
+      body.position.y = Math.abs(Math.sin(t * 1.6)) * 0.05;
+      body.rotation.z = Math.sin(t * 1.1) * 0.05;
+    },
+    bounce: () => {
+      group.userData.bounce = 1;
+    },
+  };
+}
+
+export function buildCritter(id: CritterId, look: MulboraLook = "none"): BuiltCritter {
+  switch (id) {
+    case "cat":
+      return buildCat();
+    case "dog":
+      return buildDog();
+    case "elephant":
+      return buildElephant();
+    case "gorilla":
+      return buildGorilla();
+    case "santa":
+      return buildSanta();
+    case "adult":
+      return buildAdult();
+    default:
+      return buildMulbora(look);
+  }
+}

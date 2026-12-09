@@ -166,14 +166,14 @@ export function Landing({
               </article>
 
               <a className="picker-card picker-card--taerin" href="#/taerin">
-                <span className="picker-badge">Made by 태린 · 색깔 놀이터</span>
+                <span className="picker-badge">Made by 태린 · 3D 마을</span>
                 <span className="picker-emoji" aria-hidden="true">
                   🗺️
                 </span>
                 <span className="picker-name">태린이 지도</span>
-                <span className="picker-desc">태린이의 비밀 놀이터 · 색깔 MBTI</span>
-                <span className="picker-meta">색깔 마을 · 서술형 언덕 · 휴게실 준비 중</span>
-                <span className="picker-cta">지도 펼치기 →</span>
+                <span className="picker-desc">태린이의 비밀 놀이터 · 3D 마을 길</span>
+                <span className="picker-meta">색깔 마을 · 휴게실 · 학교 · 독서실 · 아바타</span>
+                <span className="picker-cta">마을 걸어 보기 →</span>
               </a>
 
               <button

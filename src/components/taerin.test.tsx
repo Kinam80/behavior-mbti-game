@@ -93,7 +93,7 @@ describe("홈 포탈 카드", () => {
     expect(card).not.toBeNull();
     expect(card?.getAttribute("href")).toBe("#/taerin");
     expect(card?.textContent).toContain("태린이 지도");
-    expect(card?.textContent).toContain("태린이의 비밀 놀이터 · 색깔 MBTI");
+    expect(card?.textContent).toContain("태린이의 비밀 놀이터 · 3D 마을 길");
     expect(card?.textContent).not.toContain("마음 지도");
   });
 });

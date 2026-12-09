@@ -46,9 +46,9 @@ const PAGES = [
   },
   {
     route: "taerin",
-    title: "🗺️ 태린이 지도 | Behavior Code",
+    title: "🗺️ 태린이 지도 · 3D 마을 | Behavior Code",
     description:
-      "태린이 지도 — 세로 길을 따라 서술형 언덕과 색깔 마을을 잇는 아이들 놀이터. 좋아하는 색으로 보는 색깔 MBTI와 서술형 서바이벌 MBTI를 한곳에서 만나 보세요. 무료, 회원가입 없음.",
+      "태린이 지도(태린이의 비밀 놀이터) — 3D 로우폴리 마을 길을 걸으며 색깔 마을·휴게실·학교·독서실·아바타 공방·서술형 언덕을 찾아가는 아이들 놀이터. 행동 MBTI 연구소와 동물 파크·센스 클럽도 같은 길 위에 있어요. 무료, 회원가입 없음.",
   },
   {
     route: "taerin-color",
@@ -139,6 +139,10 @@ for (const { route, title, description } of PAGES) {
     .replace(
       /(<meta\s+property="og:url"\s+content=")[^"]*(")/,
       `$1${pageUrl}$2`,
+    )
+    .replace(
+      /(<meta\s+property="og:title"\s+content=")[^"]*(")/,
+      `$1${title}$2`,
     )
     .replace(
       /(<meta\s+name="description"\s+content=")[^"]*(")/,

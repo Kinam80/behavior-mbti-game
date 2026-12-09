@@ -10,9 +10,9 @@ import { ModeResultScreen } from "./components/ModeResultScreen";
 import { SurvivalFlow } from "./components/SurvivalFlow";
 import { TaerinAvatarScreen } from "./components/TaerinAvatar";
 import { TaerinLounge } from "./components/TaerinLounge";
-import { TaerinMap } from "./components/TaerinMap";
 import { TaerinSchool } from "./components/TaerinSchool";
 import { TaerinStudy } from "./components/TaerinStudy";
+import { VillageScene } from "./components/VillageScene";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { ResultScreen } from "./components/ResultScreen";
 import { SiteFooter, SiteHeader } from "./components/SiteChrome";
@@ -243,9 +243,25 @@ export default function App() {
     /** 📚 독서실 — 1인용 계단식 난이도 연습 */
     if (route === "taerin-study") return <TaerinStudy />;
 
-    /** 🗺️ 태린이 지도 — 서바이벌 언덕은 기존 서바이벌 흐름을 그대로 띄웁니다 */
-    if (route === "taerin" && !survivalOpen) {
-      return <TaerinMap onStartSurvival={() => setSurvivalOpen(true)} />;
+    /** 🗺️ 첫 화면 · 태린이 마을 — 퀴즈·서바이벌 중이 아니면 3D 마을이 펼쳐집니다.
+     *  (WebGL 을 못 쓰는 기기에서는 기존 2D 지도/카드 목록으로 조용히 내려갑니다) */
+    if ((route === "home" || route === "taerin") && !survivalOpen && !session && !modeSession) {
+      return (
+        <VillageScene
+          home={route === "home"}
+          onStart={handleStart}
+          onStartMode={handleStartMode}
+          onStartSurvival={() => setSurvivalOpen(true)}
+          classicList={
+            <Landing
+              onStart={handleStart}
+              onStartMode={handleStartMode}
+              onStartSurvival={() => setSurvivalOpen(true)}
+              challenge={challenge}
+            />
+          }
+        />
+      );
     }
 
     if (survivalOpen) {
