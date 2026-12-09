@@ -6,8 +6,10 @@
  * 나머지(아이들·차·꽃)는 aria-hidden 장식입니다.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { TownController, TownVoice } from "../lib/useTaerinTown";
+import { loadStoredAvatar, recallAvatarName } from "../lib/taerinAvatar";
+import { TaerinAvatarArt } from "./TaerinAvatarArt";
 
 /* ---------------- 그림 ---------------- */
 
@@ -303,6 +305,27 @@ function Guest({ id, voice, label, variant, town, children }: GuestProps) {
 
 const WALKERS = ["a", "b", "c"] as const;
 
+/** 🧑‍🎨 내가 만든 아바타 — 길 위를 같이 걷고, 누르면 꾸미기 화면으로 갑니다. */
+function PlayerWalker() {
+  const config = useMemo(() => loadStoredAvatar(), []);
+  const name = useMemo(() => recallAvatarName().trim(), []);
+  return (
+    <span className="taerin-player">
+      <a
+        className="taerin-player-inner"
+        href="#/taerin-avatar"
+        aria-label={name ? `${name} 아바타 — 꾸미러 가기` : "내 아바타 — 꾸미러 가기"}
+        title="내 아바타 꾸미기"
+      >
+        <span className="taerin-player-tag">{name || "나"}</span>
+        <span className="taerin-player-figure">
+          <TaerinAvatarArt parts={config.parts} decorative className="taerin-player-art" />
+        </span>
+      </a>
+    </span>
+  );
+}
+
 export function TaerinTown({ town }: { town: TownController }) {
   return (
     <div className="taerin-town" aria-label="움직이는 동네">
@@ -319,6 +342,9 @@ export function TaerinTown({ town }: { town: TownController }) {
           </span>
         </span>
       ))}
+
+      {/* 내가 꾸민 아바타 — 지도 위를 함께 걷습니다 */}
+      <PlayerWalker />
 
       <Critter id="cat" voice="cat" label="고양이 — 두 번 쓰다듬으면 야옹" variant="taerin-critter--cat" town={town}>
         <CatArt />

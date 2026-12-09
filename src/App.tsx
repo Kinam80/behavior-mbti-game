@@ -8,6 +8,7 @@ import { MiniGameScreen } from "./components/MiniGameScreen";
 import { ModeGameScreen } from "./components/ModeGameScreen";
 import { ModeResultScreen } from "./components/ModeResultScreen";
 import { SurvivalFlow } from "./components/SurvivalFlow";
+import { TaerinAvatarScreen } from "./components/TaerinAvatar";
 import { TaerinLounge } from "./components/TaerinLounge";
 import { TaerinMap } from "./components/TaerinMap";
 import { TaerinSchool } from "./components/TaerinSchool";
@@ -235,6 +236,9 @@ export default function App() {
 
     /** 🏫 학교 — 4교시 12문항 시험(명찰·교시·제한 시간) */
     if (route === "taerin-school") return <TaerinSchool />;
+
+    /** 🧑‍🎨 내 아바타 꾸미기 — 파츠·접속 키 저장 */
+    if (route === "taerin-avatar") return <TaerinAvatarScreen />;
 
     /** 📚 독서실 — 1인용 계단식 난이도 연습 */
     if (route === "taerin-study") return <TaerinStudy />;

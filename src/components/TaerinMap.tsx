@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { TaerinCrossing } from "./TaerinTraffic";
 import { TaerinMulbora, TaerinTown } from "./TaerinTown";
+import { TaerinLeagueBoard } from "./TaerinLeague";
+import { LeagueBadges } from "./TaerinBadges";
 import { useTaerinTown } from "../lib/useTaerinTown";
 import { useTaerinBoards, type SchoolPlate } from "../lib/taerinBoards";
 
@@ -153,6 +155,9 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
   const schoolPlates: SchoolPlate[] = boards.school.plates;
   const studyFirst = boards.study.plates.first;
   const studyStar = boards.study.plates.star;
+  const league = boards.league;
+  const badgeFor = (nickname: string | null | undefined) =>
+    nickname ? league.badges[nickname] ?? null : null;
 
   const cloudSoon = <CloudCard note="아직 길이 나지 않았어요" onPress={soon} />;
   const cloudIdea = <CloudCard note="새 아이디어를 기다려요" onPress={soon} />;
@@ -178,6 +183,9 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
             <span className="taerin-points" aria-live="polite">
               <span aria-hidden="true">⭐</span> {town.score}
             </span>
+            <a className="taerin-avatar-link" href="#/taerin-avatar">
+              <span aria-hidden="true">🧑‍🎨</span> 내 아바타
+            </a>
             <button
               type="button"
               className="taerin-sound"
@@ -189,6 +197,9 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
             </button>
           </div>
         </header>
+
+        {/* 👑 이번 주 왕관 리그 — 독서실 점수로 매기는 주간 순위 */}
+        <TaerinLeagueBoard league={league} compact />
 
         <div className="taerin-board">
           <GardenDefs />
@@ -279,10 +290,12 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
                       <span className={studyFirst?.nickname ? "taerin-study-plate is-filled" : "taerin-study-plate"}>
                         {studyFirst?.plate ?? "독서실의 1인자"}
                         <b>{studyFirst?.nickname ?? "아직 없음"}</b>
+                        <LeagueBadges badge={badgeFor(studyFirst?.nickname)} compact />
                       </span>
                       <span className={studyStar?.nickname ? "taerin-study-plate is-filled" : "taerin-study-plate"}>
                         {studyStar?.plate ?? "독서실의 우주 대스타"}
                         <b>{studyStar?.nickname ?? "아직 없음"}</b>
+                        <LeagueBadges badge={badgeFor(studyStar?.nickname)} compact />
                       </span>
                     </span>
                   </span>

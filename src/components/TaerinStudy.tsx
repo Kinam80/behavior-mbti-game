@@ -12,6 +12,9 @@ import {
   type StudyLeaderboard,
   type StudyState,
 } from "../lib/taerinStudy";
+import { EMPTY_LEAGUE, fetchLeague, type League } from "../lib/taerinBoards";
+import { LeagueBadges } from "./TaerinBadges";
+import { TaerinLeagueBoard } from "./TaerinLeague";
 
 /**
  * 📚 독서실 — 혼자 문제를 풀수록 단계가 올라가는 계단식 연습.
@@ -36,6 +39,7 @@ export function TaerinStudy() {
   const [displayQuestion, setDisplayQuestion] = useState<StudyState["question"]>(null);
   const [finished, setFinished] = useState<StudyFinished | null>(null);
   const [board, setBoard] = useState<StudyLeaderboard | null>(null);
+  const [league, setLeague] = useState<League>(EMPTY_LEAGUE);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** 답을 고른 뒤 해설을 보여 주는 동안 true */
@@ -53,8 +57,11 @@ export function TaerinStudy() {
 
   const loadBoard = useCallback(async () => {
     try {
-      const next = await fetchLeaderboard();
-      if (alive.current) setBoard(next);
+      const [next, nextLeague] = await Promise.all([fetchLeaderboard(), fetchLeague()]);
+      if (alive.current) {
+        setBoard(next);
+        setLeague(nextLeague);
+      }
     } catch {
       /* 명판을 못 읽어도 연습은 그대로 */
     }
@@ -224,7 +231,7 @@ export function TaerinStudy() {
                 {busy ? "문 여는 중…" : "연습 시작"}
               </button>
 
-              <StudyBoard board={board} />
+              <StudyBoard board={board} league={league} />
             </div>
           ) : null}
 
@@ -373,7 +380,7 @@ export function TaerinStudy() {
                 </a>
               </div>
 
-              <StudyBoard board={board} highlight={cleanName} />
+              <StudyBoard board={board} league={league} highlight={cleanName} />
             </div>
           ) : null}
 
@@ -391,10 +398,20 @@ export function TaerinStudy() {
 }
 
 /* ------------------------------------------------------------ 명예의 명판 */
-function StudyBoard({ board, highlight }: { board: StudyLeaderboard | null; highlight?: string }) {
+function StudyBoard({
+  board,
+  league,
+  highlight,
+}: {
+  board: StudyLeaderboard | null;
+  league: League;
+  highlight?: string;
+}) {
   const first = board?.plates?.first;
   const star = board?.plates?.star;
   const top = board?.board ?? [];
+  const badgeFor = (nickname: string | null | undefined) =>
+    nickname ? league.badges[nickname] ?? null : null;
 
   return (
     <section className="study-board" aria-label="명예의 명판">
@@ -403,12 +420,16 @@ function StudyBoard({ board, highlight }: { board: StudyLeaderboard | null; high
         <span className={first?.nickname ? "taerin-study-plate is-filled" : "taerin-study-plate"}>
           독서실의 1인자
           <strong>{first?.nickname ?? "아직 비어 있어요"}</strong>
+          <LeagueBadges badge={badgeFor(first?.nickname)} compact />
         </span>
         <span className={star?.nickname ? "taerin-study-plate is-filled" : "taerin-study-plate"}>
           독서실의 우주 대스타
           <strong>{star?.nickname ?? "아직 비어 있어요"}</strong>
+          <LeagueBadges badge={badgeFor(star?.nickname)} compact />
         </span>
       </div>
+
+      <TaerinLeagueBoard league={league} />
 
       {top.length ? (
         <ol className="study-board-list">

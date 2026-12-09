@@ -1,0 +1,370 @@
+/**
+ * 🧑‍🎨 태린이 지도 — 내 아바타(파츠 조합형).
+ *
+ * - 동그라미 막대 인간이 아니라 **헤어·눈·표정·옷·소품·배경**을 골라 만드는 SVG 아바타입니다.
+ * - 기본 파츠는 누구나, 태린 전용 파츠(왕관·한복·날개·별머리띠)는 **접속 키**로 열립니다.
+ *   접속 키는 서버(`api.hancum.com`)에서만 확인하고, 앱 코드에는 값이 없습니다.
+ * - 로그인 없음: 닉네임 + 자기만의 접속 키로 서버에 저장하고 어느 기기에서든 불러옵니다.
+ * - 지금 고른 아바타는 localStorage 에도 남겨, 지도 위 캐릭터로 바로 보입니다.
+ */
+
+import { BOARDS_API_BASE } from "./taerinBoards";
+
+export type AvatarSlot =
+  | "skin"
+  | "hair"
+  | "hairColor"
+  | "eyes"
+  | "mouth"
+  | "outfit"
+  | "outfitColor"
+  | "accessory"
+  | "background";
+
+export type AvatarParts = Record<AvatarSlot, string>;
+
+export interface AvatarConfig {
+  version: number;
+  parts: AvatarParts;
+}
+
+export interface AvatarOption {
+  id: string;
+  label: string;
+  /** 색 칸이면 실제 색, 아니면 미리보기 글자 */
+  color?: string;
+  /** 태린 전용(관리자) 파츠 */
+  admin?: boolean;
+}
+
+export const AVATAR_SLOTS: AvatarSlot[] = [
+  "skin",
+  "hair",
+  "hairColor",
+  "eyes",
+  "mouth",
+  "outfit",
+  "outfitColor",
+  "accessory",
+  "background",
+];
+
+/** 화면에 보여 줄 순서와 이름 */
+export const AVATAR_SECTIONS: { slot: AvatarSlot; title: string; hint: string }[] = [
+  { slot: "hair", title: "머리 모양", hint: "긴 머리부터 단발까지" },
+  { slot: "hairColor", title: "머리 색", hint: "" },
+  { slot: "eyes", title: "눈", hint: "" },
+  { slot: "mouth", title: "입", hint: "" },
+  { slot: "outfit", title: "옷", hint: "교복·후드티·원피스·체육복·한복" },
+  { slot: "outfitColor", title: "옷 색", hint: "" },
+  { slot: "accessory", title: "소품", hint: "리본·안경·별머리띠·왕관·날개" },
+  { slot: "skin", title: "피부", hint: "" },
+  { slot: "background", title: "배경", hint: "" },
+];
+
+export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
+  skin: [
+    { id: "light", label: "밝은 살구", color: "#ffe6d8" },
+    { id: "peach", label: "살구", color: "#ffd6bf" },
+    { id: "tan", label: "살구빛 갈색", color: "#d9a06f" },
+    { id: "deep", label: "진한 갈색", color: "#8f5a3c" },
+  ],
+  hair: [
+    { id: "long", label: "긴 생머리" },
+    { id: "bob", label: "단발" },
+    { id: "twin", label: "트윈테일" },
+    { id: "pony", label: "포니테일" },
+    { id: "wave", label: "웨이브" },
+    { id: "short", label: "짧은 머리" },
+  ],
+  hairColor: [
+    { id: "black", label: "흑발", color: "#2e2836" },
+    { id: "brown", label: "갈색", color: "#6b4a35" },
+    { id: "caramel", label: "카라멜", color: "#b07a48" },
+    { id: "pink", label: "분홍", color: "#e98fb6" },
+    { id: "mint", label: "민트", color: "#7ec9bb" },
+    { id: "silver", label: "은발", color: "#cfd3dd" },
+  ],
+  eyes: [
+    { id: "sparkle", label: "반짝반짝" },
+    { id: "happy", label: "웃는 눈" },
+    { id: "round", label: "동그란 눈" },
+    { id: "wink", label: "윙크" },
+    { id: "calm", label: "차분한 눈" },
+  ],
+  mouth: [
+    { id: "smile", label: "미소" },
+    { id: "open", label: "하하" },
+    { id: "small", label: "작은 입" },
+    { id: "pout", label: "삐죽" },
+  ],
+  outfit: [
+    { id: "sailor", label: "교복" },
+    { id: "hoodie", label: "후드티" },
+    { id: "dress", label: "원피스" },
+    { id: "gym", label: "체육복" },
+    { id: "coat", label: "코트" },
+    { id: "hanbok", label: "한복", admin: true },
+  ],
+  outfitColor: [
+    { id: "navy", label: "남색", color: "#2f3d66" },
+    { id: "cream", label: "크림", color: "#f6efdf" },
+    { id: "mint", label: "민트", color: "#8fd6c4" },
+    { id: "pink", label: "분홍", color: "#ffb3c8" },
+    { id: "lavender", label: "라벤더", color: "#b7a6f5" },
+    { id: "sky", label: "하늘", color: "#8fc7ee" },
+    { id: "red", label: "빨강", color: "#e05a5e" },
+    { id: "black", label: "검정", color: "#3a3644" },
+  ],
+  accessory: [
+    { id: "none", label: "없음" },
+    { id: "ribbon", label: "머리 리본" },
+    { id: "glasses", label: "안경" },
+    { id: "headphones", label: "헤드폰" },
+    { id: "star-band", label: "별머리띠", admin: true },
+    { id: "crown", label: "왕관", admin: true },
+    { id: "wings", label: "날개", admin: true },
+  ],
+  background: [
+    { id: "sky", label: "하늘", color: "#cfe6ff" },
+    { id: "mint", label: "민트", color: "#d4f2e6" },
+    { id: "peach", label: "복숭아", color: "#ffe1d6" },
+    { id: "lavender", label: "라벤더", color: "#e6ddff" },
+    { id: "sunset", label: "노을", color: "#ffd9c0" },
+    { id: "night", label: "밤하늘", color: "#2b2f52" },
+  ],
+};
+
+/** 배경 그라데이션 — 앱 화면과 같은 색을 씁니다. */
+export const BACKGROUND_GRADIENTS: Record<string, [string, string]> = {
+  sky: ["#e8f5ff", "#bfe0ff"],
+  mint: ["#e9fbf4", "#b9e8d6"],
+  peach: ["#fff1e8", "#ffd6c2"],
+  lavender: ["#f3eeff", "#d9cbff"],
+  sunset: ["#fff0dd", "#ffc7a8"],
+  night: ["#3a4170", "#1d2140"],
+};
+
+export const AVATAR_DEFAULT_PARTS: AvatarParts = {
+  skin: "peach",
+  hair: "long",
+  hairColor: "brown",
+  eyes: "sparkle",
+  mouth: "smile",
+  outfit: "sailor",
+  outfitColor: "navy",
+  accessory: "none",
+  background: "sky",
+};
+
+export function defaultAvatar(): AvatarConfig {
+  return { version: 1, parts: { ...AVATAR_DEFAULT_PARTS } };
+}
+
+function optionsFor(slot: AvatarSlot): AvatarOption[] {
+  return AVATAR_OPTIONS[slot] ?? [];
+}
+
+export function isAdminPart(slot: AvatarSlot, id: string): boolean {
+  return Boolean(optionsFor(slot).find((option) => option.id === id)?.admin);
+}
+
+export function hasAdminPart(parts: AvatarParts): boolean {
+  return AVATAR_SLOTS.some((slot) => isAdminPart(slot, parts[slot]));
+}
+
+/** 서버에서 온 값이든 저장된 값이든, 아는 파츠만 남기고 기본값으로 채웁니다. */
+export function sanitizeAvatar(raw: unknown, unlocked = false): AvatarConfig {
+  const source =
+    raw && typeof raw === "object" && "parts" in (raw as Record<string, unknown>)
+      ? (raw as { parts?: unknown }).parts
+      : raw;
+  const parts: AvatarParts = { ...AVATAR_DEFAULT_PARTS };
+  if (source && typeof source === "object") {
+    for (const slot of AVATAR_SLOTS) {
+      const value = (source as Record<string, unknown>)[slot];
+      if (typeof value !== "string") continue;
+      const option = optionsFor(slot).find((item) => item.id === value);
+      if (!option) continue;
+      if (option.admin && !unlocked) continue;
+      parts[slot] = value;
+    }
+  }
+  return { version: 1, parts };
+}
+
+/** 🎲 랜덤 — 눈·입·머리·옷·색을 골고루 섞습니다. */
+export function randomAvatar(unlocked = false): AvatarConfig {
+  const pick = (slot: AvatarSlot, exclude: string[] = []) => {
+    const pool = optionsFor(slot).filter(
+      (option) => (!option.admin || unlocked) && !exclude.includes(option.id),
+    );
+    return pool[Math.floor(Math.random() * pool.length)]?.id;
+  };
+  const skin = pick("skin") ?? AVATAR_DEFAULT_PARTS.skin;
+  const hair = pick("hair") ?? AVATAR_DEFAULT_PARTS.hair;
+  const hairColor = pick("hairColor") ?? AVATAR_DEFAULT_PARTS.hairColor;
+  const eyes = pick("eyes") ?? AVATAR_DEFAULT_PARTS.eyes;
+  const mouth = pick("mouth") ?? AVATAR_DEFAULT_PARTS.mouth;
+  const outfit = pick("outfit") ?? AVATAR_DEFAULT_PARTS.outfit;
+  const outfitColor = pick("outfitColor") ?? AVATAR_DEFAULT_PARTS.outfitColor;
+  const accessory = pick("accessory", []) ?? "none";
+  const background = pick("background") ?? AVATAR_DEFAULT_PARTS.background;
+  return {
+    version: 1,
+    parts: { skin, hair, hairColor, eyes, mouth, outfit, outfitColor, accessory, background },
+  };
+}
+
+/* ---------------- 브라우저에 남기기 ---------------- */
+
+const CONFIG_KEY = "taerin:avatar:config";
+const NAME_KEY = "taerin:avatar:name";
+const KEY_KEY = "taerin:avatar:key";
+const ADMIN_KEY = "taerin:avatar:admin";
+
+function read(key: string): string {
+  try {
+    return window.localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* 저장을 못 해도 이번 화면에서는 그대로 보입니다 */
+  }
+}
+
+export function isAdminUnlocked(): boolean {
+  return read(ADMIN_KEY) === "1";
+}
+
+export function setAdminUnlocked(value: boolean): void {
+  write(ADMIN_KEY, value ? "1" : "0");
+}
+
+export function loadStoredAvatar(): AvatarConfig {
+  const raw = read(CONFIG_KEY);
+  if (!raw) return defaultAvatar();
+  try {
+    return sanitizeAvatar(JSON.parse(raw), isAdminUnlocked());
+  } catch {
+    return defaultAvatar();
+  }
+}
+
+export function storeAvatar(config: AvatarConfig): void {
+  write(CONFIG_KEY, JSON.stringify(config));
+}
+
+export function recallAvatarName(): string {
+  return read(NAME_KEY);
+}
+
+export function recallAvatarKey(): string {
+  return read(KEY_KEY);
+}
+
+export function rememberAvatarAccount(name: string, key: string): void {
+  write(NAME_KEY, name);
+  write(KEY_KEY, key);
+}
+
+export function forgetAvatarAccount(): void {
+  write(NAME_KEY, "");
+  write(KEY_KEY, "");
+}
+
+/* ---------------- 서버와 주고받기 ---------------- */
+
+export const AVATAR_API = `${BOARDS_API_BASE}/api/taerin/avatar`;
+
+export class AvatarError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "AvatarError";
+    this.status = status;
+  }
+}
+
+const TIMEOUT_MS = 10000;
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const doFetch = typeof fetch === "function" ? fetch : null;
+  if (!doFetch) throw new AvatarError("지금은 인터넷을 쓸 수 없어요.", 0);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await doFetch(`${AVATAR_API}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const payload: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail =
+        payload && typeof payload === "object" && typeof (payload as { detail?: unknown }).detail === "string"
+          ? String((payload as { detail: string }).detail)
+          : "잠시 문제가 생겼어요. 다시 해 볼까요?";
+      throw new AvatarError(detail, response.status);
+    }
+    return payload as T;
+  } catch (error) {
+    if (error instanceof AvatarError) throw error;
+    throw new AvatarError("서버에 닿지 못했어요. 잠시 뒤 다시 해 봐요.", 0);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface SaveResult {
+  ok: boolean;
+  nickname: string;
+  created: boolean;
+  is_admin: boolean;
+  updated_at: string;
+}
+
+export async function saveAvatarToServer(input: {
+  nickname: string;
+  key: string;
+  config: AvatarConfig;
+  adminKey?: string;
+}): Promise<SaveResult> {
+  return post<SaveResult>("/save", {
+    nickname: input.nickname,
+    key: input.key,
+    avatar: input.config,
+    admin_key: input.adminKey ?? "",
+  });
+}
+
+export interface LoadResult {
+  ok: boolean;
+  nickname: string;
+  avatar: AvatarConfig;
+  is_admin: boolean;
+  updated_at: string;
+}
+
+export async function loadAvatarFromServer(input: {
+  nickname: string;
+  key: string;
+}): Promise<LoadResult> {
+  return post<LoadResult>("/load", { nickname: input.nickname, key: input.key });
+}
+
+export async function unlockAdminKey(adminKey: string): Promise<boolean> {
+  try {
+    const result = await post<{ ok: boolean; admin: boolean }>("/unlock", { admin_key: adminKey });
+    return Boolean(result.ok && result.admin);
+  } catch {
+    return false;
+  }
+}

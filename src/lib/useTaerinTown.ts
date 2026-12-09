@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isTownMuted, playTownSound, setTownMuted } from "./taerinTownAudio";
+import {
+  isTownMuted,
+  playTownSound,
+  primeTownAudio,
+  primeTownVoices,
+  setTownMuted,
+  speakTownLine,
+} from "./taerinTownAudio";
 
 /**
  * 지도 동네의 터치 반응 — 소리·말풍선·산타 점수.
@@ -102,6 +109,11 @@ export function useTaerinTown(): TownController {
     };
   }, []);
 
+  // 음성 합성 목소리 목록은 크롬에서 늦게 채워집니다 — 미리 한 번 불러 둡니다.
+  useEffect(() => {
+    primeTownVoices();
+  }, []);
+
   const flash = useCallback((setter: typeof setStartles, id: string, ms: number) => {
     setter((current) => ({ ...current, [id]: true }));
     const key = `${id}:flash`;
@@ -141,6 +153,8 @@ export function useTaerinTown(): TownController {
 
   const tap = useCallback(
     (id: string, voice: TownVoice, extra?: string) => {
+      // 첫 손가락 터치 안에서 음원을 받아 두어야 다음부터 바로 납니다.
+      primeTownAudio();
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       const state = taps.current[id] ?? { count: 0, last: 0, level: 0 };
       const rapid = state.last > 0 && now - state.last < RAPID_MS;
@@ -190,7 +204,12 @@ export function useTaerinTown(): TownController {
         const lines = level >= 2 ? LINES.adult.cross : LINES.adult.calm;
         const line = lines[Math.floor(Math.random() * lines.length)] ?? lines[0];
         say(id, line);
-        playTownSound("adult", level);
+        // 실제로 말해 주고, 음성 합성을 못 쓰는 브라우저에서만 귀여운 효과음을 대신 냅니다.
+        const spoke = speakTownLine(line, {
+          pitch: level >= 2 ? 1.72 : 1.42,
+          rate: level >= 2 ? 1.12 : 1.02,
+        });
+        if (!spoke) playTownSound("sparkle");
         return;
       }
 

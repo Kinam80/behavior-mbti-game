@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
  *  - `#/taerin-lounge` → 🛋️ 휴게실 (색깔 기억 · 색깔 스피드)
  *  - `#/taerin-school` → 🏫 학교 (4교시 · 12문항 멀티 시험)
  *  - `#/taerin-study` → 📚 독서실 (1인용 계단식 난이도 연습)
+ *  - `#/taerin-avatar` → 🧑‍🎨 내 아바타 꾸미기 (접속 키 저장)
  *  - `#/about` → 사이트 소개 / 이용안내
  *  - `#/privacy` → 개인정보처리방침
  *  - `#/contact` → 문의 안내
@@ -29,6 +30,7 @@ export const ROUTES = [
   "taerin-lounge",
   "taerin-school",
   "taerin-study",
+  "taerin-avatar",
   "about",
   "privacy",
   "contact",
@@ -65,6 +67,10 @@ const ALIASES: Record<string, Route> = {
   "taerin-study": "taerin-study",
   study: "taerin-study",
   library: "taerin-study",
+  "taerin/avatar": "taerin-avatar",
+  "taerin-avatar": "taerin-avatar",
+  avatar: "taerin-avatar",
+  myavatar: "taerin-avatar",
   color: "taerin-color",
   about: "about",
   guide: "about",
@@ -120,6 +126,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   "taerin-lounge": "🛋️ 휴게실 · 태린이 지도 | Behavior Code",
   "taerin-school": "🏫 학교 · 태린이 지도 | Behavior Code",
   "taerin-study": "📚 독서실 · 태린이 지도 | Behavior Code",
+  "taerin-avatar": "🧑‍🎨 내 아바타 꾸미기 · 태린이 지도 | Behavior Code",
   about: "사이트 소개 · 이용안내 | Behavior Code",
   privacy: "개인정보처리방침 | Behavior Code",
   contact: "문의 안내 | Behavior Code",
@@ -141,6 +148,8 @@ export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
     "태린이 지도 학교 — 학년·반 명찰을 달고 4교시 12문항(국어·수학·영어·상식) 시험을 친구와 겨루는 교실. 문제마다 15초, 맞힌 개수가 같으면 걸린 시간이 짧은 사람이 이겨요. 2~10명, 무료·회원가입 없음.",
   "taerin-study":
     "태린이 지도 독서실 — 초등부터 대학·심화까지, 문제를 연속으로 맞히면 단계가 올라가는 1인용 문제 연습. 10문항마다 칭호와 명예의 명판 기록. 무료·회원가입 없음.",
+  "taerin-avatar":
+    "태린이 지도 내 아바타 꾸미기 — 헤어·눈·옷·소품·배경을 골라 나만의 캐릭터를 만들고, 닉네임과 자기만의 접속 키로 저장해 어느 기기에서든 불러오는 무료 놀이. 로그인 없음.",
   about:
     "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
   privacy:
