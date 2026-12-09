@@ -61,6 +61,8 @@ function writeAdminKeySession(value: string): void {
 export function TaerinAvatarScreen() {
   const [config, setConfig] = useState<AvatarConfig>(() => loadStoredAvatar());
   const [unlocked, setUnlocked] = useState<boolean>(() => isAdminUnlocked());
+  /** 서버가 "이 아바타는 태린 전용"이라고 확인해 준 상태 — 접속 키를 다시 넣지 않아도 저장됩니다. */
+  const [adminOwned, setAdminOwned] = useState(false);
   const [name, setName] = useState<string>(() => recallAvatarName());
   const [passKey, setPassKey] = useState<string>(() => recallAvatarKey());
   const [adminKey, setAdminKey] = useState<string>(() => readAdminKeySession());
@@ -127,7 +129,7 @@ export function TaerinAvatarScreen() {
       setStatus({ tone: "warn", text: "접속 키는 4자부터예요. 나만 아는 걸로 정해 봐." });
       return;
     }
-    if (hasAdminPart(config.parts) && !adminKey) {
+    if (hasAdminPart(config.parts) && !adminKey && !adminOwned) {
       setStatus({ tone: "warn", text: "태린 전용 파츠는 접속 키를 한 번 넣어야 저장돼요." });
       return;
     }
@@ -136,6 +138,8 @@ export function TaerinAvatarScreen() {
       const result = await saveAvatarToServer({ nickname, key, config, adminKey });
       rememberAvatarAccount(result.nickname, key);
       setName(result.nickname);
+      setAdminOwned(result.is_admin);
+      if (result.is_admin) setUnlocked(true);
       setStatus({
         tone: "ok",
         text: result.created
@@ -148,7 +152,7 @@ export function TaerinAvatarScreen() {
     } finally {
       setBusy(null);
     }
-  }, [adminKey, config, name, passKey]);
+  }, [adminKey, adminOwned, config, name, passKey]);
 
   const handleLoad = useCallback(async () => {
     const nickname = name.trim();
@@ -164,6 +168,12 @@ export function TaerinAvatarScreen() {
       storeAvatar(next);
       setConfig(next);
       rememberAvatarAccount(result.nickname, key);
+      if (result.is_admin) {
+        // 태린이 아바타는 다른 기기에서도 전용 파츠가 열린 채로 불러옵니다.
+        setAdminOwned(true);
+        setUnlocked(true);
+        setAdminUnlocked(true);
+      }
       setStatus({ tone: "ok", text: `'${result.nickname}' 아바타를 불러왔어요.` });
     } catch (error) {
       const message = error instanceof AvatarError ? error.message : "불러오지 못했어요.";
@@ -328,6 +338,7 @@ export function TaerinAvatarScreen() {
           {unlocked ? (
             <p className="taerin-av-panel-note">
               왕관 · 한복 · 날개 · 별머리띠를 쓸 수 있어. 위에서 골라 봐!
+              {adminOwned && !adminKey ? " 이 기기에서는 접속 키를 다시 넣지 않아도 저장돼." : ""}
             </p>
           ) : (
             <>

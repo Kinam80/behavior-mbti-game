@@ -147,6 +147,36 @@ describe("내 아바타 꾸미기", () => {
     expect(window.localStorage.getItem("taerin:avatar:name")).toBe("태린");
   });
 
+  it("태린이 아바타를 다른 기기에서 불러오면 전용 파츠가 열린 채로 온다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          ok: true,
+          nickname: "태린",
+          is_admin: true,
+          updated_at: "2026-12-10T02:00:00+09:00",
+          avatar: { version: 1, parts: { ...defaultAvatar().parts, accessory: "crown" } },
+        }),
+      ),
+    );
+    renderAt("#/taerin-avatar");
+
+    const inputs = container.querySelectorAll<HTMLInputElement>(".taerin-av-field input");
+    typeInto(inputs[0], "태린");
+    typeInto(inputs[1], "나만의키1");
+    click("📥 불러오기");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const crown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
+    expect(crown?.className).not.toContain("is-locked");
+    expect(crown?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("태린 전용 열림");
+  });
+
   it("지도 위에 내 아바타가 이름표와 함께 걷는다", () => {
     window.localStorage.setItem("taerin:avatar:config", JSON.stringify(defaultAvatar()));
     window.localStorage.setItem("taerin:avatar:name", "태린");
