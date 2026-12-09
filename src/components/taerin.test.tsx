@@ -138,7 +138,10 @@ describe("태린이 지도", () => {
     expect(study).not.toBeNull();
     expect(study?.textContent).toContain("독서실");
     expect(study?.querySelectorAll(".taerin-study-plate")).toHaveLength(2);
-    expect(study?.textContent).toContain("독서실의 왕자");
+    expect(study?.textContent).toContain("독서실의 1인자");
+    expect(study?.textContent).toContain("독서실의 우주 대스타");
+    // '엉덩이 무거운 ○○' 표현은 빼기로 했다
+    expect(container.textContent).not.toContain("엉덩이");
 
     // 가운데 길: 하늘 길 1 + 마을 줄마다 1 (카드 9개)
     expect(container.querySelectorAll(".taerin-lane")).toHaveLength(10);

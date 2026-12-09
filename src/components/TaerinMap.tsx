@@ -221,8 +221,8 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
                 <span className="taerin-study-board" aria-hidden="true">
                   <span className="taerin-study-board-title">🏅 명예의 명판</span>
                   <span className="taerin-study-plates">
-                    <span className="taerin-study-plate">독서실의 왕자</span>
-                    <span className="taerin-study-plate">엉덩이 무거운 ○○</span>
+                    <span className="taerin-study-plate">독서실의 1인자</span>
+                    <span className="taerin-study-plate">독서실의 우주 대스타</span>
                   </span>
                 </span>
 
