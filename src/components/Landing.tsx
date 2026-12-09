@@ -171,7 +171,7 @@ export function Landing({
                   🗺️
                 </span>
                 <span className="picker-name">태린이 지도</span>
-                <span className="picker-desc">태린이의 아이디어 놀이터 · 색깔 MBTI</span>
+                <span className="picker-desc">태린이의 비밀 놀이터 · 색깔 MBTI</span>
                 <span className="picker-meta">색깔 마을 · 서술형 언덕 · 휴게실 준비 중</span>
                 <span className="picker-cta">지도 펼치기 →</span>
               </a>

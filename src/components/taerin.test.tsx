@@ -77,7 +77,7 @@ describe("홈 포탈 카드", () => {
     expect(card).not.toBeNull();
     expect(card?.getAttribute("href")).toBe("#/taerin");
     expect(card?.textContent).toContain("태린이 지도");
-    expect(card?.textContent).toContain("태린이의 아이디어 놀이터 · 색깔 MBTI");
+    expect(card?.textContent).toContain("태린이의 비밀 놀이터 · 색깔 MBTI");
     expect(card?.textContent).not.toContain("마음 지도");
   });
 });
@@ -100,10 +100,13 @@ describe("태린이 지도", () => {
     expect(text).toContain("1인용");
     expect(text).toContain("같이 놀기");
 
-    // 앞으로 채울 자리: 오른쪽 예정 구름 3개 + 왼쪽 1인용 놀이 자리 1개
-    expect(container.querySelectorAll(".taerin-card--cloud")).toHaveLength(4);
+    // 좌우 두 칸을 꽉 채우고, 놀이가 없는 칸은 예정 구름으로 채운다
+    expect(container.querySelectorAll(".taerin-card--cloud")).toHaveLength(3);
     expect(text).toContain("예정 구름");
-    expect(text).toContain("1인용 놀이 자리");
+    for (const row of Array.from(container.querySelectorAll(".taerin-row"))) {
+      // 어느 층도 한쪽만 차 있지 않다
+      expect(row.querySelectorAll(".taerin-card")).toHaveLength(2);
+    }
 
     // 길 중간의 휴게실 — 아직 공사 중
     const lounge = container.querySelector(".taerin-card--lounge");
@@ -143,9 +146,9 @@ describe("태린이 지도", () => {
     // '엉덩이 무거운 ○○' 표현은 빼기로 했다
     expect(container.textContent).not.toContain("엉덩이");
 
-    // 가운데 길: 하늘 길 1 + 마을 줄마다 1 (카드 9개)
-    expect(container.querySelectorAll(".taerin-lane")).toHaveLength(10);
-    expect(container.querySelectorAll(".taerin-row")).toHaveLength(9);
+    // 가운데 길: 하늘 길 1 + 마을 층마다 1 (4층)
+    expect(container.querySelectorAll(".taerin-lane")).toHaveLength(5);
+    expect(container.querySelectorAll(".taerin-row")).toHaveLength(4);
 
     const colorVillage = container.querySelector<HTMLAnchorElement>(
       '.taerin-card--color[href="#/taerin-color"]',
@@ -264,5 +267,70 @@ describe("색깔 MBTI", () => {
 
     expect(container.textContent).toContain("색깔 MBTI");
     expect(container.textContent).toContain("좋아하는 색을 하나씩 골라 봐");
+  });
+});
+
+describe("살아 있는 동네 — 점수·소리·동물 반응", () => {
+  it("점수와 소리 버튼이 있고, 누르면 음소거 표시가 바뀐다", () => {
+    renderAt("#/taerin");
+
+    expect(container.querySelector(".taerin-points")?.textContent).toContain("0");
+
+    const sound = container.querySelector<HTMLButtonElement>(".taerin-sound");
+    expect(sound?.textContent).toBe("🔊");
+    act(() => sound?.click());
+    expect(container.querySelector(".taerin-sound")?.textContent).toBe("🔇");
+    expect(window.localStorage.getItem("taerin:town:muted")).toBe("1");
+  });
+
+  it("고양이는 두 번 쓰다듬어야 야옹 하고, 말풍선은 1.5초 뒤 사라진다", () => {
+    renderAt("#/taerin");
+
+    const cat = container.querySelector<HTMLButtonElement>(".taerin-critter--cat .taerin-tap");
+    expect(cat).not.toBeNull();
+
+    act(() => cat?.click());
+    expect(container.querySelector(".taerin-critter--cat .taerin-bubble")).toBeNull();
+
+    act(() => cat?.click());
+    expect(container.querySelector(".taerin-critter--cat .taerin-bubble")?.textContent).toContain(
+      "야옹",
+    );
+
+    advance(1700);
+    expect(container.querySelector(".taerin-critter--cat .taerin-bubble")).toBeNull();
+  });
+
+  it("산타 할아버지를 만지면 +5점이 쌓이고 브라우저에 남는다", () => {
+    renderAt("#/taerin");
+
+    const santa = container.querySelector<HTMLButtonElement>(
+      ".taerin-guest--santa .taerin-tap",
+    );
+    expect(santa).not.toBeNull();
+
+    act(() => santa?.click());
+    expect(container.querySelector(".taerin-points")?.textContent).toContain("5");
+    expect(window.localStorage.getItem("taerin:town:score")).toBe("5");
+    expect(container.querySelector(".taerin-guest--santa .taerin-bubble")?.textContent).toContain(
+      "선물",
+    );
+  });
+
+  it("물보라는 한 번 불러도 대사가 나온다", () => {
+    renderAt("#/taerin");
+
+    const mulbora = container.querySelector<HTMLButtonElement>(".taerin-tap--mulbora");
+    expect(mulbora).not.toBeNull();
+
+    act(() => mulbora?.click());
+    const said = container.querySelector(".taerin-mulbora .taerin-bubble")?.textContent ?? "";
+    expect(said.length).toBeGreaterThan(3);
+  });
+
+  it("부제는 '태린이의 비밀 놀이터'다", () => {
+    renderAt("#/taerin");
+    expect(container.textContent).toContain("태린이의 비밀 놀이터");
+    expect(container.textContent).not.toContain("아이디어 놀이터");
   });
 });
