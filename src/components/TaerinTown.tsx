@@ -306,7 +306,7 @@ function Guest({ id, voice, label, variant, town, children }: GuestProps) {
 const WALKERS = ["a", "b", "c"] as const;
 
 /** 🧑‍🎨 내가 만든 아바타 — 길 위를 같이 걷고, 누르면 꾸미기 화면으로 갑니다. */
-function PlayerWalker() {
+function PlayerWalker({ star = false }: { star?: boolean }) {
   const config = useMemo(() => loadStoredAvatar(), []);
   const name = useMemo(() => recallAvatarName().trim(), []);
   return (
@@ -317,6 +317,11 @@ function PlayerWalker() {
         aria-label={name ? `${name} 아바타 — 꾸미러 가기` : "내 아바타 — 꾸미러 가기"}
         title="내 아바타 꾸미기"
       >
+        {star ? (
+          <span className="taerin-player-star" title="독서실의 우주 대스타" aria-label="독서실의 우주 대스타">
+            ⭐
+          </span>
+        ) : null}
         <span className="taerin-player-tag">{name || "나"}</span>
         <span className="taerin-player-figure">
           <TaerinAvatarArt parts={config.parts} decorative className="taerin-player-art" />
@@ -326,7 +331,7 @@ function PlayerWalker() {
   );
 }
 
-export function TaerinTown({ town }: { town: TownController }) {
+export function TaerinTown({ town, star = false }: { town: TownController; star?: boolean }) {
   return (
     <div className="taerin-town" aria-label="움직이는 동네">
       {/* 장식 아이들 — 만질 수 없습니다 */}
@@ -344,7 +349,7 @@ export function TaerinTown({ town }: { town: TownController }) {
       ))}
 
       {/* 내가 꾸민 아바타 — 지도 위를 함께 걷습니다 */}
-      <PlayerWalker />
+      <PlayerWalker star={star} />
 
       <Critter id="cat" voice="cat" label="고양이 — 두 번 쓰다듬으면 야옹" variant="taerin-critter--cat" town={town}>
         <CatArt />

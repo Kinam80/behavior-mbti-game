@@ -423,6 +423,9 @@ function StudyBoard({
           <LeagueBadges badge={badgeFor(first?.nickname)} compact />
         </span>
         <span className={star?.nickname ? "taerin-study-plate is-filled" : "taerin-study-plate"}>
+          <span className="taerin-plate-star" aria-hidden="true">
+            ⭐
+          </span>
           독서실의 우주 대스타
           <strong>{star?.nickname ?? "아직 비어 있어요"}</strong>
           <LeagueBadges badge={badgeFor(star?.nickname)} compact />

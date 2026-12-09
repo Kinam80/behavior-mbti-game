@@ -5,6 +5,8 @@ import { TaerinLeagueBoard } from "./TaerinLeague";
 import { LeagueBadges } from "./TaerinBadges";
 import { useTaerinTown } from "../lib/useTaerinTown";
 import { useTaerinBoards, type SchoolPlate } from "../lib/taerinBoards";
+import { recallAvatarName } from "../lib/taerinAvatar";
+import { recallStudyNickname } from "../lib/taerinStudy";
 
 /**
  * 🗺️ 태린이 지도 — 태린 양이 그린 도안대로, 화면 가운데를 세로로 지나는 길 하나에
@@ -156,6 +158,10 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
   const studyFirst = boards.study.plates.first;
   const studyStar = boards.study.plates.star;
   const league = boards.league;
+  // 🏅 '독서실의 우주 대스타'라면 내 캐릭터 머리 위에 별이 뜹니다.
+  const myNames = [recallAvatarName().trim(), recallStudyNickname().trim()].filter(Boolean);
+  const starNickname = boards.study.plates.star.nickname;
+  const iAmStar = Boolean(starNickname && myNames.includes(starNickname));
   const badgeFor = (nickname: string | null | undefined) =>
     nickname ? league.badges[nickname] ?? null : null;
 
@@ -293,6 +299,9 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
                         <LeagueBadges badge={badgeFor(studyFirst?.nickname)} compact />
                       </span>
                       <span className={studyStar?.nickname ? "taerin-study-plate is-filled" : "taerin-study-plate"}>
+                        <span className="taerin-plate-star" aria-hidden="true">
+                          ⭐
+                        </span>
                         {studyStar?.plate ?? "독서실의 우주 대스타"}
                         <b>{studyStar?.nickname ?? "아직 없음"}</b>
                         <LeagueBadges badge={badgeFor(studyStar?.nickname)} compact />
@@ -358,7 +367,7 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
               }
             />
           </ol>
-            <TaerinTown town={town} />
+            <TaerinTown town={town} star={iAmStar} />
           </div>
 
           <TaerinMulbora town={town} />

@@ -194,6 +194,66 @@ describe("내 아바타 꾸미기", () => {
   });
 });
 
+  it("독서실의 우주 대스타면 내 캐릭터 머리 위에 별이 뜬다", async () => {
+    window.localStorage.setItem("taerin:avatar:name", "태린");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          ok: true,
+          school: { latest: null, plates: [] },
+          study: {
+            plates: {
+              first: { plate: "독서실의 1인자", nickname: "기남", score: 300 },
+              star: { plate: "독서실의 우주 대스타", nickname: "태린", solved_total: 40 },
+            },
+          },
+          league: { ...EMPTY_LEAGUE },
+        }),
+      ),
+    );
+
+    renderAt("#/taerin");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector(".taerin-player-star")).not.toBeNull();
+    expect(container.querySelector(".taerin-player-star")?.getAttribute("title")).toBe(
+      "독서실의 우주 대스타",
+    );
+    // 명판에도 별이 함께 붙는다
+    expect(container.querySelector(".taerin-card--study .taerin-plate-star")).not.toBeNull();
+  });
+
+  it("우주 대스타가 아니면 머리 위에 별이 없다", async () => {
+    window.localStorage.setItem("taerin:avatar:name", "기남");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          ok: true,
+          school: { latest: null, plates: [] },
+          study: {
+            plates: {
+              first: { plate: "독서실의 1인자", nickname: "기남", score: 300 },
+              star: { plate: "독서실의 우주 대스타", nickname: "태린", solved_total: 40 },
+            },
+          },
+          league: { ...EMPTY_LEAGUE },
+        }),
+      ),
+    );
+
+    renderAt("#/taerin");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector(".taerin-player-star")).toBeNull();
+  });
 describe("왕관 리그", () => {
   const league: League = {
     week: { key: "2026-12-07", label: "이번 주", start: "2026-12-07", end: "2026-12-13", is_current: true },
