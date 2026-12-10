@@ -1395,9 +1395,11 @@ const AVATAR_COLORS: Record<string, Record<string, string>> = {
     black: "#2e2836",
     brown: "#6b4a35",
     caramel: "#b07a48",
+    ash: "#8f7f76",
     pink: "#e98fb6",
     mint: "#7ec9bb",
     silver: "#cfd3dd",
+    violet: "#a98cdd",
   },
   outfitColor: {
     navy: "#2f3d66",
@@ -1407,6 +1409,8 @@ const AVATAR_COLORS: Record<string, Record<string, string>> = {
     lavender: "#b7a6f5",
     sky: "#8fc7ee",
     red: "#e05a5e",
+    butter: "#ffe28e",
+    rose: "#f47e9d",
     black: "#3a3644",
   },
 };
@@ -1439,12 +1443,28 @@ const MOUTH_PINK = "#cf6a74";
 /** 치마(여자)로 그리는 옷 — 나머지는 바지 */
 function skirtOutfit(parts: AvatarParts): boolean {
   if (parts.gender === "boy") return false;
-  return parts.outfit === "dress" || parts.outfit === "sailor" || parts.outfit === "hanbok";
+  return (
+    parts.outfit === "dress" ||
+    parts.outfit === "sailor" ||
+    parts.outfit === "hanbok" ||
+    parts.outfit === "princess" ||
+    parts.outfit === "idol" ||
+    parts.outfit === "magical"
+  );
 }
 
 /** 팔에 옷소매가 길게 덮이는 옷 */
 function longSleeve(outfit: string): boolean {
-  return outfit === "hoodie" || outfit === "gym" || outfit === "coat";
+  return (
+    outfit === "hoodie" ||
+    outfit === "gym" ||
+    outfit === "coat" ||
+    outfit === "cardigan" ||
+    outfit === "denim" ||
+    outfit === "overalls" ||
+    outfit === "idol" ||
+    outfit === "magical"
+  );
 }
 
 /**
@@ -1475,7 +1495,16 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
   const legB = new THREE.Group();
   legA.position.set(-0.095, hipY, 0);
   legB.position.set(0.095, hipY, 0);
-  const trouserColor = outfitId === "gym" ? "#4a4f6b" : outfitId === "coat" ? "#3a3644" : "#4a4f6b";
+  const trouserColor =
+    outfitId === "gym"
+      ? "#4a4f6b"
+      : outfitId === "coat"
+        ? "#3a3644"
+        : outfitId === "denim" || outfitId === "overalls"
+          ? "#4a6187"
+          : outfitId === "hoodie"
+            ? "#4b5b7a"
+            : "#4a4f6b";
   const legColor = skirtOutfit(parts) ? skin : trouserColor;
   for (const [index, leg] of [legA, legB].entries()) {
     addLimb(leg, legColor, 0.075, 0.3, -0.24);
@@ -1622,6 +1651,189 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
       const button = mesh(new THREE.SphereGeometry(0.018, 6, 5), "#ffe9a8");
       button.position.set(x, y, 0.19);
       body.add(button);
+    }
+  } else if (outfitId === "cardigan") {
+    // 프레피 가디건 — 흰 셔츠 + 리본 타이 + 앞여밈 단추
+    const shirt = mesh(new THREE.CapsuleGeometry(0.19, 0.2, 5, 12), "#fdfbf4");
+    shirt.position.y = 0.84;
+    shirt.scale.set(1, 1, 0.86);
+    body.add(shirt);
+    const tie = mesh(new THREE.BoxGeometry(0.05, 0.11, 0.02), "#c0453f");
+    tie.position.set(0, 0.9, 0.19);
+    tie.rotation.z = Math.PI;
+    body.add(tie);
+    for (const side of [-1, 1] as const) {
+      const panel = mesh(new THREE.BoxGeometry(0.13, 0.3, 0.18), outfit);
+      panel.position.set(side * 0.11, 0.84, 0.06);
+      panel.rotation.z = side * 0.06;
+      body.add(panel);
+    }
+    for (const y of [0.92, 0.84, 0.76]) {
+      const button = mesh(new THREE.SphereGeometry(0.017, 6, 5), "#ffce4f");
+      button.position.set(0.09, y, 0.17);
+      body.add(button);
+    }
+    if (skirtOutfit(parts)) {
+      const skirt = mesh(new THREE.ConeGeometry(0.35, 0.34, 16), outfit);
+      skirt.position.y = 0.56;
+      body.add(skirt);
+      for (let i = 0; i < 8; i += 1) {
+        const pleat = mesh(new THREE.BoxGeometry(0.016, 0.2, 0.016), "#ffffff");
+        const angle = (i / 8) * Math.PI * 2;
+        pleat.position.set(Math.sin(angle) * 0.27, 0.53, Math.cos(angle) * 0.27);
+        pleat.rotation.y = angle;
+        body.add(pleat);
+      }
+    }
+  } else if (outfitId === "denim") {
+    // 데님 자켓 — 흰 티 + 깃 · 주머니 · 금속 단추 · 스티치
+    const tee = mesh(new THREE.CapsuleGeometry(0.185, 0.19, 5, 12), "#fdfbf4");
+    tee.position.y = 0.84;
+    tee.scale.set(1, 1, 0.86);
+    body.add(tee);
+    for (const side of [-1, 1] as const) {
+      const panel = mesh(new THREE.BoxGeometry(0.15, 0.32, 0.2), outfit);
+      panel.position.set(side * 0.12, 0.84, 0.04);
+      body.add(panel);
+      const pocket = mesh(new THREE.BoxGeometry(0.09, 0.06, 0.02), "#5a74a0");
+      pocket.position.set(side * 0.12, 0.86, 0.17);
+      body.add(pocket);
+    }
+    const collar = mesh(new THREE.BoxGeometry(0.32, 0.06, 0.16), "#3f5680");
+    collar.position.set(0, 0.99, 0.06);
+    body.add(collar);
+    for (const y of [0.92, 0.82, 0.72]) {
+      const rivet = mesh(new THREE.SphereGeometry(0.014, 6, 5), "#d9b355");
+      rivet.position.set(0, y, 0.19);
+      body.add(rivet);
+    }
+  } else if (outfitId === "overalls") {
+    // 멜빵 — 셔츠 위 앞판 · 어깨 끈 · 금속 버클
+    const shirt = mesh(new THREE.CapsuleGeometry(0.19, 0.2, 5, 12), "#fdf7ee");
+    shirt.position.y = 0.86;
+    shirt.scale.set(1, 1, 0.86);
+    body.add(shirt);
+    const bib = mesh(new THREE.BoxGeometry(0.26, 0.2, 0.2), outfit);
+    bib.position.set(0, 0.78, 0.08);
+    body.add(bib);
+    for (const side of [-1, 1] as const) {
+      const strap = mesh(new THREE.BoxGeometry(0.045, 0.24, 0.05), "#3f5680");
+      strap.position.set(side * 0.1, 0.94, 0.12);
+      strap.rotation.z = side * 0.06;
+      body.add(strap);
+      const buckle = mesh(new THREE.BoxGeometry(0.05, 0.04, 0.02), "#ffce4f");
+      buckle.position.set(side * 0.1, 0.87, 0.19);
+      body.add(buckle);
+    }
+    const pocket = mesh(new THREE.BoxGeometry(0.1, 0.07, 0.02), "#5a74a0");
+    pocket.position.set(0, 0.76, 0.19);
+    body.add(pocket);
+  } else if (outfitId === "princess") {
+    // 공주 드레스 — 세 겹 종 모양 스커트 + 진주 + 오프숄더 퍼프
+    const skirt = mesh(new THREE.ConeGeometry(0.46, 0.44, 20), outfit);
+    skirt.position.y = 0.58;
+    skirt.scale.set(1, 1, 0.92);
+    body.add(skirt);
+    for (const [radius, y] of [[0.42, 0.44], [0.34, 0.58], [0.26, 0.72]] as const) {
+      const tier = mesh(new THREE.TorusGeometry(radius, 0.026, 6, 20), "#fffdf7");
+      tier.position.y = y;
+      tier.rotation.x = Math.PI / 2;
+      body.add(tier);
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i / 8) * Math.PI * 2;
+        const pearl = mesh(new THREE.SphereGeometry(0.02, 6, 5), "#fffdf7");
+        pearl.position.set(Math.sin(angle) * radius, y + 0.015, Math.cos(angle) * radius * 0.92);
+        body.add(pearl);
+      }
+    }
+    const bodice = mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.22, 14), "#ffdbe6");
+    bodice.position.y = 0.92;
+    body.add(bodice);
+    for (const side of [-1, 1] as const) {
+      const puff = mesh(new THREE.SphereGeometry(0.11, 12, 9), "#ffe6ee");
+      puff.position.set(side * 0.235, 0.98, 0.02);
+      puff.scale.set(1, 0.9, 1);
+      body.add(puff);
+      const pearl = mesh(new THREE.SphereGeometry(0.018, 6, 5), "#fffdf7");
+      pearl.position.set(side * 0.3, 1.03, 0.04);
+      body.add(pearl);
+    }
+    const bow = mesh(new THREE.SphereGeometry(0.05, 8, 6), "#ff9fbe");
+    bow.position.set(0, 0.81, 0.19);
+    body.add(bow);
+    const gem = mesh(new THREE.OctahedronGeometry(0.05), "#8fe0ff");
+    gem.position.set(0, 0.9, 0.2);
+    body.add(gem);
+  } else if (outfitId === "idol") {
+    // 아이돌 무대 의상 — 크롭 재킷 + 주름 미니스커트 + 별 장식 + 무대 부츠
+    const top = mesh(new THREE.CylinderGeometry(0.185, 0.19, 0.16, 14), "#fdfbff");
+    top.position.y = 0.95;
+    body.add(top);
+    for (const side of [-1, 1] as const) {
+      const jacket = mesh(new THREE.BoxGeometry(0.12, 0.2, 0.18), outfit);
+      jacket.position.set(side * 0.13, 0.94, 0.05);
+      body.add(jacket);
+    }
+    const skirt = mesh(new THREE.ConeGeometry(0.32, 0.2, 18), outfit);
+    skirt.position.y = 0.72;
+    body.add(skirt);
+    for (let i = 0; i < 10; i += 1) {
+      const pleat = mesh(new THREE.BoxGeometry(0.012, 0.16, 0.012), "#ffffff");
+      const angle = (i / 10) * Math.PI * 2;
+      pleat.position.set(Math.sin(angle) * 0.25, 0.7, Math.cos(angle) * 0.25);
+      pleat.rotation.y = angle;
+      body.add(pleat);
+    }
+    const chain = mesh(new THREE.TorusGeometry(0.2, 0.012, 5, 18), "#ffd166");
+    chain.position.y = 0.8;
+    chain.rotation.x = Math.PI / 2;
+    body.add(chain);
+    for (const side of [-1, 1] as const) {
+      const star = mesh(new THREE.OctahedronGeometry(0.035), "#ffd166");
+      star.position.set(side * 0.3, 1.05, 0.09);
+      body.add(star);
+      const boot = mesh(new THREE.CylinderGeometry(0.09, 0.085, 0.2, 10), "#f8f6ef");
+      boot.position.set(side * 0.1, 0.2, 0.01);
+      body.add(boot);
+    }
+    const chain2 = mesh(new THREE.TorusGeometry(0.135, 0.01, 5, 14, Math.PI), "#ffd166");
+    chain2.position.set(0, 1.0, 0.14);
+    body.add(chain2);
+  } else if (outfitId === "magical") {
+    // 별빛 마법소녀 — 세일러 상체 + 큰 리본 + 층 스커트 + 별 브로치
+    for (const [radius, y, color] of [
+      [0.4, 0.5, outfit],
+      [0.33, 0.62, "#ffffff"],
+      [0.27, 0.74, outfit],
+    ] as const) {
+      const tier = mesh(new THREE.ConeGeometry(radius, 0.16, 18), color);
+      tier.position.y = y;
+      tier.scale.set(1, 1, 0.94);
+      body.add(tier);
+    }
+    const bodice = mesh(new THREE.CylinderGeometry(0.185, 0.2, 0.2, 14), "#fdfbff");
+    bodice.position.y = 0.9;
+    body.add(bodice);
+    const collar = mesh(new THREE.BoxGeometry(0.34, 0.09, 0.2), outfit);
+    collar.position.set(0, 1.0, 0.03);
+    body.add(collar);
+    for (const side of [-1, 1] as const) {
+      const wing = mesh(new THREE.ConeGeometry(0.09, 0.13, 5), "#ff9ab8");
+      wing.position.set(side * 0.055, 0.92, 0.19);
+      wing.rotation.z = side * Math.PI * 0.5;
+      body.add(wing);
+    }
+    const brooch = mesh(new THREE.OctahedronGeometry(0.035), "#ffd166");
+    brooch.position.set(0, 1.0, 0.2);
+    body.add(brooch);
+    for (const side of [-1, 1] as const) {
+      const cuff = mesh(new THREE.TorusGeometry(0.062, 0.02, 5, 12), "#fffdf7");
+      cuff.position.set(side * 0.285, 0.74, 0.02);
+      cuff.rotation.y = Math.PI / 2;
+      body.add(cuff);
+      const boot = mesh(new THREE.CylinderGeometry(0.088, 0.082, 0.18, 10), "#ffd166");
+      boot.position.set(side * 0.1, 0.21, 0.01);
+      body.add(boot);
     }
   } else if (outfitId === "hanbok") {
     const jeogori = mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.22, 12), "#fff1f5");
@@ -1803,6 +2015,95 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
       curl.rotation.set(0.2, side * 0.5, side * 1.2);
       head.add(curl);
     }
+  } else if (parts.hair === "bobcurl") {
+    // 단발 C컬 — 턱 아래로 말려 들어가는 끝
+    const back = mesh(new THREE.SphereGeometry(0.3, 14, 11), hair);
+    back.position.set(0, -0.04, -0.11);
+    back.scale.set(1.04, 1.0, 0.82);
+    head.add(back);
+    for (const side of [-1, 1] as const) {
+      const flap = mesh(new THREE.SphereGeometry(0.13, 10, 8), hair);
+      flap.position.set(side * 0.245, -0.06, 0.07);
+      flap.scale.set(0.75, 1.3, 0.8);
+      head.add(flap);
+      const curl = mesh(new THREE.TorusGeometry(0.075, 0.045, 6, 12, Math.PI * 1.2), hair);
+      curl.position.set(side * 0.255, -0.24, 0.08);
+      curl.rotation.set(0.2, side * 0.4, side * -0.6);
+      head.add(curl);
+    }
+  } else if (parts.hair === "braid") {
+    // 뒤로 땋은 머리 — 긴 뒷머리 + 옆으로 내린 땋은 결
+    const back = mesh(new THREE.CapsuleGeometry(0.16, 0.3, 5, 10), hair);
+    back.position.set(0, -0.19, -0.13);
+    back.scale.set(1, 1, 0.62);
+    head.add(back);
+    for (let i = 0; i < 5; i += 1) {
+      const knot = mesh(new THREE.SphereGeometry(0.052, 8, 6), hair);
+      knot.position.set(-0.235 + (i % 2 === 0 ? -0.012 : 0.012), -0.12 - i * 0.075, 0.09);
+      knot.scale.set(1, 0.9, 0.9);
+      head.add(knot);
+    }
+    const tie = mesh(new THREE.SphereGeometry(0.03, 6, 5), "#ff7fa8");
+    tie.position.set(-0.24, -0.47, 0.1);
+    head.add(tie);
+  } else if (parts.hair === "dandy") {
+    // 댄디 컷 — 옆으로 빗은 가르마 · 단정한 옆머리
+    for (const side of [-1, 1] as const) {
+      const sideburn = mesh(new THREE.BoxGeometry(0.055, 0.15, 0.18), hair);
+      sideburn.position.set(side * 0.27, 0.03, 0.03);
+      sideburn.rotation.z = side * -0.1;
+      head.add(sideburn);
+      const temple = mesh(new THREE.SphereGeometry(0.11, 10, 8), hair);
+      temple.position.set(side * 0.235, 0.18, 0.07);
+      temple.scale.set(0.72, 0.8, 0.9);
+      head.add(temple);
+    }
+    const back = mesh(new THREE.SphereGeometry(0.26, 12, 9), hair);
+    back.position.set(0, 0.05, -0.1);
+    back.scale.set(1.02, 0.94, 0.8);
+    head.add(back);
+    const nape = mesh(new THREE.SphereGeometry(0.15, 10, 8), hair);
+    nape.position.set(0, -0.15, -0.15);
+    nape.scale.set(1.18, 0.75, 0.7);
+    head.add(nape);
+    // 한쪽으로 넘긴 단정한 앞머리 + 살짝 선 볼륨
+    const bang = mesh(new THREE.SphereGeometry(0.14, 12, 9), hair);
+    bang.position.set(0.07, 0.225, 0.16);
+    bang.scale.set(1.42, 0.46, 0.72);
+    bang.rotation.z = -0.16;
+    head.add(bang);
+    const quiff = mesh(new THREE.SphereGeometry(0.1, 10, 8), hair);
+    quiff.position.set(0.02, 0.31, 0.1);
+    quiff.scale.set(1.1, 0.55, 0.9);
+    quiff.rotation.z = -0.2;
+    head.add(quiff);
+  } else if (parts.hair === "wolf") {
+    // 울프 컷 — 층진 결 + 목덜미로 흐르는 끝
+    const back = mesh(new THREE.SphereGeometry(0.3, 14, 11), hair);
+    back.position.set(0, 0.02, -0.1);
+    back.scale.set(1.03, 0.98, 0.82);
+    head.add(back);
+    const nape = mesh(new THREE.SphereGeometry(0.17, 10, 8), hair);
+    nape.position.set(0, -0.2, -0.14);
+    nape.scale.set(1.25, 0.95, 0.7);
+    head.add(nape);
+    for (const [side, tilt] of [[-1, -0.25], [1, 0.25]] as const) {
+      const layer = mesh(new THREE.ConeGeometry(0.1, 0.24, 5), hair);
+      layer.position.set(side * 0.24, -0.1, 0.06);
+      layer.rotation.z = tilt;
+      head.add(layer);
+      const sideLock = mesh(new THREE.ConeGeometry(0.07, 0.2, 5), hair);
+      sideLock.position.set(side * 0.2, -0.2, 0.12);
+      sideLock.rotation.z = tilt * 0.6;
+      head.add(sideLock);
+    }
+    for (const [x, tilt] of [[-0.11, 0.4], [0, -0.12], [0.11, -0.4]] as const) {
+      const tip = mesh(new THREE.ConeGeometry(0.065, 0.16, 5), hair);
+      tip.position.set(x, 0.3, 0.19);
+      tip.rotation.z = tilt;
+      tip.rotation.x = -0.55;
+      head.add(tip);
+    }
   } else if (parts.hair === "short" || parts.hair === "swept") {
     // 귀여운 소년 숏컷 · 가르마 펌 — 옆머리와 앞머리에 볼륨을 줘 민머리처럼 보이지 않게
     for (const side of [-1, 1] as const) {
@@ -1898,6 +2199,70 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
       gem.position.set(Math.sin(angle) * 0.19, 0.3, Math.cos(angle) * 0.19);
       head.add(gem);
     }
+  } else if (parts.accessory === "tiara") {
+    const band = mesh(new THREE.TorusGeometry(0.2, 0.026, 6, 16, Math.PI), "#ffd166");
+    band.position.y = 0.12;
+    head.add(band);
+    const gem = mesh(new THREE.OctahedronGeometry(0.075), "#8fe0ff");
+    gem.position.set(0, 0.26, 0.16);
+    head.add(gem);
+    for (const side of [-1, 1] as const) {
+      const sideGem = mesh(new THREE.SphereGeometry(0.036, 8, 6), "#ff8fb0");
+      sideGem.position.set(side * 0.15, 0.2, 0.14);
+      head.add(sideGem);
+      const pearl = mesh(new THREE.SphereGeometry(0.022, 6, 5), "#fffdf7");
+      pearl.position.set(side * 0.22, 0.15, 0.1);
+      head.add(pearl);
+    }
+  } else if (parts.accessory === "beret") {
+    const beret = mesh(new THREE.SphereGeometry(0.3, 14, 10), "#e05a5e");
+    beret.position.set(-0.02, 0.26, 0);
+    beret.scale.set(1.06, 0.46, 1.06);
+    beret.rotation.z = 0.16;
+    head.add(beret);
+    const stem = mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.05, 8), "#c44448");
+    stem.position.set(-0.04, 0.4, 0);
+    head.add(stem);
+    const bandRing = mesh(new THREE.TorusGeometry(0.29, 0.014, 5, 18), "#b8403f");
+    bandRing.position.set(-0.02, 0.24, 0);
+    bandRing.rotation.x = Math.PI / 2;
+    head.add(bandRing);
+  } else if (parts.accessory === "cap") {
+    const dome = mesh(
+      new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      "#3f6fb0",
+    );
+    dome.position.y = 0.1;
+    head.add(dome);
+    const brim = mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.028, 14, 1, false, 0, Math.PI), "#2f5a95");
+    brim.position.set(0, 0.11, 0.14);
+    brim.rotation.y = Math.PI;
+    head.add(brim);
+    const button = mesh(new THREE.SphereGeometry(0.028, 8, 6), "#ffe9a8");
+    button.position.y = 0.4;
+    head.add(button);
+  } else if (parts.accessory === "cat-ears") {
+    for (const side of [-1, 1] as const) {
+      const ear = mesh(new THREE.ConeGeometry(0.085, 0.19, 4), "#3a3350");
+      ear.position.set(side * 0.17, 0.36, 0.03);
+      ear.rotation.z = side * 0.28;
+      head.add(ear);
+      const inner = mesh(new THREE.ConeGeometry(0.05, 0.12, 4), "#ffb6c9");
+      inner.position.set(side * 0.17, 0.35, 0.055);
+      inner.rotation.z = side * 0.28;
+      head.add(inner);
+    }
+  } else if (parts.accessory === "bunny-ears") {
+    for (const side of [-1, 1] as const) {
+      const ear = mesh(new THREE.CapsuleGeometry(0.052, 0.2, 5, 9), "#fdfbff");
+      ear.position.set(side * 0.12, 0.46, 0);
+      ear.rotation.z = side * 0.2;
+      head.add(ear);
+      const inner = mesh(new THREE.CapsuleGeometry(0.026, 0.16, 4, 8), "#ffd0dd");
+      inner.position.set(side * 0.12, 0.47, 0.03);
+      inner.rotation.z = side * 0.2;
+      head.add(inner);
+    }
   }
 
   if (parts.accessory === "wings") {
@@ -1912,6 +2277,68 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
       tip.rotation.z = side * 0.7;
       body.add(tip);
     }
+  }
+
+  /* ---------------- 등 뒤 날개 · 손 소품 ---------------- */
+  if (parts.back === "angel") {
+    for (const side of [-1, 1] as const) {
+      const wing = mesh(new THREE.SphereGeometry(0.2, 10, 8), "#fdfdff");
+      wing.position.set(side * 0.2, 0.88, -0.2);
+      wing.scale.set(0.58, 1.2, 0.24);
+      wing.rotation.z = side * 0.52;
+      body.add(wing);
+      const feather = mesh(new THREE.CapsuleGeometry(0.045, 0.24, 4, 8), "#eaf2ff");
+      feather.position.set(side * 0.29, 0.68, -0.19);
+      feather.rotation.z = side * 0.42;
+      body.add(feather);
+      const tip = mesh(new THREE.ConeGeometry(0.09, 0.26, 5), "#ffffff");
+      tip.position.set(side * 0.31, 1.02, -0.19);
+      tip.rotation.z = side * 0.7;
+      body.add(tip);
+    }
+  } else if (parts.back === "fairy") {
+    for (const side of [-1, 1] as const) {
+      const upper = mesh(new THREE.SphereGeometry(0.17, 10, 8), "#eaf7ff");
+      upper.position.set(side * 0.19, 0.94, -0.19);
+      upper.scale.set(0.6, 1.1, 0.16);
+      upper.rotation.z = side * 0.6;
+      body.add(upper);
+      const lower = mesh(new THREE.SphereGeometry(0.13, 10, 8), "#fff0fa");
+      lower.position.set(side * 0.2, 0.74, -0.2);
+      lower.scale.set(0.52, 0.9, 0.14);
+      lower.rotation.z = side * 0.9;
+      body.add(lower);
+      const sparkle = mesh(new THREE.OctahedronGeometry(0.026), "#ffffff");
+      sparkle.position.set(side * 0.3, 0.9, -0.16);
+      body.add(sparkle);
+    }
+  }
+
+  if (parts.accessory === "wings" && parts.back === "none") {
+    for (const side of [-1, 1] as const) {
+      const wing = mesh(new THREE.SphereGeometry(0.2, 10, 8), "#f4f8ff");
+      wing.position.set(side * 0.2, 0.85, -0.2);
+      wing.scale.set(0.58, 1.2, 0.24);
+      wing.rotation.z = side * 0.52;
+      body.add(wing);
+    }
+  }
+
+  if (parts.hand === "wand") {
+    const stick = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.34, 8), "#f0dcbc");
+    stick.position.set(0.36, 1.0, 0.06);
+    stick.rotation.z = -0.36;
+    body.add(stick);
+    const star3d = mesh(new THREE.OctahedronGeometry(0.075), "#ffd166");
+    star3d.position.set(0.43, 1.18, 0.06);
+    star3d.scale.set(1, 1.3, 0.6);
+    body.add(star3d);
+    const glow = mesh(new THREE.SphereGeometry(0.03, 6, 5), "#ffffff");
+    glow.position.set(0.43, 1.18, 0.1);
+    body.add(glow);
+    const ribbon = mesh(new THREE.SphereGeometry(0.032, 6, 5), "#ff6f91");
+    ribbon.position.set(0.34, 0.86, 0.06);
+    body.add(ribbon);
   }
 
   const headTop = new THREE.Object3D();

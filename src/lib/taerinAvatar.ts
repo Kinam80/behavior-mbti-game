@@ -20,6 +20,10 @@ export type AvatarSlot =
   | "outfit"
   | "outfitColor"
   | "accessory"
+  /** 등 뒤 — 천사·요정 날개 (2026-12-10 추가) */
+  | "back"
+  /** 손에 드는 소품 — 요술봉 (2026-12-10 추가) */
+  | "hand"
   | "background";
 
 export type AvatarParts = Record<AvatarSlot, string>;
@@ -48,21 +52,25 @@ export const AVATAR_SLOTS: AvatarSlot[] = [
   "outfit",
   "outfitColor",
   "accessory",
+  "back",
+  "hand",
   "background",
 ];
 
 /** 화면에 보여 줄 순서와 이름 (성별이 맨 앞) */
 export const AVATAR_SECTIONS: { slot: AvatarSlot; title: string; hint: string }[] = [
   { slot: "gender", title: "성별", hint: "여자 · 남자" },
-  { slot: "hair", title: "머리 모양", hint: "긴 머리부터 단발까지" },
+  { slot: "hair", title: "머리 모양", hint: "생머리·물결·트윈테일·단발 C컬" },
   { slot: "hairColor", title: "머리 색", hint: "" },
-  { slot: "eyes", title: "눈", hint: "" },
+  { slot: "eyes", title: "눈", hint: "반짝이는 눈동자" },
   { slot: "mouth", title: "입", hint: "" },
-  { slot: "outfit", title: "옷", hint: "교복·후드티·원피스·체육복·코트·한복" },
+  { slot: "outfit", title: "옷", hint: "교복·가디건·데님·공주 드레스" },
   { slot: "outfitColor", title: "옷 색", hint: "" },
-  { slot: "accessory", title: "소품", hint: "리본·안경·별머리띠·왕관·날개" },
+  { slot: "accessory", title: "머리 소품", hint: "리본·안경·베레모·티아라" },
+  { slot: "back", title: "날개", hint: "천사·요정" },
+  { slot: "hand", title: "손 소품", hint: "요술봉" },
   { slot: "skin", title: "피부", hint: "" },
-  { slot: "background", title: "배경", hint: "" },
+  { slot: "background", title: "배경", hint: "별빛·벚꽃·오로라" },
 ];
 
 export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
@@ -78,41 +86,56 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
   ],
   hair: [
     { id: "long", label: "긴 생머리" },
-    { id: "bob", label: "단발" },
+    { id: "wave", label: "물결 웨이브" },
     { id: "twin", label: "트윈테일" },
     { id: "pony", label: "포니테일" },
-    { id: "wave", label: "웨이브" },
+    { id: "bob", label: "단발" },
+    { id: "bobcurl", label: "단발 C컬" },
+    { id: "braid", label: "뒤로 땋은 머리" },
     { id: "short", label: "숏컷" },
+    { id: "dandy", label: "댄디 컷" },
     { id: "swept", label: "가르마 펌" },
+    { id: "wolf", label: "울프 컷" },
   ],
   hairColor: [
     { id: "black", label: "흑발", color: "#2e2836" },
     { id: "brown", label: "갈색", color: "#6b4a35" },
     { id: "caramel", label: "카라멜", color: "#b07a48" },
+    { id: "ash", label: "애쉬 브라운", color: "#8a7a72" },
     { id: "pink", label: "분홍", color: "#e98fb6" },
     { id: "mint", label: "민트", color: "#7ec9bb" },
     { id: "silver", label: "은발", color: "#cfd3dd" },
+    { id: "violet", label: "보랏빛", color: "#a58ad8" },
   ],
   eyes: [
     { id: "sparkle", label: "반짝반짝" },
+    { id: "star", label: "별빛 눈동자" },
+    { id: "cat", label: "고양이상" },
     { id: "happy", label: "웃는 눈" },
-    { id: "round", label: "동그란 눈" },
     { id: "wink", label: "윙크" },
+    { id: "round", label: "동그란 눈" },
     { id: "calm", label: "차분한 눈" },
   ],
   mouth: [
     { id: "smile", label: "미소" },
     { id: "open", label: "하하" },
+    { id: "grin", label: "해맑은 웃음" },
     { id: "small", label: "작은 입" },
     { id: "pout", label: "삐죽" },
   ],
   outfit: [
     { id: "sailor", label: "교복" },
-    { id: "hoodie", label: "후드티" },
+    { id: "hoodie", label: "스트릿 후드" },
+    { id: "cardigan", label: "프레피 가디건" },
+    { id: "denim", label: "데님 자켓" },
+    { id: "overalls", label: "멜뺬 바지" },
     { id: "dress", label: "원피스" },
-    { id: "gym", label: "체육복" },
     { id: "coat", label: "코트" },
-    { id: "hanbok", label: "한복", admin: true },
+    { id: "gym", label: "체육복" },
+    { id: "princess", label: "공주 드레스", admin: true },
+    { id: "idol", label: "아이돌 무대 의상", admin: true },
+    { id: "magical", label: "별빛 마법소녀", admin: true },
+    { id: "hanbok", label: "개량 한복", admin: true },
   ],
   outfitColor: [
     { id: "navy", label: "남색", color: "#2f3d66" },
@@ -122,16 +145,31 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "lavender", label: "라벤더", color: "#b7a6f5" },
     { id: "sky", label: "하늘", color: "#8fc7ee" },
     { id: "red", label: "빨강", color: "#e05a5e" },
+    { id: "butter", label: "버터", color: "#ffe08a" },
+    { id: "rose", label: "장미", color: "#f27a9a" },
     { id: "black", label: "검정", color: "#3a3644" },
   ],
   accessory: [
     { id: "none", label: "없음" },
     { id: "ribbon", label: "머리 리본" },
     { id: "glasses", label: "안경" },
-    { id: "headphones", label: "헤드폰" },
-    { id: "star-band", label: "별머리띠", admin: true },
+    { id: "headphones", label: "헤드셋" },
+    { id: "beret", label: "베레모" },
+    { id: "cap", label: "모자" },
     { id: "crown", label: "왕관", admin: true },
-    { id: "wings", label: "날개", admin: true },
+    { id: "tiara", label: "보석 티아라", admin: true },
+    { id: "star-band", label: "별머리띠", admin: true },
+    { id: "cat-ears", label: "고양이 귀", admin: true },
+    { id: "bunny-ears", label: "토끼 귀", admin: true },
+  ],
+  back: [
+    { id: "none", label: "없음" },
+    { id: "angel", label: "천사 날개", admin: true },
+    { id: "fairy", label: "요정 날개", admin: true },
+  ],
+  hand: [
+    { id: "none", label: "없음" },
+    { id: "wand", label: "요술봉", admin: true },
   ],
   background: [
     { id: "sky", label: "하늘", color: "#cfe6ff" },
@@ -139,6 +177,10 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "peach", label: "복숭아", color: "#ffe1d6" },
     { id: "lavender", label: "라벤더", color: "#e6ddff" },
     { id: "sunset", label: "노을", color: "#ffd9c0" },
+    { id: "starlight", label: "별빛", color: "#3c4380" },
+    { id: "cherry", label: "벚꽃", color: "#ffe3ee" },
+    { id: "heart", label: "하트", color: "#ffd7e6" },
+    { id: "aurora", label: "파스텔 오로라", color: "#d9f4ef" },
     { id: "night", label: "밤하늘", color: "#2b2f52" },
   ],
 };
@@ -150,8 +192,15 @@ export const BACKGROUND_GRADIENTS: Record<string, [string, string]> = {
   peach: ["#fff1e8", "#ffd6c2"],
   lavender: ["#f3eeff", "#d9cbff"],
   sunset: ["#fff0dd", "#ffc7a8"],
+  starlight: ["#5b5fa8", "#2a2a58"],
+  cherry: ["#fff2f7", "#ffd0e2"],
+  heart: ["#fff0f5", "#ffc9dd"],
+  aurora: ["#e6fbf6", "#d6e2ff"],
   night: ["#3a4170", "#1d2140"],
 };
+
+/** 어두운 배경 — 이름표·글자를 밝게 바꾸는 데 씁니다. */
+export const DARK_BACKGROUNDS = ["starlight", "night"] as const;
 
 export const AVATAR_DEFAULT_PARTS: AvatarParts = {
   gender: "girl",
@@ -163,6 +212,8 @@ export const AVATAR_DEFAULT_PARTS: AvatarParts = {
   outfit: "sailor",
   outfitColor: "navy",
   accessory: "none",
+  back: "none",
+  hand: "none",
   background: "sky",
 };
 
@@ -177,7 +228,7 @@ export const GENDER_PRESETS: Record<"girl" | "boy", { hair: string; outfit: stri
 };
 
 /** 남자에게 특히 잘 어울리는 머리 — 꾸미기 안내 문구에 씁니다. */
-export const BOY_HAIR = ["short", "swept"] as const;
+export const BOY_HAIR = ["short", "dandy", "swept", "wolf"] as const;
 
 /** 화면에서 성별을 고를 때 — 성별 + (필요하면) 기본 머리·옷까지 한 번에 */
 export function withGender(parts: AvatarParts, gender: "girl" | "boy"): AvatarParts {
@@ -232,6 +283,75 @@ export function describeAvatarParts(parts: AvatarParts): AvatarPartBadge[] {
   });
 }
 
+/** 🎀 한 번에 입어 보는 특별 세트 — 태린 전용 옷장이 열렸을 때만 쓸 수 있습니다. */
+export interface AvatarOutfitSet {
+  id: string;
+  label: string;
+  emoji: string;
+  /** 이 세트가 바꾸는 칸 — 머리·눈·피부는 그대로 둡니다 */
+  parts: Partial<AvatarParts>;
+}
+
+export const AVATAR_OUTFIT_SETS: AvatarOutfitSet[] = [
+  {
+    id: "princess",
+    label: "공주님",
+    emoji: "👑",
+    parts: {
+      outfit: "princess",
+      outfitColor: "pink",
+      accessory: "tiara",
+      back: "angel",
+      hand: "wand",
+      background: "starlight",
+    },
+  },
+  {
+    id: "idol",
+    label: "아이돌",
+    emoji: "🎤",
+    parts: {
+      outfit: "idol",
+      outfitColor: "lavender",
+      accessory: "star-band",
+      back: "fairy",
+      hand: "none",
+      background: "aurora",
+    },
+  },
+  {
+    id: "magical",
+    label: "마법소녀",
+    emoji: "🌟",
+    parts: {
+      outfit: "magical",
+      outfitColor: "sky",
+      accessory: "cat-ears",
+      back: "fairy",
+      hand: "wand",
+      background: "starlight",
+    },
+  },
+  {
+    id: "hanbok",
+    label: "꽃자수 한복",
+    emoji: "🌸",
+    parts: {
+      outfit: "hanbok",
+      outfitColor: "rose",
+      accessory: "bunny-ears",
+      back: "none",
+      hand: "none",
+      background: "cherry",
+    },
+  },
+];
+
+/** 세트 하나를 지금 아바타에 입혀 봅니다(머리·얼굴은 그대로). */
+export function applyOutfitSet(parts: AvatarParts, set: AvatarOutfitSet): AvatarParts {
+  return { ...parts, ...set.parts };
+}
+
 /** 서버에서 온 값이든 저장된 값이든, 아는 파츠만 남기고 기본값으로 채웁니다. */
 export function sanitizeAvatar(raw: unknown, unlocked = false): AvatarConfig {
   const source =
@@ -240,8 +360,14 @@ export function sanitizeAvatar(raw: unknown, unlocked = false): AvatarConfig {
       : raw;
   const parts: AvatarParts = { ...AVATAR_DEFAULT_PARTS };
   if (source && typeof source === "object") {
+    // 예전 아바타의 `accessory: "wings"` 는 등 뒤 날개 칸으로 옮겨 줍니다.
+    const normalized: Record<string, unknown> = { ...(source as Record<string, unknown>) };
+    if (normalized.accessory === "wings") {
+      normalized.accessory = "none";
+      if (!normalized.back || normalized.back === "none") normalized.back = "angel";
+    }
     for (const slot of AVATAR_SLOTS) {
-      const value = (source as Record<string, unknown>)[slot];
+      const value = normalized[slot];
       if (typeof value !== "string") continue;
       const option = optionsFor(slot).find((item) => item.id === value);
       if (!option) continue;
@@ -249,7 +375,7 @@ export function sanitizeAvatar(raw: unknown, unlocked = false): AvatarConfig {
       parts[slot] = value;
     }
     // 성별 칸이 없던 예전 아바타는 머리 모양으로 읽어 줍니다.
-    const rawGender = (source as Record<string, unknown>).gender;
+    const rawGender = normalized.gender;
     if (typeof rawGender !== "string") parts.gender = guessGender({ hair: parts.hair });
   }
   return { version: 1, parts };
@@ -272,10 +398,25 @@ export function randomAvatar(unlocked = false): AvatarConfig {
   const outfit = pick("outfit") ?? AVATAR_DEFAULT_PARTS.outfit;
   const outfitColor = pick("outfitColor") ?? AVATAR_DEFAULT_PARTS.outfitColor;
   const accessory = pick("accessory", []) ?? "none";
+  const back = pick("back", []) ?? "none";
+  const hand = pick("hand", []) ?? "none";
   const background = pick("background") ?? AVATAR_DEFAULT_PARTS.background;
   return {
     version: 1,
-    parts: { gender, skin, hair, hairColor, eyes, mouth, outfit, outfitColor, accessory, background },
+    parts: {
+      gender,
+      skin,
+      hair,
+      hairColor,
+      eyes,
+      mouth,
+      outfit,
+      outfitColor,
+      accessory,
+      back,
+      hand,
+      background,
+    },
   };
 }
 

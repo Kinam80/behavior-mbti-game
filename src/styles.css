@@ -12237,3 +12237,110 @@ body.is-taerin-world {
   padding: 7px 8px;
   font-size: 11px;
 }
+
+/* ------------------------------------------------------------------ *
+ * 2026-12-10 아바타 작화 업그레이드 — 무대 미리보기 · 특별 세트
+ * ------------------------------------------------------------------ */
+
+/* 카드 배경 장식(별빛·벚꽃·하트·오로라)이 아바타 뒤에 깔립니다 */
+.taerin-av-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.taerin-av-preview.is-dark {
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 18px 34px -28px rgba(30, 24, 60, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.taerin-av-preview.is-dark .taerin-av-name {
+  color: #fff7ee;
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(40, 36, 78, 0.62);
+}
+
+/* 미리보기 아바타를 조금 키우고 바닥에 무대 그림자를 */
+.taerin-av-preview--compact {
+  min-height: 132px;
+  justify-content: flex-end;
+}
+
+.taerin-av-preview--compact .taerin-av-figure {
+  width: 104px;
+  filter: drop-shadow(0 10px 12px rgba(70, 56, 120, 0.22));
+}
+
+.taerin-av-preview--compact::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 34%;
+  z-index: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.4) 100%);
+  pointer-events: none;
+}
+
+.taerin-av-preview.is-dark::before {
+  background: linear-gradient(180deg, rgba(20, 16, 46, 0) 0%, rgba(20, 16, 46, 0.45) 100%);
+}
+
+/* 특별 세트 — 한 번에 입어 보기 */
+.taerin-av-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 2px;
+  border-top: 1px dashed rgba(226, 180, 90, 0.6);
+}
+
+.taerin-av-set-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.taerin-av-set {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 4px 6px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 206, 79, 0.7);
+  background: linear-gradient(180deg, #fffaf0 0%, #fff3d6 100%);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.taerin-av-set:hover {
+  transform: translateY(-2px);
+  border-color: #ffce4f;
+  box-shadow: 0 12px 18px -14px rgba(200, 150, 40, 0.9);
+}
+
+.taerin-av-set em {
+  font-size: 15px;
+  font-style: normal;
+  line-height: 1.1;
+}
+
+.taerin-av-set b {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #7a5210;
+  white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+  .taerin-av-set b {
+    font-size: 9px;
+  }
+
+  .taerin-av-preview--compact .taerin-av-figure {
+    width: 96px;
+  }
+}

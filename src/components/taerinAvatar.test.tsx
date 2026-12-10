@@ -341,7 +341,7 @@ describe("내 아바타 꾸미기", () => {
     // 처음에는 모두의 옷장 상자가 열려 있다
     const common = container.querySelector(".taerin-av-box--common");
     expect(common?.textContent).toContain("모두의 옷장 · 꾸미기 상자");
-    expect(common?.querySelector('.taerin-av-chip[title="한복"]')).toBeNull();
+    expect(common?.querySelector('.taerin-av-chip[title="개량 한복"]')).toBeNull();
     expect(common?.querySelector('.taerin-av-chip[title="왕관"]')).toBeNull();
     expect(common?.querySelector('.taerin-av-chip[title="긴 생머리"]')).not.toBeNull();
 
@@ -349,7 +349,7 @@ describe("내 아바타 꾸미기", () => {
     openTaerinBox();
     const taerin = container.querySelector(".taerin-av-box--taerin");
     expect(taerin?.textContent).toContain("태린 전용 옷장");
-    expect(taerin?.querySelector('.taerin-av-chip[title="한복"]')).not.toBeNull();
+    expect(taerin?.querySelector('.taerin-av-chip[title="개량 한복"]')).not.toBeNull();
     expect(taerin?.querySelector('.taerin-av-chip[title="왕관"]')).not.toBeNull();
     expect(taerin?.textContent).toContain("잠겨 있어요");
     expect(taerin?.querySelector('.taerin-av-chip[title="왕관"]')?.className).toContain("is-locked");

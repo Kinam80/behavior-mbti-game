@@ -3,7 +3,7 @@ import { AVATAR_DEFAULT_PARTS, describeAvatarParts } from "./taerinAvatar";
 
 /** 🧑‍🎨 캐릭터 창에 보여 줄 파츠 목록 */
 describe("캐릭터 창 파츠 목록", () => {
-  it("성별부터 배경까지 열 칸을 사람이 읽는 이름으로 돌려줍니다", () => {
+  it("성별부터 배경까지 모든 칸을 사람이 읽는 이름으로 돌려줍니다", () => {
     const badges = describeAvatarParts(AVATAR_DEFAULT_PARTS);
     expect(badges.map((badge) => badge.slot)).toEqual([
       "gender",
@@ -14,6 +14,8 @@ describe("캐릭터 창 파츠 목록", () => {
       "outfit",
       "outfitColor",
       "accessory",
+      "back",
+      "hand",
       "skin",
       "background",
     ]);

@@ -123,6 +123,8 @@ function avatarLookKey(parts: AvatarParts): string {
     parts.outfit,
     parts.outfitColor,
     parts.accessory,
+    parts.back,
+    parts.hand,
   ].join("|");
 }
 

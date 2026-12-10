@@ -10,6 +10,7 @@ import {
   withGender,
 } from "./taerinAvatar";
 import { buildAvatarFigure } from "./taerinWorldArt";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TaerinAvatarArt } from "../components/TaerinAvatarArt";
 import { WORLD_PLACES, clampWalk, doorStepFor, mapPercent, VILLAGE_FAR_Z, VILLAGE_NEAR_Z } from "./taerinWorldPlaces";
@@ -82,17 +83,31 @@ describe("3D 인형에 아바타가 그대로 입혀진다", () => {
   const outfits = AVATAR_OPTIONS.outfit.map((option) => option.id);
   const accessories = AVATAR_OPTIONS.accessory.map((option) => option.id);
 
-  it("모든 머리·옷·소품 조합이 3D 로 만들어진다 (여자·남자 모두)", () => {
+  it("모든 머리·옷·소품이 3D 로 만들어진다 (여자·남자 모두)", () => {
+    // 파츠를 하나씩 갈아 끼워 본다 — 조합 전체(수천 개)를 다 만들면 느려서 파츠별로 확인합니다.
     for (const gender of ["girl", "boy"] as const) {
       for (const hair of hairs) {
-        for (const outfit of outfits) {
-          for (const accessory of accessories) {
-            const figure = buildAvatarFigure(parts({ gender, hair, outfit, accessory }), false);
-            expect(countMeshes(figure.root)).toBeGreaterThan(8);
-            expect(figure.legs).toHaveLength(2);
-            expect(figure.arms).toHaveLength(2);
-          }
-        }
+        const figure = buildAvatarFigure(parts({ gender, hair }), false);
+        expect(countMeshes(figure.root)).toBeGreaterThan(8);
+        expect(figure.legs).toHaveLength(2);
+        expect(figure.arms).toHaveLength(2);
+      }
+      for (const outfit of outfits) {
+        const figure = buildAvatarFigure(parts({ gender, outfit }), false);
+        expect(countMeshes(figure.root)).toBeGreaterThan(8);
+        expect(figure.legs).toHaveLength(2);
+      }
+      for (const accessory of accessories) {
+        const figure = buildAvatarFigure(parts({ gender, accessory }), false);
+        expect(countMeshes(figure.root)).toBeGreaterThan(8);
+      }
+      for (const back of AVATAR_OPTIONS.back.map((option) => option.id)) {
+        const figure = buildAvatarFigure(parts({ gender, back }), false);
+        expect(countMeshes(figure.root)).toBeGreaterThan(8);
+      }
+      for (const hand of AVATAR_OPTIONS.hand.map((option) => option.id)) {
+        const figure = buildAvatarFigure(parts({ gender, hand }), false);
+        expect(countMeshes(figure.root)).toBeGreaterThan(8);
       }
     }
   });
@@ -170,10 +185,10 @@ describe("남자 아바타 외모 (2026-12-10 피드백)", () => {
 
   it("2D 남자 얼굴 — 분홍 볼터치 없이 굵은 눈썹", () => {
     const boy = renderToStaticMarkup(
-      TaerinAvatarArt({ parts: parts({ gender: "boy" }), decorative: true }),
+      createElement(TaerinAvatarArt, { parts: parts({ gender: "boy" }), decorative: true }),
     );
     const girl = renderToStaticMarkup(
-      TaerinAvatarArt({ parts: parts({ gender: "girl" }), decorative: true }),
+      createElement(TaerinAvatarArt, { parts: parts({ gender: "girl" }), decorative: true }),
     );
     expect(boy).not.toContain("#ff9fb3");
     expect(girl).toContain("#ff9fb3");
@@ -182,21 +197,21 @@ describe("남자 아바타 외모 (2026-12-10 피드백)", () => {
 
   it("2D 남자 후드티 — 맨다리 대신 긴 바지를 그린다", () => {
     const boy = renderToStaticMarkup(
-      TaerinAvatarArt({ parts: parts({ gender: "boy", outfit: "hoodie" }), decorative: true }),
+      createElement(TaerinAvatarArt, { parts: parts({ gender: "boy", outfit: "hoodie" }), decorative: true }),
     );
     expect(boy).toContain("#4b5b7a"); // 청바지
     const girl = renderToStaticMarkup(
-      TaerinAvatarArt({ parts: parts({ gender: "girl", outfit: "hoodie" }), decorative: true }),
+      createElement(TaerinAvatarArt, { parts: parts({ gender: "girl", outfit: "hoodie" }), decorative: true }),
     );
     expect(girl).not.toContain("#4b5b7a");
   });
 
   it("2D 숏컷은 민머리가 아니라 앞머리·옆머리가 있는 모양", () => {
     const short = renderToStaticMarkup(
-      TaerinAvatarArt({ parts: parts({ gender: "boy", hair: "short" }), decorative: true }),
+      createElement(TaerinAvatarArt, { parts: parts({ gender: "boy", hair: "short" }), decorative: true }),
     );
     const swept = renderToStaticMarkup(
-      TaerinAvatarArt({ parts: parts({ gender: "boy", hair: "swept" }), decorative: true }),
+      createElement(TaerinAvatarArt, { parts: parts({ gender: "boy", hair: "swept" }), decorative: true }),
     );
     expect(short).not.toBe(swept);
     expect(short.length).toBeGreaterThan(1500);

@@ -11,11 +11,13 @@
  */
 
 import { useCallback, useMemo, useState } from "react";
-import { TaerinAvatarArt } from "./TaerinAvatarArt";
+import { AvatarBackdrop, TaerinAvatarArt } from "./TaerinAvatarArt";
 import {
   AVATAR_KEY_MIN,
   AVATAR_OPTIONS,
+  AVATAR_OUTFIT_SETS,
   AVATAR_SECTIONS,
+  DARK_BACKGROUNDS,
   AvatarError,
   BACKGROUND_GRADIENTS,
   GENDER_PRESETS,
@@ -23,6 +25,7 @@ import {
   type AvatarOption,
   type AvatarParts,
   type AvatarSlot,
+  applyOutfitSet,
   clearStoredAvatar,
   defaultAvatar,
   deleteAvatarFromServer,
@@ -94,6 +97,7 @@ export function TaerinAvatarScreen() {
   const [busy, setBusy] = useState<"save" | "load" | "unlock" | "delete" | null>(null);
 
   const gradient = BACKGROUND_GRADIENTS[config.parts.background] ?? BACKGROUND_GRADIENTS.sky;
+  const darkStage = (DARK_BACKGROUNDS as readonly string[]).includes(config.parts.background);
   const gender = config.parts.gender === "boy" ? "boy" : "girl";
   const adminBadge = useMemo(() => hasAdminPart(config.parts), [config.parts]);
   const previewName = identity || name.trim() || "나";
@@ -125,6 +129,18 @@ export function TaerinAvatarScreen() {
       storeAvatar(next);
       return next;
     });
+  }, []);
+
+  /** ✨ 특별 세트 — 옷·소품·배경을 한 번에 (머리·얼굴은 그대로) */
+  const applySet = useCallback((setId: string) => {
+    const set = AVATAR_OUTFIT_SETS.find((item) => item.id === setId);
+    if (!set) return;
+    setConfig((current) => {
+      const next: AvatarConfig = { version: 1, parts: applyOutfitSet(current.parts, set) };
+      storeAvatar(next);
+      return next;
+    });
+    setStatus({ tone: "ok", text: `${set.emoji} ${set.label} 세트를 입어 봤어! 마음에 들면 [💾 저장]을 눌러 줘.` });
   }, []);
 
   const handleRandom = useCallback(() => {
@@ -442,11 +458,12 @@ export function TaerinAvatarScreen() {
         {/* 2) 미리보기 + 성별 — 작게 줄여 옷장 바로 위에 */}
         <section className="taerin-av-hero" aria-label="아바타 미리보기와 성별">
           <div
-            className="taerin-av-preview taerin-av-preview--compact"
+            className={`taerin-av-preview taerin-av-preview--compact${darkStage ? " is-dark" : ""}`}
             style={{
               background: `linear-gradient(180deg, ${gradient[0]} 0%, ${gradient[1]} 100%)`,
             }}
           >
+            <AvatarBackdrop background={config.parts.background} className="taerin-av-backdrop" />
             <TaerinAvatarArt parts={config.parts} className="taerin-av-figure" label="내 아바타" />
             <span className="taerin-av-name">
               {previewName}
@@ -546,7 +563,8 @@ export function TaerinAvatarScreen() {
               </h2>
               {unlocked ? (
                 <p className="taerin-av-box-note">
-                  왕관 · 한복 · 날개 · 별머리띠가 열렸어. 골라서 입어 봐!
+                  공주 드레스 · 아이돌 · 마법소녀 · 개량 한복, 보석 티아라 · 고양이 귀 · 날개 · 요술봉이 열렸어!
+                  위의 ✨ 세트를 누르면 한 번에 입혀 볼 수 있어.
                   {adminOwned && !adminKey ? " 이 기기에서는 접속 키를 다시 넣지 않아도 저장돼." : ""}
                 </p>
               ) : (
@@ -569,6 +587,28 @@ export function TaerinAvatarScreen() {
                   </div>
                 </>
               )}
+              {unlocked ? (
+                <div className="taerin-av-sets" aria-label="특별 세트 한 번에 입기">
+                  <div className="taerin-av-row-head">
+                    <span className="taerin-av-row-title">✨ 한 번에 입어 보기</span>
+                    <span className="taerin-av-row-hint">옷·소품·배경이 함께 바뀌어요</span>
+                  </div>
+                  <div className="taerin-av-set-row">
+                    {AVATAR_OUTFIT_SETS.map((set) => (
+                      <button
+                        type="button"
+                        key={set.id}
+                        className="taerin-av-set"
+                        title={`${set.label} 세트`}
+                        onClick={() => applySet(set.id)}
+                      >
+                        <em aria-hidden="true">{set.emoji}</em>
+                        <b>{set.label}</b>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {TAERIN_SECTIONS.map((section) => {
                 const options = AVATAR_OPTIONS[section.slot].filter((option) => option.admin);
                 if (!options.length) return null;
