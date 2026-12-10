@@ -11818,3 +11818,15 @@ body.is-taerin-world {
   white-space: nowrap;
   font-size: 12.5px;
 }
+
+/* 초대 창의 보조 버튼도 눌러 보이게 (유리 위 흰 카드에서 글자만 뜨지 않도록) */
+.taerin-invite-actions .btn--ghost {
+  background: #f3f0fd;
+  border: 1px solid #ded6f7;
+  color: #4b3fa8;
+}
+
+.taerin-invite-actions .btn--ghost:hover,
+.taerin-invite-actions .btn--ghost:focus-visible {
+  background: #eae4fb;
+}
