@@ -258,7 +258,8 @@ function mixLook(from: SkyKey, to: SkyKey, t: number, part: DayPart): SkyLook {
     sun: mixHex(from.sun, to.sun, t),
     sunIntensity: mixNumber(from.sunIntensity, to.sunIntensity, t),
     ambient: mixNumber(from.ambient, to.ambient, t),
-    stars: mixNumber(from.stars, to.stars, t),
+    // 별은 하늘이 어두워진 뒤에야 보이도록 조금 늦게 켭니다(노을에 흰 점이 뜨지 않게).
+    stars: Math.pow(mixNumber(from.stars, to.stars, t), 2.2),
     lamps: mixNumber(from.lamps, to.lamps, t),
     sunDisc: mixNumber(from.sunDisc, to.sunDisc, t),
     moonDisc: mixNumber(from.moonDisc, to.moonDisc, t),
