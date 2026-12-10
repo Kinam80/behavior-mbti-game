@@ -1104,11 +1104,13 @@ export function TaerinWorld3D({
         <div className="taerin-world-bar">
           <button
             type="button"
-            className="taerin-glass-btn"
+            className="taerin-glass-btn is-icon"
             onClick={() => setSheetOpen(true)}
             aria-haspopup="dialog"
+            aria-label="마을 전체 목록"
+            title="마을 전체 목록"
           >
-            <span aria-hidden="true">☰</span> 전체 목록
+            ☰
           </button>
           <button
             type="button"

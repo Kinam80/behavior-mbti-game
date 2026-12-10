@@ -10114,8 +10114,8 @@ body.is-taerin-world {
   top: calc(8px + env(safe-area-inset-top));
   display: flex;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px;
+  gap: 6px;
+  padding: 0 8px;
   pointer-events: none;
 }
 
@@ -12356,6 +12356,48 @@ body.is-taerin-world {
   }
 }
 
+/* 흰 시트 안에서는 어두운 화면용 .btn 이 묻히므로 시트용 밝은 버튼을 씁니다. */
+.taerin-world-sheet .btn {
+  padding: 10px 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #3b3480;
+  background: #ffffff;
+  border: 1px solid #d9ddf0;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.taerin-world-sheet .btn:hover {
+  background: #f4f3ff;
+  border-color: #c5bef5;
+}
+
+.taerin-world-sheet .btn--primary {
+  color: #ffffff;
+  background: linear-gradient(135deg, #9184ff, #6b5cf0);
+  border-color: transparent;
+  box-shadow: 0 12px 24px -18px rgba(107, 92, 240, 0.9);
+}
+
+.taerin-world-sheet .btn--primary:hover {
+  background: linear-gradient(135deg, #a094ff, #7a6bf7);
+}
+
+.taerin-world-sheet .btn--ghost {
+  color: #5b6580;
+  background: #f4f6fb;
+  border-color: #e0e4f0;
+}
+
+.taerin-world-sheet .btn:disabled {
+  color: #9aa2b7;
+  background: #f2f3f8;
+  border-color: #e7e9f2;
+  opacity: 1;
+  cursor: default;
+}
+
 /* ================================================================== *
  * ⭐ 별 지갑 · 📅 출석부 (상단 바 · 시트)
  * ================================================================== */
@@ -13710,5 +13752,31 @@ body.is-taerin-world {
 
   .taerin-shop-grid {
     gap: 7px;
+  }
+}
+
+/* 좁은 화면에서 위쪽 유리 바 두 줄이 한 줄에 다 들어가게 */
+@media (max-width: 390px) {
+  .taerin-world-top {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .taerin-world-bar {
+    gap: 3px;
+    padding: 4px;
+  }
+
+  .taerin-glass-btn {
+    padding: 6px 7px;
+    font-size: 11px;
+  }
+
+  .taerin-glass-btn.is-icon {
+    padding: 6px 7px;
+  }
+
+  .taerin-glass-stars {
+    padding: 5px 7px;
   }
 }
