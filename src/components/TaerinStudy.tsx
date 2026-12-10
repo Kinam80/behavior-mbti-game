@@ -13,6 +13,7 @@ import {
   type StudyState,
 } from "../lib/taerinStudy";
 import { EMPTY_LEAGUE, fetchLeague, type League } from "../lib/taerinBoards";
+import { claimAchievement, claimBuildingStar } from "../lib/taerinEconomy";
 import { LeagueBadges } from "./TaerinBadges";
 import { TaerinLeagueBoard } from "./TaerinLeague";
 
@@ -71,6 +72,13 @@ export function TaerinStudy() {
     void loadBoard();
   }, [loadBoard]);
 
+  /* 📚 독서실에 처음 들어오면 별 1개 — 아바타 이름과 같은 이름으로 연습할 때만 */
+  useEffect(() => {
+    void claimBuildingStar("study", nickname);
+    // 화면에 처음 들어올 때 한 번만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const levels = session?.levels ?? board?.levels ?? [];
   const levelMeta = useMemo(
     () => levels.find((entry) => entry.level === (session?.level ?? 1)) ?? null,
@@ -117,6 +125,12 @@ export function TaerinStudy() {
             const saved = await finishSession(next.session_id, cleanName || recallStudyNickname());
             if (!alive.current) return;
             setFinished(saved);
+            /* 🎯 새 최고 단계를 넘었으면 별 1개(하루 3개까지) */
+            void claimAchievement(
+              "study",
+              { level: saved.max_level },
+              cleanName || recallStudyNickname(),
+            );
           } catch {
             /* 기록 저장에 실패해도 결과는 보여 준다 */
           }

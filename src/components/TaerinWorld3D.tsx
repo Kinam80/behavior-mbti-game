@@ -11,6 +11,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TaerinLeagueBoard } from "./TaerinLeague";
+import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
+import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
 import { TaerinMapBoard } from "./TaerinWorldMap";
 import { COSTUME_LINES, type MulboraCostume } from "./TaerinTown";
@@ -42,6 +44,8 @@ import {
   GATE_TITLE_MAX,
   type GateSign,
 } from "../lib/taerinGateSign";
+import { fetchMailCount, setCachedWallet } from "../lib/taerinEconomy";
+import { useWallet } from "../lib/useWallet";
 import { shareWorld } from "../lib/taerinShare";
 import {
   WALK_SPEED_STEPS,
@@ -115,6 +119,7 @@ function savePosition(position: SavedPosition): void {
 }
 
 const DOCK = [
+  { href: "#/taerin-home", emoji: "🏠", label: "내 집" },
   { href: "#/taerin-lounge", emoji: "🛋️", label: "휴게실" },
   { href: "#/taerin-school", emoji: "🏫", label: "학교" },
   { href: "#/taerin-study", emoji: "📚", label: "독서실" },
@@ -235,6 +240,11 @@ export function TaerinWorld3D({
   townRef.current = town;
 
   const boards = useTaerinBoards();
+  /* ⭐ 별 지갑 · 📮 새 편지 배지 */
+  const walletState = useWallet();
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [leagueOpen, setLeagueOpen] = useState(false);
@@ -372,6 +382,22 @@ export function TaerinWorld3D({
   useEffect(() => {
     if (room.status === "joined") clearPendingRoom();
   }, [room.status]);
+
+  /* 아바타가 있으면 새 편지 수를 한 번 받아 📮 배지에 표시합니다. */
+  useEffect(() => {
+    const identity = walletState.identity;
+    if (!identity || !hasAvatar) return;
+    let alive = true;
+    fetchMailCount(identity)
+      .then((count) => {
+        if (alive) setUnread(count.unread);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasAvatar, walletState.identity?.nickname]);
 
   useEffect(() => {
     if (room.status === "joined") return;
@@ -599,10 +625,24 @@ export function TaerinWorld3D({
     setProfileOpen(false);
     setGateEditOpen(false);
     setInviteOpen(false);
+    setWalletOpen(false);
+    setMailOpen(false);
   }, []);
 
   useEffect(() => {
-    if (!sheetOpen && !leagueOpen && !mapOpen && !profileOpen && !gateEditOpen && !chatOpen && !inviteOpen) return;
+    if (
+      !sheetOpen &&
+      !leagueOpen &&
+      !mapOpen &&
+      !profileOpen &&
+      !gateEditOpen &&
+      !chatOpen &&
+      !inviteOpen &&
+      !walletOpen &&
+      !mailOpen
+    ) {
+      return;
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (chatOpen) setChatOpen(false);
@@ -610,7 +650,18 @@ export function TaerinWorld3D({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOpen, leagueOpen, mapOpen, profileOpen, gateEditOpen, chatOpen, inviteOpen, closeAll]);
+  }, [
+    sheetOpen,
+    leagueOpen,
+    mapOpen,
+    profileOpen,
+    gateEditOpen,
+    chatOpen,
+    inviteOpen,
+    walletOpen,
+    mailOpen,
+    closeAll,
+  ]);
 
   /* ---------------- 지도에서 걷거나 들어가기 ---------------- */
   const walkToPlace = useCallback(
@@ -1068,9 +1119,26 @@ export function TaerinWorld3D({
           >
             👑
           </button>
-          <span className="taerin-glass-chip" aria-live="polite">
-            <span aria-hidden="true">⭐</span> {town.score}
-          </span>
+          <button
+            type="button"
+            className="taerin-glass-btn taerin-glass-stars"
+            onClick={() => setWalletOpen(true)}
+            aria-label={`내 별 ${walletState.wallet?.stars ?? 0}개 · 출석부 열기`}
+            title="내 별 · 출석부"
+          >
+            <span aria-hidden="true">⭐</span>
+            <b>{walletState.wallet?.stars ?? 0}</b>
+          </button>
+          <button
+            type="button"
+            className="taerin-glass-btn is-icon"
+            onClick={() => setMailOpen(true)}
+            aria-label={unread ? `우체통 · 새 편지 ${unread}통` : "우체통"}
+            title="우체통"
+          >
+            📮
+            {unread ? <b className="taerin-glass-count">{unread}</b> : null}
+          </button>
         </div>
       </div>
 
@@ -1460,6 +1528,40 @@ export function TaerinWorld3D({
         </div>
       ) : null}
 
+      {/* ⭐ 별·출석부 · 📮 우체통 */}
+      <TaerinAttendanceSheet
+        open={walletOpen}
+        onClose={() => setWalletOpen(false)}
+        identity={walletState.identity}
+        wallet={walletState.wallet}
+        onWallet={setCachedWallet}
+        onNeedAvatar={() => {
+          setWalletOpen(false);
+          needAvatar();
+        }}
+        onOpenHome={() => {
+          setWalletOpen(false);
+          navigatingRef.current = true;
+          window.location.hash = "#/taerin-home";
+        }}
+      />
+
+      <TaerinMailbox
+        open={mailOpen}
+        onClose={() => {
+          setMailOpen(false);
+          void walletState.refresh();
+        }}
+        identity={walletState.identity}
+        wallet={walletState.wallet}
+        onWallet={setCachedWallet}
+        onUnread={setUnread}
+        onNeedAvatar={() => {
+          setMailOpen(false);
+          needAvatar();
+        }}
+      />
+
       {/* 아바타가 없을 때 — 먼저 만들도록 안내 */}
       {guestPromptOpen ? (
         <div
@@ -1535,7 +1637,7 @@ export function TaerinWorld3D({
                 </p>
                 <div className="taerin-profile-tags">
                   <span className="taerin-profile-tag is-score">
-                    ⭐ {town.score}점
+                    🏅 {town.score}점
                   </span>
                   {myCrowns ? (
                     <span className="taerin-profile-tag is-crown">

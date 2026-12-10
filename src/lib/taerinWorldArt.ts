@@ -1188,6 +1188,79 @@ function buildMzClub(): THREE.Group {
 }
 
 /** 입구 안내판 — 누르면 동네 전체 목록이 열립니다. */
+/**
+ * 🏠 내 집 — 길 위에서 각자 돌아갈 집. 문 앞에 서면 내 방(마이홈)이 열립니다.
+ * 따뜻한 불빛 창문·굴뚝 연기·우편함·화분·현관 매트로 "사는 집"처럼 보이게 했습니다.
+ */
+function buildHome(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  // 몸통 + 박공지붕
+  parts.push(box(3.2, 2.4, 2.8, "#ffe9d2", { y: 1.2 }));
+  parts.push(part(gableRoof(3.62, 3.18, 1.35), "#e98a7a", { y: 2.4 }));
+  parts.push(box(3.4, 0.12, 3.0, "#f6d8bd", { y: 2.36 }));
+
+  // 굴뚝 + 연기
+  parts.push(box(0.42, 0.95, 0.42, "#c98f74", { x: 0.95, y: 3.05, z: -0.55 }));
+  parts.push(box(0.5, 0.12, 0.5, "#b57a60", { x: 0.95, y: 3.55, z: -0.55 }));
+  parts.push(ball(0.17, "#ffffff", { x: 0.95, y: 3.85, z: -0.55 }, 10));
+  parts.push(ball(0.13, "#ffffff", { x: 1.1, y: 4.12, z: -0.62 }, 10));
+  parts.push(ball(0.1, "#ffffff", { x: 0.86, y: 4.34, z: -0.5 }, 10));
+
+  // 문 + 차양 + 현관 매트 + 계단
+  parts.push(box(0.78, 1.3, 0.12, "#a9714b", { x: -0.05, y: 0.65, z: 1.42 }));
+  parts.push(box(0.92, 0.1, 0.14, "#8a5a3c", { x: -0.05, y: 1.32, z: 1.43 }));
+  parts.push(box(0.1, 0.1, 0.06, "#ffd166", { x: 0.26, y: 0.7, z: 1.49 }));
+  parts.push(box(1.15, 0.12, 0.62, "#d98f7f", { x: -0.05, y: 1.62, z: 1.68, rx: -0.25 }));
+  parts.push(box(1.05, 0.08, 0.5, "#cbb49a", { x: -0.05, y: 0.04, z: 1.62 }));
+  parts.push(box(1.35, 0.1, 0.7, "#e7c9a8", { x: -0.05, y: 0.09, z: 1.9 }));
+
+  // 불 켜진 창문 두 개 + 커튼
+  for (const x of [-1.05, 1.02]) {
+    parts.push(box(0.62, 0.62, 0.08, "#ffffff", { x, y: 1.55, z: 1.42 }));
+    glow.push(box(0.5, 0.5, 0.09, "#ffe6a3", { x, y: 1.55, z: 1.43 }));
+    parts.push(box(0.06, 0.5, 0.1, "#ffffff", { x, y: 1.55, z: 1.44 }));
+    parts.push(box(0.5, 0.06, 0.1, "#ffffff", { x, y: 1.55, z: 1.44 }));
+    parts.push(box(0.78, 0.1, 0.2, "#f6e2c8", { x, y: 1.18, z: 1.44 }));
+  }
+
+  // 문 위 별 현판
+  parts.push(box(1.5, 0.34, 0.08, "#fff6e8", { x: -0.05, y: 2.02, z: 1.45 }));
+  parts.push(box(1.56, 0.06, 0.1, "#d98f7f", { x: -0.05, y: 2.2, z: 1.45 }));
+  for (let index = 0; index < 5; index += 1) {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / 5;
+    parts.push(
+      ball(0.055, "#ffcf5c", {
+        x: -0.05 + Math.cos(angle) * 0.09,
+        y: 2.02 + Math.sin(angle) * 0.09,
+        z: 1.5,
+      }, 6),
+    );
+  }
+
+  // 우편함 · 화분 · 화단
+  parts.push(box(0.1, 0.42, 0.1, "#8a6a52", { x: -1.45, y: 0.21, z: 1.55 }));
+  parts.push(box(0.3, 0.24, 0.4, "#7fb6d9", { x: -1.45, y: 0.52, z: 1.55 }));
+  parts.push(cyl(0.16, 0.12, 0.26, "#d98f6a", { x: 1.42, y: 0.13, z: 1.55 }, 8));
+  parts.push(ball(0.19, "#7fbf8a", { x: 1.42, y: 0.36, z: 1.55 }, 8));
+  parts.push(ball(0.07, "#ffb3c8", { x: 1.36, y: 0.46, z: 1.58 }, 6));
+  for (let index = 0; index < 5; index += 1) {
+    parts.push(
+      ball(0.13, index % 2 === 0 ? "#8fd6c4" : "#a8d98a", {
+        x: -1.5 + index * 0.16,
+        y: 0.16,
+        z: -1.5,
+      }, 7),
+    );
+  }
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
 export function buildSignpost(): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
@@ -1276,6 +1349,10 @@ export function buildPlace(
     case "hill":
       group = buildHill();
       anchorY = 3.4;
+      break;
+    case "home":
+      group = buildHome();
+      anchorY = 4.4;
       break;
     default:
       group = buildConstruction();

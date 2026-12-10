@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { claimAchievement, claimBuildingStar } from "../lib/taerinEconomy";
 import {
   RoomError,
   colorOf,
@@ -76,6 +77,12 @@ export function ColorSpeedRoom({ seat, onExit, onSeatChange }: ColorSpeedRoomPro
     }
   }, [apply, onExit]);
 
+  /* 🛋️ 휴게실에 처음 들어오면 별 1개 */
+  useEffect(() => {
+    void claimBuildingStar("lounge");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     alive.current = true;
     const timer = window.setInterval(() => {
@@ -146,6 +153,21 @@ export function ColorSpeedRoom({ seat, onExit, onSeatChange }: ColorSpeedRoomPro
 
   const me = state.you;
   const isHost = Boolean(me?.is_host);
+
+  /* 🎯 1등으로 이기면 별 1개 — 끝난 판마다 한 번만 확인합니다. */
+  const scoredResult = useRef<string>("");
+  useEffect(() => {
+    if (state.status !== "finished" || !state.result) return;
+    const key = state.result.ranking.map((entry) => `${entry.id}-${entry.score}`).join(",");
+    if (scoredResult.current === key) return;
+    scoredResult.current = key;
+    const mine = state.result.ranking.find((entry) => entry.id === me?.id);
+    if (mine?.rank === 1) {
+      void claimAchievement("game", { score: 1 }, mine.nickname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status, state.result]);
+
   const pickedThisRound = pickedRound === state.round;
   const roundResult = state.round_result;
 

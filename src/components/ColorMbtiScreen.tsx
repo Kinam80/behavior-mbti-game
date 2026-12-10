@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { claimBuildingStar } from "../lib/taerinEconomy";
 import {
   COLOR_RESULT_NOTE,
   buildColorCode,
@@ -38,6 +39,11 @@ export function ColorMbtiScreen() {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
+  }, []);
+
+  /* 🎨 색깔 마을에 처음 들어오면 별 1개 */
+  useEffect(() => {
+    void claimBuildingStar("color");
   }, []);
 
   // 라운드가 바뀌면 위에서부터 보이게 합니다.

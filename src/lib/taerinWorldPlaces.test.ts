@@ -111,8 +111,11 @@ describe("태린이 3D 마을 배치", () => {
     const avatarFoot = placeFootprint(avatar)!;
     expect(avatarFoot.z1).toBeGreaterThan(ROAD_NEAR_EDGE);
     expect(placeById("sign")!.z).toBeGreaterThan(ROAD_KEEP_OUT.near);
+    // 내 집도 입구 쪽 인도에 서 있습니다(아바타 공방 맞은편).
+    const homeFoot = placeFootprint(placeById("home")!)!;
+    expect(homeFoot.z1).toBeGreaterThan(ROAD_NEAR_EDGE);
     for (const place of WORLD_PLACES) {
-      if (place.id === "avatar" || place.id === "sign") continue;
+      if (place.id === "avatar" || place.id === "sign" || place.id === "home") continue;
       const footprint = placeFootprint(place);
       if (!footprint) continue;
       expect({ id: place.id, beyond: footprint.z2 < ROAD_KEEP_OUT.far }).toEqual({
@@ -124,7 +127,8 @@ describe("태린이 3D 마을 배치", () => {
     const rows = new Map<number, string[]>();
     for (const place of WORLD_PLACES) {
       if (!place.side) continue;
-      if (place.id === "avatar" || place.id === "sign") continue;
+      // 내 집은 입구 쪽에서 아바타 공방과 마주 봅니다 — 짝을 그대로 확인합니다.
+      if (place.id === "sign") continue;
       rows.set(place.z, [...(rows.get(place.z) ?? []), place.side]);
     }
     for (const [, sides] of rows) {

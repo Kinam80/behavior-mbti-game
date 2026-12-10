@@ -10182,7 +10182,7 @@ body.is-taerin-world {
   height: var(--tw-dock-h);
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 2px;
   padding: 4px 5px;
   border-radius: 20px;
@@ -12353,5 +12353,1362 @@ body.is-taerin-world {
 
   .taerin-av-preview--compact .taerin-av-figure {
     width: 96px;
+  }
+}
+
+/* ================================================================== *
+ * ⭐ 별 지갑 · 📅 출석부 (상단 바 · 시트)
+ * ================================================================== */
+.taerin-glass-btn.is-icon {
+  position: relative;
+}
+
+.taerin-glass-stars {
+  gap: 4px;
+  padding: 5px 10px;
+  color: #7a5a24;
+  background: rgba(255, 238, 197, 0.95);
+  border: 1px solid rgba(226, 190, 120, 0.7);
+}
+
+.taerin-glass-stars b {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.taerin-wallet-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fff6dc 0%, #ffe6bf 100%);
+  border: 1px solid #f0d49a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.taerin-wallet-stars {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  color: #7a5a24;
+}
+
+.taerin-wallet-stars span {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.taerin-wallet-stars strong {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.taerin-wallet-stars em {
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.taerin-wallet-hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8a6a2f;
+  text-align: right;
+}
+
+.taerin-wallet-lede {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #55607c;
+}
+
+.taerin-wallet-calendar {
+  margin-top: 12px;
+  padding: 10px 10px 12px;
+  border-radius: 16px;
+  background: #f7f8fc;
+  border: 1px solid #e3e7f2;
+}
+
+.taerin-wallet-calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #3c4664;
+}
+
+.taerin-wallet-calendar-head span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7b849e;
+}
+
+.taerin-wallet-weekdays,
+.taerin-wallet-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.taerin-wallet-weekdays span {
+  padding-bottom: 2px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #98a0b6;
+  text-align: center;
+}
+
+.taerin-wallet-weekdays span:first-child {
+  color: #d77a7a;
+}
+
+.taerin-wallet-weekdays span:last-child {
+  color: #6c8ed0;
+}
+
+.taerin-wallet-day {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #59637f;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid transparent;
+}
+
+.taerin-wallet-day.is-on {
+  font-size: 13px;
+  background: #fff2cd;
+  border-color: #f0cf8a;
+}
+
+.taerin-wallet-day.is-today {
+  border-color: #8b7cff;
+  box-shadow: 0 0 0 2px rgba(139, 124, 255, 0.18);
+}
+
+.taerin-wallet-day.is-future {
+  color: #b9c0d2;
+  background: transparent;
+}
+
+.taerin-wallet-day.is-empty {
+  background: transparent;
+  border-color: transparent;
+}
+
+.taerin-wallet-bonus {
+  margin: 10px 0 0;
+  padding: 8px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7a5a24;
+  border-radius: 12px;
+  background: #fff8e4;
+  border: 1px dashed #ecd39a;
+}
+
+.taerin-wallet-attend {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.taerin-wallet-attend.is-done {
+  color: #2f7a5a;
+  background: #e6f7ef;
+  border-color: #b7e3cd;
+  box-shadow: none;
+}
+
+.taerin-wallet-notice {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #3f7a5c;
+  text-align: center;
+}
+
+.taerin-wallet-section {
+  margin-top: 14px;
+}
+
+.taerin-wallet-section h3 {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #3c4664;
+}
+
+.taerin-wallet-section h3 small {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #8b7cff;
+}
+
+.taerin-wallet-section p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #66708a;
+}
+
+.taerin-wallet-buildings {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-wallet-buildings li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  font-size: 11px;
+  border-radius: 12px;
+  background: #f6f7fb;
+  border: 1px solid #e5e8f1;
+  color: #6b748d;
+}
+
+.taerin-wallet-buildings li b {
+  font-weight: 800;
+  color: #3c4664;
+}
+
+.taerin-wallet-buildings li em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 10px;
+  color: #a3aabd;
+}
+
+.taerin-wallet-buildings li.is-done {
+  background: #fff8e4;
+  border-color: #f0dcae;
+}
+
+.taerin-wallet-buildings li.is-done em {
+  color: #b08427;
+}
+
+.taerin-wallet-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.taerin-wallet-actions .btn {
+  flex: 1;
+}
+
+.taerin-wallet-empty {
+  padding: 16px 4px 6px;
+  text-align: center;
+}
+
+.taerin-wallet-empty p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #5b6580;
+}
+
+/* ================================================================== *
+ * 📮 우체통
+ * ================================================================== */
+.taerin-mail-tabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.taerin-mail-tabs button {
+  flex: 1;
+  padding: 9px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #5b6580;
+  border-radius: 12px;
+  background: #f2f4fa;
+  border: 1px solid #e4e8f2;
+  cursor: pointer;
+}
+
+.taerin-mail-tabs button.is-on {
+  color: #3b3480;
+  background: #ece9ff;
+  border-color: #cfc8ff;
+}
+
+.taerin-mail-notice {
+  margin: 10px 0 0;
+  padding: 8px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #3f7a5c;
+  border-radius: 12px;
+  background: #eaf8f1;
+}
+
+.taerin-mail-error {
+  margin: 10px 0 0;
+  padding: 8px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #a54b4b;
+  border-radius: 12px;
+  background: #fdeeee;
+}
+
+.taerin-mail-empty {
+  padding: 22px 8px;
+  font-size: 12.5px;
+  color: #6b748d;
+  text-align: center;
+}
+
+.taerin-mail-empty p {
+  margin: 0 0 6px;
+}
+
+.taerin-mail-empty .btn {
+  margin-top: 10px;
+}
+
+.taerin-mail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-mail-letter {
+  border-radius: 14px;
+  background: #f7f8fc;
+  border: 1px solid #e4e8f2;
+  overflow: hidden;
+}
+
+.taerin-mail-letter.is-new {
+  background: #fffbee;
+  border-color: #f0dcae;
+}
+
+.taerin-mail-letter-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.taerin-mail-from {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #8b7cff;
+}
+
+.taerin-mail-letter-head b {
+  grid-column: 1;
+  font-size: 13px;
+  font-weight: 800;
+  color: #2b3350;
+}
+
+.taerin-mail-letter-head em {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+  font-size: 9.5px;
+  font-style: normal;
+  color: #9aa2b7;
+  white-space: nowrap;
+}
+
+.taerin-mail-gift-chip {
+  grid-column: 1 / -1;
+  margin-top: 3px;
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #8a6a2f;
+  border-radius: 999px;
+  background: #fff3d4;
+  justify-self: start;
+}
+
+.taerin-mail-letter-body {
+  padding: 0 12px 12px;
+}
+
+.taerin-mail-letter-body p {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #4a546e;
+  white-space: pre-wrap;
+}
+
+.taerin-mail-write {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.taerin-mail-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  font-size: 11px;
+  font-weight: 800;
+  color: #5b6580;
+}
+
+.taerin-mail-field input,
+.taerin-mail-field textarea,
+.taerin-mail-field select {
+  width: 100%;
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: 13px;
+  color: #2b3350;
+  background: #f7f8fc;
+  border: 1px solid #dfe3ee;
+  border-radius: 12px;
+  outline: none;
+}
+
+.taerin-mail-field textarea {
+  resize: vertical;
+  min-height: 84px;
+  line-height: 1.55;
+}
+
+.taerin-mail-field input:focus,
+.taerin-mail-field textarea:focus,
+.taerin-mail-field select:focus {
+  border-color: #b3aaff;
+  box-shadow: 0 0 0 3px rgba(139, 124, 255, 0.14);
+}
+
+.taerin-mail-count {
+  align-self: flex-end;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: #a3aabd;
+}
+
+.taerin-mail-hint {
+  margin: 0;
+  font-size: 11px;
+  color: #8b93a8;
+}
+
+.taerin-mail-send {
+  margin-top: 2px;
+}
+
+/* ================================================================== *
+ * 🛒 별 상점
+ * ================================================================== */
+.taerin-shop-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.taerin-shop-stars {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #7a5a24;
+  border-radius: 999px;
+  background: #fff3d4;
+  border: 1px solid #f0d49a;
+}
+
+.taerin-shop-stars b {
+  font-size: 16px;
+}
+
+.taerin-shop-home {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8b93a8;
+}
+
+.taerin-shop-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 10px -16px 0;
+  padding: 0 16px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.taerin-shop-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.taerin-shop-tabs button {
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #5b6580;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: #f2f4fa;
+  border: 1px solid #e4e8f2;
+  cursor: pointer;
+}
+
+.taerin-shop-tabs button.is-on {
+  color: #3b3480;
+  background: #ece9ff;
+  border-color: #cfc8ff;
+}
+
+.taerin-shop-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6b748d;
+}
+
+.taerin-shop-notice {
+  margin: 8px 0 0;
+  padding: 8px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #8a6a2f;
+  border-radius: 12px;
+  background: #fff8e4;
+}
+
+.taerin-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-shop-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 12px 8px 10px;
+  text-align: center;
+  border-radius: 16px;
+  background: #f8f9fd;
+  border: 1px solid #e6e9f3;
+}
+
+.taerin-shop-item.is-owned {
+  background: #f2fbf7;
+  border-color: #cbeadc;
+}
+
+.taerin-shop-emoji {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.taerin-shop-item b {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2b3350;
+}
+
+.taerin-shop-item em {
+  min-height: 26px;
+  font-size: 9.5px;
+  font-style: normal;
+  line-height: 1.35;
+  color: #8b93a8;
+}
+
+.taerin-shop-price {
+  font-size: 11px;
+  font-weight: 900;
+  color: #b08427;
+}
+
+.taerin-shop-buy {
+  width: 100%;
+  margin-top: 2px;
+  padding: 7px 8px;
+  font-size: 11px;
+  border-radius: 10px;
+}
+
+/* ================================================================== *
+ * ⭐ 축하 팝업
+ * ================================================================== */
+.taerin-star-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(14px + env(safe-area-inset-top));
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(88vw, 360px);
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fffdf6 0%, #fff2cf 100%);
+  border: 1px solid #f0d49a;
+  box-shadow: 0 18px 36px -20px rgba(120, 80, 20, 0.7);
+  animation: taerinStarPop 0.32s cubic-bezier(0.22, 1.2, 0.4, 1) both;
+}
+
+.taerin-star-toast-emoji {
+  font-size: 24px;
+  line-height: 1;
+  animation: taerinStarSpin 1.1s ease-in-out infinite alternate;
+}
+
+.taerin-star-toast-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.taerin-star-toast-text b {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #6d4f1c;
+}
+
+.taerin-star-toast-text em {
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: #9a7b3d;
+}
+
+@keyframes taerinStarPop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes taerinStarSpin {
+  from {
+    transform: rotate(-12deg) scale(0.96);
+  }
+  to {
+    transform: rotate(12deg) scale(1.08);
+  }
+}
+
+/* ================================================================== *
+ * 🏠 마이홈 — 내 집 꾸미기
+ * ================================================================== */
+.taerin-home-page {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 6px 12px calc(30px + env(safe-area-inset-bottom));
+  color: var(--text);
+}
+
+.taerin-home-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+
+.taerin-home-top h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #f2f4fb;
+}
+
+.taerin-home-back {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #cfd6ea;
+  text-decoration: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.taerin-home-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.taerin-home-star {
+  position: relative;
+  padding: 6px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7a5a24;
+  border-radius: 999px;
+  background: #ffeed1;
+  border: 1px solid #e8c98d;
+  cursor: pointer;
+}
+
+.taerin-home-star b {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.taerin-home-mail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.taerin-home-mail b {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 15px;
+  color: #fff;
+  text-align: center;
+  border-radius: 999px;
+  background: #ff5d73;
+}
+
+.taerin-home-visit {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e9dff6;
+  border-radius: 14px;
+  background: rgba(139, 124, 255, 0.18);
+  border: 1px solid rgba(139, 124, 255, 0.35);
+}
+
+.taerin-home-visit button {
+  margin-left: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ded8ff;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  cursor: pointer;
+}
+
+.taerin-home-empty {
+  margin-top: 24px;
+  padding: 22px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #c9d0e4;
+  text-align: center;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.taerin-home-empty .btn {
+  margin-top: 10px;
+}
+
+/* ---------- 방 ---------- */
+.taerin-home-stage {
+  position: relative;
+  margin-top: 12px;
+  aspect-ratio: 1 / 1.02;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 24px 44px -30px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: #f6e6cf;
+}
+
+.taerin-home-wall {
+  position: absolute;
+  inset: 0 0 50% 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.taerin-home-wall::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0));
+}
+
+.taerin-home-window {
+  position: absolute;
+  left: 8%;
+  top: 18%;
+  display: grid;
+  place-items: center;
+  width: 30%;
+  aspect-ratio: 1 / 1;
+  font-size: 26px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #cfe8ff 0%, #a9d2f6 100%);
+  border: 5px solid #fffaf0;
+  box-shadow: 0 10px 18px -14px rgba(40, 60, 90, 0.8), inset 0 0 24px rgba(255, 255, 255, 0.6);
+}
+
+.taerin-home-window::before,
+.taerin-home-window::after {
+  content: "";
+  position: absolute;
+  background: #fffaf0;
+}
+
+.taerin-home-window::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  transform: translateX(-50%);
+}
+
+.taerin-home-window::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 4px;
+  transform: translateY(-50%);
+}
+
+.taerin-home-window span {
+  position: relative;
+  z-index: 1;
+}
+
+.taerin-home-garland {
+  position: absolute;
+  top: 6%;
+  left: 4%;
+  right: 4%;
+  height: 12px;
+  background-image: radial-gradient(circle, #ffe08a 0 3px, transparent 3.5px);
+  background-size: 22px 12px;
+  background-repeat: repeat-x;
+  opacity: 0.85;
+}
+
+.taerin-home-nameplate {
+  position: absolute;
+  right: 7%;
+  top: 14%;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #6b4b2a;
+  border-radius: 10px;
+  background: #fff8ea;
+  border: 2px solid #e0bd8f;
+  box-shadow: 0 6px 12px -10px rgba(80, 50, 20, 0.8);
+}
+
+.taerin-home-grid {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 47%;
+  bottom: 4%;
+  z-index: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.taerin-home-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px dashed rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.taerin-home-slot.is-target {
+  background: rgba(255, 255, 255, 0.32);
+  border-color: #8b7cff;
+  animation: taerinHomeTarget 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes taerinHomeTarget {
+  from {
+    box-shadow: 0 0 0 0 rgba(139, 124, 255, 0);
+  }
+  to {
+    box-shadow: 0 0 0 3px rgba(139, 124, 255, 0.25);
+  }
+}
+
+.taerin-home-slot.is-filled {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 14px -12px rgba(60, 40, 20, 0.9);
+}
+
+.taerin-home-slot.is-filled.is-picked {
+  background: #fff3d4;
+  box-shadow: 0 0 0 3px rgba(255, 207, 92, 0.55);
+}
+
+.taerin-home-slot.is-playing {
+  box-shadow: 0 0 0 3px rgba(139, 124, 255, 0.4);
+}
+
+.taerin-home-furniture {
+  font-size: 20px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 2px rgba(60, 40, 20, 0.18));
+}
+
+.taerin-home-slot.is-wide .taerin-home-furniture {
+  font-size: 26px;
+}
+
+.taerin-home-slot.is-large .taerin-home-furniture {
+  font-size: 23px;
+}
+
+.taerin-home-slot.is-small .taerin-home-furniture {
+  font-size: 17px;
+}
+
+.taerin-home-slot em {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 7.5px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #6b5a45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-home-avatar {
+  position: absolute;
+  left: 50%;
+  bottom: -1%;
+  z-index: 3;
+  width: 34%;
+  max-width: 132px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  filter: drop-shadow(0 12px 14px rgba(60, 40, 20, 0.24));
+}
+
+.taerin-home-avatar-art {
+  width: 100%;
+  height: auto;
+}
+
+.taerin-home-carry {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  z-index: 4;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #4a3a7a;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #cfc8ff;
+  transform: translateX(-50%);
+}
+
+.taerin-home-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #d9deee;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.taerin-home-now > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-home-play,
+.taerin-home-shop-btn {
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ded8ff;
+  border-radius: 999px;
+  background: rgba(139, 124, 255, 0.24);
+  border: 1px solid rgba(139, 124, 255, 0.45);
+  cursor: pointer;
+}
+
+.taerin-home-shop-btn {
+  color: #ffe6b3;
+  background: rgba(255, 207, 92, 0.16);
+  border-color: rgba(255, 207, 92, 0.4);
+}
+
+.taerin-home-picked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ece9ff;
+  border-radius: 14px;
+  background: rgba(139, 124, 255, 0.16);
+  border: 1px solid rgba(139, 124, 255, 0.32);
+}
+
+.taerin-home-picked > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-home-picked .btn {
+  padding: 5px 9px;
+  font-size: 10.5px;
+  color: #ded8ff;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.taerin-home-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 10px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.taerin-home-tabs button {
+  padding: 7px 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #b9c1d8;
+  border-radius: 12px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.taerin-home-tabs button.is-on {
+  color: #2b3350;
+  background: #f3f1ff;
+}
+
+.taerin-home-drawer {
+  margin-top: 8px;
+}
+
+.taerin-home-items {
+  display: flex;
+  gap: 6px;
+  margin: 0 -12px;
+  padding: 2px 12px 4px;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.taerin-home-items::-webkit-scrollbar {
+  display: none;
+}
+
+.taerin-home-items li {
+  flex: 0 0 auto;
+}
+
+.taerin-home-items button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 76px;
+  padding: 8px 6px;
+  font-size: 11px;
+  color: #cbd2e6;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+
+.taerin-home-items button > span {
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.taerin-home-items button b {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-home-items button em {
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: #8f98b0;
+}
+
+.taerin-home-items button.is-on {
+  color: #2b3350;
+  background: #f3f1ff;
+  border-color: #cfc8ff;
+}
+
+.taerin-home-items button.is-on em {
+  color: #6b5fbf;
+}
+
+.taerin-home-items button.is-placed em {
+  color: #d8b06a;
+}
+
+.taerin-home-items button.is-playing {
+  box-shadow: 0 0 0 2px rgba(139, 124, 255, 0.4);
+}
+
+.taerin-home-items button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.taerin-home-hint,
+.taerin-home-save {
+  margin: 6px 2px 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8f98b0;
+}
+
+.taerin-home-error {
+  margin: 6px 2px 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ff9fab;
+}
+
+/* ---------- 벽지 ---------- */
+.taerin-home-stage[data-wallpaper="wall-cream"] .taerin-home-wall {
+  background: linear-gradient(180deg, #fdf1de 0%, #f7e4c9 100%);
+}
+
+.taerin-home-stage[data-wallpaper="wall-cream"] .taerin-home-wall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(214, 176, 130, 0.22) 0 2px,
+    rgba(255, 255, 255, 0) 2px 34px
+  );
+}
+
+.taerin-home-stage[data-wallpaper="wall-starlight"] .taerin-home-wall {
+  background: radial-gradient(120% 90% at 50% 0%, #3b4a86 0%, #222b57 60%, #151b3a 100%);
+}
+
+.taerin-home-stage[data-wallpaper="wall-starlight"] .taerin-home-wall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, #fff6c9 0 1.4px, transparent 2px),
+    radial-gradient(circle, #bcd4ff 0 1.2px, transparent 1.8px);
+  background-size: 46px 46px, 68px 68px;
+  background-position: 0 0, 18px 22px;
+  opacity: 0.85;
+}
+
+.taerin-home-stage[data-wallpaper="wall-starlight"] .taerin-home-nameplate {
+  color: #f4ecd6;
+  background: rgba(24, 30, 60, 0.7);
+  border-color: rgba(255, 240, 200, 0.4);
+}
+
+.taerin-home-stage[data-wallpaper="wall-cherry"] .taerin-home-wall {
+  background: linear-gradient(180deg, #fff2f6 0%, #ffe0ea 100%);
+}
+
+.taerin-home-stage[data-wallpaper="wall-cherry"] .taerin-home-wall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, #ffc3d6 0 3px, transparent 3.4px),
+    radial-gradient(circle, #ffe1ec 0 4px, transparent 4.4px);
+  background-size: 58px 58px, 86px 86px;
+  background-position: 0 0, 24px 30px;
+  opacity: 0.9;
+}
+
+.taerin-home-stage[data-wallpaper="wall-night"] .taerin-home-wall {
+  background: radial-gradient(120% 100% at 20% 0%, #43306b 0%, #1f2148 55%, #10122b 100%);
+}
+
+.taerin-home-stage[data-wallpaper="wall-night"] .taerin-home-wall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(ellipse at 70% 40%, rgba(190, 160, 255, 0.45) 0%, transparent 60%),
+    radial-gradient(circle, #ffffff 0 1px, transparent 1.5px);
+  background-size: 100% 100%, 52px 52px;
+  opacity: 0.8;
+}
+
+.taerin-home-stage[data-wallpaper="wall-night"] .taerin-home-nameplate {
+  color: #f1e9ff;
+  background: rgba(20, 20, 44, 0.72);
+  border-color: rgba(200, 180, 255, 0.4);
+}
+
+/* ---------- 바닥 ---------- */
+.taerin-home-stage::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: 0;
+  z-index: 0;
+  background: #c99a6b;
+}
+
+.taerin-home-stage[data-floor="floor-wood"]::after {
+  background: repeating-linear-gradient(
+      90deg,
+      #c99a6b 0 44px,
+      #bd8d5e 44px 46px
+    ),
+    linear-gradient(180deg, #d9ac7c 0%, #c1925f 100%);
+  background-blend-mode: multiply;
+}
+
+.taerin-home-stage[data-floor="floor-mint"]::after {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.5) 2px, transparent 2px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.5) 2px, transparent 2px);
+  background-size: 38px 38px, 38px 38px;
+  background-color: #bfe9dc;
+}
+
+.taerin-home-stage[data-floor="floor-cloud"]::after {
+  background: radial-gradient(circle at 20% 30%, #ffffff 0 24px, transparent 26px),
+    radial-gradient(circle at 62% 62%, #ffffff 0 30px, transparent 32px),
+    radial-gradient(circle at 86% 24%, #f4f7ff 0 22px, transparent 24px), #e8eefb;
+}
+
+@media (max-width: 390px) {
+  .taerin-home-top h1 {
+    font-size: 15.5px;
+  }
+
+  .taerin-home-stage {
+    aspect-ratio: 1 / 1.08;
+  }
+
+  .taerin-home-slot em {
+    display: none;
+  }
+
+  .taerin-home-items button {
+    width: 70px;
+  }
+
+  .taerin-home-window {
+    width: 28%;
+    font-size: 22px;
+  }
+
+  .taerin-shop-grid {
+    gap: 7px;
   }
 }

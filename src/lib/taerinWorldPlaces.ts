@@ -232,6 +232,19 @@ export const WORLD_PLACES: WorldPlace[] = [
     blocker: { ox: -0.24, oz: 0, hw: 1.65, hd: 2.35 },
   },
   {
+    id: "home",
+    name: "내 집",
+    emoji: "🏠",
+    desc: "내 방을 꾸미고 음악을 틀어요",
+    side: "left",
+    // 입구 쪽 인도 — 마을에 들어서면 바로 왼쪽에 내 집이 있습니다(아바타 공방 맞은편).
+    x: -11.5,
+    z: 18.2,
+    labelY: 4.5,
+    action: { kind: "route", route: "#/taerin-home" },
+    blocker: { ox: -0.1, oz: 0, hw: 2.0, hd: 2.15 },
+  },
+  {
     id: "hill",
     name: "서술형 언덕",
     emoji: "🏔️",
@@ -340,7 +353,7 @@ export const ZONE_GROUPS: ZoneGroup[] = [
   {
     title: "🌈 태린이 놀이터",
     note: "색깔·시험·연습·꾸미기",
-    ids: ["color", "lounge", "school", "study", "avatar"],
+    ids: ["color", "lounge", "school", "study", "avatar", "home"],
   },
   {
     title: "🚧 짓는 중",

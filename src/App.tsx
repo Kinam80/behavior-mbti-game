@@ -9,6 +9,8 @@ import { ModeGameScreen } from "./components/ModeGameScreen";
 import { ModeResultScreen } from "./components/ModeResultScreen";
 import { SurvivalFlow } from "./components/SurvivalFlow";
 import { TaerinAvatarScreen } from "./components/TaerinAvatar";
+import { TaerinHome } from "./components/TaerinHome";
+import { TaerinStarToast } from "./components/TaerinStarToast";
 import { TaerinLounge } from "./components/TaerinLounge";
 import { TaerinSchool } from "./components/TaerinSchool";
 import { TaerinStudy } from "./components/TaerinStudy";
@@ -243,6 +245,9 @@ export default function App() {
     /** 📚 독서실 — 1인용 계단식 난이도 연습 */
     if (route === "taerin-study") return <TaerinStudy />;
 
+    /** 🏠 마이홈 — 내 집 꾸미기 · BGM · 별 상점 */
+    if (route === "taerin-home") return <TaerinHome />;
+
     /** 🗺️ 첫 화면 · 태린이 마을 — 퀴즈·서바이벌 중이 아니면 3D 마을이 펼쳐집니다.
      *  (WebGL 을 못 쓰는 기기에서는 기존 2D 지도/카드 목록으로 조용히 내려갑니다) */
     if ((route === "home" || route === "taerin") && !survivalOpen && !session && !modeSession) {
@@ -353,6 +358,8 @@ export default function App() {
 
   return (
     <div className="site">
+      {/* ⭐ 어느 화면에서든 별·선물을 얻으면 같은 축하 팝업이 뜹니다 */}
+      <TaerinStarToast />
       <SiteHeader route={route} />
       <div className="site-main">{renderContent()}</div>
       <SiteFooter />

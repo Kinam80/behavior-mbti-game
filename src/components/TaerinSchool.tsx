@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { claimAchievement, claimBuildingStar } from "../lib/taerinEconomy";
 import {
   RoomError,
   createRoom,
@@ -282,6 +283,12 @@ function SchoolRoom({ seat, onExit, onSeatChange }: SchoolRoomProps) {
   const school = state.school;
   const me = state.you;
   const isHost = Boolean(me?.is_host);
+
+  /* 🏫 학교에 처음 들어오면 별 1개 — 아바타와 같은 이름일 때만 */
+  useEffect(() => {
+    void claimBuildingStar("school");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const myChoice = me?.choice ?? null;
   /** 이번 문항에 이미 눌렀는지 — 서버 응답을 기다리는 동안 또 눌리지 않게 */
   const sentThisRound = chosenRound === state.round;
@@ -338,6 +345,20 @@ function SchoolRoom({ seat, onExit, onSeatChange }: SchoolRoomProps) {
   );
 
   const ranking = state.result?.ranking ?? [];
+
+  /* 🎯 12문제 만점이면 별 1개 — 시험이 끝난 결과마다 한 번만 확인합니다. */
+  const scoredResult = useRef<string>("");
+  useEffect(() => {
+    if (state.status !== "finished" || !state.result || !me) return;
+    const key = `${state.round}:${ranking.map((entry) => `${entry.id}-${entry.correct}`).join(",")}`;
+    if (scoredResult.current === key) return;
+    scoredResult.current = key;
+    const mine = ranking.find((entry) => entry.id === me.id);
+    if ((mine?.correct ?? 0) >= 12) {
+      void claimAchievement("school", { score: 12 }, mine?.nickname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status, state.result, state.round]);
   const question = school?.question ?? null;
   const reveal = school?.reveal ?? null;
   const myResult = reveal?.results.find((entry) => entry.id === me?.id) ?? null;
