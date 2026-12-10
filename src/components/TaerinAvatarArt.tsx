@@ -629,8 +629,8 @@ export function TaerinAvatarArt({ parts, className, decorative = false, label }:
       {boy ? (
         /* 남자 — 굵고 씩씩한 눈썹(속눈썹·볼터치 없음) */
         <g stroke={INK} strokeWidth="2.7" fill="none" strokeLinecap="round">
-          <path d="M44.6 45.4 L55 47.8" />
-          <path d="M65 47.8 L75.4 45.4" />
+          <path d="M44.6 46.4 L55 45.6" />
+          <path d="M65 45.6 L75.4 46.4" />
         </g>
       ) : null}
       <Mouth style={parts.mouth} />

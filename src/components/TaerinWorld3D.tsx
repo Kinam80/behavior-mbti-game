@@ -981,8 +981,8 @@ export function TaerinWorld3D({
               ←
             </a>
           )}
-          <button type="button" className="taerin-glass-btn" onClick={onShowFlat}>
-            <span aria-hidden="true">🗺️</span> 2D 보기
+          <button type="button" className="taerin-glass-btn is-compact" onClick={onShowFlat}>
+            <span aria-hidden="true">🗺️</span> 2D
           </button>
           <button
             type="button"

@@ -11791,3 +11791,24 @@ body.is-taerin-world {
     grid-template-columns: 1fr;
   }
 }
+
+/* 위쪽 유리 바 — 버튼이 늘어도 한 줄로 (390px 에서 '2D 보기' 가 두 줄로 접히지 않게) */
+.taerin-world-bar {
+  flex-wrap: nowrap;
+}
+
+.taerin-glass-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 430px) {
+  .taerin-glass-btn {
+    gap: 3px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  .taerin-glass-btn.is-compact {
+    padding: 6px 7px;
+  }
+}

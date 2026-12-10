@@ -267,7 +267,7 @@ export function makePath(): THREE.Group {
   for (let z = VILLAGE_NEAR_Z + 0.4; z > VILLAGE_FAR_Z; z -= 1.42) {
     const width = PATH_WIDTH + (random() - 0.5) * 0.22;
     slabs.push(
-      box(width, 0.14, 1.26, tones[index % tones.length], {
+      box(width, 0.14, 1.44, tones[index % tones.length], {
         x: (random() - 0.5) * 0.12,
         y: 0.05,
         z,
@@ -1768,9 +1768,9 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
     }
     head.add(eye);
 
-    const brow = mesh(new THREE.BoxGeometry(girl ? 0.1 : 0.16, girl ? 0.014 : 0.03, 0.022), hair);
-    brow.position.set(side * 0.102, girl ? 0.142 : 0.152, 0.252);
-    brow.rotation.z = side * (girl ? -0.12 : -0.26);
+    const brow = mesh(new THREE.BoxGeometry(girl ? 0.1 : 0.16, girl ? 0.014 : 0.028, 0.022), hair);
+    brow.position.set(side * 0.102, girl ? 0.142 : 0.148, 0.252);
+    brow.rotation.z = side * (girl ? -0.12 : -0.08);
     head.add(brow);
 
     if (girl) {
