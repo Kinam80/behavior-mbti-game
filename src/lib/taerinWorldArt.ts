@@ -12,18 +12,28 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { AvatarParts } from "./taerinAvatar";
 import {
   ARCH_GATE,
-  BUILDING_X,
   CURB_X,
   PATH_HALF,
   PATH_WIDTH,
   ROAD_HALF_DEPTH,
-  ROAD_KEEP_OUT,
   SIDEWALK_DEPTH,
   VILLAGE_FAR_Z,
   VILLAGE_NEAR_Z,
   WORLD_FENCE,
   doorPaths,
 } from "./taerinWorldPlaces";
+import {
+  BENCH_SPOTS,
+  BUSH_SPOTS,
+  LAMP_SPOTS,
+  ROCK_SPOTS,
+  TREE_SPOTS,
+  isDoorApproachClear,
+  makeRandom,
+} from "./taerinWorldDecor";
+
+// 나무 자리는 `taerinWorldDecor` 가 문 앞 오솔길을 피해서 계산합니다(걷기 충돌도 같은 목록).
+export { TREE_SPOTS };
 
 /* ------------------------------------------------------------------ *
  * 1. 색을 구워 한 덩어리로 합치는 도구
@@ -367,56 +377,6 @@ export function makeCrossing(z: number): THREE.Group {
  * 4. 길가 장식 — 나무·꽃·풀·가로등·벤치·돌
  * ------------------------------------------------------------------ */
 
-function makeRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * 나무 자리 — 넓어진 마을의 길가·건물 앞잔디·먼 숲까지 한 번에 계산합니다.
- * [x, z, 잎 색 index]
- */
-export const TREE_SPOTS: [number, number, number][] = (() => {
-  const random = makeRandom(1507);
-  const spots: [number, number, number][] = [];
-  const onRoad = (z: number) => z > ROAD_KEEP_OUT.far - 1.2 && z < ROAD_KEEP_OUT.near + 1.2; // 차도·인도는 비워 둡니다
-
-  // 1) 길가 앞잔디 — 길에 바짝 붙여 건물이 가리지 않게
-  for (let z = VILLAGE_NEAR_Z - 1; z > VILLAGE_FAR_Z + 2; z -= 8.6) {
-    for (const side of [-1, 1] as const) {
-      if (onRoad(z)) continue;
-      if (random() > 0.6) continue;
-      const x = side * (PATH_HALF + 1.3 + random() * 1.7);
-      spots.push([x, z + (random() - 0.5) * 2.6, Math.floor(random() * 6)]);
-    }
-  }
-
-  // 2) 건물 뒤·옆 — 마을이 넓어 보이도록 바깥쪽에도
-  for (let z = VILLAGE_NEAR_Z; z > VILLAGE_FAR_Z; z -= 7.6) {
-    for (const side of [-1, 1] as const) {
-      if (onRoad(z)) continue;
-      if (random() > 0.72) continue;
-      const x = side * (BUILDING_X + 3.6 + random() * 4.4);
-      spots.push([x, z + (random() - 0.5) * 3.2, Math.floor(random() * 6)]);
-    }
-  }
-
-  // 3) 길 끝의 미래 숲
-  for (let z = VILLAGE_FAR_Z - 2; z > VILLAGE_FAR_Z - 20; z -= 3.6) {
-    for (let i = 0; i < 7; i += 1) {
-      const x = -21 + i * 7 + (random() - 0.5) * 4;
-      spots.push([x, z + (random() - 0.5) * 2.6, Math.floor(random() * 6)]);
-    }
-  }
-  return spots;
-})();
-
 const LEAVES = ["#f08a5d", "#ef9a5a", "#f6b93b", "#e76f51", "#8fc06a", "#7bb85e"];
 
 export function makeTrees(): THREE.Group {
@@ -434,18 +394,8 @@ export function makeTrees(): THREE.Group {
     parts.push(ball(0.54, leaf2, { x: x - 0.44, y: height * 0.88, z: z + 0.26 }, 8));
   });
 
-  // 길가 덤불 — 길 가장자리에 낮게
-  const bushes: [number, number][] = [
-    [PATH_HALF + 0.75, 18.2],
-    [-(PATH_HALF + 0.8), 7.0],
-    [PATH_HALF + 0.9, 0.4],
-    [-(PATH_HALF + 0.7), -9.6],
-    [PATH_HALF + 0.8, -18.4],
-    [-(PATH_HALF + 1.0), -27.0],
-    [PATH_HALF + 0.7, -35.6],
-    [-(PATH_HALF + 0.9), -43.2],
-  ];
-  for (const [x, z] of bushes) {
+  // 길가 덤불 — 길 가장자리에 낮게 (문 앞 오솔길은 비켜 섭니다)
+  for (const [x, z] of BUSH_SPOTS) {
     const random = makeRandom(Math.round((x + 20) * 31 + (z + 60) * 7));
     parts.push(ball(0.55 + random() * 0.22, "#7fbe69", { x, y: 0.36, z, sy: 0.72 }, 8));
     parts.push(ball(0.4, "#8fce77", { x: x + 0.38, y: 0.32, z: z + 0.22, sy: 0.7 }, 8));
@@ -466,6 +416,7 @@ export function makeFlowers(): THREE.Group {
     for (const side of [-1, 1] as const) {
       if (random() > 0.5) continue;
       const x = side * (CURB_X + 0.35 + random() * 2.4);
+      if (!isDoorApproachClear(x, z, { pathHalf: 1.0, yardRadius: 1.2 })) continue;
       const h = 0.2 + random() * 0.18;
       parts.push(cyl(0.014, 0.018, h, "#7dbb63", { x, y: h / 2, z }, 5));
       parts.push(ball(0.08 + random() * 0.04, petals[i % petals.length], { x, y: h + 0.03, z }, 6));
@@ -479,6 +430,7 @@ export function makeFlowers(): THREE.Group {
     for (const side of [-1, 1] as const) {
       if (random() > 0.62) continue;
       const x = side * (CURB_X + 0.3 + random() * 2.8);
+      if (!isDoorApproachClear(x, z, { pathHalf: 0.9, yardRadius: 1.1 })) continue;
       for (let k = 0; k < 3; k += 1) {
         parts.push(
           cone(0.05, 0.24 + random() * 0.14, "#86c66b", {
@@ -500,13 +452,7 @@ export function makeLamps(): THREE.Group {
   const group = new THREE.Group();
   const posts: Part[] = [];
   const glows: Part[] = [];
-  const spots: [number, number][] = [];
-  for (let z = VILLAGE_NEAR_Z - 2, k = 0; z > VILLAGE_FAR_Z; z -= 11.5, k += 1) {
-    // 차도·인도 위에는 가로등을 세우지 않습니다(차가 지나가는 자리).
-    if (z > ROAD_KEEP_OUT.far - 1.2 && z < ROAD_KEEP_OUT.near + 1.2) continue;
-    spots.push([(k % 2 === 0 ? 1 : -1) * (CURB_X + 0.5), z]);
-  }
-  for (const [x, z] of spots) {
+  for (const [x, z] of LAMP_SPOTS) {
     posts.push(cyl(0.06, 0.07, 2.5, "#6d6f86", { x, y: 1.25, z }, 7));
     posts.push(box(0.34, 0.09, 0.34, "#5a5c72", { x, y: 2.55, z }));
     glows.push(ball(0.15, "#fff0b8", { x, y: 2.58, z }, 8));
@@ -520,14 +466,8 @@ export function makeFurniture(): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
 
-  // 벤치 — 길가에 여유롭게
-  const benches: [number, number, number][] = [
-    [-(CURB_X + 0.9), 17.6, 0.15],
-    [CURB_X + 0.9, 6.2, -0.1],
-    [-(CURB_X + 0.9), -12.0, 0.12],
-    [CURB_X + 0.9, -30.6, -0.12],
-  ];
-  for (const [x, z, ry] of benches) {
+  // 벤치 — 길가에 여유롭게 (문 앞 오솔길은 비켜 섭니다)
+  for (const [x, z, ry] of BENCH_SPOTS) {
     parts.push(box(1.5, 0.14, 0.52, "#c89a6b", { x, y: 0.48, z, ry }));
     parts.push(box(1.5, 0.46, 0.12, "#c89a6b", { x, y: 0.72, z: z - 0.22, ry }));
     parts.push(box(0.12, 0.48, 0.12, "#8f6d4c", { x: x - 0.6, y: 0.24, z, ry }));
@@ -551,15 +491,8 @@ export function makeFurniture(): THREE.Group {
   parts.push(box(1.4, 0.62, 0.1, "#ffd166", { x: 0, y: 0.55, z: VILLAGE_FAR_Z }));
 
   // 길가 돌
-  const random = makeRandom(303);
-  for (let i = 0; i < 26; i += 1) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const x = side * (CURB_X + 0.5 + random() * 1.6);
-    const z = VILLAGE_NEAR_Z - 2 - random() * (VILLAGE_NEAR_Z - VILLAGE_FAR_Z - 4);
-    if (z > ROAD_KEEP_OUT.far - 1.2 && z < ROAD_KEEP_OUT.near + 1.2) continue;
-    parts.push(
-      ball(0.16 + random() * 0.12, "#c3c6d1", { x, y: 0.07, z, sy: 0.6 }, 6),
-    );
+  for (const [x, z, radius] of ROCK_SPOTS) {
+    parts.push(ball(radius, "#c3c6d1", { x, y: 0.07, z, sy: 0.6 }, 6));
   }
 
   group.add(mergeParts(parts, { flat: true }));

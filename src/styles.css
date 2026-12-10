@@ -10207,10 +10207,14 @@ body.is-taerin-world {
   transform: translateX(-50%) translateY(6px);
   margin: 0;
   padding: 7px 13px;
+  width: max-content;
+  max-width: calc(100% - 32px);
   font-size: 11.5px;
   font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
   color: #37425f;
-  white-space: nowrap;
+  white-space: normal;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.74);
   border: 1px solid rgba(255, 255, 255, 0.9);
@@ -11450,29 +11454,51 @@ body.is-taerin-world {
   background: #eef7ff;
 }
 
-/* --- 왼쪽 아래 조이스틱 --- */
+/* --- 아래 가운데 조이스틱 (하단 탭 바 바로 위 · 평소엔 희미한 유리) --- */
 .taerin-world-stick {
   position: absolute;
-  left: 10px;
-  bottom: calc(80px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  /* 하단 탭 바(바닥 10px + 높이 66px) 바로 위, 8px 여유 */
+  bottom: calc(84px + env(safe-area-inset-bottom));
   z-index: 4;
   display: flex;
-  flex-direction: column;
+  /* 위아래 순서: 안내 글자는 위, 동그라미는 아래(탭 바 바로 위) */
+  flex-direction: column-reverse;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
+  opacity: 0.42;
+  transition: opacity 0.22s ease, bottom 0.22s ease;
   pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .taerin-world-stick:hover {
+    opacity: 0.62;
+  }
+}
+
+/* 밀고 있는 동안에만 또렷하게 (마우스 hover 보다 우선) */
+.taerin-world-stick.is-active,
+.taerin-world-stick.is-active:hover {
+  opacity: 0.92;
+}
+
+/* 문 앞 '들어가기' 카드가 뜨면 카드 위로 비켜 섭니다 */
+.taerin-world-stick.is-lifted {
+  bottom: calc(162px + env(safe-area-inset-bottom));
 }
 
 .taerin-world-stick-base {
   position: relative;
-  width: 78px;
-  height: 78px;
+  width: 76px;
+  height: 76px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.28));
-  backdrop-filter: blur(10px) saturate(1.2);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
-  box-shadow: 0 12px 26px -18px rgba(20, 40, 80, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0.14));
+  backdrop-filter: blur(7px) saturate(1.1);
+  -webkit-backdrop-filter: blur(7px) saturate(1.1);
+  box-shadow: 0 10px 22px -20px rgba(20, 40, 80, 0.9);
   touch-action: none;
   pointer-events: auto;
   cursor: grab;
@@ -11489,26 +11515,27 @@ body.is-taerin-world {
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  font-size: 13px;
-  color: #4a5470;
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+  color: #566079;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 8px 18px -10px rgba(30, 50, 90, 0.9);
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 6px 14px -10px rgba(30, 50, 90, 0.75);
   transition: transform 0.08s linear;
 }
 
 .taerin-world-stick-hint {
-  font-size: 9.5px;
-  font-weight: 800;
-  color: #46506c;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #6a7390;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
 }
 
-/* 조이스틱이 생긴 만큼 안내 문구는 위로 */
+/* 조이스틱이 생긴 만큼 안내 문구는 더 위로 (조이스틱·문 앞 카드와 겹치지 않게) */
 .taerin-world-hint {
-  bottom: calc(170px + env(safe-area-inset-bottom));
+  bottom: calc(182px + env(safe-area-inset-bottom));
 }
 
 /* --- 시점 처음으로 --- */

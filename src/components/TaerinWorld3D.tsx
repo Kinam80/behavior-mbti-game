@@ -133,11 +133,22 @@ export interface TaerinWorld3DProps {
   onFail: () => void;
 }
 
-/** 왼쪽 아래 작은 조이스틱 — 카메라가 보는 방향 기준으로 걷습니다(화면 드래그는 시점 회전). */
-function WorldJoystick({ onMove }: { onMove: (right: number, forward: number) => void }) {
+/**
+ * 아래 가운데의 작은 조이스틱 — 카메라가 보는 방향 기준으로 걷습니다(화면 드래그는 시점 회전).
+ * 평소에는 희미한 유리로 두고, 손가락으로 밀고 있을 때만 또렷해집니다.
+ * 문 앞에 서서 '들어가기' 카드가 뜨면(`lifted`) 카드 위로 살짝 비켜 섭니다.
+ */
+function WorldJoystick({
+  onMove,
+  lifted = false,
+}: {
+  onMove: (right: number, forward: number) => void;
+  lifted?: boolean;
+}) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLSpanElement | null>(null);
   const activeId = useRef<number | null>(null);
+  const [pressing, setPressing] = useState(false);
 
   const place = (dx: number, dy: number) => {
     if (!knobRef.current) return;
@@ -162,12 +173,15 @@ function WorldJoystick({ onMove }: { onMove: (right: number, forward: number) =>
 
   const release = () => {
     activeId.current = null;
+    setPressing(false);
     place(0, 0);
     onMove(0, 0);
   };
 
   return (
-    <div className="taerin-world-stick">
+    <div
+      className={`taerin-world-stick${lifted ? " is-lifted" : ""}${pressing ? " is-active" : ""}`}
+    >
       <div
         ref={baseRef}
         className="taerin-world-stick-base"
@@ -175,6 +189,7 @@ function WorldJoystick({ onMove }: { onMove: (right: number, forward: number) =>
         aria-label="이동 조이스틱 — 밀면 그 방향으로 걸어요"
         onPointerDown={(event) => {
           activeId.current = event.pointerId;
+          setPressing(true);
           event.currentTarget.setPointerCapture(event.pointerId);
           apply(event);
         }}
@@ -1078,7 +1093,7 @@ export function TaerinWorld3D({
       </button>
 
       <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
-        손가락을 밀면 둘러보기 · 길을 누르면 걸어가기 · 왼쪽 아래 조이스틱으로도 걸어요
+        밀면 둘러보기 · 길을 누르면 걸어가기 · 아래 조이스틱으로도 걷기
       </p>
 
       {/* 아직 아바타가 없는 신규 방문자 — 길은 그대로 구경하고, 만들면 내 캐릭터가 섭니다 */}
@@ -1205,9 +1220,10 @@ export function TaerinWorld3D({
         </span>
       </button>
 
-      {/* 왼쪽 아래 작은 조이스틱 — 카메라가 보는 방향으로 걷기 */}
-      {hasAvatar ? (
+      {/* 아래 가운데 작은 조이스틱 — 카메라가 보는 방향으로 걷기 (한마디 창이 열리면 그 뒤로 숨김) */}
+      {hasAvatar && !chatOpen ? (
         <WorldJoystick
+          lifted={Boolean(nearDoor)}
           onMove={(right, forward) => {
             worldRef.current?.setMoveIntent(right, forward);
           }}
