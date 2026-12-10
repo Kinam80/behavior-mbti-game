@@ -128,7 +128,7 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "hoodie", label: "스트릿 후드" },
     { id: "cardigan", label: "프레피 가디건" },
     { id: "denim", label: "데님 자켓" },
-    { id: "overalls", label: "멜뺬 바지" },
+    { id: "overalls", label: "멜빵 바지" },
     { id: "dress", label: "원피스" },
     { id: "coat", label: "코트" },
     { id: "gym", label: "체육복" },

@@ -12265,13 +12265,24 @@ body.is-taerin-world {
 
 /* 미리보기 아바타를 조금 키우고 바닥에 무대 그림자를 */
 .taerin-av-preview--compact {
-  min-height: 132px;
+  min-height: 196px;
   justify-content: flex-end;
+  padding-bottom: 12px;
 }
 
 .taerin-av-preview--compact .taerin-av-figure {
-  width: 104px;
-  filter: drop-shadow(0 10px 12px rgba(70, 56, 120, 0.22));
+  width: 124px;
+  filter: drop-shadow(0 12px 14px rgba(70, 56, 120, 0.24));
+}
+
+/* 인물 뒤 은은한 무대 조명 */
+.taerin-av-preview--compact::after {
+  right: 50%;
+  bottom: 22px;
+  width: 132px;
+  height: 132px;
+  transform: translateX(50%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 70%);
 }
 
 .taerin-av-preview--compact::before {
