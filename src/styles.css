@@ -12127,3 +12127,113 @@ body.is-taerin-world {
     margin-left: 0;
   }
 }
+
+/* 옷장 두 상자 — 이름이 둘 다 바로 보이는 탭 */
+.taerin-av-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.taerin-av-tabs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.taerin-av-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px 10px;
+  text-align: left;
+  border-radius: 14px;
+  border: 1.5px solid rgba(150, 140, 190, 0.34);
+  background: rgba(255, 255, 255, 0.94);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.taerin-av-tab:hover {
+  transform: translateY(-1px);
+}
+
+.taerin-av-tab b {
+  font-size: 12px;
+  font-weight: 900;
+  color: #3b2a86;
+  white-space: nowrap;
+}
+
+.taerin-av-tab em {
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+  color: #8b84a3;
+  white-space: nowrap;
+}
+
+.taerin-av-tab.is-selected {
+  border-color: #8b7cff;
+  background: linear-gradient(180deg, #f4f0ff 0%, #eae3ff 100%);
+  box-shadow: 0 16px 26px -24px rgba(120, 90, 240, 0.95);
+}
+
+.taerin-av-tab--taerin {
+  border-color: rgba(226, 180, 90, 0.85);
+  background: linear-gradient(150deg, #fffaee 0%, #ffffff 70%);
+}
+
+.taerin-av-tab--taerin b {
+  color: #7a5210;
+}
+
+.taerin-av-tab--taerin.is-selected {
+  border-color: rgba(255, 206, 79, 0.95);
+  background: linear-gradient(150deg, #fff3d6 0%, #ffffff 70%);
+}
+
+.taerin-av-tab--taerin.is-open em {
+  color: #9a6a00;
+}
+
+@media (max-width: 360px) {
+  .taerin-av-tab b {
+    font-size: 11px;
+  }
+}
+
+/* 첫 화면에 옷장이 빨리 보이도록 위쪽 카드를 조금 더 조입니다 */
+.taerin-av-account {
+  gap: 6px;
+  padding: 10px 11px 11px;
+}
+
+.taerin-av-who-actions .btn {
+  padding: 5px 8px;
+  font-size: 10.5px;
+}
+
+.taerin-av-preview--compact .taerin-av-figure {
+  width: 84px;
+}
+
+.taerin-avatar-inner {
+  gap: 8px;
+}
+
+/* '지금 내 아바타' 아래 두 버튼은 카드 폭에 맞춰 나란히 */
+.taerin-av-who-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  margin-left: 0;
+}
+
+.taerin-av-who-actions .btn {
+  padding: 7px 8px;
+  font-size: 11px;
+}

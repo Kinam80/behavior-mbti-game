@@ -51,6 +51,14 @@ function click(text: string) {
   act(() => button.click());
 }
 
+function openTaerinBox() {
+  const tab = Array.from(container.querySelectorAll<HTMLButtonElement>(".taerin-av-tab")).find((item) =>
+    item.textContent?.includes("태린 전용 옷장"),
+  );
+  if (!tab) throw new Error("태린 전용 옷장 탭을 찾지 못했습니다");
+  act(() => tab.click());
+}
+
 function typeInto(input: HTMLInputElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   act(() => {
@@ -91,6 +99,7 @@ describe("내 아바타 꾸미기", () => {
     const fetchMock = vi.fn(async () => jsonResponse({ ok: true, admin: true }));
     vi.stubGlobal("fetch", fetchMock);
     renderAt("#/taerin-avatar");
+    openTaerinBox();
 
     const crown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
     expect(crown?.className).toContain("is-locked");
@@ -171,6 +180,7 @@ describe("내 아바타 꾸미기", () => {
       await Promise.resolve();
     });
 
+    openTaerinBox();
     const crown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
     expect(crown?.className).not.toContain("is-locked");
     expect(crown?.getAttribute("aria-pressed")).toBe("true");
@@ -220,6 +230,7 @@ describe("내 아바타 꾸미기", () => {
     expect(payload.key).toBe("123");
     expect(container.querySelector(".taerin-av-status")?.textContent).toContain("저장했어요");
     // 서버가 태린 전용으로 확인해 주면 전용 옷장도 함께 열린다
+    openTaerinBox();
     expect(container.textContent).toContain("태린 전용 열림");
   });
 
@@ -291,6 +302,7 @@ describe("내 아바타 꾸미기", () => {
       ),
     );
     renderAt("#/taerin-avatar");
+    openTaerinBox();
     expect(container.textContent).toContain("태린 전용 열림");
 
     click("🔄 다른 아바타로 변경");
@@ -309,27 +321,38 @@ describe("내 아바타 꾸미기", () => {
 
     expect(container.querySelector(".taerin-av-who")?.textContent).toContain("관리자");
     expect(container.textContent).not.toContain("태린 전용 열림");
+    expect(container.querySelector(".taerin-av-box--taerin")?.textContent).toContain("잠겨 있어요");
     const crown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
     expect(crown?.className).toContain("is-locked");
     expect(window.localStorage.getItem("taerin:avatar:name")).toBe("관리자");
     expect(window.localStorage.getItem("taerin:avatar:admin")).toBe("0");
   });
 
-  it("옷장이 두 상자로 나뉘고, 한복·왕관은 태린 전용 상자에만 있다", () => {
+  it("옷장 두 상자가 바로 보이고, 한복·왕관은 태린 전용 상자에만 있다", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({}, 404)));
     renderAt("#/taerin-avatar");
 
-    const boxes = container.querySelectorAll(".taerin-av-box");
-    expect(boxes).toHaveLength(2);
-    expect(boxes[0].textContent).toContain("모두의 옷장");
-    expect(boxes[1].textContent).toContain("태린 전용 옷장");
-    expect(boxes[0].querySelector('.taerin-av-chip[title="한복"]')).toBeNull();
-    expect(boxes[0].querySelector('.taerin-av-chip[title="왕관"]')).toBeNull();
-    expect(boxes[1].querySelector('.taerin-av-chip[title="한복"]')).not.toBeNull();
-    expect(boxes[1].querySelector('.taerin-av-chip[title="왕관"]')).not.toBeNull();
-    // 일반 사용자에게는 잠긴 채로 보인다
-    expect(boxes[1].textContent).toContain("잠겨 있어요");
-    expect(boxes[1].querySelector('.taerin-av-chip[title="왕관"]')?.className).toContain("is-locked");
+    const tabs = container.querySelectorAll<HTMLButtonElement>(".taerin-av-tab");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0].textContent).toContain("모두의 옷장");
+    expect(tabs[1].textContent).toContain("태린 전용 옷장");
+    expect(tabs[1].textContent).toContain("잠김");
+
+    // 처음에는 모두의 옷장 상자가 열려 있다
+    const common = container.querySelector(".taerin-av-box--common");
+    expect(common?.textContent).toContain("모두의 옷장 · 꾸미기 상자");
+    expect(common?.querySelector('.taerin-av-chip[title="한복"]')).toBeNull();
+    expect(common?.querySelector('.taerin-av-chip[title="왕관"]')).toBeNull();
+    expect(common?.querySelector('.taerin-av-chip[title="긴 생머리"]')).not.toBeNull();
+
+    // 태린 전용 상자를 누르면 잠긴 채로 아이템이 보인다(착용 불가)
+    openTaerinBox();
+    const taerin = container.querySelector(".taerin-av-box--taerin");
+    expect(taerin?.textContent).toContain("태린 전용 옷장");
+    expect(taerin?.querySelector('.taerin-av-chip[title="한복"]')).not.toBeNull();
+    expect(taerin?.querySelector('.taerin-av-chip[title="왕관"]')).not.toBeNull();
+    expect(taerin?.textContent).toContain("잠겨 있어요");
+    expect(taerin?.querySelector('.taerin-av-chip[title="왕관"]')?.className).toContain("is-locked");
   });
 });
 

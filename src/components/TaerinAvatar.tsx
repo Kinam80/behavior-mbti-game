@@ -88,6 +88,8 @@ export function TaerinAvatarScreen() {
   const [adminInput, setAdminInput] = useState("");
   /** 다른 아바타로 바꾸는 중 — 닉네임·접속 키를 새로 넣고 전환합니다. */
   const [switching, setSwitching] = useState(false);
+  /** 옷장 두 상자 중 지금 열어 본 상자 */
+  const [activeBox, setActiveBox] = useState<"common" | "taerin">("common");
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<"save" | "load" | "unlock" | "delete" | null>(null);
 
@@ -485,76 +487,104 @@ export function TaerinAvatarScreen() {
           </div>
         </section>
 
-        {/* 3) 상자 1 — 모두의 옷장 · 꾸미기 상자 */}
-        <section
-          className="taerin-av-panel taerin-av-box taerin-av-box--common"
-          aria-label="모두의 옷장 · 꾸미기 상자"
-        >
-          <h2 className="taerin-av-box-title">👕 모두의 옷장 · 꾸미기 상자</h2>
-          <p className="taerin-av-box-note">누구나 쓸 수 있는 머리·옷·얼굴·소품이에요.</p>
-          {COMMON_SECTIONS.map((section) => {
-            const options = AVATAR_OPTIONS[section.slot].filter((option) => !option.admin);
-            if (!options.length) return null;
-            return (
-              <div className="taerin-av-row" key={section.slot}>
-                <div className="taerin-av-row-head">
-                  <span className="taerin-av-row-title">{section.title}</span>
-                  {section.hint ? <span className="taerin-av-row-hint">{section.hint}</span> : null}
-                </div>
-                {renderChips(section.slot, options)}
-              </div>
-            );
-          })}
-        </section>
+        {/* 3) 옷장 2상자 — 상자 이름이 둘 다 바로 보이고, 눌러서 열어 봅니다 */}
+        <div className="taerin-av-boxes">
+          <div className="taerin-av-tabs" role="tablist" aria-label="옷장 두 상자">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBox === "common"}
+              className={`taerin-av-tab${activeBox === "common" ? " is-selected" : ""}`}
+              onClick={() => setActiveBox("common")}
+            >
+              <b>👕 모두의 옷장</b>
+              <em>꾸미기 상자</em>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBox === "taerin"}
+              className={`taerin-av-tab taerin-av-tab--taerin${activeBox === "taerin" ? " is-selected" : ""}${unlocked ? " is-open" : ""}`}
+              onClick={() => setActiveBox("taerin")}
+            >
+              <b>👑 태린 전용 옷장</b>
+              <em>{unlocked ? "소품 상자 · 열림" : "소품 상자 · 🔒 잠김"}</em>
+            </button>
+          </div>
 
-        {/* 4) 상자 2 — 태린 전용 옷장 · 소품 상자 (태린 + 접속 키로 열림) */}
-        <section
-          className={`taerin-av-panel taerin-av-box taerin-av-box--taerin${unlocked ? " is-open" : ""}`}
-          aria-label="태린 전용 옷장 · 소품 상자"
-        >
-          <h2 className="taerin-av-box-title">
-            👑 태린 전용 옷장 · 소품 상자
-            {unlocked ? <span className="taerin-av-box-open">태린 전용 열림</span> : null}
-          </h2>
-          {unlocked ? (
-            <p className="taerin-av-box-note">
-              왕관 · 한복 · 날개 · 별머리띠가 열렸어. 골라서 입어 봐!
-              {adminOwned && !adminKey ? " 이 기기에서는 접속 키를 다시 넣지 않아도 저장돼." : ""}
-            </p>
+          {/* 상자 1 · 모두의 옷장 — 누구나 쓰는 기본 파츠 */}
+          {activeBox === "common" ? (
+            <section
+              className="taerin-av-panel taerin-av-box taerin-av-box--common"
+              aria-label="모두의 옷장 · 꾸미기 상자"
+            >
+              <h2 className="taerin-av-box-title">👕 모두의 옷장 · 꾸미기 상자</h2>
+              <p className="taerin-av-box-note">누구나 쓸 수 있는 머리·옷·얼굴·소품이에요.</p>
+              {COMMON_SECTIONS.map((section) => {
+                const options = AVATAR_OPTIONS[section.slot].filter((option) => !option.admin);
+                if (!options.length) return null;
+                return (
+                  <div className="taerin-av-row" key={section.slot}>
+                    <div className="taerin-av-row-head">
+                      <span className="taerin-av-row-title">{section.title}</span>
+                      {section.hint ? <span className="taerin-av-row-hint">{section.hint}</span> : null}
+                    </div>
+                    {renderChips(section.slot, options)}
+                  </div>
+                );
+              })}
+            </section>
           ) : (
-            <>
-              <p className="taerin-av-box-note">
-                태린 전용 옷장 — 지금은 잠겨 있어요. 태린 접속 키를 넣으면 열려요.
-              </p>
-              <div className="taerin-av-unlock">
-                <input
-                  type="password"
-                  value={adminInput}
-                  maxLength={32}
-                  placeholder="태린 접속 키"
-                  aria-label="태린 접속 키"
-                  onChange={(event) => setAdminInput(event.target.value)}
-                />
-                <button type="button" className="btn" onClick={handleUnlock} disabled={busy !== null}>
-                  {busy === "unlock" ? "확인 중…" : "열기"}
-                </button>
-              </div>
-            </>
+            /* 상자 2 · 태린 전용 옷장 — 태린 + 접속 키로 열립니다 */
+            <section
+              className={`taerin-av-panel taerin-av-box taerin-av-box--taerin${unlocked ? " is-open" : ""}`}
+              aria-label="태린 전용 옷장 · 소품 상자"
+            >
+              <h2 className="taerin-av-box-title">
+                👑 태린 전용 옷장 · 소품 상자
+                {unlocked ? <span className="taerin-av-box-open">태린 전용 열림</span> : null}
+              </h2>
+              {unlocked ? (
+                <p className="taerin-av-box-note">
+                  왕관 · 한복 · 날개 · 별머리띠가 열렸어. 골라서 입어 봐!
+                  {adminOwned && !adminKey ? " 이 기기에서는 접속 키를 다시 넣지 않아도 저장돼." : ""}
+                </p>
+              ) : (
+                <>
+                  <p className="taerin-av-box-note">
+                    태린 전용 옷장 — 지금은 잠겨 있어요. 태린 접속 키를 넣으면 열려요.
+                  </p>
+                  <div className="taerin-av-unlock">
+                    <input
+                      type="password"
+                      value={adminInput}
+                      maxLength={32}
+                      placeholder="태린 접속 키"
+                      aria-label="태린 접속 키"
+                      onChange={(event) => setAdminInput(event.target.value)}
+                    />
+                    <button type="button" className="btn" onClick={handleUnlock} disabled={busy !== null}>
+                      {busy === "unlock" ? "확인 중…" : "열기"}
+                    </button>
+                  </div>
+                </>
+              )}
+              {TAERIN_SECTIONS.map((section) => {
+                const options = AVATAR_OPTIONS[section.slot].filter((option) => option.admin);
+                if (!options.length) return null;
+                return (
+                  <div className="taerin-av-row" key={section.slot}>
+                    <div className="taerin-av-row-head">
+                      <span className="taerin-av-row-title">{section.title}</span>
+                      <span className="taerin-av-row-hint">태린 전용</span>
+                    </div>
+                    {renderChips(section.slot, options)}
+                  </div>
+                );
+              })}
+            </section>
           )}
-          {TAERIN_SECTIONS.map((section) => {
-            const options = AVATAR_OPTIONS[section.slot].filter((option) => option.admin);
-            if (!options.length) return null;
-            return (
-              <div className="taerin-av-row" key={section.slot}>
-                <div className="taerin-av-row-head">
-                  <span className="taerin-av-row-title">{section.title}</span>
-                  <span className="taerin-av-row-hint">태린 전용</span>
-                </div>
-                {renderChips(section.slot, options)}
-              </div>
-            );
-          })}
-        </section>
+        </div>
 
         <p className="taerin-foot">태린이 만들고, 아빠가 같이 다듬었어요 🌷</p>
       </div>
