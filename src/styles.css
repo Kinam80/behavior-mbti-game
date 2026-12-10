@@ -9961,6 +9961,20 @@ body.is-taerin-world {
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+  /* --- 아래쪽 세로 쌓기: 독 → 채팅바 → 조이스틱·카드 → 안내 ---
+   * 한 곳에서만 숫자를 고치면 조이스틱·문 앞 카드가 채팅바와 겹치지 않습니다. */
+  --tw-safe: env(safe-area-inset-bottom);
+  --tw-edge: 10px;
+  --tw-gap: 6px;
+  --tw-dock-h: 50px;
+  --tw-chat-h: 46px;
+  --tw-door-h: 54px;
+  --tw-stick-h: 92px;
+  --tw-dock-bottom: calc(var(--tw-edge) + var(--tw-safe));
+  --tw-chat-bottom: calc(var(--tw-edge) + var(--tw-dock-h) + var(--tw-gap) + var(--tw-safe));
+  --tw-stick-bottom: calc(
+    var(--tw-edge) + var(--tw-dock-h) + var(--tw-gap) + var(--tw-chat-h) + var(--tw-gap) + var(--tw-safe)
+  );
 }
 
 .taerin-world-canvas {
@@ -10159,40 +10173,51 @@ body.is-taerin-world {
   border: 1px solid rgba(226, 190, 120, 0.7);
 }
 
-/* --- 아래쪽 유리 독 --- */
+/* --- 아래쪽 유리 독 (슬림) — 채팅바·조이스틱이 이 높이를 기준으로 위로 쌓입니다 --- */
 .taerin-world-dock {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: var(--tw-edge);
+  right: var(--tw-edge);
+  bottom: var(--tw-dock-bottom);
+  height: var(--tw-dock-h);
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 2px;
-  padding: 6px;
-  border-radius: 26px;
-  background: rgba(255, 255, 255, 0.5);
+  padding: 4px 5px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.46);
   border: 1px solid rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(18px) saturate(1.35);
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  box-shadow: 0 18px 40px -26px rgba(20, 40, 80, 0.9);
+  box-shadow: 0 14px 30px -26px rgba(20, 40, 80, 0.9);
+  transition: opacity 0.2s ease;
 }
 
 .taerin-world-dock a {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 2px;
-  padding: 7px 4px 6px;
-  font-size: 11px;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 2px;
+  font-size: 10.5px;
   font-weight: 800;
+  line-height: 1.1;
   color: #2f3852;
   text-decoration: none;
-  border-radius: 18px;
+  border-radius: 14px;
+  white-space: nowrap;
 }
 
 .taerin-world-dock a span {
-  font-size: 18px;
-  line-height: 1.1;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.taerin-world-dock a b {
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .taerin-world-dock a:hover,
@@ -10200,10 +10225,16 @@ body.is-taerin-world {
   background: rgba(255, 255, 255, 0.72);
 }
 
+/* 키보드가 올라오면 독은 잠시 숨기고 채팅바만 키보드 위에 남깁니다 */
+.taerin-world.is-keyboard .taerin-world-dock {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .taerin-world-hint {
   position: absolute;
   left: 50%;
-  bottom: calc(88px + env(safe-area-inset-bottom));
+  bottom: calc(var(--tw-stick-bottom) + var(--tw-stick-h) + 4px);
   transform: translateX(-50%) translateY(6px);
   margin: 0;
   padding: 7px 13px;
@@ -10721,13 +10752,6 @@ body.is-taerin-world {
     margin: 0 auto;
     padding: 0 18px;
   }
-
-  .taerin-world-dock {
-    left: 50%;
-    right: auto;
-    width: 420px;
-    transform: translateX(-50%);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -10874,12 +10898,12 @@ body.is-taerin-world {
   }
 }
 
-/* --- 문 앞 안내 --- */
+/* --- 문 앞 안내 (하단 채팅바 위) --- */
 .taerin-world-door {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(88px + env(safe-area-inset-bottom));
+  left: var(--tw-edge);
+  right: var(--tw-edge);
+  bottom: var(--tw-stick-bottom);
   z-index: 5;
   display: flex;
   align-items: center;
@@ -10959,68 +10983,79 @@ body.is-taerin-world {
   background: linear-gradient(180deg, #8b7cff 0%, #6d5cf0 100%);
 }
 
-/* --- 한마디 버튼 · 입력창 --- */
-.taerin-world-chat-btn {
+/* --- 한마디 · 하단 독 바로 위에 늘 떠 있는 슬림 입력창 --- */
+.taerin-world-chatbar {
   position: absolute;
-  right: 10px;
-  top: calc(196px + env(safe-area-inset-top));
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  font-size: 19px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(14px) saturate(1.3);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  box-shadow: 0 14px 30px -20px rgba(30, 50, 90, 0.9);
+  left: var(--tw-edge);
+  right: var(--tw-edge);
+  bottom: var(--tw-chat-bottom);
+  /* 창(지도·초대·아바타 안내)이 열리면 그 아래로 들어가도록 4 */
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: 0 14px 30px -24px rgba(30, 50, 90, 0.9);
+  transition: bottom 0.2s ease, box-shadow 0.2s ease;
+}
+
+.taerin-world-chatbar.is-open {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 20px 40px -26px rgba(30, 50, 90, 0.95);
+}
+
+/* 입력에 포커스가 오면 테두리만 살짝 강조 (자리는 그대로) */
+.taerin-world.is-typing .taerin-world-chatbar {
+  border-color: rgba(139, 124, 255, 0.55);
+  box-shadow: 0 0 0 2px rgba(139, 124, 255, 0.22), 0 14px 30px -24px rgba(30, 50, 90, 0.9);
+}
+
+/* 폰 키보드가 올라오면 키보드 바로 위로 (독은 CSS에서 숨김) */
+.taerin-world.is-keyboard .taerin-world-chatbar {
+  bottom: calc(var(--tw-kb, 0px) + 8px);
+}
+
+.taerin-world-chatbar.is-guest input {
+  color: #6b7488;
   cursor: pointer;
 }
 
-.taerin-world-chat-btn:hover,
-.taerin-world-chat-btn:focus-visible,
-.taerin-world-chat-btn.is-open {
-  background: rgba(255, 255, 255, 0.86);
-  outline: 2px solid rgba(139, 124, 255, 0.55);
-  outline-offset: 2px;
-}
-
-.taerin-world-chat {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(86px + env(safe-area-inset-bottom));
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 10px;
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(18px) saturate(1.35);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
-  box-shadow: 0 22px 44px -26px rgba(30, 50, 90, 0.95);
-  animation: taerinDoorIn 0.2s ease both;
+/* 넓은 화면 — 아래 독·채팅창·문 앞 카드를 같은 폭으로 가운데 정렬 */
+@media (min-width: 720px) {
+  .taerin-world-dock,
+  .taerin-world-chatbar,
+  .taerin-world-door {
+    left: 50%;
+    right: auto;
+    width: 420px;
+    transform: translateX(-50%);
+  }
 }
 
 .taerin-world-chat-log {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  max-height: 68px;
-  padding: 0;
+  gap: 2px;
+  max-height: 46px;
+  padding: 0 4px;
   margin: 0;
   overflow: hidden;
   list-style: none;
 }
 
 .taerin-world-chat-log li {
-  font-size: 11.5px;
+  overflow: hidden;
+  font-size: 11px;
   font-weight: 600;
   color: #5b6478;
-  line-height: 1.35;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .taerin-world-chat-log b {
@@ -11031,7 +11066,7 @@ body.is-taerin-world {
 
 .taerin-world-chat-chips {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
   padding-bottom: 1px;
   scrollbar-width: none;
@@ -11044,10 +11079,11 @@ body.is-taerin-world {
 .taerin-world-chat-chips button {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  flex: 0 0 auto;
-  padding: 7px 11px;
-  font-size: 11.5px;
+  gap: 3px;
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 5px 6px;
+  font-size: 11px;
   font-weight: 800;
   color: #40385e;
   white-space: nowrap;
@@ -11065,31 +11101,64 @@ body.is-taerin-world {
 
 .taerin-world-chat-form {
   display: flex;
-  gap: 7px;
+  align-items: center;
+  gap: 5px;
+}
+
+.taerin-world-chat-more {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 34px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  border-radius: 11px;
+  border: 1px solid rgba(196, 200, 220, 0.8);
+  background: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+}
+
+.taerin-world-chat-more.is-open,
+.taerin-world-chat-more:hover,
+.taerin-world-chat-more:focus-visible {
+  background: #f1ecff;
+  border-color: rgba(139, 124, 255, 0.65);
 }
 
 .taerin-world-chat-form input {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 10px 13px;
-  font-size: 13px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #2b3350;
   border-radius: 999px;
   border: 1px solid rgba(196, 200, 220, 0.85);
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.94);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.taerin-world-chat-form input::placeholder {
+  font-weight: 600;
+  color: #8b93a8;
 }
 
 .taerin-world-chat-form input:focus {
   outline: 2px solid rgba(139, 124, 255, 0.6);
-  outline-offset: 1px;
+  outline-offset: 0;
+  background: #ffffff;
 }
 
-.taerin-world-chat-form button {
+.taerin-world-chat-send {
   flex: 0 0 auto;
-  padding: 10px 15px;
-  font-size: 12.5px;
+  width: 36px;
+  height: 34px;
+  padding: 0;
+  font-size: 15px;
   font-weight: 900;
+  line-height: 1;
   color: #ffffff;
   border: 0;
   border-radius: 999px;
@@ -11097,19 +11166,17 @@ body.is-taerin-world {
   cursor: pointer;
 }
 
-.taerin-world-chat-help {
-  margin: 0;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #7b849b;
+.taerin-world-chat-send:hover,
+.taerin-world-chat-send:focus-visible {
+  filter: brightness(1.06);
 }
 
-/* --- 아바타 없는 신규 방문자 안내 --- */
+/* --- 아바타 없는 신규 방문자 안내 (하단 채팅바 위) --- */
 .taerin-world-guest {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(88px + env(safe-area-inset-bottom));
+  left: var(--tw-edge);
+  right: var(--tw-edge);
+  bottom: var(--tw-stick-bottom);
   z-index: 5;
   display: flex;
   align-items: center;
@@ -11454,16 +11521,16 @@ body.is-taerin-world {
   background: #eef7ff;
 }
 
-/* --- 아래 가운데 조이스틱 (하단 탭 바 바로 위 · 평소엔 희미한 유리) --- */
+/* --- 아래 가운데 조이스틱 (하단 채팅바 바로 위 · 평소엔 희미한 유리) --- */
 .taerin-world-stick {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  /* 하단 탭 바(바닥 10px + 높이 66px) 바로 위, 8px 여유 */
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  /* 아래에서부터: 독 → 채팅바 → 6px 여유 → 조이스틱 */
+  bottom: var(--tw-stick-bottom);
   z-index: 4;
   display: flex;
-  /* 위아래 순서: 안내 글자는 위, 동그라미는 아래(탭 바 바로 위) */
+  /* 위아래 순서: 안내 글자는 위, 동그라미는 아래(채팅바 바로 위) */
   flex-direction: column-reverse;
   align-items: center;
   gap: 2px;
@@ -11486,7 +11553,7 @@ body.is-taerin-world {
 
 /* 문 앞 '들어가기' 카드가 뜨면 카드 위로 비켜 섭니다 */
 .taerin-world-stick.is-lifted {
-  bottom: calc(162px + env(safe-area-inset-bottom));
+  bottom: calc(var(--tw-stick-bottom) + var(--tw-door-h) + var(--tw-gap));
 }
 
 .taerin-world-stick-base {
@@ -11534,7 +11601,7 @@ body.is-taerin-world {
 
 /* 조이스틱이 생긴 만큼 안내 문구는 더 위로 (조이스틱·문 앞 카드와 겹치지 않게) */
 .taerin-world-hint {
-  bottom: calc(182px + env(safe-area-inset-bottom));
+  bottom: calc(var(--tw-stick-bottom) + var(--tw-stick-h) + 4px);
 }
 
 /* --- 시점 처음으로 --- */

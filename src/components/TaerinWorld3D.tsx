@@ -248,11 +248,14 @@ export function TaerinWorld3D({
   const [walkStep, setWalkStep] = useState<WalkSpeedStep>(() => readWalkStep());
   const walkOption = walkSpeedOption(walkStep);
 
-  /* 한마디(채팅) — 지금은 내 말풍선 하나, 나중에 함께 쓰는 채팅으로 늘릴 수 있게 */
+  /* 한마디(채팅) — 하단 독 바로 위에 늘 떠 있는 입력창. chatOpen 은 '동작 칩 펼침' */
   const [chatOpen, setChatOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [chatLines, setChatLines] = useState<ChatLine[]>([]);
   const [say, setSay] = useState<ChatLine | null>(null);
+  /* 입력에 포커스가 오면(폰 키보드가 올라오면) 조이스틱·문 앞 카드가 비켜섭니다 */
+  const [typing, setTyping] = useState(false);
+  const [kbInset, setKbInset] = useState(0);
 
   /* 문 앞 안내 */
   const nearRef = useRef<string | null>(null);
@@ -571,11 +574,22 @@ export function TaerinWorld3D({
     saveWalkStep(walkStep);
   }, [walkStep]);
 
+  /* 폰 키보드가 올라온 만큼(visualViewport) 입력창을 키보드 위로 올립니다. */
   useEffect(() => {
-    if (!chatOpen) return;
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
-    return () => window.clearTimeout(timer);
-  }, [chatOpen]);
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const sync = () => {
+      const inset = Math.round(window.innerHeight - (viewport.height + viewport.offsetTop));
+      setKbInset(inset > 60 ? inset : 0);
+    };
+    sync();
+    viewport.addEventListener("resize", sync);
+    viewport.addEventListener("scroll", sync);
+    return () => {
+      viewport.removeEventListener("resize", sync);
+      viewport.removeEventListener("scroll", sync);
+    };
+  }, []);
 
   const closeAll = useCallback(() => {
     setSheetOpen(false);
@@ -887,7 +901,13 @@ export function TaerinWorld3D({
   ].filter(Boolean);
 
   return (
-    <div className={`taerin-world${ready ? " is-ready" : ""}`} ref={wrapRef}>
+    <div
+      className={`taerin-world${ready ? " is-ready" : ""}${typing ? " is-typing" : ""}${
+        kbInset ? " is-keyboard" : ""
+      }`}
+      ref={wrapRef}
+      style={{ "--tw-kb": `${kbInset}px` } as React.CSSProperties}
+    >
       <canvas
         ref={canvasRef}
         className="taerin-world-canvas"
@@ -1092,12 +1112,12 @@ export function TaerinWorld3D({
         🧭
       </button>
 
-      <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
+      <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && !typing && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
         밀면 둘러보기 · 길을 누르면 걸어가기 · 아래 조이스틱으로도 걷기
       </p>
 
       {/* 아직 아바타가 없는 신규 방문자 — 길은 그대로 구경하고, 만들면 내 캐릭터가 섭니다 */}
-      {!hasAvatar && !nearDoor && !chatOpen ? (
+      {!hasAvatar && !nearDoor && !chatOpen && !typing ? (
         <div className="taerin-world-guest" role="region" aria-label="아바타 만들기 안내">
           {roomCode ? (
             <p className="taerin-world-guest-invite">
@@ -1114,7 +1134,7 @@ export function TaerinWorld3D({
       ) : null}
 
       {/* 문 앞 안내 — 직접 걸어가서 들어가기 */}
-      {nearDoor && !chatOpen ? (
+      {nearDoor && !chatOpen && !typing ? (
         <button
           type="button"
           className="taerin-world-door"
@@ -1134,36 +1154,25 @@ export function TaerinWorld3D({
         </button>
       ) : null}
 
-      {/* 한마디 — 작은 💬 버튼만 두고, 누르면 입력창이 열립니다 */}
-      <button
-        type="button"
-        className={`taerin-world-chat-btn${chatOpen ? " is-open" : ""}`}
+      {/* 한마디 — 하단 독 바로 위에 늘 떠 있는 슬림 입력창 (버튼을 따로 누르지 않아도 바로 탭) */}
+      <div
+        className={`taerin-world-chatbar${chatOpen ? " is-open" : ""}${hasAvatar ? "" : " is-guest"}`}
+        role="group"
+        aria-label="한마디"
         onClick={() => {
-          if (!hasAvatar) {
-            needAvatar();
-            return;
-          }
-          setChatOpen((open) => !open);
-          hideHint();
+          if (!hasAvatar) needAvatar();
         }}
-        aria-label={chatOpen ? "한마디 닫기" : "한마디 보내기"}
-        aria-expanded={chatOpen}
-        aria-haspopup="dialog"
       >
-        <span aria-hidden="true">💬</span>
-      </button>
-
-      {chatOpen ? (
-        <div className="taerin-world-chat" role="dialog" aria-label="한마디 보내기">
-          {chatLines.length ? (
-            <ul className="taerin-world-chat-log" aria-label="최근 한마디">
-              {chatLines.slice(-3).map((line) => (
-                <li key={line.id}>
-                  <b>{line.author}</b> {line.text}
-                </li>
-              ))}
-            </ul>
-          ) : null}
+        {hasAvatar && chatOpen && chatLines.length ? (
+          <ul className="taerin-world-chat-log" aria-label="최근 한마디">
+            {chatLines.slice(-2).map((line) => (
+              <li key={line.id}>
+                <b>{line.author}</b> {line.text}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {hasAvatar && chatOpen ? (
           <div className="taerin-world-chat-chips">
             {EMOTES.map((emote) => (
               <button
@@ -1176,31 +1185,53 @@ export function TaerinWorld3D({
               </button>
             ))}
           </div>
-          <form
-            className="taerin-world-chat-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              sendChat();
+        ) : null}
+        <form
+          className="taerin-world-chat-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!hasAvatar) {
+              needAvatar();
+              return;
+            }
+            sendChat();
+          }}
+        >
+          <button
+            type="button"
+            className={`taerin-world-chat-more${chatOpen ? " is-open" : ""}`}
+            onClick={() => {
+              if (!hasAvatar) {
+                needAvatar();
+                return;
+              }
+              setChatOpen((open) => !open);
+              hideHint();
             }}
+            aria-expanded={chatOpen}
+            aria-label={chatOpen ? "동작 칩 접기" : "동작 칩 펼치기 — 인사·춤"}
+            title="동작 칩"
           >
-            <input
-              ref={inputRef}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="한마디… (동작은 /인사 /춤)"
-              aria-label="한마디 입력"
-              maxLength={60}
-              enterKeyHint="send"
-            />
-            <button type="submit" aria-label="보내기">
-              보내기
-            </button>
-          </form>
-          <p className="taerin-world-chat-help">
-            슬래시로 동작을 불러요 · {EMOTE_HELP}
-          </p>
-        </div>
-      ) : null}
+            😊
+          </button>
+          <input
+            ref={inputRef}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onFocus={() => setTyping(true)}
+            onBlur={() => setTyping(false)}
+            readOnly={!hasAvatar}
+            placeholder={hasAvatar ? "한마디… (동작은 /인사 /춤)" : "아바타를 만들면 한마디 할 수 있어요"}
+            aria-label={hasAvatar ? "한마디 입력" : "한마디 입력 — 아바타를 먼저 만들어요"}
+            aria-disabled={!hasAvatar}
+            maxLength={60}
+            enterKeyHint="send"
+          />
+          <button type="submit" className="taerin-world-chat-send" aria-label="보내기" title="보내기">
+            ↑
+          </button>
+        </form>
+      </div>
 
       {/* 오른쪽 위 미니맵 — 누르면 전체 지도가 열립니다 */}
       <button
@@ -1220,8 +1251,8 @@ export function TaerinWorld3D({
         </span>
       </button>
 
-      {/* 아래 가운데 작은 조이스틱 — 카메라가 보는 방향으로 걷기 (한마디 창이 열리면 그 뒤로 숨김) */}
-      {hasAvatar && !chatOpen ? (
+      {/* 아래 가운데 작은 조이스틱 — 카메라가 보는 방향으로 걷기 (하단 채팅창·카드 위로 비켜섭니다) */}
+      {hasAvatar && !chatOpen && !typing ? (
         <WorldJoystick
           lifted={Boolean(nearDoor)}
           onMove={(right, forward) => {
