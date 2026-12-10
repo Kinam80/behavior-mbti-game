@@ -50,7 +50,6 @@ const CLOTH: Record<string, Tone> = {
   black: { base: "#3a3644", shade: "#2a2733", line: "#1d1b24" },
 };
 
-const DENIM = "#4d5578";
 const SHOE = "#3c3a4a";
 const INK = "#3a3350";
 const RIBBON = "#ff6f91";
@@ -269,10 +268,10 @@ function Mouth({ style }: { style: string }) {
 
 /* ---------------- 옷 ---------------- */
 
-function Legs({ skin, outfit }: { skin: Tone; outfit: string }) {
-  if (outfit === "hanbok") return null;
-  const pants = outfit === "gym" ? tone(CLOTH, "black", "black").base : DENIM;
-  const covered = outfit === "gym";
+function Legs({ skin, outfit, cloth, boy }: { skin: Tone; outfit: string; cloth: Tone; boy: boolean }) {
+  if (outfit === "hanbok" && !boy) return null;
+  const covered = outfit === "gym" || outfit === "coat" || (boy && (outfit === "sailor" || outfit === "hanbok"));
+  const pants = outfit === "gym" ? tone(CLOTH, "black", "black").base : cloth.base;
   return (
     <g>
       <rect x="51" y="118" width="7" height="26" rx="3.5" fill={covered ? pants : skin.base} />
@@ -308,8 +307,22 @@ function Arms({ skin, outfit, cloth }: { skin: Tone; outfit: string; cloth: Tone
   );
 }
 
-function Outfit({ outfit, cloth }: { outfit: string; cloth: Tone }) {
+function Outfit({ outfit, cloth, boy }: { outfit: string; cloth: Tone; boy: boolean }) {
   if (outfit === "hanbok") {
+    if (boy) {
+      // 남자 한복 — 저고리 + 넓은 바지(baji)
+      return (
+        <g>
+          <path d="M46 104 L74 104 Q82 124 86 150 Q60 156 34 150 Q38 124 46 104 Z" fill={cloth.base} />
+          <path d="M60 112 V152" stroke={cloth.shade} strokeWidth="1.4" />
+          <path d="M43 88 Q60 83 77 88 L79 106 Q60 111 41 106 Z" fill="#fff1f5" />
+          <path d="M43 88 L60 100 L77 88 L71 85 L60 94 L49 85 Z" fill={cloth.base} />
+          <path d="M56 96 L64 96 L63 104 L57 104 Z" fill="#ffffff" opacity="0.85" />
+          <path d="M58 100 C53 96 51 104 56 106 C57 102 60 102 60 106 C65 104 63 96 58 100 Z" fill={RIBBON} />
+          <path d="M46 104 H74" stroke={cloth.shade} strokeWidth="1.6" />
+        </g>
+      );
+    }
     return (
       <g>
         <path d="M44 100 L76 100 Q88 122 92 146 Q60 156 28 146 Q32 122 44 100 Z" fill={cloth.base} />
@@ -378,8 +391,18 @@ function Outfit({ outfit, cloth }: { outfit: string; cloth: Tone }) {
       <path d="M78 95 L68 90 L68 97 Z" fill={cloth.base} opacity="0.9" />
       <path d="M58 99 L62 99 L63 104 L57 104 Z" fill={RIBBON} />
       <path d="M56.6 103.6 C52 100 50 108 56 110 C57 106 59.6 106 59.6 110 C65 108 62.6 100 58 103.6 Z" fill={RIBBON} />
-      <path d="M41 105 L79 105 L84 128 Q60 135 36 128 Z" fill={cloth.base} />
-      <path d="M47 107 L45 130 M54 107 L53 132 M60 107 V133 M66 107 L67 132 M73 107 L75 130" stroke={cloth.shade} strokeWidth="1.3" />
+      {boy ? (
+        <g>
+          <path d="M43 105 L77 105 L79 121 L41 121 Z" fill={cloth.base} />
+          <path d="M60 105 V121" stroke={cloth.shade} strokeWidth="1.4" />
+          <path d="M43 112 H77" stroke={cloth.shade} strokeWidth="1" opacity="0.7" />
+        </g>
+      ) : (
+        <g>
+          <path d="M41 105 L79 105 L84 128 Q60 135 36 128 Z" fill={cloth.base} />
+          <path d="M47 107 L45 130 M54 107 L53 132 M60 107 V133 M66 107 L67 132 M73 107 L75 130" stroke={cloth.shade} strokeWidth="1.3" />
+        </g>
+      )}
     </g>
   );
 }
@@ -493,6 +516,7 @@ export function TaerinAvatarArt({ parts, className, decorative = false, label }:
   const skin = tone(SKIN, parts.skin, "peach");
   const hair = tone(HAIR, parts.hairColor, "brown");
   const cloth = tone(CLOTH, parts.outfitColor, "navy");
+  const boy = parts.gender === "boy";
 
   return (
     <svg
@@ -507,8 +531,8 @@ export function TaerinAvatarArt({ parts, className, decorative = false, label }:
 
       {parts.accessory === "wings" ? <Wings /> : null}
       <HairBack style={parts.hair} hair={hair} />
-      <Legs skin={skin} outfit={parts.outfit} />
-      <Outfit outfit={parts.outfit} cloth={cloth} />
+      <Legs skin={skin} outfit={parts.outfit} cloth={cloth} boy={boy} />
+      <Outfit outfit={parts.outfit} cloth={cloth} boy={boy} />
       <Arms skin={skin} outfit={parts.outfit} cloth={cloth} />
 
       {/* 목 · 얼굴 */}
@@ -519,6 +543,12 @@ export function TaerinAvatarArt({ parts, className, decorative = false, label }:
       <ellipse cx="44" cy="61.4" rx="5" ry="2.8" fill="#ff9fb3" opacity="0.42" />
       <ellipse cx="76" cy="61.4" rx="5" ry="2.8" fill="#ff9fb3" opacity="0.42" />
       <Eyes style={parts.eyes} />
+      {boy ? (
+        <g stroke={INK} strokeWidth="1.9" fill="none" strokeLinecap="round" opacity="0.85">
+          <path d="M45.4 47.6 Q50 45.4 54.6 47.4" />
+          <path d="M65.4 47.4 Q70 45.4 74.6 47.6" />
+        </g>
+      ) : null}
       <Mouth style={parts.mouth} />
 
       <HairFront style={parts.hair} hair={hair} />

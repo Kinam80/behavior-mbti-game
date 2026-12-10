@@ -10,6 +10,14 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AvatarParts } from "./taerinAvatar";
+import {
+  BUILDING_X,
+  CURB_X,
+  PATH_HALF,
+  PATH_WIDTH,
+  VILLAGE_FAR_Z,
+  VILLAGE_NEAR_Z,
+} from "./taerinWorldPlaces";
 
 /* ------------------------------------------------------------------ *
  * 1. 색을 구워 한 덩어리로 합치는 도구
@@ -173,14 +181,14 @@ export function blobShadow(radius: number, opacity = 1): THREE.Mesh {
  * ------------------------------------------------------------------ */
 
 export function makeSky(): THREE.Mesh {
-  const geometry = new THREE.SphereGeometry(120, 24, 14);
+  const geometry = new THREE.SphereGeometry(220, 26, 16);
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
   const top = new THREE.Color("#5fb2f0");
   const bottom = new THREE.Color("#e9f7ff");
   const mixed = new THREE.Color();
   for (let i = 0; i < position.count; i += 1) {
-    const normalized = position.getY(i) / 120; // -1 ~ 1
+    const normalized = position.getY(i) / 220; // -1 ~ 1
     const k = THREE.MathUtils.clamp((normalized + 0.12) / 0.85, 0, 1);
     mixed.copy(bottom).lerp(top, k);
     colors[i * 3] = mixed.r;
@@ -203,11 +211,11 @@ export function makeSky(): THREE.Mesh {
 export function makeDistantHills(): THREE.Mesh {
   const parts: Part[] = [];
   const spots: [number, number, number, number, string][] = [
-    [-34, -58, 26, 9, "#a8c9d8"],
-    [10, -62, 34, 12, "#b6d3de"],
-    [46, -50, 24, 8, "#a3c6d5"],
-    [-62, -44, 22, 7, "#b2d0db"],
-    [70, -70, 30, 10, "#b9d5e0"],
+    [-64, -104, 40, 14, "#a8c9d8"],
+    [18, -112, 52, 18, "#b6d3de"],
+    [86, -92, 38, 12, "#a3c6d5"],
+    [-118, -80, 34, 11, "#b2d0db"],
+    [132, -128, 46, 15, "#b9d5e0"],
   ];
   for (const [x, z, r, h, color] of spots) {
     parts.push(ball(r, color, { x, y: -r * 0.45, z, sy: h / r }, 10));
@@ -218,17 +226,18 @@ export function makeDistantHills(): THREE.Mesh {
 /** 땅 — 잔디 한 장 + 색이 다른 잔디 얼룩 몇 개 */
 export function makeGround(): THREE.Group {
   const group = new THREE.Group();
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), lambert("#a2d68c"));
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), lambert("#a2d68c"));
   lawn.rotation.x = -Math.PI / 2;
   group.add(lawn);
 
+  // 넓어진 마을만큼 잔디 얼룩도 넓게 뿌립니다 — 큰 판 위에 옅은 톤을 겹쳐 깊이를 줍니다.
   const patches: Part[] = [];
   const random = makeRandom(7);
-  const tones = ["#9bd086", "#abdc95", "#97cb80"];
-  for (let i = 0; i < 26; i += 1) {
-    const x = (random() - 0.5) * 44;
-    const z = 14 - random() * 58;
-    const radius = 1.6 + random() * 3.4;
+  const tones = ["#9bd086", "#abdc95", "#97cb80", "#a6d98f"];
+  for (let i = 0; i < 64; i += 1) {
+    const x = (random() - 0.5) * 96;
+    const z = VILLAGE_NEAR_Z + 4 - random() * 108;
+    const radius = 2.4 + random() * 5.2;
     patches.push(
       part(new THREE.CircleGeometry(radius, 9), tones[i % tones.length], {
         x,
@@ -242,34 +251,54 @@ export function makeGround(): THREE.Group {
   return group;
 }
 
-/** 가운데 돌길 — 판석을 한 장씩 놓고 살짝씩 어긋나게 */
+/** 가운데 돌길 — 판석을 한 장씩 놓고 살짝씩 어긋나게 (폭은 PATH_WIDTH) */
 export function makePath(): THREE.Group {
   const group = new THREE.Group();
   const slabs: Part[] = [];
   const random = makeRandom(21);
   const tones = ["#cfd2da", "#c6cad3", "#d6d9e0", "#cacdd7"];
   let index = 0;
-  for (let z = 18; z > -30; z -= 1.22) {
-    const width = 3.24 + (random() - 0.5) * 0.14;
+  for (let z = VILLAGE_NEAR_Z + 0.4; z > VILLAGE_FAR_Z; z -= 1.42) {
+    const width = PATH_WIDTH + (random() - 0.5) * 0.22;
     slabs.push(
-      box(width, 0.14, 1.08, tones[index % tones.length], {
-        x: (random() - 0.5) * 0.08,
+      box(width, 0.14, 1.26, tones[index % tones.length], {
+        x: (random() - 0.5) * 0.12,
         y: 0.05,
         z,
-        ry: (random() - 0.5) * 0.035,
+        ry: (random() - 0.5) * 0.018,
       }),
     );
     index += 1;
   }
+
+  // 길 가운데로 이어지는 옅은 안내석 — 넓은 길에서도 걸어갈 방향이 보이게
+  for (let z = VILLAGE_NEAR_Z - 1; z > VILLAGE_FAR_Z + 1; z -= 4.2) {
+    slabs.push(
+      part(new THREE.CircleGeometry(0.26, 10), "#dfe3ea", {
+        x: (random() - 0.5) * 0.08,
+        y: 0.13,
+        z,
+        rx: -Math.PI / 2,
+      }),
+    );
+    slabs.push(
+      part(new THREE.CircleGeometry(0.15, 9), "#eef1f6", {
+        y: 0.135,
+        z: z + 0.6,
+        rx: -Math.PI / 2,
+      }),
+    );
+  }
+
   // 길 가장자리 돌 — 턱을 만들어 길이 도드라지게
-  for (let z = 18.2; z > -30; z -= 1.9) {
+  for (let z = VILLAGE_NEAR_Z + 0.2; z > VILLAGE_FAR_Z; z -= 2.2) {
     for (const side of [-1, 1] as const) {
       slabs.push(
-        box(0.42, 0.2, 1.5, "#b9bcc9", {
-          x: side * 1.86,
+        box(0.56, 0.2, 1.9, "#b9bcc9", {
+          x: side * (CURB_X + 0.06),
           y: 0.03,
           z,
-          ry: (random() - 0.5) * 0.1,
+          ry: (random() - 0.5) * 0.05,
         }),
       );
     }
@@ -282,24 +311,26 @@ export function makePath(): THREE.Group {
 export function makeCrossing(z: number): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
-  // 차도
-  parts.push(box(70, 0.1, 3.9, "#8f95a3", { y: 0.04, z }));
-  parts.push(box(70, 0.02, 0.16, "#f4f6fa", { y: 0.1, z }));
+  const roadWidth = 150;
+  // 차도 — 마을 폭보다 길게 가로지릅니다
+  parts.push(box(roadWidth, 0.1, 5.4, "#8f95a3", { y: 0.04, z }));
+  parts.push(box(roadWidth, 0.02, 0.16, "#f4f6fa", { y: 0.1, z }));
   // 차선(중앙 점선)
-  for (let x = -34; x <= 34; x += 2.6) {
-    parts.push(box(1.2, 0.02, 0.12, "#ffe9a8", { x, y: 0.1, z }));
+  for (let x = -roadWidth / 2 + 2; x <= roadWidth / 2 - 2; x += 3) {
+    parts.push(box(1.35, 0.02, 0.12, "#ffe9a8", { x, y: 0.1, z }));
   }
-  // 횡단보도 줄무늬 — 길을 따라 걷는 방향
-  for (let i = 0; i < 6; i += 1) {
-    parts.push(box(3.05, 0.02, 0.34, "#ffffff", { y: 0.11, z: z - 1.35 + i * 0.54 }));
+  // 횡단보도 줄무늬 — 길을 따라 걷는 방향 (길 폭만큼 넓게)
+  for (let i = 0; i < 8; i += 1) {
+    parts.push(box(PATH_WIDTH - 0.3, 0.02, 0.4, "#ffffff", { y: 0.11, z: z - 1.7 + i * 0.5 }));
   }
-  // 신호등 두 그루
+  // 신호등 두 그루 — 길 밖 잔디에
   for (const side of [-1, 1] as const) {
-    parts.push(cyl(0.08, 0.09, 2.5, "#6f7486", { x: side * 2.45, y: 1.25, z: z + 2.35 }, 8));
-    parts.push(box(0.34, 0.8, 0.3, "#5d6274", { x: side * 2.45, y: 2.4, z: z + 2.35 }));
-    parts.push(ball(0.09, "#ff6b6b", { x: side * 2.45, y: 2.65, z: z + 2.52 }, 8));
-    parts.push(ball(0.09, "#ffd166", { x: side * 2.45, y: 2.4, z: z + 2.52 }, 8));
-    parts.push(ball(0.09, "#63d39a", { x: side * 2.45, y: 2.15, z: z + 2.52 }, 8));
+    const x = side * (PATH_HALF + 1.0);
+    parts.push(cyl(0.08, 0.09, 2.6, "#6f7486", { x, y: 1.3, z: z + 3.1 }, 8));
+    parts.push(box(0.34, 0.82, 0.3, "#5d6274", { x, y: 2.5, z: z + 3.1 }));
+    parts.push(ball(0.09, "#ff6b6b", { x, y: 2.76, z: z + 3.27 }, 8));
+    parts.push(ball(0.09, "#ffd166", { x, y: 2.5, z: z + 3.27 }, 8));
+    parts.push(ball(0.09, "#63d39a", { x, y: 2.24, z: z + 3.27 }, 8));
   }
   group.add(mergeParts(parts, { flat: true }));
   return group;
@@ -320,36 +351,43 @@ function makeRandom(seed: number): () => number {
   };
 }
 
-const TREE_SPOTS: [number, number, number][] = [
-  // [x, z, 잎 색 index] — 건물 사이·길 바깥쪽에만 놓습니다
-  [-6.9, 15.4, 0],
-  [-9.4, 12.0, 1],
-  [7.0, 15.8, 1],
-  [9.2, 13.0, 0],
-  [-7.4, 7.4, 1],
-  [7.6, 7.2, 0],
-  [-3.7, 5.8, 2],
-  [3.8, 5.4, 1],
-  [-6.8, -6.4, 0],
-  [7.4, -6.2, 2],
-  [-7.2, -14.2, 1],
-  [7.6, -13.6, 0],
-  [-6.9, -20.6, 2],
-  [7.6, -20.2, 1],
-  [-3.9, -20.2, 0],
-  [3.9, -20.4, 2],
-  [-8.4, -25.6, 0],
-  [8.4, -26.4, 1],
-  [-9.8, 2.0, 1],
-  [10.0, 0.5, 0],
-  // 길이 아직 놓이지 않은 끝쪽 — 미래의 숲
-  [-4.3, -28.8, 0],
-  [4.4, -29.6, 1],
-  [-3.2, -33.2, 2],
-  [3.4, -34.4, 0],
-  [-7.8, -31.4, 1],
-  [7.9, -32.6, 2],
-];
+/**
+ * 나무 자리 — 넓어진 마을의 길가·건물 앞잔디·먼 숲까지 한 번에 계산합니다.
+ * [x, z, 잎 색 index]
+ */
+const TREE_SPOTS: [number, number, number][] = (() => {
+  const random = makeRandom(1507);
+  const spots: [number, number, number][] = [];
+  const onRoad = (z: number) => z > 9.4 && z < 16.2; // 횡단보도·차도는 비워 둡니다
+
+  // 1) 길가 앞잔디 — 길에 바짝 붙여 건물이 가리지 않게
+  for (let z = VILLAGE_NEAR_Z - 1; z > VILLAGE_FAR_Z + 2; z -= 8.6) {
+    for (const side of [-1, 1] as const) {
+      if (onRoad(z)) continue;
+      if (random() > 0.6) continue;
+      const x = side * (PATH_HALF + 1.3 + random() * 1.7);
+      spots.push([x, z + (random() - 0.5) * 2.6, Math.floor(random() * 6)]);
+    }
+  }
+
+  // 2) 건물 뒤·옆 — 마을이 넓어 보이도록 바깥쪽에도
+  for (let z = VILLAGE_NEAR_Z; z > VILLAGE_FAR_Z; z -= 7.6) {
+    for (const side of [-1, 1] as const) {
+      if (random() > 0.72) continue;
+      const x = side * (BUILDING_X + 3.6 + random() * 4.4);
+      spots.push([x, z + (random() - 0.5) * 3.2, Math.floor(random() * 6)]);
+    }
+  }
+
+  // 3) 길 끝의 미래 숲
+  for (let z = VILLAGE_FAR_Z - 2; z > VILLAGE_FAR_Z - 20; z -= 3.6) {
+    for (let i = 0; i < 7; i += 1) {
+      const x = -21 + i * 7 + (random() - 0.5) * 4;
+      spots.push([x, z + (random() - 0.5) * 2.6, Math.floor(random() * 6)]);
+    }
+  }
+  return spots;
+})();
 
 const LEAVES = ["#f08a5d", "#ef9a5a", "#f6b93b", "#e76f51", "#8fc06a", "#7bb85e"];
 
@@ -358,28 +396,31 @@ export function makeTrees(): THREE.Group {
   const parts: Part[] = [];
   TREE_SPOTS.forEach(([x, z, tone], index) => {
     const random = makeRandom(101 + index * 7);
-    const height = 1.8 + random() * 1.1;
-    const trunk = 0.16 + random() * 0.05;
+    const height = 2.0 + random() * 1.4;
+    const trunk = 0.17 + random() * 0.06;
     parts.push(cyl(trunk * 0.8, trunk, height * 0.62, "#b08a63", { x, y: height * 0.31, z }, 7));
     const leaf = LEAVES[(tone + index) % LEAVES.length];
     const leaf2 = LEAVES[(tone + index + 3) % LEAVES.length];
-    parts.push(ball(0.95 + random() * 0.25, leaf, { x, y: height * 0.78, z, sy: 0.92 }, 9));
-    parts.push(ball(0.62, leaf2, { x: x + 0.45, y: height * 0.94, z: z - 0.2 }, 8));
-    parts.push(ball(0.5, leaf2, { x: x - 0.42, y: height * 0.88, z: z + 0.25 }, 8));
+    parts.push(ball(1.0 + random() * 0.3, leaf, { x, y: height * 0.78, z, sy: 0.92 }, 9));
+    parts.push(ball(0.66, leaf2, { x: x + 0.48, y: height * 0.94, z: z - 0.2 }, 8));
+    parts.push(ball(0.54, leaf2, { x: x - 0.44, y: height * 0.88, z: z + 0.26 }, 8));
   });
-  // 덤불
+
+  // 길가 덤불 — 길 가장자리에 낮게
   const bushes: [number, number][] = [
-    [-2.4, 5.2],
-    [2.3, 9.6],
-    [-2.4, -0.8],
-    [2.1, -7.4],
-    [-2.2, -14.8],
-    [2.4, -20.6],
+    [PATH_HALF + 0.75, 18.2],
+    [-(PATH_HALF + 0.8), 7.0],
+    [PATH_HALF + 0.9, 0.4],
+    [-(PATH_HALF + 0.7), -9.6],
+    [PATH_HALF + 0.8, -18.4],
+    [-(PATH_HALF + 1.0), -27.0],
+    [PATH_HALF + 0.7, -35.6],
+    [-(PATH_HALF + 0.9), -43.2],
   ];
   for (const [x, z] of bushes) {
-    const random = makeRandom(Math.round((x + 10) * 31 + (z + 30) * 7));
-    parts.push(ball(0.5 + random() * 0.2, "#7fbe69", { x, y: 0.34, z, sy: 0.72 }, 8));
-    parts.push(ball(0.36, "#8fce77", { x: x + 0.34, y: 0.3, z: z + 0.2, sy: 0.7 }, 8));
+    const random = makeRandom(Math.round((x + 20) * 31 + (z + 60) * 7));
+    parts.push(ball(0.55 + random() * 0.22, "#7fbe69", { x, y: 0.36, z, sy: 0.72 }, 8));
+    parts.push(ball(0.4, "#8fce77", { x: x + 0.38, y: 0.32, z: z + 0.22, sy: 0.7 }, 8));
   }
   group.add(mergeParts(parts, { flat: true }));
   return group;
@@ -390,31 +431,32 @@ export function makeFlowers(): THREE.Group {
   const parts: Part[] = [];
   const random = makeRandom(77);
   const petals = ["#ffb3c8", "#ffd6e2", "#fff3b0", "#c9b6ff", "#ffffff", "#ffc9a3"];
+  const onRoad = (z: number) => z > 9.4 && z < 16.2;
   let i = 0;
-  for (let z = 17; z > -28; z -= 0.78) {
+  for (let z = VILLAGE_NEAR_Z + 1; z > VILLAGE_FAR_Z; z -= 0.86) {
+    if (onRoad(z)) continue;
     for (const side of [-1, 1] as const) {
-      if (random() > 0.52) continue;
-      const x = side * (1.98 + random() * 1.25);
-      const top = z > 9.6 && z < 6.2 ? 0 : 1; // 횡단보도 자리는 비워 둡니다
-      if (!top) continue;
-      const h = 0.18 + random() * 0.16;
+      if (random() > 0.5) continue;
+      const x = side * (CURB_X + 0.35 + random() * 2.4);
+      const h = 0.2 + random() * 0.18;
       parts.push(cyl(0.014, 0.018, h, "#7dbb63", { x, y: h / 2, z }, 5));
-      parts.push(ball(0.075 + random() * 0.035, petals[i % petals.length], { x, y: h + 0.03, z }, 6));
-      parts.push(ball(0.032, "#ffe08a", { x, y: h + 0.05, z }, 5));
+      parts.push(ball(0.08 + random() * 0.04, petals[i % petals.length], { x, y: h + 0.03, z }, 6));
+      parts.push(ball(0.034, "#ffe08a", { x, y: h + 0.05, z }, 5));
       i += 1;
     }
   }
   // 길가 풀
-  for (let z = 17.4; z > -28; z -= 1.35) {
+  for (let z = VILLAGE_NEAR_Z + 1.4; z > VILLAGE_FAR_Z; z -= 1.5) {
+    if (onRoad(z)) continue;
     for (const side of [-1, 1] as const) {
-      if (random() > 0.6) continue;
-      const x = side * (1.92 + random() * 1.5);
+      if (random() > 0.62) continue;
+      const x = side * (CURB_X + 0.3 + random() * 2.8);
       for (let k = 0; k < 3; k += 1) {
         parts.push(
           cone(0.05, 0.24 + random() * 0.14, "#86c66b", {
-            x: x + (random() - 0.5) * 0.18,
+            x: x + (random() - 0.5) * 0.2,
             y: 0.13,
-            z: z + (random() - 0.5) * 0.2,
+            z: z + (random() - 0.5) * 0.22,
             rz: (random() - 0.5) * 0.3,
           }, 4),
         );
@@ -430,16 +472,14 @@ export function makeLamps(): THREE.Group {
   const group = new THREE.Group();
   const posts: Part[] = [];
   const glows: Part[] = [];
-  const spots: [number, number][] = [
-    [-2.05, 13.6],
-    [2.05, 0.8],
-    [-2.05, -12.8],
-    [2.05, -21.2],
-  ];
+  const spots: [number, number][] = [];
+  for (let z = VILLAGE_NEAR_Z - 2, k = 0; z > VILLAGE_FAR_Z; z -= 11.5, k += 1) {
+    spots.push([(k % 2 === 0 ? 1 : -1) * (CURB_X + 0.5), z]);
+  }
   for (const [x, z] of spots) {
-    posts.push(cyl(0.05, 0.06, 2.1, "#6d6f86", { x, y: 1.05, z }, 7));
-    posts.push(box(0.3, 0.08, 0.3, "#5a5c72", { x, y: 2.14, z }));
-    glows.push(ball(0.13, "#fff0b8", { x, y: 2.16, z }, 8));
+    posts.push(cyl(0.06, 0.07, 2.5, "#6d6f86", { x, y: 1.25, z }, 7));
+    posts.push(box(0.34, 0.09, 0.34, "#5a5c72", { x, y: 2.55, z }));
+    glows.push(ball(0.15, "#fff0b8", { x, y: 2.58, z }, 8));
   }
   group.add(mergeParts(posts, { flat: true }));
   group.add(mergeParts(glows, { glow: true }));
@@ -450,36 +490,45 @@ export function makeFurniture(): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
 
-  // 벤치 두 개
+  // 벤치 — 길가에 여유롭게
   const benches: [number, number, number][] = [
-    [-2.5, 10.8, 0.2],
-    [2.5, -0.6, -0.15],
+    [-(CURB_X + 0.9), 17.6, 0.15],
+    [CURB_X + 0.9, 6.2, -0.1],
+    [-(CURB_X + 0.9), -12.0, 0.12],
+    [CURB_X + 0.9, -30.6, -0.12],
   ];
   for (const [x, z, ry] of benches) {
-    parts.push(box(1.2, 0.12, 0.42, "#c89a6b", { x, y: 0.46, z, ry }));
-    parts.push(box(1.2, 0.38, 0.1, "#c89a6b", { x, y: 0.66, z: z - 0.18, ry }));
-    parts.push(box(0.1, 0.46, 0.1, "#8f6d4c", { x: x - 0.48, y: 0.23, z, ry }));
-    parts.push(box(0.1, 0.46, 0.1, "#8f6d4c", { x: x + 0.48, y: 0.23, z, ry }));
+    parts.push(box(1.5, 0.14, 0.52, "#c89a6b", { x, y: 0.48, z, ry }));
+    parts.push(box(1.5, 0.46, 0.12, "#c89a6b", { x, y: 0.72, z: z - 0.22, ry }));
+    parts.push(box(0.12, 0.48, 0.12, "#8f6d4c", { x: x - 0.6, y: 0.24, z, ry }));
+    parts.push(box(0.12, 0.48, 0.12, "#8f6d4c", { x: x + 0.6, y: 0.24, z, ry }));
   }
 
-  // 길 끝 — 아직 길을 놓는 중인 차단막
+  // 길 끝 — 아직 길을 놓는 중인 차단막 (길 폭만큼)
   for (const side of [-1, 1] as const) {
-    parts.push(box(0.12, 1.15, 0.12, "#9a9daa", { x: side * 1.55, y: 0.58, z: -30.4 }));
+    parts.push(box(0.16, 1.3, 0.16, "#9a9daa", { x: side * (PATH_HALF - 0.2), y: 0.65, z: VILLAGE_FAR_Z }));
   }
-  for (let i = 0; i < 9; i += 1) {
-    parts.push(box(0.36, 0.3, 0.08, i % 2 === 0 ? "#ff8b3d" : "#ffffff", { x: -1.44 + i * 0.36, y: 0.95, z: -30.4 }));
+  const boards = Math.round((PATH_WIDTH - 0.8) / 0.56);
+  for (let i = 0; i < boards; i += 1) {
+    parts.push(
+      box(0.56, 0.38, 0.1, i % 2 === 0 ? "#ff8b3d" : "#ffffff", {
+        x: -(PATH_WIDTH / 2) + 0.4 + i * 0.56 + 0.28,
+        y: 1.05,
+        z: VILLAGE_FAR_Z,
+      }),
+    );
   }
-  parts.push(box(0.36, 0.26, 0.08, "#ffd166", { x: 0, y: 0.5, z: -30.4 }));
+  parts.push(box(1.4, 0.62, 0.1, "#ffd166", { x: 0, y: 0.55, z: VILLAGE_FAR_Z }));
 
   // 길가 돌
   const random = makeRandom(303);
-  for (let i = 0; i < 16; i += 1) {
+  for (let i = 0; i < 26; i += 1) {
     const side = i % 2 === 0 ? -1 : 1;
-    const x = side * (2.1 + random() * 1.1);
-    const z = 16 - random() * 42;
-    if (z > 6.2 && z < 9.9) continue;
+    const x = side * (CURB_X + 0.5 + random() * 1.6);
+    const z = VILLAGE_NEAR_Z - 2 - random() * (VILLAGE_NEAR_Z - VILLAGE_FAR_Z - 4);
+    if (z > 9.2 && z < 16.4) continue;
     parts.push(
-      ball(0.14 + random() * 0.1, "#c3c6d1", { x, y: 0.06, z, sy: 0.6 }, 6),
+      ball(0.16 + random() * 0.12, "#c3c6d1", { x, y: 0.07, z, sy: 0.6 }, 6),
     );
   }
 
@@ -1191,6 +1240,7 @@ function mesh(geo: THREE.BufferGeometry, color: string, flat = false): THREE.Mes
   return new THREE.Mesh(geo, lambert(color, flat));
 }
 
+/** 팔·다리 — 캡슐 하나. 관절(그룹)을 돌리면 자연스럽게 흔들립니다. */
 function addLimb(
   parent: THREE.Object3D,
   color: string,
@@ -1204,202 +1254,456 @@ function addLimb(
   return limb;
 }
 
-/** 내 캐릭터 — 카메라 뒤통수를 보는 3인칭 시점이라 머리 모양·옷 색이 잘 보입니다. */
+const EYE_INK = "#3b3450";
+const MOUTH_PINK = "#cf6a74";
+
+/** 치마(여자)로 그리는 옷 — 나머지는 바지 */
+function skirtOutfit(parts: AvatarParts): boolean {
+  if (parts.gender === "boy") return false;
+  return parts.outfit === "dress" || parts.outfit === "sailor" || parts.outfit === "hanbok";
+}
+
+/** 팔에 옷소매가 길게 덮이는 옷 */
+function longSleeve(outfit: string): boolean {
+  return outfit === "hoodie" || outfit === "gym" || outfit === "coat";
+}
+
+/**
+ * 내 캐릭터 — 아바타 꾸미기에서 고른 **성별·머리·옷·색·소품**을 그대로 입힌 3D 인형.
+ *
+ * 2026-12-10: "아바타가 못생겼다 · 남자를 구분해 달라"는 피드백으로 다시 만들었습니다.
+ * - 머리가 몸의 절반쯤 되는 **아기자기한 비율**(전체 1.5칸)로 줄여 넓은 길이 더 시원하게 보입니다.
+ * - 큰 눈(흰자·홍채·반짝임)·볼터치·미소를 넣어 얼굴을 귀엽게.
+ * - 머리 6종·옷 6종·소품 6종을 **빠짐없이** 3D 로 옮깁니다(예전에는 짧은 머리·체육복·
+ *   안경이 빠져 있었습니다).
+ * - 성별에 따라 어깨 폭·속눈썹, 그리고 교복·한복의 치마/바지가 달라집니다.
+ */
 export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
   const skin = colorOf("skin", parts.skin, "#ffd6bf");
   const hair = colorOf("hairColor", parts.hairColor, "#6b4a35");
   const outfit = colorOf("outfitColor", parts.outfitColor, "#2f3d66");
-  const isSkirt = parts.outfit === "dress" || parts.outfit === "hanbok";
+  const girl = parts.gender !== "boy";
+  const outfitId = parts.outfit;
 
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
+  root.add(blobShadow(0.42, 0.85));
 
-  const shadow = blobShadow(0.52, 0.9);
-  root.add(shadow);
-
-  // 다리
-  const legY = 0.56;
+  /* ---------------- 다리 ---------------- */
+  const hipY = 0.62;
   const legA = new THREE.Group();
   const legB = new THREE.Group();
-  legA.position.set(-0.13, legY, 0);
-  legB.position.set(0.13, legY, 0);
-  for (const leg of [legA, legB]) {
-    addLimb(leg, isSkirt ? skin : "#4a4f6b", 0.075, 0.3, -0.24);
-    const shoe = mesh(new THREE.BoxGeometry(0.17, 0.1, 0.26), "#f6f3ea");
-    shoe.position.set(0, -0.46, 0.03);
+  legA.position.set(-0.095, hipY, 0);
+  legB.position.set(0.095, hipY, 0);
+  const trouserColor = outfitId === "gym" ? "#4a4f6b" : outfitId === "coat" ? "#3a3644" : "#4a4f6b";
+  const legColor = skirtOutfit(parts) ? skin : trouserColor;
+  for (const [index, leg] of [legA, legB].entries()) {
+    addLimb(leg, legColor, 0.075, 0.3, -0.24);
+    // 긴 바지는 무릎 아래까지 덮어 줍니다
+    if (!skirtOutfit(parts) && outfitId !== "gym") {
+      const pants = mesh(new THREE.CapsuleGeometry(0.082, 0.26, 4, 8), trouserColor);
+      pants.position.set(0, -0.16, 0);
+      leg.add(pants);
+    }
+    if (outfitId === "gym") {
+      const stripe = mesh(new THREE.BoxGeometry(0.016, 0.2, 0.016), "#ffffff");
+      stripe.position.set(index === 0 ? 0.065 : -0.065, -0.2, 0.05);
+      leg.add(stripe);
+    }
+    const shoe = mesh(new THREE.BoxGeometry(0.15, 0.095, 0.23), "#4a4460");
+    shoe.position.set(0, -0.545, 0.035);
     leg.add(shoe);
+    const sole = mesh(new THREE.BoxGeometry(0.155, 0.026, 0.235), "#cfd2da");
+    sole.position.set(0, -0.585, 0.035);
+    leg.add(sole);
   }
   body.add(legA, legB);
 
-  // 몸통
-  const torso = mesh(new THREE.CapsuleGeometry(0.24, 0.16, 4, 10), outfit);
-  torso.position.y = 0.9;
+  /* ---------------- 몸통 ---------------- */
+  const shoulder = girl ? 0.255 : 0.285;
+  const torso = mesh(new THREE.CapsuleGeometry(girl ? 0.2 : 0.22, 0.2, 5, 12), outfit);
+  torso.position.y = 0.82;
+  torso.scale.set(1, 1, 0.86);
   body.add(torso);
+  // 목
+  const neck = mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.1, 8), skin);
+  neck.position.y = 1.04;
+  body.add(neck);
 
-  if (parts.outfit === "dress") {
-    const skirt = mesh(new THREE.ConeGeometry(0.4, 0.34, 12), outfit);
-    skirt.position.y = 0.64;
-    body.add(skirt);
-  } else if (parts.outfit === "hanbok") {
-    const skirt = mesh(new THREE.ConeGeometry(0.44, 0.5, 12), "#f6c6d8");
-    skirt.position.y = 0.58;
-    body.add(skirt);
-    const jacket = mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.26, 10), "#ffe3ec");
-    jacket.position.y = 0.94;
-    body.add(jacket);
-  } else if (parts.outfit === "hoodie") {
-    const hood = mesh(new THREE.SphereGeometry(0.2, 10, 8), outfit);
-    hood.position.set(0, 1.06, -0.16);
-    hood.scale.set(1, 0.8, 0.7);
-    body.add(hood);
-    const pocket = mesh(new THREE.BoxGeometry(0.26, 0.12, 0.06), outfit);
-    pocket.position.set(0, 0.76, 0.22);
-    body.add(pocket);
-  } else if (parts.outfit === "sailor") {
-    const collar = mesh(new THREE.BoxGeometry(0.34, 0.1, 0.3), "#f6efdf");
-    collar.position.y = 1.1;
-    body.add(collar);
-    const tie = mesh(new THREE.ConeGeometry(0.07, 0.16, 4), "#e05a5e");
-    tie.position.set(0, 0.99, 0.2);
-    tie.rotation.x = Math.PI;
-    body.add(tie);
-  } else if (parts.outfit === "coat") {
-    const flap = mesh(new THREE.BoxGeometry(0.44, 0.4, 0.06), outfit);
-    flap.position.set(0, 0.72, 0.18);
-    body.add(flap);
-  }
-
-  // 팔
+  /* ---------------- 팔 ---------------- */
   const armA = new THREE.Group();
   const armB = new THREE.Group();
-  armA.position.set(-0.29, 1.1, 0);
-  armB.position.set(0.29, 1.1, 0);
+  armA.position.set(-shoulder, 0.97, -0.01);
+  armB.position.set(shoulder, 0.97, -0.01);
+  const sleeve = longSleeve(outfitId) ? outfit : skin;
+  const puffSleeve = girl && (outfitId === "sailor" || outfitId === "dress");
   for (const arm of [armA, armB]) {
-    addLimb(arm, outfit, 0.08, 0.26, -0.2);
-    const hand = mesh(new THREE.SphereGeometry(0.075, 8, 6), skin);
-    hand.position.y = -0.42;
+    if (puffSleeve) {
+      const puff = mesh(new THREE.SphereGeometry(0.082, 10, 8), "#fbf8ef");
+      puff.position.y = -0.035;
+      puff.scale.set(1, 0.9, 1);
+      arm.add(puff);
+    }
+    addLimb(arm, sleeve, 0.064, 0.17, -0.18);
+    if (longSleeve(outfitId)) {
+      // 손목부터 손만 살색
+      const cuff = mesh(new THREE.SphereGeometry(0.062, 8, 6), skin);
+      cuff.position.y = -0.28;
+      arm.add(cuff);
+    }
+    const hand = mesh(new THREE.SphereGeometry(0.068, 8, 6), skin);
+    hand.position.y = -0.345;
+    hand.scale.set(1, 0.95, 1);
     arm.add(hand);
   }
   body.add(armA, armB);
 
-  // 머리
+  /* ---------------- 옷 모양 ---------------- */
+  if (outfitId === "dress") {
+    const skirt = mesh(new THREE.ConeGeometry(0.36, 0.42, 14), outfit);
+    skirt.position.y = 0.6;
+    body.add(skirt);
+    const trim = mesh(new THREE.TorusGeometry(0.34, 0.022, 5, 16), "#fffdf7");
+    trim.position.y = 0.4;
+    trim.rotation.x = Math.PI / 2;
+    body.add(trim);
+    for (const [x, y] of [[-0.1, 0.5], [0.12, 0.55], [0.02, 0.65]] as const) {
+      const dot = mesh(new THREE.SphereGeometry(0.022, 6, 5), "#fffdf7");
+      dot.position.set(x, y, 0.28 - Math.abs(x) * 0.3);
+      body.add(dot);
+    }
+    const bow = mesh(new THREE.SphereGeometry(0.05, 8, 6), "#fffdf7");
+    bow.position.set(0, 0.94, 0.18);
+    body.add(bow);
+  } else if (outfitId === "sailor") {
+    const collar = mesh(new THREE.BoxGeometry(0.4, 0.11, 0.26), "#fbf8ef");
+    collar.position.set(0, 0.94, 0.02);
+    body.add(collar);
+    const flapL = mesh(new THREE.BoxGeometry(0.15, 0.12, 0.04), "#fbf8ef");
+    flapL.position.set(-0.12, 0.88, 0.18);
+    flapL.rotation.z = 0.4;
+    body.add(flapL);
+    const flapR = flapL.clone();
+    flapR.position.x = 0.12;
+    flapR.rotation.z = -0.4;
+    body.add(flapR);
+    const tie = mesh(new THREE.ConeGeometry(0.055, 0.11, 4), "#e05a5e");
+    tie.position.set(0, 0.86, 0.21);
+    tie.rotation.x = Math.PI;
+    body.add(tie);
+    if (skirtOutfit(parts)) {
+      const skirt = mesh(new THREE.ConeGeometry(0.33, 0.32, 14), outfit);
+      skirt.position.y = 0.56;
+      body.add(skirt);
+      const hem = mesh(new THREE.TorusGeometry(0.325, 0.016, 5, 18), "#eef1f6");
+      hem.position.y = 0.43;
+      hem.rotation.x = Math.PI / 2;
+      body.add(hem);
+      for (let i = 0; i < 6; i += 1) {
+        const pleat = mesh(new THREE.BoxGeometry(0.018, 0.2, 0.018), "#ffffff");
+        const angle = (i / 6) * Math.PI * 2;
+        pleat.position.set(Math.sin(angle) * 0.255, 0.53, Math.cos(angle) * 0.255);
+        pleat.rotation.y = angle;
+        pleat.material = lambert(outfit === "#f6efdf" ? "#e6ddc8" : "#ffffff");
+        body.add(pleat);
+      }
+    }
+  } else if (outfitId === "hoodie") {
+    const hood = mesh(new THREE.SphereGeometry(0.19, 12, 9), outfit);
+    hood.position.set(0, 0.98, -0.12);
+    hood.scale.set(1.05, 0.85, 0.8);
+    body.add(hood);
+    const pocket = mesh(new THREE.BoxGeometry(0.24, 0.11, 0.05), outfit);
+    pocket.position.set(0, 0.72, 0.17);
+    body.add(pocket);
+    for (const side of [-1, 1] as const) {
+      const string = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 5), "#ffffff");
+      string.position.set(side * 0.04, 0.86, 0.18);
+      body.add(string);
+    }
+  } else if (outfitId === "gym") {
+    const stripe = mesh(new THREE.BoxGeometry(0.42, 0.035, 0.34), "#ffffff");
+    stripe.position.y = 0.88;
+    body.add(stripe);
+    const zip = mesh(new THREE.BoxGeometry(0.016, 0.24, 0.02), "#ffffff");
+    zip.position.set(0, 0.82, 0.2);
+    body.add(zip);
+  } else if (outfitId === "coat") {
+    const skirt = mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.36, 12), outfit);
+    skirt.position.y = 0.58;
+    body.add(skirt);
+    const collar = mesh(new THREE.BoxGeometry(0.34, 0.12, 0.14), outfit);
+    collar.position.set(0, 0.95, 0.08);
+    body.add(collar);
+    const belt = mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), "#3a3644");
+    belt.position.y = 0.72;
+    body.add(belt);
+    for (const [x, y] of [[0.07, 0.87], [0.07, 0.79]] as const) {
+      const button = mesh(new THREE.SphereGeometry(0.018, 6, 5), "#ffe9a8");
+      button.position.set(x, y, 0.19);
+      body.add(button);
+    }
+  } else if (outfitId === "hanbok") {
+    const jeogori = mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.22, 12), "#fff1f5");
+    jeogori.position.y = 0.9;
+    body.add(jeogori);
+    const collar = mesh(new THREE.BoxGeometry(0.32, 0.07, 0.16), "#ffffff");
+    collar.position.set(0, 0.96, 0.06);
+    body.add(collar);
+    const goreum = mesh(new THREE.BoxGeometry(0.03, 0.22, 0.02), "#e05a8a");
+    goreum.position.set(0.06, 0.82, 0.2);
+    body.add(goreum);
+    if (skirtOutfit(parts)) {
+      const chima = mesh(new THREE.ConeGeometry(0.4, 0.5, 16), outfit);
+      chima.position.y = 0.56;
+      body.add(chima);
+      const hem = mesh(new THREE.TorusGeometry(0.38, 0.028, 5, 18), "#fff1f5");
+      hem.position.y = 0.32;
+      hem.rotation.x = Math.PI / 2;
+      body.add(hem);
+    } else {
+      const baji = mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.36, 12), outfit);
+      baji.position.y = 0.56;
+      body.add(baji);
+    }
+  }
+
+  /* ---------------- 머리 ---------------- */
   const head = new THREE.Group();
-  head.position.y = 1.26;
+  head.position.y = 1.24;
   body.add(head);
 
-  const skull = mesh(new THREE.SphereGeometry(0.33, 14, 10), skin);
+  const skull = mesh(new THREE.SphereGeometry(0.3, 18, 14), skin);
+  skull.scale.set(girl ? 1 : 1.03, 1.02, 1);
   head.add(skull);
 
-  // 앞머리·정수리
-  const crown = mesh(
-    new THREE.SphereGeometry(0.345, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+  // 귀
+  for (const side of [-1, 1] as const) {
+    const ear = mesh(new THREE.SphereGeometry(0.055, 8, 6), skin);
+    ear.position.set(side * 0.292, -0.01, 0.01);
+    ear.scale.set(0.7, 1, 0.9);
+    head.add(ear);
+  }
+
+  /* ---------------- 얼굴 (초롱초롱) ---------------- */
+  for (const side of [-1, 1] as const) {
+    const eye = new THREE.Group();
+    eye.position.set(side * 0.092, 0.028, 0.258);
+
+    const sclera = mesh(new THREE.SphereGeometry(0.074, 12, 10), "#ffffff");
+    sclera.scale.set(0.92, 1.0, 0.38);
+    eye.add(sclera);
+
+    const iris = mesh(new THREE.SphereGeometry(0.055, 12, 10), EYE_INK);
+    iris.position.set(0, -0.004, 0.022);
+    iris.scale.set(0.95, 1.0, 0.45);
+    eye.add(iris);
+
+    const shine = mesh(new THREE.SphereGeometry(0.024, 8, 6), "#ffffff");
+    shine.position.set(side * -0.018, 0.024, 0.05);
+    eye.add(shine);
+    const shine2 = mesh(new THREE.SphereGeometry(0.012, 6, 5), "#ffffff");
+    shine2.position.set(side * 0.022, -0.024, 0.048);
+    eye.add(shine2);
+
+    if (girl) {
+      const lash = mesh(new THREE.BoxGeometry(0.17, 0.014, 0.02), EYE_INK);
+      lash.position.set(side * 0.004, 0.088, 0.008);
+      lash.rotation.z = side * -0.16;
+      eye.add(lash);
+    }
+    head.add(eye);
+
+    const brow = mesh(new THREE.BoxGeometry(girl ? 0.1 : 0.13, girl ? 0.014 : 0.022, 0.02), hair);
+    brow.position.set(side * 0.102, 0.142, 0.252);
+    brow.rotation.z = side * -0.12;
+    head.add(brow);
+
+    const blush = mesh(new THREE.SphereGeometry(0.055, 8, 6), "#ff9db0");
+    blush.position.set(side * 0.162, -0.055, 0.262);
+    blush.scale.set(0.95, 0.6, 0.22);
+    head.add(blush);
+  }
+
+  if (parts.mouth === "open") {
+    const mouth = mesh(new THREE.SphereGeometry(0.04, 10, 8), "#d9646f");
+    mouth.position.set(0, -0.1, 0.284);
+    mouth.scale.set(1.1, 0.9, 0.45);
+    head.add(mouth);
+  } else if (parts.mouth === "small") {
+    const mouth = mesh(new THREE.SphereGeometry(0.018, 8, 6), MOUTH_PINK);
+    mouth.position.set(0, -0.1, 0.286);
+    mouth.scale.set(1, 0.8, 0.4);
+    head.add(mouth);
+  } else if (parts.mouth === "pout") {
+    const mouth = mesh(new THREE.TorusGeometry(0.024, 0.009, 5, 10, Math.PI), MOUTH_PINK);
+    mouth.position.set(0, -0.112, 0.282);
+    mouth.rotation.z = Math.PI;
+    head.add(mouth);
+  } else {
+    const smile = mesh(new THREE.TorusGeometry(0.058, 0.012, 5, 12, Math.PI), MOUTH_PINK);
+    smile.position.set(0, -0.088, 0.282);
+    smile.rotation.z = Math.PI;
+    head.add(smile);
+  }
+
+  /* ---------------- 머리카락 ---------------- */
+  const cap = mesh(
+    new THREE.SphereGeometry(0.315, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
     hair,
   );
-  crown.position.y = 0.015;
-  head.add(crown);
-  const fringe = mesh(new THREE.SphereGeometry(0.16, 10, 8), hair);
-  fringe.position.set(0, 0.16, 0.24);
-  fringe.scale.set(1.5, 0.6, 0.7);
+  cap.position.y = 0.006;
+  head.add(cap);
+
+  const fringe = mesh(new THREE.SphereGeometry(0.155, 12, 9), hair);
+  fringe.position.set(0, 0.2, 0.155);
+  fringe.scale.set(1.26, 0.44, 0.72);
   head.add(fringe);
 
   if (parts.hair === "long") {
-    const back = mesh(new THREE.CapsuleGeometry(0.165, 0.24, 4, 8), hair);
-    back.position.set(0, -0.18, -0.21);
-    back.scale.set(1, 1.05, 0.5);
+    const back = mesh(new THREE.CapsuleGeometry(0.16, 0.32, 5, 10), hair);
+    back.position.set(0, -0.2, -0.13);
+    back.scale.set(1, 1, 0.62);
     head.add(back);
+    for (const side of [-1, 1] as const) {
+      const lock = mesh(new THREE.CapsuleGeometry(0.062, 0.22, 4, 8), hair);
+      lock.position.set(side * 0.285, -0.12, 0.05);
+      lock.scale.set(1, 1, 0.75);
+      head.add(lock);
+    }
   } else if (parts.hair === "bob") {
-    const back = mesh(new THREE.SphereGeometry(0.34, 12, 9), hair);
-    back.position.set(0, -0.04, -0.05);
-    back.scale.set(1.02, 1.05, 1.02);
+    const back = mesh(new THREE.SphereGeometry(0.3, 14, 11), hair);
+    back.position.set(0, -0.03, -0.11);
+    back.scale.set(1.04, 1.0, 0.82);
     head.add(back);
+    for (const side of [-1, 1] as const) {
+      const flap = mesh(new THREE.SphereGeometry(0.13, 10, 8), hair);
+      flap.position.set(side * 0.245, -0.06, 0.07);
+      flap.scale.set(0.75, 1.35, 0.8);
+      head.add(flap);
+    }
   } else if (parts.hair === "twin") {
     for (const side of [-1, 1] as const) {
-      const tail = mesh(new THREE.CapsuleGeometry(0.075, 0.3, 4, 8), hair);
-      tail.position.set(side * 0.34, -0.12, -0.06);
-      tail.rotation.z = side * 0.22;
+      const tail = mesh(new THREE.CapsuleGeometry(0.072, 0.26, 4, 9), hair);
+      tail.position.set(side * 0.33, -0.15, -0.02);
+      tail.rotation.z = side * 0.2;
       head.add(tail);
+      const tie = mesh(new THREE.SphereGeometry(0.045, 8, 6), "#ff7fa8");
+      tie.position.set(side * 0.31, 0.05, 0.02);
+      tie.scale.set(1, 0.8, 1);
+      head.add(tie);
     }
   } else if (parts.hair === "pony") {
-    const tail = mesh(new THREE.CapsuleGeometry(0.085, 0.34, 4, 8), hair);
-    tail.position.set(0, -0.14, -0.3);
-    tail.rotation.x = 0.45;
+    const tail = mesh(new THREE.CapsuleGeometry(0.08, 0.32, 4, 9), hair);
+    tail.position.set(0, -0.1, -0.32);
+    tail.rotation.x = 0.55;
+    tail.scale.set(1, 1, 0.8);
     head.add(tail);
+    const tie = mesh(new THREE.SphereGeometry(0.045, 8, 6), "#ff7fa8");
+    tie.position.set(0, 0.08, -0.26);
+    head.add(tie);
   } else if (parts.hair === "wave") {
+    const back = mesh(new THREE.CapsuleGeometry(0.15, 0.24, 4, 9), hair);
+    back.position.set(0, -0.16, -0.12);
+    back.scale.set(1, 1, 0.7);
+    head.add(back);
     for (const side of [-1, 1] as const) {
-      const sideHair = mesh(new THREE.BoxGeometry(0.12, 0.34, 0.28), hair);
-      sideHair.position.set(side * 0.28, -0.1, 0.02);
-      head.add(sideHair);
+      const curl = mesh(new THREE.TorusGeometry(0.09, 0.05, 6, 10, Math.PI * 1.3), hair);
+      curl.position.set(side * 0.25, -0.1, 0.0);
+      curl.rotation.set(0.2, side * 0.5, side * 1.2);
+      head.add(curl);
     }
+  } else if (parts.hair === "short") {
+    for (const side of [-1, 1] as const) {
+      const sideburn = mesh(new THREE.BoxGeometry(0.05, 0.14, 0.16), hair);
+      sideburn.position.set(side * 0.275, 0.05, 0.05);
+      sideburn.rotation.z = side * -0.1;
+      head.add(sideburn);
+    }
+    const back = mesh(new THREE.SphereGeometry(0.24, 12, 9), hair);
+    back.position.set(0, 0.06, -0.09);
+    back.scale.set(1.05, 0.9, 0.75);
+    head.add(back);
   }
 
-  // 얼굴 (뒤통수를 보지만 돌아볼 때 보이도록)
-  const eyeColor = "#3a3348";
-  for (const side of [-1, 1] as const) {
-    if (parts.eyes === "wink" && side === 1) continue;
-    const eye = mesh(new THREE.SphereGeometry(parts.eyes === "round" ? 0.052 : 0.045, 8, 6), eyeColor);
-    eye.position.set(side * 0.115, 0.03, 0.3);
-    if (parts.eyes === "happy") eye.scale.set(1.2, 0.5, 0.8);
-    if (parts.eyes === "calm") eye.scale.set(1.1, 0.7, 0.8);
-    head.add(eye);
-  }
-  const mouth = mesh(new THREE.BoxGeometry(0.08, 0.026, 0.02), "#c4657a");
-  mouth.position.set(0, -0.09, 0.32);
-  if (parts.mouth === "open") mouth.scale.set(1.2, 1.8, 1);
-  if (parts.mouth === "small") mouth.scale.set(0.7, 0.9, 1);
-  if (parts.mouth === "pout") mouth.position.y = -0.08;
-  head.add(mouth);
-
-  // 소품
+  /* ---------------- 소품 ---------------- */
   if (parts.accessory === "ribbon") {
-    const knot = mesh(new THREE.SphereGeometry(0.06, 8, 6), "#ff9dc0");
-    knot.position.set(0.18, 0.26, 0.05);
+    const knot = mesh(new THREE.SphereGeometry(0.05, 8, 6), "#ff6f91");
+    knot.position.set(0.2, 0.235, 0.06);
     head.add(knot);
     for (const side of [-1, 1] as const) {
-      const bow = mesh(new THREE.ConeGeometry(0.07, 0.12, 6), "#ffb3c8");
-      bow.position.set(0.18 + side * 0.09, 0.28, 0.05);
+      const bow = mesh(new THREE.ConeGeometry(0.075, 0.13, 6), "#ff9db4");
+      bow.position.set(0.2 + side * 0.085, 0.25, 0.06);
       bow.rotation.z = side * Math.PI * 0.5;
       head.add(bow);
     }
-  } else if (parts.accessory === "crown") {
-    const band = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 6), "#ffd166");
-    band.position.y = 0.34;
-    head.add(band);
-    for (let i = 0; i < 3; i += 1) {
-      const spike = mesh(new THREE.ConeGeometry(0.04, 0.1, 4), "#ffe08a");
-      spike.position.set(-0.08 + i * 0.08, 0.43, 0);
-      head.add(spike);
+  } else if (parts.accessory === "glasses") {
+    for (const side of [-1, 1] as const) {
+      const lens = mesh(new THREE.TorusGeometry(0.085, 0.012, 5, 14), "#4a4460");
+      lens.position.set(side * 0.108, 0.035, 0.27);
+      head.add(lens);
     }
+    const bridge = mesh(new THREE.BoxGeometry(0.06, 0.012, 0.012), "#4a4460");
+    bridge.position.set(0, 0.06, 0.272);
+    head.add(bridge);
   } else if (parts.accessory === "headphones") {
-    const band = mesh(new THREE.TorusGeometry(0.33, 0.045, 6, 12, Math.PI), "#5b5670");
-    band.position.y = 0.06;
+    const band = mesh(new THREE.TorusGeometry(0.31, 0.035, 6, 14, Math.PI), "#5b5670");
+    band.position.y = 0.02;
     head.add(band);
     for (const side of [-1, 1] as const) {
-      const ear = mesh(new THREE.SphereGeometry(0.1, 8, 6), "#7a7490");
-      ear.position.set(side * 0.3, 0.04, 0);
-      head.add(ear);
+      const cup = mesh(new THREE.SphereGeometry(0.095, 10, 8), "#7a7490");
+      cup.position.set(side * 0.3, 0.0, 0.02);
+      cup.scale.set(0.7, 1, 1);
+      head.add(cup);
     }
   } else if (parts.accessory === "star-band") {
-    const starMesh = mesh(new THREE.OctahedronGeometry(0.09), "#ffd166");
-    starMesh.position.set(0.16, 0.3, 0.12);
+    const band = mesh(new THREE.TorusGeometry(0.3, 0.024, 5, 16, Math.PI), "#ffd166");
+    band.position.y = 0.08;
+    head.add(band);
+    const starMesh = mesh(new THREE.OctahedronGeometry(0.075), "#ffd166");
+    starMesh.position.set(0.17, 0.22, 0.13);
     head.add(starMesh);
-  } else if (parts.accessory === "wings") {
+  } else if (parts.accessory === "crown") {
+    const band = mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.08, 12), "#ffd166");
+    band.position.y = 0.29;
+    head.add(band);
+    for (let i = 0; i < 5; i += 1) {
+      const angle = (i / 5) * Math.PI * 2;
+      const spike = mesh(new THREE.ConeGeometry(0.045, 0.13, 4), "#ffe08a");
+      spike.position.set(Math.sin(angle) * 0.185, 0.39, Math.cos(angle) * 0.185);
+      head.add(spike);
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const gem = mesh(new THREE.SphereGeometry(0.026, 7, 6), ["#ff7fa8", "#8fd6f2", "#ff7fa8"][i]);
+      const angle = (i / 3) * Math.PI * 2 + 0.4;
+      gem.position.set(Math.sin(angle) * 0.19, 0.3, Math.cos(angle) * 0.19);
+      head.add(gem);
+    }
+  }
+
+  if (parts.accessory === "wings") {
     for (const side of [-1, 1] as const) {
-      const wing = mesh(new THREE.ConeGeometry(0.16, 0.42, 5), "#eaf6ff");
-      wing.position.set(side * 0.26, 0.9, -0.24);
-      wing.rotation.set(0.3, 0, side * 0.9);
+      const wing = mesh(new THREE.SphereGeometry(0.2, 10, 8), "#f4f8ff");
+      wing.position.set(side * 0.2, 0.85, -0.2);
+      wing.scale.set(0.55, 1.15, 0.24);
+      wing.rotation.z = side * 0.5;
       body.add(wing);
+      const tip = mesh(new THREE.ConeGeometry(0.1, 0.3, 5), "#eaf6ff");
+      tip.position.set(side * 0.31, 1.0, -0.19);
+      tip.rotation.z = side * 0.7;
+      body.add(tip);
     }
   }
 
   const headTop = new THREE.Object3D();
-  headTop.position.set(0, 1.98, 0);
+  headTop.position.set(0, 1.74, 0);
   root.add(headTop);
 
   let starMesh: THREE.Mesh | null = null;
   if (star) {
-    starMesh = mesh(new THREE.OctahedronGeometry(0.14), "#ffd166");
-    starMesh.position.set(0, 2.16, 0);
+    starMesh = mesh(new THREE.OctahedronGeometry(0.12), "#ffd166");
+    starMesh.position.set(0, 1.92, 0);
     starMesh.scale.set(1, 1.6, 1);
     root.add(starMesh);
   }

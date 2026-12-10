@@ -15,6 +15,8 @@ import {
   CLOUD_SPOTS,
   CROSSWALK_Z,
   START_POSITION,
+  VILLAGE_FAR_Z,
+  VILLAGE_NEAR_Z,
   WORLD_PLACES,
   clampWalk,
   type WorldPlace,
@@ -64,6 +66,8 @@ export interface TaerinWorld {
   nudge: (id: CritterId) => void;
   walkTo: (x: number, z: number) => void;
   playerPosition: () => { x: number; z: number };
+  /** 미니맵·전체 지도가 쓰는 내 자리와 바라보는 방향 */
+  playerPose: () => { x: number; z: number; heading: number };
   syncLabels: (width: number, height: number, emit: (beat: WorldBeat) => void) => void;
   dispose: () => void;
 }
@@ -79,12 +83,16 @@ export interface WorldOptions {
   onContextLost?: () => void;
 }
 
-const PLAYER_SPEED = 2.7;
-const DRAG_SCALE = 0.028;
-const CAMERA_BACK = 7.6;
-const CAMERA_HEIGHT = 4.35;
-const LABEL_FADE_START = 15;
-const LABEL_FADE_END = 27;
+const PLAYER_SPEED = 1.6;
+const STRIDE = 0.62;
+const CAMERA_BACK = 12.2;
+const CAMERA_HEIGHT = 7.6;
+const CAMERA_LEAD = 11.0;
+
+/** 세로로 긴 폰 화면은 조금 더 멀리서 — 넓어진 길 양옆 건물까지 한눈에 */
+const PORTRAIT_RIG = { back: 14.6, height: 8.9, lead: 12.8, fov: 74 };
+const LABEL_FADE_START = 20;
+const LABEL_FADE_END = 44;
 
 /** 위아래로 오가는 값(장식 아이가 걷는 데 씁니다) */
 function pingPong(value: number, span: number): { distance: number; forward: boolean } {
@@ -108,16 +116,19 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#bfe3ff");
-  scene.fog = new THREE.Fog("#d8efff", 38, 82);
+  scene.fog = new THREE.Fog("#d8efff", 52, 120);
 
-  const camera = new THREE.PerspectiveCamera(
-    58,
-    (canvas.clientWidth || 390) / (canvas.clientHeight || 844),
-    0.1,
-    240,
-  );
+  // 세로로 긴 폰 화면에서는 화각을 조금 넓혀 길 양옆 건물이 함께 들어오게 합니다.
+  const aspectOf = (width: number, height: number) => width / Math.max(1, height);
+  const fovFor = (aspect: number) => (aspect < 0.75 ? PORTRAIT_RIG.fov : 62);
+  const startAspect = aspectOf(canvas.clientWidth || 390, canvas.clientHeight || 844);
+  const camera = new THREE.PerspectiveCamera(fovFor(startAspect), startAspect, 0.1, 320);
+  /** 화면 비율에 맞춘 카메라 거리 — 폰 세로 화면이면 더 멀리서 봅니다 */
+  const rig = startAspect < 0.75
+    ? { back: PORTRAIT_RIG.back, height: PORTRAIT_RIG.height, lead: PORTRAIT_RIG.lead }
+    : { back: CAMERA_BACK, height: CAMERA_HEIGHT, lead: CAMERA_LEAD };
   const spawn = clampWalk(options.startAt?.x ?? START_POSITION.x, options.startAt?.z ?? START_POSITION.z);
-  camera.position.set(spawn.x * 0.52, CAMERA_HEIGHT, spawn.z + CAMERA_BACK);
+  camera.position.set(spawn.x * 0.42, rig.height, spawn.z + rig.back);
 
   /* ---------------- 빛 ---------------- */
   scene.add(new THREE.HemisphereLight(0xdff3ff, 0xa8c98d, 1.15));
@@ -177,13 +188,13 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   /* ---------------- 동물·산타·어른·물보라 ---------------- */
   const critterSpots: { id: CritterId; x: number; z: number; turn: number }[] = [
-    { id: "adult", x: 2.55, z: 14.4, turn: -0.5 },
-    { id: "cat", x: 2.55, z: 5.2, turn: -0.35 },
-    { id: "mulbora", x: 2.2, z: 10.6, turn: -0.4 },
-    { id: "dog", x: -2.62, z: 1.9, turn: 0.4 },
-    { id: "elephant", x: 3.0, z: -6.6, turn: -0.3 },
-    { id: "gorilla", x: -2.95, z: -15.4, turn: 0.35 },
-    { id: "santa", x: 2.85, z: -19.6, turn: -0.4 },
+    { id: "adult", x: -3.4, z: 18.6, turn: 0.5 },
+    { id: "cat", x: 3.2, z: 8.4, turn: 0.4 },
+    { id: "mulbora", x: -3.5, z: 13.9, turn: 0.45 },
+    { id: "dog", x: 3.5, z: 1.4, turn: -0.4 },
+    { id: "elephant", x: -3.8, z: -6.6, turn: 0.35 },
+    { id: "gorilla", x: 3.8, z: -24.6, turn: -0.35 },
+    { id: "santa", x: -3.6, z: -37.4, turn: 0.4 },
   ];
 
   const critters = critterSpots.map((spot) => {
@@ -210,23 +221,28 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     z: spawn.z,
     heading: Math.PI,
     target: null as { x: number; z: number } | null,
+    /** 드래그 유지 중 걷는 방향·세기(0~1). 손을 떼면 0 */
+    intent: new THREE.Vector2(0, 0),
+    vx: 0,
+    vz: 0,
     phase: 0,
     swing: 0,
+    /** 건물에 들어갔다 나와도 그 자리에 설 때의 잔여 표시 */
     walkHold: 0,
   };
 
   /* ---------------- 같이 걷는 아이들 ---------------- */
   const walkers = [
-    { figure: buildKid("#ffd166", "#4a3f3a", "#ffd6bf"), x: 1.1, speed: 0.75, offset: 3 },
-    { figure: buildKid("#8fd6c4", "#2e2836", "#d9a06f"), x: -1.2, speed: 0.6, offset: 17 },
+    { figure: buildKid("#ffd166", "#4a3f3a", "#ffd6bf"), x: 3.9, speed: 0.7, offset: 3 },
+    { figure: buildKid("#8fd6c4", "#2e2836", "#d9a06f"), x: -4.1, speed: 0.55, offset: 17 },
   ];
   for (const walker of walkers) scene.add(walker.figure.root);
 
   /* ---------------- 지나가는 자동차 ---------------- */
   const cars: { group: THREE.Group; kind: CarKind; lane: number; speed: number; offset: number }[] = [
-    { group: buildCar("sedan"), kind: "sedan", lane: -1, speed: 4.4, offset: 6 },
-    { group: buildCar("bus"), kind: "bus", lane: 1, speed: 3.1, offset: 26 },
-    { group: buildCar("truck"), kind: "truck", lane: -1, speed: 5.2, offset: 44 },
+    { group: buildCar("sedan"), kind: "sedan", lane: -1.4, speed: 5.2, offset: 6 },
+    { group: buildCar("bus"), kind: "bus", lane: 1.4, speed: 3.6, offset: 26 },
+    { group: buildCar("truck"), kind: "truck", lane: -1.4, speed: 6.1, offset: 44 },
   ];
   for (const car of cars) {
     car.group.position.set(0, 0, CROSSWALK_Z + car.lane);
@@ -287,84 +303,115 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   /* ---------------- 움직임 ---------------- */
   let elapsed = 0;
 
+  /** 각도를 짧게 돌려 줍니다(휙 돌지 않고 스르르) */
+  function turnToward(current: number, target: number, k: number): number {
+    let diff = target - current;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return current + diff * k;
+  }
+
   function updatePlayer(dt: number): void {
-    let moving = false;
+    /* 1) 가고 싶은 방향 — 탭한 지점이 있으면 그쪽, 드래그 중이면 손가락 방향 */
+    let wantX = 0;
+    let wantZ = 0;
 
     if (player.target) {
       const dx = player.target.x - player.x;
       const dz = player.target.z - player.z;
       const distance = Math.hypot(dx, dz);
-      if (distance < 0.09) {
+      if (distance < 0.14) {
         player.target = null;
-        player.x = clampWalk(player.x, player.z).x;
       } else {
-        const step = Math.min(distance, PLAYER_SPEED * dt);
-        player.x += (dx / distance) * step;
-        player.z += (dz / distance) * step;
-        player.heading = Math.atan2(dx, dz);
-        moving = true;
+        // 목표에 거의 닿으면 살짝 줄여 부드럽게 섭니다.
+        const ease = Math.min(1, distance / 0.9);
+        wantX = (dx / distance) * PLAYER_SPEED * ease;
+        wantZ = (dz / distance) * PLAYER_SPEED * ease;
+      }
+    } else if (player.intent.lengthSq() > 0.004) {
+      wantX = player.intent.x * PLAYER_SPEED;
+      wantZ = player.intent.y * PLAYER_SPEED;
+    }
+
+    /* 2) 속도는 천천히 붙었다 빠집니다 — 급가속 없이 일정한 산책 */
+    const ease = 1 - Math.exp(-5.5 * dt);
+    player.vx += (wantX - player.vx) * ease;
+    player.vz += (wantZ - player.vz) * ease;
+    if (Math.abs(player.vx) < 0.004) player.vx = 0;
+    if (Math.abs(player.vz) < 0.004) player.vz = 0;
+
+    const speed = Math.hypot(player.vx, player.vz);
+    let moved = 0;
+    if (speed > 0.001) {
+      const next = clampWalk(player.x + player.vx * dt, player.z + player.vz * dt);
+      moved = Math.hypot(next.x - player.x, next.z - player.z);
+      player.x = next.x;
+      player.z = next.z;
+      if (moved > 0.0004) {
+        player.heading = turnToward(
+          player.heading,
+          Math.atan2(player.vx, player.vz),
+          1 - Math.exp(-9 * dt),
+        );
       }
     }
 
-    if (player.walkHold > 0) {
-      player.walkHold = Math.max(0, player.walkHold - dt);
-      moving = true;
-    }
+    /* 3) 다리는 **걸은 거리**에 맞춰 흔듭니다 — 빠를 때만 빨라지고, 서면 멈춤 */
+    const targetSwing = reducedMotion ? 0 : Math.min(1, speed / PLAYER_SPEED + 0.08);
+    player.swing += (targetSwing - player.swing) * Math.min(1, dt * 7);
+    player.phase += moved * (Math.PI / STRIDE);
 
-    const targetSwing = reducedMotion ? 0 : moving ? 1 : 0;
-    player.swing += (targetSwing - player.swing) * Math.min(1, dt * 10);
-    player.phase += dt * 9 * (0.35 + player.swing);
-
-    const swing = Math.sin(player.phase) * 0.62 * player.swing;
+    const swing = Math.sin(player.phase) * 0.42 * player.swing;
     figure.legs[0].rotation.x = swing;
     figure.legs[1].rotation.x = -swing;
-    figure.arms[0].rotation.x = -swing * 0.72;
-    figure.arms[1].rotation.x = swing * 0.72;
+    figure.arms[0].rotation.x = -swing * 0.62;
+    figure.arms[1].rotation.x = swing * 0.62;
     figure.body.position.y =
-      Math.abs(Math.sin(player.phase)) * 0.055 * player.swing +
-      (player.swing < 0.2 ? Math.sin(elapsed * 1.6) * 0.012 : 0);
+      Math.abs(Math.sin(player.phase)) * 0.028 * player.swing +
+      (player.swing < 0.2 ? Math.sin(elapsed * 1.3) * 0.008 : 0);
 
     figure.root.position.set(player.x, 0, player.z);
     figure.root.rotation.y = player.heading;
 
     if (figure.star) {
       figure.star.rotation.y += dt * 1.8;
-      figure.star.position.y = 2.16 + Math.sin(elapsed * 2.2) * 0.05;
+      figure.star.position.y = 1.92 + Math.sin(elapsed * 2.2) * 0.05;
     }
   }
 
   const lookTarget = new THREE.Vector3();
   function updateCamera(dt: number): void {
-    const k = 1 - Math.exp(-4.2 * dt);
-    const desiredX = player.x * 0.52;
-    const desiredZ = player.z + CAMERA_BACK;
+    const k = 1 - Math.exp(-3.4 * dt);
+    const desiredX = player.x * 0.42;
+    const desiredZ = player.z + rig.back;
     camera.position.x += (desiredX - camera.position.x) * k;
     camera.position.z += (desiredZ - camera.position.z) * k;
-    camera.position.y = CAMERA_HEIGHT + Math.sin(player.phase) * 0.02 * player.swing;
-    lookTarget.set(player.x * 0.32, 1.2, player.z - 6.2);
+    camera.position.y = rig.height + Math.sin(player.phase) * 0.015 * player.swing;
+    lookTarget.set(player.x * 0.24, 1.5, player.z - rig.lead);
     camera.lookAt(lookTarget);
   }
 
   function updateWalkers(): void {
-    const span = 28;
+    const near = VILLAGE_NEAR_Z - 3;
+    const span = near - VILLAGE_FAR_Z - 2;
     walkers.forEach((walker, index) => {
       const { distance, forward } = pingPong(elapsed * walker.speed + walker.offset, span);
-      const z = forward ? 15 - distance : -13 + distance;
+      const z = forward ? near - distance : VILLAGE_FAR_Z + 2 + distance;
       walker.figure.root.position.set(walker.x, 0, z);
       walker.figure.root.rotation.y = forward ? Math.PI : 0;
-      const phase = elapsed * 8 + index;
-      const swing = reducedMotion ? 0 : Math.sin(phase) * 0.5;
+      const phase = elapsed * 5.6 + index;
+      const swing = reducedMotion ? 0 : Math.sin(phase) * 0.42;
       walker.figure.legs[0].rotation.x = swing;
       walker.figure.legs[1].rotation.x = -swing;
-      walker.figure.arms[0].rotation.x = -swing * 0.8;
-      walker.figure.arms[1].rotation.x = swing * 0.8;
-      walker.figure.body.position.y = Math.abs(Math.sin(phase)) * 0.04;
+      walker.figure.arms[0].rotation.x = -swing * 0.7;
+      walker.figure.arms[1].rotation.x = swing * 0.7;
+      walker.figure.body.position.y = Math.abs(Math.sin(phase)) * 0.03;
     });
   }
 
   function updateCars(): void {
     for (const car of cars) {
-      const span = 76;
+      const span = 170;
       const x = ((car.offset + elapsed * car.speed) % span) - span / 2;
       car.group.position.set(x, 0, CROSSWALK_Z + car.lane);
       car.group.rotation.y = car.lane < 0 ? 0 : Math.PI;
@@ -373,9 +420,13 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   function updateBirds(): void {
     birds.forEach((bird, index) => {
-      const angle = elapsed * (0.22 + index * 0.04) + index * 2.1;
-      const radius = 16 + index * 5;
-      bird.position.set(Math.cos(angle) * radius, 11 + index * 1.5 + Math.sin(elapsed + index) * 0.6, -14 + Math.sin(angle) * radius * 0.7);
+      const angle = elapsed * (0.2 + index * 0.03) + index * 2.1;
+      const radius = 22 + index * 7;
+      bird.position.set(
+        Math.cos(angle) * radius,
+        14 + index * 1.8 + Math.sin(elapsed + index) * 0.7,
+        -30 + Math.sin(angle) * radius * 0.7,
+      );
       bird.rotation.y = -angle;
     });
   }
@@ -463,20 +514,19 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   function dragBy(dx: number, dy: number): void {
     player.target = null;
-    const next = clampWalk(player.x + dx * DRAG_SCALE, player.z + dy * DRAG_SCALE);
-    const movedX = next.x - player.x;
-    const movedZ = next.z - player.z;
-    if (Math.abs(movedX) > 0.0005 || Math.abs(movedZ) > 0.0005) {
-      player.heading = Math.atan2(movedX, movedZ);
-      player.walkHold = 0.22;
+    // 손가락이 처음 닿은 자리에서 **조금만** 밀어도 그 방향으로 일정한 산책 속도로 걷습니다.
+    // (조금 밀었는지 많이 밀었는지에 따라 빨라졌다 느려졌다 하지 않습니다.)
+    const distance = Math.hypot(dx, dy);
+    if (distance < 18) {
+      player.intent.set(0, 0);
+      return;
     }
-    player.x = next.x;
-    player.z = next.z;
+    // 위로 밀면 마을 위쪽(-z), 아래로 밀면 카메라 쪽(+z)
+    player.intent.set(dx, dy).normalize();
   }
 
   function endDrag(): void {
-    player.target = null;
-    player.walkHold = Math.max(player.walkHold, 0.12);
+    player.intent.set(0, 0);
   }
 
   function nudge(id: CritterId): void {
@@ -490,6 +540,16 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     renderer.setPixelRatio(quality);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
+    camera.fov = fovFor(camera.aspect);
+    if (camera.aspect < 0.75) {
+      rig.back = PORTRAIT_RIG.back;
+      rig.height = PORTRAIT_RIG.height;
+      rig.lead = PORTRAIT_RIG.lead;
+    } else {
+      rig.back = CAMERA_BACK;
+      rig.height = CAMERA_HEIGHT;
+      rig.lead = CAMERA_LEAD;
+    }
     camera.updateProjectionMatrix();
   }
 
@@ -518,6 +578,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     nudge,
     walkTo,
     playerPosition: () => ({ x: player.x, z: player.z }),
+    playerPose: () => ({ x: player.x, z: player.z, heading: player.heading }),
     syncLabels,
     dispose,
   };

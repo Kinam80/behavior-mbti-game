@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import {
+  AVATAR_DEFAULT_PARTS,
+  AVATAR_OPTIONS,
+  guessGender,
+  randomAvatar,
+  sanitizeAvatar,
+  withGender,
+} from "./taerinAvatar";
+import { buildAvatarFigure } from "./taerinWorldArt";
+import { WORLD_PLACES, clampWalk, doorStepFor, mapPercent, VILLAGE_FAR_Z, VILLAGE_NEAR_Z } from "./taerinWorldPlaces";
+
+/**
+ * 🧑‍🎨 남녀 아바타 — 꾸미기에서 고른 성별·머리·옷·색·소품이 3D 인형에 그대로 입혀지는지.
+ */
+
+function colorsOf(root: THREE.Object3D): Set<string> {
+  const found = new Set<string>();
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    const material = mesh.material as THREE.MeshLambertMaterial | undefined;
+    if (material && material.color) found.add(material.color.getHexString());
+  });
+  return found;
+}
+
+function countMeshes(root: THREE.Object3D): number {
+  let count = 0;
+  root.traverse((node) => {
+    if ((node as THREE.Mesh).isMesh) count += 1;
+  });
+  return count;
+}
+
+const parts = (over: Record<string, string>) => ({ ...AVATAR_DEFAULT_PARTS, ...over });
+
+describe("성별 아바타", () => {
+  it("여자에서 남자로 바꾸면 기본 머리·옷이 함께 바뀐다 (원본은 그대로)", () => {
+    const girl = { ...AVATAR_DEFAULT_PARTS };
+    const boy = withGender(girl, "boy");
+    expect(boy.gender).toBe("boy");
+    expect(boy.hair).toBe("short");
+    expect(boy.outfit).toBe("hoodie");
+    expect(girl.gender).toBe("girl");
+    expect(girl.hair).toBe("long");
+  });
+
+  it("직접 고른 머리·옷은 성별을 바꿔도 덮어쓰지 않는다", () => {
+    const custom = parts({ hair: "twin", outfit: "dress" });
+    const boy = withGender(custom, "boy");
+    expect(boy.hair).toBe("twin");
+    expect(boy.outfit).toBe("dress");
+    expect(boy.gender).toBe("boy");
+  });
+
+  it("성별이 없던 예전 아바타는 머리 모양으로 성별을 읽는다", () => {
+    const legacy = { ...AVATAR_DEFAULT_PARTS, gender: undefined } as unknown as Record<string, unknown>;
+    expect(guessGender(legacy)).toBe("girl");
+    expect(guessGender({ ...legacy, hair: "short" } as never)).toBe("boy");
+    expect(sanitizeAvatar(legacy).parts.gender).toBe("girl");
+    expect(sanitizeAvatar({ ...legacy, hair: "short" }).parts.gender).toBe("boy");
+  });
+
+  it("랜덤 아바타도 여자·남자 중 하나를 고른다", () => {
+    for (let i = 0; i < 20; i += 1) {
+      expect(["girl", "boy"]).toContain(randomAvatar().parts.gender);
+    }
+  });
+
+  it("성별 선택지는 화면 맨 앞에 있다", () => {
+    expect(AVATAR_OPTIONS.gender.map((option) => option.id)).toEqual(["girl", "boy"]);
+    expect(AVATAR_OPTIONS.gender.map((option) => option.label)).toEqual(["여자", "남자"]);
+  });
+});
+
+describe("3D 인형에 아바타가 그대로 입혀진다", () => {
+  const hairs = AVATAR_OPTIONS.hair.map((option) => option.id);
+  const outfits = AVATAR_OPTIONS.outfit.map((option) => option.id);
+  const accessories = AVATAR_OPTIONS.accessory.map((option) => option.id);
+
+  it("모든 머리·옷·소품 조합이 3D 로 만들어진다 (여자·남자 모두)", () => {
+    for (const gender of ["girl", "boy"] as const) {
+      for (const hair of hairs) {
+        for (const outfit of outfits) {
+          for (const accessory of accessories) {
+            const figure = buildAvatarFigure(parts({ gender, hair, outfit, accessory }), false);
+            expect(countMeshes(figure.root)).toBeGreaterThan(8);
+            expect(figure.legs).toHaveLength(2);
+            expect(figure.arms).toHaveLength(2);
+          }
+        }
+      }
+    }
+  });
+
+  it("고른 머리색·옷색이 실제 재질 색으로 들어간다", () => {
+    const figure = buildAvatarFigure(
+      parts({ gender: "girl", hairColor: "silver", outfitColor: "red" }),
+      false,
+    );
+    const colors = colorsOf(figure.root);
+    expect(colors.has("cfd3dd")).toBe(true); // 은발
+    expect(colors.has("e05a5e")).toBe(true); // 빨강 옷
+  });
+
+  it("성별에 따라 어깨 폭이 다르다 (남자 쪽이 조금 넓다)", () => {
+    const girl = buildAvatarFigure(parts({ gender: "girl" }), false);
+    const boy = buildAvatarFigure(parts({ gender: "boy" }), false);
+    const girlShoulder = Math.abs(girl.arms[0].position.x);
+    const boyShoulder = Math.abs(boy.arms[0].position.x);
+    expect(boyShoulder).toBeGreaterThan(girlShoulder);
+  });
+
+  it("교복은 여자면 치마, 남자면 바지로 그려진다", () => {
+    const girl = buildAvatarFigure(parts({ gender: "girl", outfit: "sailor" }), false);
+    const boy = buildAvatarFigure(parts({ gender: "boy", outfit: "sailor" }), false);
+    expect(countMeshes(girl.root)).toBeGreaterThan(countMeshes(boy.root));
+  });
+
+  it("왕관·한복 같은 태린 전용 파츠도 3D 에 나온다", () => {
+    const plain = buildAvatarFigure(parts({ accessory: "none", outfit: "dress" }), false);
+    const princess = buildAvatarFigure(parts({ accessory: "crown", outfit: "hanbok" }), false);
+    expect(countMeshes(princess.root)).toBeGreaterThan(countMeshes(plain.root));
+    const colors = colorsOf(princess.root);
+    expect(colors.has("ffd166")).toBe(true); // 왕관 금색
+  });
+});
+
+describe("마을 지도 좌표", () => {
+  it("지도는 위가 먼 쪽, 아래가 가까운 쪽이다", () => {
+    const near = mapPercent(0, VILLAGE_NEAR_Z).top;
+    const far = mapPercent(0, VILLAGE_FAR_Z).top;
+    expect(far).toBeLessThan(near);
+    expect(near).toBeGreaterThan(80);
+    expect(far).toBeLessThan(20);
+  });
+
+  it("왼쪽이 -x, 오른쪽이 +x", () => {
+    expect(mapPercent(-5, 0).left).toBeLessThan(mapPercent(5, 0).left);
+  });
+
+  it("건물 앞에 서는 자리는 길 안쪽이다", () => {
+    for (const place of WORLD_PLACES) {
+      const step = doorStepFor(place);
+      expect(step).toEqual(clampWalk(step.x, step.z));
+      expect(Math.abs(step.x)).toBeLessThan(4.4);
+      expect(Math.abs(step.z - place.z)).toBeLessThan(3);
+    }
+  });
+});

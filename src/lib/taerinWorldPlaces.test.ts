@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  BUILDING_X,
   CLOUD_SPOTS,
+  PATH_WIDTH,
   START_POSITION,
+  VILLAGE_FAR_Z,
+  VILLAGE_NEAR_Z,
   WORLD_BOUNDS,
   WORLD_PLACES,
   ZONE_GROUPS,
@@ -28,6 +32,28 @@ describe("태린이 3D 마을 배치", () => {
         .sort((a, b) => b - a);
       for (let index = 1; index < zs.length; index += 1) {
         expect(zs[index - 1] - zs[index]).toBeGreaterThan(2.2);
+      }
+    }
+  });
+
+  it("넓고 시원한 마을 — 길 폭·건물 간격·전체 크기가 넉넉하다", () => {
+    // 돌길은 캐릭터(약 1.5) 여섯 명이 나란히 설 만큼 넓습니다.
+    expect(PATH_WIDTH).toBeGreaterThanOrEqual(8);
+    // 걷는 범위도 길가 잔디까지 넓게 열려 있습니다.
+    expect(WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX).toBeGreaterThanOrEqual(10);
+    // 마을은 입구부터 끝까지 길게 이어집니다(새 건물이 들어갈 여유).
+    expect(VILLAGE_NEAR_Z - VILLAGE_FAR_Z).toBeGreaterThan(60);
+    // 건물은 길에서 충분히 떨어져 있고, 같은 편끼리 앞뒤로 넉넉히 떨어져 있습니다.
+    for (const place of WORLD_PLACES) {
+      if (place.id === "sign") continue;
+      expect(Math.abs(place.x)).toBeGreaterThanOrEqual(BUILDING_X - 2);
+    }
+    for (const side of ["left", "right"] as const) {
+      const zs = WORLD_PLACES.filter((place) => place.side === side && place.id !== "sign")
+        .map((place) => place.z)
+        .sort((a, b) => b - a);
+      for (let index = 1; index < zs.length; index += 1) {
+        expect(zs[index - 1] - zs[index]).toBeGreaterThan(10);
       }
     }
   });

@@ -11,6 +11,7 @@
 import { BOARDS_API_BASE } from "./taerinBoards";
 
 export type AvatarSlot =
+  | "gender"
   | "skin"
   | "hair"
   | "hairColor"
@@ -38,6 +39,7 @@ export interface AvatarOption {
 }
 
 export const AVATAR_SLOTS: AvatarSlot[] = [
+  "gender",
   "skin",
   "hair",
   "hairColor",
@@ -49,13 +51,14 @@ export const AVATAR_SLOTS: AvatarSlot[] = [
   "background",
 ];
 
-/** 화면에 보여 줄 순서와 이름 */
+/** 화면에 보여 줄 순서와 이름 (성별이 맨 앞) */
 export const AVATAR_SECTIONS: { slot: AvatarSlot; title: string; hint: string }[] = [
+  { slot: "gender", title: "성별", hint: "여자 · 남자" },
   { slot: "hair", title: "머리 모양", hint: "긴 머리부터 단발까지" },
   { slot: "hairColor", title: "머리 색", hint: "" },
   { slot: "eyes", title: "눈", hint: "" },
   { slot: "mouth", title: "입", hint: "" },
-  { slot: "outfit", title: "옷", hint: "교복·후드티·원피스·체육복·한복" },
+  { slot: "outfit", title: "옷", hint: "교복·후드티·원피스·체육복·코트·한복" },
   { slot: "outfitColor", title: "옷 색", hint: "" },
   { slot: "accessory", title: "소품", hint: "리본·안경·별머리띠·왕관·날개" },
   { slot: "skin", title: "피부", hint: "" },
@@ -63,6 +66,10 @@ export const AVATAR_SECTIONS: { slot: AvatarSlot; title: string; hint: string }[
 ];
 
 export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
+  gender: [
+    { id: "girl", label: "여자" },
+    { id: "boy", label: "남자" },
+  ],
   skin: [
     { id: "light", label: "밝은 살구", color: "#ffe6d8" },
     { id: "peach", label: "살구", color: "#ffd6bf" },
@@ -146,6 +153,7 @@ export const BACKGROUND_GRADIENTS: Record<string, [string, string]> = {
 };
 
 export const AVATAR_DEFAULT_PARTS: AvatarParts = {
+  gender: "girl",
   skin: "peach",
   hair: "long",
   hairColor: "brown",
@@ -156,6 +164,32 @@ export const AVATAR_DEFAULT_PARTS: AvatarParts = {
   accessory: "none",
   background: "sky",
 };
+
+/**
+ * 성별을 바꿀 때 같이 맞춰 주는 기본 머리·옷.
+ * 사용자가 이미 골라 둔 머리·옷이 **지금 성별의 기본값**일 때만 함께 바뀌므로,
+ * 애써 꾸민 파츠를 덮어쓰지 않습니다.
+ */
+export const GENDER_PRESETS: Record<"girl" | "boy", { hair: string; outfit: string; label: string }> = {
+  girl: { hair: "long", outfit: "sailor", label: "여자" },
+  boy: { hair: "short", outfit: "hoodie", label: "남자" },
+};
+
+/** 화면에서 성별을 고를 때 — 성별 + (필요하면) 기본 머리·옷까지 한 번에 */
+export function withGender(parts: AvatarParts, gender: "girl" | "boy"): AvatarParts {
+  const from = GENDER_PRESETS[(parts.gender as "girl" | "boy") ?? "girl"] ?? GENDER_PRESETS.girl;
+  const to = GENDER_PRESETS[gender];
+  const next: AvatarParts = { ...parts, gender };
+  if (parts.hair === from.hair) next.hair = to.hair;
+  if (parts.outfit === from.outfit) next.outfit = to.outfit;
+  return next;
+}
+
+/** 성별이 적혀 있지 않은 예전 아바타 — 짧은 머리면 남자로 읽습니다. */
+export function guessGender(parts: Partial<AvatarParts>): "girl" | "boy" {
+  if (parts.gender === "boy" || parts.gender === "girl") return parts.gender;
+  return parts.hair === "short" ? "boy" : "girl";
+}
 
 export function defaultAvatar(): AvatarConfig {
   return { version: 1, parts: { ...AVATAR_DEFAULT_PARTS } };
@@ -189,6 +223,9 @@ export function sanitizeAvatar(raw: unknown, unlocked = false): AvatarConfig {
       if (option.admin && !unlocked) continue;
       parts[slot] = value;
     }
+    // 성별 칸이 없던 예전 아바타는 머리 모양으로 읽어 줍니다.
+    const rawGender = (source as Record<string, unknown>).gender;
+    if (typeof rawGender !== "string") parts.gender = guessGender({ hair: parts.hair });
   }
   return { version: 1, parts };
 }
@@ -202,6 +239,7 @@ export function randomAvatar(unlocked = false): AvatarConfig {
     return pool[Math.floor(Math.random() * pool.length)]?.id;
   };
   const skin = pick("skin") ?? AVATAR_DEFAULT_PARTS.skin;
+  const gender = (pick("gender") ?? AVATAR_DEFAULT_PARTS.gender) as "girl" | "boy";
   const hair = pick("hair") ?? AVATAR_DEFAULT_PARTS.hair;
   const hairColor = pick("hairColor") ?? AVATAR_DEFAULT_PARTS.hairColor;
   const eyes = pick("eyes") ?? AVATAR_DEFAULT_PARTS.eyes;
@@ -212,7 +250,7 @@ export function randomAvatar(unlocked = false): AvatarConfig {
   const background = pick("background") ?? AVATAR_DEFAULT_PARTS.background;
   return {
     version: 1,
-    parts: { skin, hair, hairColor, eyes, mouth, outfit, outfitColor, accessory, background },
+    parts: { gender, skin, hair, hairColor, eyes, mouth, outfit, outfitColor, accessory, background },
   };
 }
 

@@ -9545,6 +9545,68 @@ a.btn {
   background: #fff0f0;
 }
 
+.taerin-av-gender {
+  gap: 8px;
+}
+
+.taerin-av-gender-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.taerin-av-gender-btn {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 8px 9px;
+  text-align: center;
+  color: #4a4460;
+  border: 1.5px solid rgba(150, 140, 190, 0.32);
+  border-radius: 18px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.taerin-av-gender-btn:hover {
+  transform: translateY(-1px);
+}
+
+.taerin-av-gender-btn.is-selected {
+  border-color: #8b7cff;
+  background: linear-gradient(180deg, #f4f0ff 0%, #eae3ff 100%);
+  box-shadow: 0 10px 22px -16px rgba(120, 90, 240, 0.95);
+}
+
+.taerin-av-gender-emoji {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.taerin-av-gender-btn b {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #34294f;
+}
+
+.taerin-av-gender-btn em {
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: #8b84a3;
+}
+
+.taerin-av-gender-tag {
+  margin-left: 5px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #6a4ab8;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
 .taerin-av-panel {
   display: flex;
   flex-direction: column;
@@ -10162,6 +10224,275 @@ body.is-taerin-world {
 .taerin-world-hint.is-shown {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* --- 미니맵 · 마을 지도 --- */
+.taerin-world-minimap {
+  position: absolute;
+  right: 10px;
+  top: calc(56px + env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  width: 78px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 14px 30px -20px rgba(30, 50, 90, 0.9);
+  cursor: pointer;
+}
+
+.taerin-world-minimap > * {
+  pointer-events: none;
+}
+
+.taerin-world-minimap:hover,
+.taerin-world-minimap:focus-visible {
+  background: rgba(255, 255, 255, 0.62);
+  outline: 2px solid rgba(139, 124, 255, 0.55);
+  outline-offset: 2px;
+}
+
+.taerin-world-minimap .taerin-map {
+  width: 100%;
+  height: 104px;
+  border-radius: 0;
+}
+
+.taerin-world-minimap-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 0 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #3c4664;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.taerin-map {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(255, 255, 255, 0.55), transparent 46%),
+    linear-gradient(180deg, #cdeec0 0%, #b6e3a4 100%);
+}
+
+.taerin-map.is-full {
+  width: 100%;
+  height: min(34vh, 258px);
+  border: 1px solid rgba(120, 160, 110, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.taerin-map-road {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #d7dae2 0%, #e8eaf0 50%, #d7dae2 100%);
+  border-left: 1px solid rgba(160, 168, 182, 0.5);
+  border-right: 1px solid rgba(160, 168, 182, 0.5);
+}
+
+.taerin-map-crossing {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 7%;
+  transform: translateY(-50%);
+  background: rgba(143, 149, 163, 0.72);
+  border-top: 1px solid rgba(255, 255, 255, 0.5);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.taerin-map-place {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.taerin-map.is-mini .taerin-map-place {
+  width: 11px;
+  height: 11px;
+}
+
+.taerin-map-dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+  line-height: 1;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 10px -6px rgba(30, 50, 90, 0.8);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.taerin-map.is-mini .taerin-map-dot {
+  width: 11px;
+  height: 11px;
+  font-size: 7px;
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.taerin-map-place b {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 2px);
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #33405c;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.taerin-map.is-mini .taerin-map-place b {
+  display: none;
+}
+
+.taerin-map-place.is-soon .taerin-map-dot {
+  border: 1px dashed rgba(120, 130, 160, 0.8);
+  background: rgba(255, 255, 255, 0.6);
+  opacity: 0.85;
+}
+
+.taerin-map-place:hover .taerin-map-dot,
+.taerin-map-place:focus-visible .taerin-map-dot {
+  transform: scale(1.14);
+}
+
+.taerin-map-place.is-picked .taerin-map-dot {
+  transform: scale(1.22);
+  box-shadow: 0 0 0 3px rgba(139, 124, 255, 0.45), 0 6px 12px -6px rgba(30, 50, 90, 0.9);
+}
+
+.taerin-map-place.is-picked b {
+  color: #4b3aa8;
+  background: rgba(236, 231, 255, 0.96);
+}
+
+.taerin-map-me {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.taerin-map-me-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff5d8f;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 93, 143, 0.25);
+}
+
+.taerin-map.is-mini .taerin-map-me-dot {
+  width: 7px;
+  height: 7px;
+  border-width: 1.5px;
+}
+
+.taerin-map-me-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-bottom: 7px solid #ff5d8f;
+  transform: rotate(var(--heading, 180deg)) translateY(-11px);
+}
+
+.taerin-world-map-sheet {
+  max-height: min(92vh, 760px);
+}
+
+.taerin-world-map-board {
+  margin-top: 8px;
+}
+
+.taerin-world-map-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(140, 120, 220, 0.28);
+  background: linear-gradient(180deg, #f8f5ff 0%, #f1ecff 100%);
+}
+
+.taerin-world-map-pick-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.taerin-world-map-pick-info > span {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.taerin-world-map-pick-info b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #34294f;
+}
+
+.taerin-world-map-pick-info em {
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: #7a7194;
+}
+
+.taerin-world-map-pick-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.taerin-world-map-pick-actions .btn {
+  flex: 1;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #40336b;
+  background: #ffffff;
+  border: 1px solid rgba(139, 124, 255, 0.45);
+}
+
+.taerin-world-map-pick-actions .btn--ghost {
+  color: #4a4460;
+  background: #ffffff;
+  border-color: rgba(150, 140, 190, 0.4);
+}
+
+.taerin-world-map-pick-actions .btn:last-child {
+  color: #ffffff;
+  background: linear-gradient(180deg, #8b7cff 0%, #6f5bf0 100%);
+  border-color: #6f5bf0;
+  box-shadow: 0 10px 20px -14px rgba(90, 70, 220, 0.95);
 }
 
 /* --- 목록·리그 시트 --- */

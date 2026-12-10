@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TaerinLeagueBoard } from "./TaerinLeague";
+import { TaerinMapBoard } from "./TaerinWorldMap";
 import { COSTUME_LINES, type MulboraCostume } from "./TaerinTown";
 import { useTaerinTown } from "../lib/useTaerinTown";
 import { useTaerinBoards } from "../lib/taerinBoards";
@@ -18,9 +19,10 @@ import { createTaerinWorld, type TaerinWorld, type WorldBeat } from "../lib/taer
 import {
   CLOUD_SPOTS,
   SOON_MESSAGE,
-  WORLD_BOUNDS,
   WORLD_PLACES,
   ZONE_GROUPS,
+  doorStepFor,
+  mapPercent,
   placeById,
   type WorldPlace,
 } from "../lib/taerinWorldPlaces";
@@ -101,8 +103,13 @@ export function TaerinWorld3D({
   const [toast, setToast] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [leagueOpen, setLeagueOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapPick, setMapPick] = useState<WorldPlace | null>(null);
   const [ready, setReady] = useState(false);
   const [hintVisible, setHintVisible] = useState(true);
+
+  const miniDotRef = useRef<HTMLDivElement | null>(null);
+  const bigDotRef = useRef<HTMLDivElement | null>(null);
 
   const name = useMemo(() => recallAvatarName().trim(), []);
   const avatar = useMemo(() => loadStoredAvatar(), []);
@@ -144,11 +151,8 @@ export function TaerinWorld3D({
 
       // 돌아왔을 때 그 건물 앞에 서 있도록 자리를 기억합니다.
       navigatingRef.current = true;
-      savePosition({
-        // 길 한가운데, 그 건물 바로 앞에 서서 돌아옵니다.
-        x: 0,
-        z: Math.min(WORLD_BOUNDS.maxZ, place.z + 2.8),
-      });
+      const step = doorStepFor(place);
+      savePosition({ x: step.x, z: step.z });
       playTownSound("sparkle");
 
       if (action.kind === "route") {
@@ -228,6 +232,16 @@ export function TaerinWorld3D({
       world.frame(dt);
       const { width, height } = sizeRef.current;
       if (width > 0 && height > 0) world.syncLabels(width, height, applyBeat);
+
+      // 미니맵·전체 지도 위의 내 점 — React 를 거치지 않고 바로 옮깁니다.
+      const pose = world.playerPose();
+      const spot = mapPercent(pose.x, pose.z);
+      for (const dot of [miniDotRef.current, bigDotRef.current]) {
+        if (!dot) continue;
+        dot.style.left = `${spot.left}%`;
+        dot.style.top = `${spot.top}%`;
+        dot.style.setProperty("--heading", `${(pose.heading * 180) / Math.PI}deg`);
+      }
     };
     raf = window.requestAnimationFrame(loop);
 
@@ -255,19 +269,29 @@ export function TaerinWorld3D({
   }, []);
 
   useEffect(() => {
-    if (!sheetOpen && !leagueOpen) return;
+    if (!sheetOpen && !leagueOpen && !mapOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setSheetOpen(false);
         setLeagueOpen(false);
+        setMapOpen(false);
+        setMapPick(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOpen, leagueOpen]);
+  }, [sheetOpen, leagueOpen, mapOpen]);
+
+  /* ---------------- 지도에서 걷거나 들어가기 ---------------- */
+  const walkToPlace = useCallback((place: WorldPlace) => {
+    const step = doorStepFor(place);
+    worldRef.current?.walkTo(step.x, step.z);
+    showToast(`${place.emoji} ${place.name} 쪽으로 걸어가요`);
+    playTownSound("sparkle");
+  }, [showToast]);
 
   /* ---------------- 캔버스 조작 ---------------- */
-  const pointer = useRef({ id: -1, lx: 0, ly: 0, moved: 0, time: 0, dragging: false });
+  const pointer = useRef({ id: -1, sx: 0, sy: 0, moved: 0, time: 0, dragging: false });
 
   const handleTapAt = useCallback(
     (clientX: number, clientY: number) => {
@@ -299,8 +323,8 @@ export function TaerinWorld3D({
     if (pointer.current.id !== -1) return;
     const state = pointer.current;
     state.id = event.pointerId;
-    state.lx = event.clientX;
-    state.ly = event.clientY;
+    state.sx = event.clientX;
+    state.sy = event.clientY;
     state.moved = 0;
     state.time = performance.now();
     state.dragging = false;
@@ -311,13 +335,14 @@ export function TaerinWorld3D({
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const state = pointer.current;
     if (state.id !== event.pointerId) return;
-    const dx = event.clientX - state.lx;
-    const dy = event.clientY - state.ly;
-    state.lx = event.clientX;
-    state.ly = event.clientY;
-    state.moved += Math.abs(dx) + Math.abs(dy);
-    if (!state.dragging && state.moved > 9) state.dragging = true;
-    if (state.dragging) worldRef.current?.dragBy(dx, dy);
+    const dx = event.clientX - state.sx;
+    const dy = event.clientY - state.sy;
+    state.moved = Math.max(state.moved, Math.hypot(dx, dy));
+    if (!state.dragging && state.moved > 10) state.dragging = true;
+    if (!state.dragging) return;
+    // 손가락이 닿았을 때로부터 민 만큼이 "걷는 방향과 세기"입니다 —
+    // 밀고 있으면 그 방향으로 일정한 산책 속도로 계속 걷습니다.
+    worldRef.current?.dragBy(dx, dy);
   };
 
   const onPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -451,8 +476,26 @@ export function TaerinWorld3D({
       </div>
 
       <p className={`taerin-world-hint${hintVisible ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
-        길을 눌러 걸어 보세요 · 위아래로 끌어도 걸어요
+        손가락을 살짝 밀고 있으면 천천히 걸어요 · 길을 눌러도 걸어가요
       </p>
+
+      {/* 오른쪽 위 미니맵 — 누르면 전체 지도가 열립니다 */}
+      <button
+        type="button"
+        className={`taerin-world-minimap${mapOpen ? " is-open" : ""}`}
+        onClick={() => {
+          setMapPick(null);
+          setMapOpen(true);
+          hideHint();
+        }}
+        aria-label="마을 지도 열기"
+        aria-haspopup="dialog"
+      >
+        <TaerinMapBoard compact dotRef={(element) => { miniDotRef.current = element; }} label="미니맵" />
+        <span className="taerin-world-minimap-hint" aria-hidden="true">
+          <span>🗺️</span> 지도
+        </span>
+      </button>
 
       {/* 아래쪽 유리 독 */}
       <nav className="taerin-world-dock" aria-label="바로 가기">
@@ -546,6 +589,89 @@ export function TaerinWorld3D({
               </button>
             </header>
             <TaerinLeagueBoard league={boards.league} />
+          </div>
+        </div>
+      ) : null}
+
+      {mapOpen ? (
+        <div
+          className="taerin-world-sheet-wrap"
+          role="dialog"
+          aria-modal="true"
+          aria-label="마을 전체 지도"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setMapOpen(false);
+              setMapPick(null);
+            }
+          }}
+        >
+          <div className="taerin-world-sheet taerin-world-map-sheet">
+            <header className="taerin-world-sheet-head">
+              <h2>🗺️ 마을 전체 지도</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setMapOpen(false);
+                  setMapPick(null);
+                }}
+                aria-label="지도 닫기"
+              >
+                ✕
+              </button>
+            </header>
+            <p className="taerin-world-sheet-lede">
+              건물을 누르면 바로 앞으로 걸어가거나 들어갈 수 있어요. 내 점이 지금 내 자리예요.
+            </p>
+            <TaerinMapBoard
+              pickedId={mapPick?.id ?? null}
+              onPick={(place) => {
+                setMapPick(place);
+                playTownSound("sparkle");
+              }}
+              dotRef={(element) => { bigDotRef.current = element; }}
+              label="마을 전체 지도"
+              className="taerin-world-map-board"
+            />
+            {mapPick ? (
+              <div className="taerin-world-map-pick" role="group" aria-label={`${mapPick.name}에서 할 일`}>
+                <div className="taerin-world-map-pick-info">
+                  <span aria-hidden="true">{mapPick.emoji}</span>
+                  <div>
+                    <b>{mapPick.name}</b>
+                    <em>{mapPick.desc}</em>
+                  </div>
+                </div>
+                <div className="taerin-world-map-pick-actions">
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => {
+                      setMapOpen(false);
+                      setMapPick(null);
+                      walkToPlace(mapPick);
+                    }}
+                  >
+                    🚶 걸어가기
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setMapOpen(false);
+                      setMapPick(null);
+                      goToPlace(mapPick);
+                    }}
+                  >
+                    들어가기 →
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="taerin-world-sheet-note">
+                ⇢ 건물을 누르면 여기에 "걸어가기 · 들어가기" 버튼이 나타나요.
+              </p>
+            )}
           </div>
         </div>
       ) : null}

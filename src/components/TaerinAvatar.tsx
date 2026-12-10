@@ -14,7 +14,9 @@ import {
   AVATAR_SECTIONS,
   AvatarError,
   BACKGROUND_GRADIENTS,
+  GENDER_PRESETS,
   type AvatarConfig,
+  type AvatarParts,
   type AvatarSlot,
   hasAdminPart,
   isAdminUnlocked,
@@ -30,6 +32,7 @@ import {
   storeAvatar,
   unlockAdminKey,
   defaultAvatar,
+  withGender,
 } from "../lib/taerinAvatar";
 
 type StatusTone = "ok" | "warn" | "error";
@@ -75,6 +78,16 @@ export function TaerinAvatarScreen() {
   const update = useCallback((slot: AvatarSlot, value: string) => {
     setConfig((current) => {
       const next: AvatarConfig = { version: 1, parts: { ...current.parts, [slot]: value } };
+      storeAvatar(next);
+      return next;
+    });
+  }, []);
+
+  /** 성별을 고르면 어울리는 기본 머리·옷까지 함께 (이미 고른 파츠는 그대로) */
+  const chooseGender = useCallback((gender: "girl" | "boy") => {
+    setConfig((current) => {
+      const parts: AvatarParts = withGender(current.parts, gender);
+      const next: AvatarConfig = { version: 1, parts };
       storeAvatar(next);
       return next;
     });
@@ -185,6 +198,8 @@ export function TaerinAvatarScreen() {
 
   const previewName = name.trim() || "나";
   const adminBadge = useMemo(() => hasAdminPart(config.parts), [config.parts]);
+  const gender = config.parts.gender === "boy" ? "boy" : "girl";
+  const sections = AVATAR_SECTIONS.filter((section) => section.slot !== "gender");
 
   return (
     <div className="app-shell taerin-shell">
@@ -212,6 +227,9 @@ export function TaerinAvatarScreen() {
             <TaerinAvatarArt parts={config.parts} className="taerin-av-figure" label="내 아바타" />
             <span className="taerin-av-name">
               {previewName}
+              <span className="taerin-av-gender-tag">
+                {gender === "boy" ? "👦 남자" : "👧 여자"}
+              </span>
               {adminBadge ? <span aria-label="태린 전용 파츠 사용 중"> 👑</span> : null}
             </span>
             <span className="taerin-av-flower" aria-hidden="true">
@@ -237,8 +255,32 @@ export function TaerinAvatarScreen() {
           </p>
         ) : null}
 
+        <section className="taerin-av-panel taerin-av-gender" aria-label="성별 고르기">
+          <div className="taerin-av-row-head">
+            <span className="taerin-av-row-title">성별</span>
+            <span className="taerin-av-row-hint">여자 · 남자 — 모습이 달라져요</span>
+          </div>
+          <div className="taerin-av-gender-choice" role="group" aria-label="성별">
+            {(["girl", "boy"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`taerin-av-gender-btn${gender === value ? " is-selected" : ""}`}
+                aria-pressed={gender === value}
+                onClick={() => chooseGender(value)}
+              >
+                <span className="taerin-av-gender-emoji" aria-hidden="true">
+                  {value === "girl" ? "👧" : "👦"}
+                </span>
+                <b>{GENDER_PRESETS[value].label}</b>
+                <em>{value === "girl" ? "치마 · 긴 머리" : "바지 · 짧은 머리"}</em>
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className="taerin-av-panel" aria-label="파츠 고르기">
-          {AVATAR_SECTIONS.map((section) => (
+          {sections.map((section) => (
             <div className="taerin-av-row" key={section.slot}>
               <div className="taerin-av-row-head">
                 <span className="taerin-av-row-title">{section.title}</span>
