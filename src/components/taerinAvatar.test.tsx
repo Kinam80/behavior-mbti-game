@@ -192,6 +192,145 @@ describe("내 아바타 꾸미기", () => {
       "#/taerin-avatar",
     );
   });
+
+  it("세 자리 접속 키(123)도 저장하고 불러온다", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      return jsonResponse({
+        ok: true,
+        nickname: body.nickname,
+        created: true,
+        is_admin: true,
+        updated_at: "2026-12-10T05:00:00+09:00",
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("#/taerin-avatar");
+
+    const inputs = container.querySelectorAll<HTMLInputElement>(".taerin-av-field input");
+    typeInto(inputs[0], "태린");
+    typeInto(inputs[1], "123");
+    click("💾 저장");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const payload = JSON.parse(String(fetchMock.mock.calls[0][1]?.body ?? "{}"));
+    expect(payload.key).toBe("123");
+    expect(container.querySelector(".taerin-av-status")?.textContent).toContain("저장했어요");
+    // 서버가 태린 전용으로 확인해 주면 전용 옷장도 함께 열린다
+    expect(container.textContent).toContain("태린 전용 열림");
+  });
+
+  it("맨 위에 지금 내 아바타가 보이고, 확인을 거쳐 삭제한다", async () => {
+    window.localStorage.setItem("taerin:avatar:name", "태린");
+    window.localStorage.setItem("taerin:avatar:key", "123");
+    window.localStorage.setItem("taerin:avatar:config", JSON.stringify(defaultAvatar()));
+    window.localStorage.setItem("taerin:avatar:admin", "1");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse({ ok: true, deleted: true, nickname: "태린" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    renderAt("#/taerin-avatar");
+
+    expect(container.querySelector(".taerin-av-who")?.textContent).toContain("태린");
+    expect(container.querySelector(".taerin-av-who")?.textContent).toContain("지금 내 아바타");
+
+    click("🗑️ 아바타 삭제");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain("/api/taerin/avatar/delete");
+    expect(JSON.parse(String(init?.body ?? "{}")).nickname).toBe("태린");
+    expect(window.localStorage.getItem("taerin:avatar:name")).toBeNull();
+    expect(window.localStorage.getItem("taerin:avatar:key")).toBeNull();
+    expect(window.localStorage.getItem("taerin:avatar:config")).toBeNull();
+    expect(container.querySelector(".taerin-av-status")?.textContent).toContain("아바타를 지웠어요");
+    expect(container.textContent).toContain("아직 없어요");
+  });
+
+  it("확인 창에서 취소하면 아바타를 그대로 둔다", async () => {
+    window.localStorage.setItem("taerin:avatar:name", "관리자");
+    window.localStorage.setItem("taerin:avatar:key", "123");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse({ ok: true, deleted: true }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("confirm", vi.fn(() => false));
+    renderAt("#/taerin-avatar");
+
+    click("🗑️ 아바타 삭제");
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("taerin:avatar:name")).toBe("관리자");
+  });
+
+  it("다른 아바타로 변경 → 관리자 아바타를 불러오면 전용 상자가 다시 잠긴다", async () => {
+    window.localStorage.setItem("taerin:avatar:name", "태린");
+    window.localStorage.setItem("taerin:avatar:key", "123");
+    window.localStorage.setItem("taerin:avatar:config", JSON.stringify(defaultAvatar()));
+    window.localStorage.setItem("taerin:avatar:admin", "1");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          ok: true,
+          nickname: "관리자",
+          is_admin: false,
+          updated_at: "2026-12-10T05:10:00+09:00",
+          avatar: { version: 1, parts: { ...defaultAvatar().parts, gender: "boy", hair: "short", outfit: "hoodie" } },
+        }),
+      ),
+    );
+    renderAt("#/taerin-avatar");
+    expect(container.textContent).toContain("태린 전용 열림");
+
+    click("🔄 다른 아바타로 변경");
+    const inputs = container.querySelectorAll<HTMLInputElement>(".taerin-av-field input");
+    expect(inputs[0].value).toBe("");
+    expect(inputs[1].value).toBe("");
+    expect(container.querySelector(".taerin-av-row-title")?.textContent).toContain("바꿀 아바타");
+
+    typeInto(inputs[0], "관리자");
+    typeInto(inputs[1], "123");
+    click("📥 불러오기");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector(".taerin-av-who")?.textContent).toContain("관리자");
+    expect(container.textContent).not.toContain("태린 전용 열림");
+    const crown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
+    expect(crown?.className).toContain("is-locked");
+    expect(window.localStorage.getItem("taerin:avatar:name")).toBe("관리자");
+    expect(window.localStorage.getItem("taerin:avatar:admin")).toBe("0");
+  });
+
+  it("옷장이 두 상자로 나뉘고, 한복·왕관은 태린 전용 상자에만 있다", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({}, 404)));
+    renderAt("#/taerin-avatar");
+
+    const boxes = container.querySelectorAll(".taerin-av-box");
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0].textContent).toContain("모두의 옷장");
+    expect(boxes[1].textContent).toContain("태린 전용 옷장");
+    expect(boxes[0].querySelector('.taerin-av-chip[title="한복"]')).toBeNull();
+    expect(boxes[0].querySelector('.taerin-av-chip[title="왕관"]')).toBeNull();
+    expect(boxes[1].querySelector('.taerin-av-chip[title="한복"]')).not.toBeNull();
+    expect(boxes[1].querySelector('.taerin-av-chip[title="왕관"]')).not.toBeNull();
+    // 일반 사용자에게는 잠긴 채로 보인다
+    expect(boxes[1].textContent).toContain("잠겨 있어요");
+    expect(boxes[1].querySelector('.taerin-av-chip[title="왕관"]')?.className).toContain("is-locked");
+  });
 });
 
   it("독서실의 우주 대스타면 내 캐릭터 머리 위에 별이 뜬다", async () => {

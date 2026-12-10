@@ -286,6 +286,9 @@ const NAME_KEY = "taerin:avatar:name";
 const KEY_KEY = "taerin:avatar:key";
 const ADMIN_KEY = "taerin:avatar:admin";
 
+/** 접속 키 최소 길이 — 집에서 정한 `123` 처럼 세 자리 키도 쓸 수 있습니다. */
+export const AVATAR_KEY_MIN = 3;
+
 function read(key: string): string {
   try {
     return window.localStorage.getItem(key) ?? "";
@@ -354,6 +357,18 @@ export function rememberAvatarAccount(name: string, key: string): void {
 export function forgetAvatarAccount(): void {
   write(NAME_KEY, "");
   write(KEY_KEY, "");
+}
+
+/** 이 기기에서 "내 아바타"를 통째로 지운다 — 모습·닉네임·접속 키·전용 옷장 열쇠까지. */
+export function clearStoredAvatar(): void {
+  try {
+    window.localStorage.removeItem(CONFIG_KEY);
+    window.localStorage.removeItem(NAME_KEY);
+    window.localStorage.removeItem(KEY_KEY);
+    window.localStorage.removeItem(ADMIN_KEY);
+  } catch {
+    /* 지우지 못해도 화면은 새 아바타로 시작합니다 */
+  }
 }
 
 /* ---------------- 서버와 주고받기 ---------------- */
@@ -444,4 +459,18 @@ export async function unlockAdminKey(adminKey: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export interface DeleteResult {
+  ok: boolean;
+  deleted: boolean;
+  nickname: string;
+}
+
+/** 서버에 저장한 내 아바타 지우기 — 닉네임 + 접속 키가 맞아야 지워집니다. */
+export async function deleteAvatarFromServer(input: {
+  nickname: string;
+  key: string;
+}): Promise<DeleteResult> {
+  return post<DeleteResult>("/delete", { nickname: input.nickname, key: input.key });
 }

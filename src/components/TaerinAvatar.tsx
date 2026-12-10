@@ -2,22 +2,30 @@
  * 🧑‍🎨 내 아바타 꾸미기 — 지도 위에서 걸어다니는 내 캐릭터 만들기.
  *
  * - 로그인 없이 **닉네임 + 자기만의 접속 키**로 저장하고, 다른 기기에서 그 키로 불러옵니다.
- * - 태린 전용 파츠(왕관·한복·날개·별머리띠)는 접속 키로 열립니다. 키는 서버에서만 확인하므로
- *   이 화면의 코드에는 값이 없습니다.
- * - 고른 아바타는 바로 브라우저에 남아, 지도로 돌아가면 길 위를 걷는 캐릭터가 됩니다.
+ * - 위에서부터 **지금 내 아바타 · 이름·접속 키 → 컴팩트 미리보기 + 성별 → 옷장 2상자** 순서라
+ *   스크롤을 거의 하지 않고 꾸미기 상자까지 보입니다.
+ *   1. 👕 모두의 옷장 · 꾸미기 상자 — 누구나 쓰는 머리·옷·얼굴·소품
+ *   2. 👑 태린 전용 옷장 · 소품 상자 — `태린` + 접속 키로 들어오면 열립니다. 다른 사람에게는
+ *      잠긴 채로 보이고 착용할 수 없습니다(키는 서버에서만 확인 — 이 코드에는 값이 없습니다).
+ * - 아바타를 **지우거나 다른 아바타로 바꾸는** 버튼이 맨 위 카드에 있습니다.
  */
 
 import { useCallback, useMemo, useState } from "react";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
 import {
+  AVATAR_KEY_MIN,
   AVATAR_OPTIONS,
   AVATAR_SECTIONS,
   AvatarError,
   BACKGROUND_GRADIENTS,
   GENDER_PRESETS,
   type AvatarConfig,
+  type AvatarOption,
   type AvatarParts,
   type AvatarSlot,
+  clearStoredAvatar,
+  defaultAvatar,
+  deleteAvatarFromServer,
   hasAdminPart,
   isAdminUnlocked,
   loadAvatarFromServer,
@@ -31,7 +39,6 @@ import {
   setAdminUnlocked,
   storeAvatar,
   unlockAdminKey,
-  defaultAvatar,
   withGender,
 } from "../lib/taerinAvatar";
 
@@ -61,19 +68,44 @@ function writeAdminKeySession(value: string): void {
   }
 }
 
+/** 성별 칸을 뺀 나머지 — 모두의 옷장 상자에 들어가는 칸들 */
+const COMMON_SECTIONS = AVATAR_SECTIONS.filter((section) => section.slot !== "gender");
+/** 태린 전용 파츠가 있는 칸 — 전용 옷장 상자에 들어갑니다(옷·소품). */
+const TAERIN_SECTIONS = AVATAR_SECTIONS.filter((section) =>
+  AVATAR_OPTIONS[section.slot].some((option) => option.admin),
+);
+
 export function TaerinAvatarScreen() {
   const [config, setConfig] = useState<AvatarConfig>(() => loadStoredAvatar());
   const [unlocked, setUnlocked] = useState<boolean>(() => isAdminUnlocked());
   /** 서버가 "이 아바타는 태린 전용"이라고 확인해 준 상태 — 접속 키를 다시 넣지 않아도 저장됩니다. */
   const [adminOwned, setAdminOwned] = useState(false);
+  /** 이 기기에 저장된 "지금 내 아바타" 닉네임 */
+  const [identity, setIdentity] = useState<string>(() => recallAvatarName());
   const [name, setName] = useState<string>(() => recallAvatarName());
   const [passKey, setPassKey] = useState<string>(() => recallAvatarKey());
   const [adminKey, setAdminKey] = useState<string>(() => readAdminKeySession());
   const [adminInput, setAdminInput] = useState("");
+  /** 다른 아바타로 바꾸는 중 — 닉네임·접속 키를 새로 넣고 전환합니다. */
+  const [switching, setSwitching] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
-  const [busy, setBusy] = useState<"save" | "load" | "unlock" | null>(null);
+  const [busy, setBusy] = useState<"save" | "load" | "unlock" | "delete" | null>(null);
 
   const gradient = BACKGROUND_GRADIENTS[config.parts.background] ?? BACKGROUND_GRADIENTS.sky;
+  const gender = config.parts.gender === "boy" ? "boy" : "girl";
+  const adminBadge = useMemo(() => hasAdminPart(config.parts), [config.parts]);
+  const previewName = identity || name.trim() || "나";
+
+  /** 전용 옷장 열림 상태를 한 번에 맞춘다(이 기기에도 남김) */
+  const applyAdminState = useCallback((value: boolean) => {
+    setUnlocked(value);
+    setAdminOwned(value);
+    setAdminUnlocked(value);
+    if (!value) {
+      setAdminKey("");
+      writeAdminKeySession("");
+    }
+  }, []);
 
   const update = useCallback((slot: AvatarSlot, value: string) => {
     setConfig((current) => {
@@ -84,9 +116,9 @@ export function TaerinAvatarScreen() {
   }, []);
 
   /** 성별을 고르면 어울리는 기본 머리·옷까지 함께 (이미 고른 파츠는 그대로) */
-  const chooseGender = useCallback((gender: "girl" | "boy") => {
+  const chooseGender = useCallback((value: "girl" | "boy") => {
     setConfig((current) => {
-      const parts: AvatarParts = withGender(current.parts, gender);
+      const parts: AvatarParts = withGender(current.parts, value);
       const next: AvatarConfig = { version: 1, parts };
       storeAvatar(next);
       return next;
@@ -138,8 +170,11 @@ export function TaerinAvatarScreen() {
       setStatus({ tone: "warn", text: "닉네임을 넣어 주세요." });
       return;
     }
-    if (key.length < 4) {
-      setStatus({ tone: "warn", text: "접속 키는 4자부터예요. 나만 아는 걸로 정해 봐." });
+    if (key.length < AVATAR_KEY_MIN) {
+      setStatus({
+        tone: "warn",
+        text: `접속 키는 ${AVATAR_KEY_MIN}자부터예요. 나만 아는 걸로 정해 봐.`,
+      });
       return;
     }
     if (hasAdminPart(config.parts) && !adminKey && !adminOwned) {
@@ -151,8 +186,9 @@ export function TaerinAvatarScreen() {
       const result = await saveAvatarToServer({ nickname, key, config, adminKey });
       rememberAvatarAccount(result.nickname, key);
       setName(result.nickname);
-      setAdminOwned(result.is_admin);
-      if (result.is_admin) setUnlocked(true);
+      setIdentity(result.nickname);
+      setSwitching(false);
+      if (result.is_admin) applyAdminState(true);
       setStatus({
         tone: "ok",
         text: result.created
@@ -165,28 +201,27 @@ export function TaerinAvatarScreen() {
     } finally {
       setBusy(null);
     }
-  }, [adminKey, adminOwned, config, name, passKey]);
+  }, [adminKey, adminOwned, applyAdminState, config, name, passKey]);
 
   const handleLoad = useCallback(async () => {
     const nickname = name.trim();
     const key = passKey.trim();
-    if (!nickname || key.length < 4) {
+    if (!nickname || key.length < AVATAR_KEY_MIN) {
       setStatus({ tone: "warn", text: "닉네임과 접속 키를 넣어 주세요." });
       return;
     }
     setBusy("load");
     try {
       const result = await loadAvatarFromServer({ nickname, key });
-      const next = sanitizeAvatar(result.avatar, unlocked || result.is_admin);
+      const next = sanitizeAvatar(result.avatar, result.is_admin);
       storeAvatar(next);
       setConfig(next);
       rememberAvatarAccount(result.nickname, key);
-      if (result.is_admin) {
-        // 태린이 아바타는 다른 기기에서도 전용 파츠가 열린 채로 불러옵니다.
-        setAdminOwned(true);
-        setUnlocked(true);
-        setAdminUnlocked(true);
-      }
+      setName(result.nickname);
+      setIdentity(result.nickname);
+      setSwitching(false);
+      // 불러온 아바타에 맞춰 전용 옷장도 함께 — 태린이가 아니면 잠깁니다.
+      applyAdminState(result.is_admin);
       setStatus({ tone: "ok", text: `'${result.nickname}' 아바타를 불러왔어요.` });
     } catch (error) {
       const message = error instanceof AvatarError ? error.message : "불러오지 못했어요.";
@@ -194,55 +229,114 @@ export function TaerinAvatarScreen() {
     } finally {
       setBusy(null);
     }
-  }, [name, passKey, unlocked]);
+  }, [applyAdminState, name, passKey]);
 
-  const previewName = name.trim() || "나";
-  const adminBadge = useMemo(() => hasAdminPart(config.parts), [config.parts]);
-  const gender = config.parts.gender === "boy" ? "boy" : "girl";
-  const sections = AVATAR_SECTIONS.filter((section) => section.slot !== "gender");
+  /** 🔄 다른 아바타로 변경 — 새 닉네임·접속 키를 넣고 전환합니다. */
+  const startSwitch = useCallback(() => {
+    setSwitching(true);
+    setName("");
+    setPassKey("");
+    setAdminInput("");
+    setStatus({
+      tone: "ok",
+      text: "바꿀 아바타의 닉네임과 접속 키를 넣고 [📥 불러오기] 하면 그 아바타로 바뀌어요. 새로 만들 거면 [💾 저장]!",
+    });
+  }, []);
 
-  /* 맨 위에 두는 저장·불러오기 카드 — 스크롤 없이 이름과 접속 키를 넣고 바로 저장 */
-  const accountCard = (
-    <section
-      className="taerin-av-panel taerin-av-account"
-      aria-label="닉네임과 접속 키로 저장하거나 불러오기"
-    >
-      <div className="taerin-av-row-head">
-        <span className="taerin-av-row-title">📝 내 이름 · 접속 키</span>
-        <span className="taerin-av-row-hint">로그인 없이, 이 키로 다른 기기에서도 불러와요</span>
-      </div>
-      <div className="taerin-av-account-fields">
-        <label className="taerin-av-field is-compact">
-          <span>닉네임</span>
-          <input
-            type="text"
-            value={name}
-            maxLength={12}
-            placeholder="예: 태린"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <label className="taerin-av-field is-compact">
-          <span>내 접속 키</span>
-          <input
-            type="password"
-            value={passKey}
-            maxLength={32}
-            placeholder="4자 이상"
-            autoComplete="new-password"
-            onChange={(event) => setPassKey(event.target.value)}
-          />
-        </label>
-      </div>
-      <div className="taerin-av-actions">
-        <button type="button" className="btn" onClick={handleSave} disabled={busy !== null}>
-          {busy === "save" ? "저장 중…" : "💾 저장"}
-        </button>
-        <button type="button" className="btn btn--ghost" onClick={handleLoad} disabled={busy !== null}>
-          {busy === "load" ? "불러오는 중…" : "📥 불러오기"}
-        </button>
-      </div>
-    </section>
+  const cancelSwitch = useCallback(() => {
+    setSwitching(false);
+    setName(recallAvatarName());
+    setPassKey(recallAvatarKey());
+    setStatus(null);
+  }, []);
+
+  /** 🗑️ 아바타 삭제 — 확인 창을 거쳐 서버와 이 기기에서 함께 지웁니다. */
+  const handleDelete = useCallback(async () => {
+    const nickname = identity || recallAvatarName();
+    if (!nickname) {
+      setStatus({ tone: "warn", text: "지울 아바타가 없어요. 아래에 닉네임과 접속 키를 넣고 저장해 봐." });
+      return;
+    }
+    const ask =
+      typeof window.confirm === "function"
+        ? window.confirm(
+            `'${nickname}' 아바타를 지울까요?\n서버에 저장된 아바타와 이 기기의 아바타가 함께 사라져요.`,
+          )
+        : true;
+    if (!ask) return;
+
+    setBusy("delete");
+    let note = "아바타를 지웠어요. 새로 만들려면 닉네임과 접속 키를 넣고 [💾 저장]해 주세요.";
+    try {
+      const result = await deleteAvatarFromServer({ nickname, key: recallAvatarKey() });
+      if (!result.deleted) {
+        note = "이 기기의 아바타를 지웠어요. 서버에는 저장된 아바타가 없었어요.";
+      }
+    } catch (error) {
+      const message = error instanceof AvatarError ? error.message : "";
+      note =
+        "이 기기의 아바타는 지웠어요. 서버 기록은 그대로일 수 있어요" +
+        (message ? ` (${message})` : ".");
+    } finally {
+      clearStoredAvatar();
+      const fresh = defaultAvatar();
+      setConfig(fresh);
+      setName("");
+      setPassKey("");
+      setIdentity("");
+      setSwitching(false);
+      applyAdminState(false);
+      setAdminInput("");
+      setBusy(null);
+      setStatus({ tone: "ok", text: note });
+    }
+  }, [applyAdminState, identity]);
+
+  /* ---------------- 상자 안의 파츠 칩 ---------------- */
+  const renderChips = (slot: AvatarSlot, options: AvatarOption[]) => (
+    <div className="taerin-av-chips" role="group" aria-label={AVATAR_SECTIONS.find((s) => s.slot === slot)?.title}>
+      {options.map((option) => {
+        const locked = Boolean(option.admin) && !unlocked;
+        const selected = config.parts[slot] === option.id;
+        return (
+          <button
+            type="button"
+            key={option.id}
+            className={[
+              "taerin-av-chip",
+              selected ? "is-selected" : "",
+              option.color ? "is-color" : "",
+              locked ? "is-locked" : "",
+              option.admin ? "is-admin" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            aria-pressed={selected}
+            title={option.label}
+            onClick={() => {
+              if (locked) {
+                setStatus({
+                  tone: "warn",
+                  text: "태린 전용 소품이에요. 태린 전용 옷장에 접속 키를 넣으면 열려요.",
+                });
+                return;
+              }
+              update(slot, option.id);
+            }}
+          >
+            {option.color ? (
+              <span className="taerin-av-swatch" style={{ background: option.color }} aria-hidden="true" />
+            ) : null}
+            <span className="taerin-av-chip-label">{option.label}</span>
+            {locked ? (
+              <span className="taerin-av-lock" aria-hidden="true">
+                🔒
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
   );
 
   return (
@@ -254,14 +348,88 @@ export function TaerinAvatarScreen() {
           </a>
           <p className="eyebrow">태린이의 비밀 놀이터</p>
           <h1 className="taerin-title">내 아바타</h1>
-          <p className="taerin-lede">
-            옷·머리·소품을 골라 나만의 캐릭터를 만들어 보자.
-            <br />
-            지도 위에서 띠리띠리 걸어다닐 거야.
-          </p>
+          <p className="taerin-lede">옷·머리·소품을 골라 나만의 캐릭터를 만들어 보자.</p>
         </header>
 
-        {accountCard}
+        {/* 1) 지금 내 아바타 · 이름과 접속 키 — 맨 위에서 바로 저장·불러오기·변경·삭제 */}
+        <section className="taerin-av-panel taerin-av-account" aria-label="내 아바타 저장·불러오기·변경·삭제">
+          <div className="taerin-av-who">
+            <span className="taerin-av-who-label">지금 내 아바타</span>
+            {identity ? (
+              <span className="taerin-av-who-name">
+                {identity}
+                {unlocked ? " 👑" : ""}
+              </span>
+            ) : (
+              <span className="taerin-av-who-name is-empty">아직 없어요</span>
+            )}
+            <div className="taerin-av-who-actions">
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={startSwitch}
+                disabled={busy !== null || switching}
+              >
+                🔄 다른 아바타로 변경
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost is-danger"
+                onClick={handleDelete}
+                disabled={busy !== null || !identity}
+              >
+                {busy === "delete" ? "지우는 중…" : "🗑️ 아바타 삭제"}
+              </button>
+            </div>
+          </div>
+
+          <div className="taerin-av-row-head">
+            <span className="taerin-av-row-title">
+              {switching ? "🔄 바꿀 아바타 · 새 아바타" : "📝 내 이름 · 접속 키"}
+            </span>
+            <span className="taerin-av-row-hint">
+              {switching
+                ? "닉네임과 접속 키를 넣고 불러오면 그 아바타로 바뀝니다"
+                : "로그인 없이, 이 키로 다른 기기에서도 불러와요"}
+            </span>
+          </div>
+          <div className="taerin-av-account-fields">
+            <label className="taerin-av-field is-compact">
+              <span>닉네임</span>
+              <input
+                type="text"
+                value={name}
+                maxLength={12}
+                placeholder="예: 태린"
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <label className="taerin-av-field is-compact">
+              <span>내 접속 키</span>
+              <input
+                type="password"
+                value={passKey}
+                maxLength={32}
+                placeholder={`${AVATAR_KEY_MIN}자 이상`}
+                autoComplete="new-password"
+                onChange={(event) => setPassKey(event.target.value)}
+              />
+            </label>
+          </div>
+          <div className="taerin-av-actions">
+            <button type="button" className="btn" onClick={handleSave} disabled={busy !== null}>
+              {busy === "save" ? "저장 중…" : "💾 저장"}
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={handleLoad} disabled={busy !== null}>
+              {busy === "load" ? "불러오는 중…" : "📥 불러오기"}
+            </button>
+            {switching ? (
+              <button type="button" className="btn btn--ghost" onClick={cancelSwitch} disabled={busy !== null}>
+                취소
+              </button>
+            ) : null}
+          </div>
+        </section>
 
         {status ? (
           <p className={`taerin-av-status is-${status.tone}`} role="status">
@@ -269,9 +437,10 @@ export function TaerinAvatarScreen() {
           </p>
         ) : null}
 
-        <section className="taerin-av-stage" aria-label="아바타 미리보기">
+        {/* 2) 미리보기 + 성별 — 작게 줄여 옷장 바로 위에 */}
+        <section className="taerin-av-hero" aria-label="아바타 미리보기와 성별">
           <div
-            className="taerin-av-preview"
+            className="taerin-av-preview taerin-av-preview--compact"
             style={{
               background: `linear-gradient(180deg, ${gradient[0]} 0%, ${gradient[1]} 100%)`,
             }}
@@ -284,119 +453,78 @@ export function TaerinAvatarScreen() {
               </span>
               {adminBadge ? <span aria-label="태린 전용 파츠 사용 중"> 👑</span> : null}
             </span>
-            <span className="taerin-av-flower" aria-hidden="true">
-              🌷
-            </span>
           </div>
-          <div className="taerin-av-actions">
-            <button type="button" className="btn btn--ghost" onClick={handleRandom}>
-              🎲 랜덤
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={handleReset}>
-              ↩️ 처음으로
-            </button>
-            <a className="btn" href="#/taerin">
-              지도에 세우기 →
-            </a>
-          </div>
-        </section>
-
-        <section className="taerin-av-panel taerin-av-gender" aria-label="성별 고르기">
-          <div className="taerin-av-row-head">
-            <span className="taerin-av-row-title">성별</span>
-            <span className="taerin-av-row-hint">여자 · 남자 — 모습이 달라져요</span>
-          </div>
-          <div className="taerin-av-gender-choice" role="group" aria-label="성별">
-            {(["girl", "boy"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={`taerin-av-gender-btn${gender === value ? " is-selected" : ""}`}
-                aria-pressed={gender === value}
-                onClick={() => chooseGender(value)}
-              >
-                <span className="taerin-av-gender-emoji" aria-hidden="true">
-                  {value === "girl" ? "👧" : "👦"}
-                </span>
-                <b>{GENDER_PRESETS[value].label}</b>
-                <em>{value === "girl" ? "치마 · 긴 머리" : "굵은 눈썹 · 바지 · 숏컷"}</em>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="taerin-av-panel" aria-label="파츠 고르기">
-          {sections.map((section) => (
-            <div className="taerin-av-row" key={section.slot}>
-              <div className="taerin-av-row-head">
-                <span className="taerin-av-row-title">{section.title}</span>
-                {section.hint ? <span className="taerin-av-row-hint">{section.hint}</span> : null}
-              </div>
-              <div className="taerin-av-chips" role="group" aria-label={section.title}>
-                {AVATAR_OPTIONS[section.slot].map((option) => {
-                  const locked = Boolean(option.admin) && !unlocked;
-                  const selected = config.parts[section.slot] === option.id;
-                  return (
-                    <button
-                      type="button"
-                      key={option.id}
-                      className={[
-                        "taerin-av-chip",
-                        selected ? "is-selected" : "",
-                        option.color ? "is-color" : "",
-                        locked ? "is-locked" : "",
-                        option.admin ? "is-admin" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      aria-pressed={selected}
-                      title={option.label}
-                      onClick={() => {
-                        if (locked) {
-                          setStatus({
-                            tone: "warn",
-                            text: "태린 전용 파츠예요. 아래에 접속 키를 넣으면 열려요.",
-                          });
-                          return;
-                        }
-                        update(section.slot, option.id);
-                      }}
-                    >
-                      {option.color ? (
-                        <span
-                          className="taerin-av-swatch"
-                          style={{ background: option.color }}
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      <span className="taerin-av-chip-label">{option.label}</span>
-                      {locked ? (
-                        <span className="taerin-av-lock" aria-hidden="true">
-                          🔒
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="taerin-av-side">
+            <div className="taerin-av-gender-choice taerin-av-gender-choice--mini" role="group" aria-label="성별">
+              {(["girl", "boy"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`taerin-av-gender-btn is-mini${gender === value ? " is-selected" : ""}`}
+                  aria-pressed={gender === value}
+                  onClick={() => chooseGender(value)}
+                >
+                  <span className="taerin-av-gender-emoji" aria-hidden="true">
+                    {value === "girl" ? "👧" : "👦"}
+                  </span>
+                  <b>{GENDER_PRESETS[value].label}</b>
+                </button>
+              ))}
             </div>
-          ))}
+            <div className="taerin-av-actions taerin-av-actions--mini">
+              <button type="button" className="btn btn--ghost" onClick={handleRandom}>
+                🎲 랜덤
+              </button>
+              <button type="button" className="btn btn--ghost" onClick={handleReset}>
+                ↩️ 처음으로
+              </button>
+              <a className="btn" href="#/taerin">
+                지도로 →
+              </a>
+            </div>
+          </div>
         </section>
 
-        <section className={`taerin-av-panel taerin-av-admin${unlocked ? " is-open" : ""}`} aria-label="태린 전용">
-          <h2 className="taerin-av-panel-title">
-            {unlocked ? "👑 태린 전용 열림" : "🔒 태린 전용 옷과 소품"}
+        {/* 3) 상자 1 — 모두의 옷장 · 꾸미기 상자 */}
+        <section
+          className="taerin-av-panel taerin-av-box taerin-av-box--common"
+          aria-label="모두의 옷장 · 꾸미기 상자"
+        >
+          <h2 className="taerin-av-box-title">👕 모두의 옷장 · 꾸미기 상자</h2>
+          <p className="taerin-av-box-note">누구나 쓸 수 있는 머리·옷·얼굴·소품이에요.</p>
+          {COMMON_SECTIONS.map((section) => {
+            const options = AVATAR_OPTIONS[section.slot].filter((option) => !option.admin);
+            if (!options.length) return null;
+            return (
+              <div className="taerin-av-row" key={section.slot}>
+                <div className="taerin-av-row-head">
+                  <span className="taerin-av-row-title">{section.title}</span>
+                  {section.hint ? <span className="taerin-av-row-hint">{section.hint}</span> : null}
+                </div>
+                {renderChips(section.slot, options)}
+              </div>
+            );
+          })}
+        </section>
+
+        {/* 4) 상자 2 — 태린 전용 옷장 · 소품 상자 (태린 + 접속 키로 열림) */}
+        <section
+          className={`taerin-av-panel taerin-av-box taerin-av-box--taerin${unlocked ? " is-open" : ""}`}
+          aria-label="태린 전용 옷장 · 소품 상자"
+        >
+          <h2 className="taerin-av-box-title">
+            👑 태린 전용 옷장 · 소품 상자
+            {unlocked ? <span className="taerin-av-box-open">태린 전용 열림</span> : null}
           </h2>
           {unlocked ? (
-            <p className="taerin-av-panel-note">
-              왕관 · 한복 · 날개 · 별머리띠를 쓸 수 있어. 위에서 골라 봐!
+            <p className="taerin-av-box-note">
+              왕관 · 한복 · 날개 · 별머리띠가 열렸어. 골라서 입어 봐!
               {adminOwned && !adminKey ? " 이 기기에서는 접속 키를 다시 넣지 않아도 저장돼." : ""}
             </p>
           ) : (
             <>
-              <p className="taerin-av-panel-note">
-                태린이만 쓰는 왕관·한복·날개·별머리띠는 접속 키로 열려. 키는 이 기기에만
-                기억해 둘게.
+              <p className="taerin-av-box-note">
+                태린 전용 옷장 — 지금은 잠겨 있어요. 태린 접속 키를 넣으면 열려요.
               </p>
               <div className="taerin-av-unlock">
                 <input
@@ -413,6 +541,19 @@ export function TaerinAvatarScreen() {
               </div>
             </>
           )}
+          {TAERIN_SECTIONS.map((section) => {
+            const options = AVATAR_OPTIONS[section.slot].filter((option) => option.admin);
+            if (!options.length) return null;
+            return (
+              <div className="taerin-av-row" key={section.slot}>
+                <div className="taerin-av-row-head">
+                  <span className="taerin-av-row-title">{section.title}</span>
+                  <span className="taerin-av-row-hint">태린 전용</span>
+                </div>
+                {renderChips(section.slot, options)}
+              </div>
+            );
+          })}
         </section>
 
         <p className="taerin-foot">태린이 만들고, 아빠가 같이 다듬었어요 🌷</p>
