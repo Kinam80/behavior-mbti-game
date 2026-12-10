@@ -1078,7 +1078,7 @@ export function TaerinWorld3D({
       </button>
 
       <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
-        손가락을 밀면 둘러보기 · 길을 누르면 걸어가기 · 왼쪽 아래로 걸어 다녀요
+        손가락을 밀면 둘러보기 · 길을 누르면 걸어가기 · 왼쪽 아래 조이스틱으로도 걸어요
       </p>
 
       {/* 아직 아바타가 없는 신규 방문자 — 길은 그대로 구경하고, 만들면 내 캐릭터가 섭니다 */}

@@ -1902,6 +1902,14 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
     tip.scale.set(1.2, 0.6, 0.6);
     tip.rotation.z = -0.4;
     head.add(tip);
+    // 잔머리결 — 민머리가 아닌 숏컷처럼 보이게 잔머리 두 가닥
+    for (const [x, tilt] of [[-0.06, 0.5], [0.02, -0.35]] as const) {
+      const strand = mesh(new THREE.ConeGeometry(0.05, 0.16, 5), hair);
+      strand.position.set(x, 0.3, 0.16);
+      strand.rotation.z = tilt;
+      strand.rotation.x = -0.5;
+      head.add(strand);
+    }
   }
 
   /* ---------------- 소품 ---------------- */

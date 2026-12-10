@@ -474,6 +474,10 @@ function HairFront({ style, hair }: { style: string; hair: Tone }) {
           d="M60 20 C51 20 44 25 41 33 C48 29 55 28 61 29 C58 33 54 36 50 39 C58 39 66 35 72 30 C76 27 80 26 84 25 C78 21 70 20 60 20 Z"
           fill={hair.shade}
         />
+        {/* 잔머리결 — 민머리가 아닌 숏컷처럼 보이게 */}
+        <path d="M47 33 L50 38 L53 32 Z" fill={hair.base} />
+        <path d="M56 30 L59 36 L62 30 Z" fill={hair.base} />
+        <path d="M66 29 L69 34 L72 30 Z" fill={hair.base} />
         <path d="M36 44 C35 50 36 56 39 60 C38 52 39 46 42 41 Z" fill={hair.shade} />
         <path d="M84 44 C85 50 84 56 81 60 C82 52 81 46 78 41 Z" fill={hair.shade} />
         <path d="M46 26 C52 22 60 21 66 23" stroke={highlight} strokeWidth="2.6" fill="none" strokeLinecap="round" />

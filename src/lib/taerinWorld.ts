@@ -184,15 +184,15 @@ export interface WorldOptions {
  * - yaw: 좌우 회전(라디안). 0 이면 캐릭터 뒤(입구 쪽)에서 길을 내려다봅니다.
  * - pitch: 상하 시점. 땅 아래로 내려가지 않게 최소값을 둡니다.
  */
-const ORBIT_DEFAULT_PITCH = 0.28;
+const ORBIT_DEFAULT_PITCH = 0.32;
 const ORBIT_MIN_PITCH = 0.06;
 const ORBIT_MAX_PITCH = 1.15;
 /** 세로로 긴 폰 화면은 조금 더 멀리서 — 넓어진 길 양옆 건물까지 한눈에 */
-const ORBIT_DIST = { portrait: 22.0, wide: 20.0 };
+const ORBIT_DIST = { portrait: 23.5, wide: 21.0 };
 const ORBIT_FOV_PORTRAIT = 74;
 const CAMERA_LOOK_HEIGHT = 1.5;
 /** 캐릭터보다 조금 앞을 바라봐 캐릭터가 화면 아래쪽에 서게 합니다 */
-const CAMERA_LEAD = 9.0;
+const CAMERA_LEAD = 11.0;
 const ORBIT_KEY_SPEED = 0.006;
 const ORBIT_PITCH_SPEED = 0.0045;
 const LABEL_FADE_START = 26;

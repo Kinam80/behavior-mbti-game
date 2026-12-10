@@ -11812,3 +11812,9 @@ body.is-taerin-world {
     padding: 6px 7px;
   }
 }
+
+/* 초대 창 버튼 — 390px 에서 두 줄로 접히지 않게 */
+.taerin-invite-actions .btn {
+  white-space: nowrap;
+  font-size: 12.5px;
+}
