@@ -11,31 +11,40 @@
  * - 친구 집은 `#/taerin-home?who=닉네임` 으로 구경만 할 수 있습니다.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   EconomyError,
+  deleteGuestbook,
+  fetchGuestbook,
   fetchHome,
   fetchMailCount,
+  fetchRandomHome,
   getCachedWallet,
   saveHome,
   setCachedWallet,
+  setVisitAllowed,
+  writeGuestbook,
   myIdentity,
+  type GuestbookEntry,
   type HomeState,
   type Identity,
   type Wallet,
 } from "../lib/taerinEconomy";
 import { useWallet } from "../lib/useWallet";
-import { floorSkin, furnitureScale, wallpaperSkin } from "../lib/taerinHomeData";
+import { floorSkin, wallpaperSkin } from "../lib/taerinHomeData";
 import { useBgm } from "../lib/taerinBgm";
 import { playTownSound } from "../lib/taerinTownAudio";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
+import { FurnitureArt } from "./TaerinFurnitureArt";
 import { loadStoredAvatar } from "../lib/taerinAvatar";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinShop } from "./TaerinShop";
 
-const GRID_COLS = 6;
-const GRID_ROWS = 3;
+const COLS_FALLBACK = 12;
+const ROWS_FALLBACK = 6;
+/** 방 칸 하나의 세로/가로 비율 — 90도 돌린 가구 그림 크기를 맞출 때 씁니다. */
+const CELL_RATIO = 1.1;
 
 type Tab = "furniture" | "wallpaper" | "floor" | "music";
 
@@ -54,6 +63,25 @@ function readWho(): string {
   return (params.get("who") ?? "").trim();
 }
 
+function goHome(nickname = ""): void {
+  if (typeof window === "undefined") return;
+  const name = nickname.trim();
+  window.location.hash = name
+    ? `#/taerin-home?who=${encodeURIComponent(name)}`
+    : "#/taerin-home";
+}
+
+/** 방명록 시각 — 12월 10일 18:04 */
+function guestWhen(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const hour = String(date.getHours()).padStart(2, "0");
+  const minute = String(date.getMinutes()).padStart(2, "0");
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${hour}:${minute}`;
+}
+
+const GUEST_MAX = 150;
+
 export function TaerinHome() {
   const identity = useMemo<Identity | null>(() => myIdentity(), []);
   const { wallet, refresh } = useWallet();
@@ -68,18 +96,38 @@ export function TaerinHome() {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("furniture");
-  const [carry, setCarry] = useState<string | null>(null);
-  const [picked, setPicked] = useState<number | null>(null);
+  /** 손에 든 가구 — 방에 놓는 중 */
+  const [carry, setCarry] = useState<{ item: string; rot: number } | null>(null);
+  /** 방에서 고른 가구(옮기기·돌리기·치우기) */
+  const [selected, setSelected] = useState<string | null>(null);
+  const [placeMsg, setPlaceMsg] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [mailOpen, setMailOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [autoplayTried, setAutoplayTried] = useState(false);
+  /* 🌊 파도타기 · 🔍 닉네임 찾기 · 🔒 방문 잠금 · 📝 방명록 */
+  const [findOpen, setFindOpen] = useState(false);
+  const [findName, setFindName] = useState("");
+  const [findError, setFindError] = useState<string | null>(null);
+  const [waveBusy, setWaveBusy] = useState(false);
+  const [waveNotice, setWaveNotice] = useState<string | null>(null);
+  const [visitBusy, setVisitBusy] = useState(false);
+  const [visitNotice, setVisitNotice] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [guestbook, setGuestbook] = useState<GuestbookEntry[]>([]);
+  const [guestText, setGuestText] = useState("");
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [guestError, setGuestError] = useState<string | null>(null);
+  const [guestNotice, setGuestNotice] = useState<string | null>(null);
   const alive = useRef(true);
 
   const owner = who || identity?.nickname || "";
   const isMine = Boolean(identity && owner && identity.nickname === owner);
-  const visitor = Boolean(identity && owner && identity.nickname !== owner);
+  /** 남의 집(로그인하지 않고 구경만 할 때도 포함) */
+  const visiting = Boolean(owner) && !isMine;
+  const visitOpen = home?.allow_visit !== false;
 
   useEffect(() => {
     alive.current = true;
@@ -100,18 +148,39 @@ export function TaerinHome() {
     }
     setLoading(true);
     setError(null);
+    setLocked(false);
     try {
-      const next = await fetchHome(owner);
+      // 내 집이면 접속 키를 함께 보냅니다 — 방문을 잠가 둬도 주인은 열어 볼 수 있게.
+      const mine = Boolean(identity && identity.nickname === owner);
+      const next = await fetchHome(owner, mine ? identity?.key : "");
       if (!alive.current) return;
       setHome(next);
       setDirty(false);
+      setGuestbook(await loadGuestbook(owner, mine ? identity?.key : ""));
     } catch (caught) {
       if (!alive.current) return;
-      setError(caught instanceof EconomyError ? caught.message : "내 집을 불러오지 못했어요");
+      const wrongLock = caught instanceof EconomyError && caught.status === 403;
+      setLocked(wrongLock);
+      setGuestbook([]);
+      setError(
+        caught instanceof EconomyError
+          ? caught.message
+          : "집을 불러오지 못했어요",
+      );
     } finally {
       if (alive.current) setLoading(false);
     }
-  }, [owner]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner, identity]);
+
+  async function loadGuestbook(nickname: string, key = ""): Promise<GuestbookEntry[]> {
+    try {
+      const board = await fetchGuestbook(nickname, key);
+      return board.entries ?? [];
+    } catch {
+      return [];
+    }
+  }
 
   useEffect(() => {
     void load();
@@ -185,10 +254,6 @@ export function TaerinHome() {
   );
   /** 가방에 없는(선물로 건넨) 가구는 방에 그리지 않습니다. */
   const ownedIds = useMemo(() => new Set(inventory.map((item) => item.id)), [inventory]);
-  const placedIds = useMemo(
-    () => new Set((home?.furniture ?? []).map((entry) => entry.item)),
-    [home],
-  );
   const wallpapers = useMemo(
     () => inventory.filter((item) => item.slot === "wallpaper"),
     [inventory],
@@ -196,50 +261,155 @@ export function TaerinHome() {
   const floors = useMemo(() => inventory.filter((item) => item.slot === "floor"), [inventory]);
   const tracks = useMemo(() => inventory.filter((item) => item.slot === "music"), [inventory]);
   const currentTrack = tracks.find((item) => item.id === home?.bgm) ?? tracks[0];
-  const gridCols = home?.grid?.cols ?? GRID_COLS;
-  const gridRows = home?.grid?.rows ?? GRID_ROWS;
+  const gridCols = home?.grid?.cols ?? COLS_FALLBACK;
+  const gridRows = home?.grid?.rows ?? ROWS_FALLBACK;
 
-  const cellOccupant = (x: number, y: number) =>
-    (home?.furniture ?? []).findIndex((entry) => entry.x === x && entry.y === y);
+  /** 가구가 차지하는 칸 — 돌리면(90·270) 가로·세로가 바뀝니다. */
+  const footprintOf = (itemId: string, rot = 0): [number, number] => {
+    const found = inventory.find((item) => item.id === itemId);
+    const w = found?.w ?? 1;
+    const h = found?.h ?? 1;
+    return rot === 90 || rot === 270 ? [h, w] : [w, h];
+  };
+
+  /** 그 자리에 놓을 수 있는지 — 방을 벗어나거나 다른 가구와 칸이 겹치면 안 됩니다. */
+  const canPlace = (itemId: string, rot: number, x: number, y: number, ignore?: string) => {
+    const [w, h] = footprintOf(itemId, rot);
+    if (x < 0 || y < 0 || x + w > gridCols || y + h > gridRows) return false;
+    const mine = new Set<string>();
+    for (let cx = x; cx < x + w; cx += 1) {
+      for (let cy = y; cy < y + h; cy += 1) mine.add(`${cx}:${cy}`);
+    }
+    for (const entry of home?.furniture ?? []) {
+      if (entry.item === ignore) continue;
+      const [ew, eh] = footprintOf(entry.item, entry.rot ?? 0);
+      for (let cx = entry.x; cx < entry.x + ew; cx += 1) {
+        for (let cy = entry.y; cy < entry.y + eh; cy += 1) {
+          if (mine.has(`${cx}:${cy}`)) return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  const placedEntry = (itemId: string) =>
+    (home?.furniture ?? []).find((entry) => entry.item === itemId) ?? null;
+
+  const itemName = (itemId: string) =>
+    furnitureOwned.find((item) => item.id === itemId)?.name ?? "가구";
+
+  /** 놓인 가구를 방에서 반짝이며 고릅니다. */
+  const selectPlaced = (itemId: string) => {
+    setSelected(itemId);
+    setCarry(null);
+    setPlaceMsg(null);
+    playTownSound("sparkle");
+    window.setTimeout(() => {
+      const stage = stageRef.current;
+      if (stage && typeof stage.scrollIntoView === "function") {
+        stage.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+    }, 60);
+  };
+
+  /** 가방에서 가구를 누를 때 — 이미 방에 있으면 고르고(무반응 금지), 아니면 들고 배치합니다. */
+  const pickFromBag = (itemId: string) => {
+    if (!isMine) return;
+    if (placedEntry(itemId)) {
+      selectPlaced(itemId);
+      return;
+    }
+    setCarry({ item: itemId, rot: 0 });
+    setSelected(null);
+    setPlaceMsg(null);
+    playTownSound("sparkle");
+  };
 
   const placeAt = (x: number, y: number) => {
     if (!home || !carry || !isMine) return;
-    const current = cellOccupant(x, y);
-    if (current >= 0) {
-      setError("그 자리에는 이미 가구가 있어요. 다른 자리를 눌러 주세요");
+    if (!canPlace(carry.item, carry.rot, x, y, carry.item)) {
+      setPlaceMsg("🔴 여긴 놓을 수 없어요 — 초록 칸을 눌러 주세요");
       return;
     }
-    const moving = picked !== null ? picked : home.furniture.findIndex((entry) => entry.item === carry);
-    const next = home.furniture.filter((_, index) => index !== moving);
-    next.push({ item: carry, x, y });
+    const next = home.furniture.filter((entry) => entry.item !== carry.item);
+    next.push({ item: carry.item, x, y, rot: carry.rot });
     setHome({ ...home, furniture: next });
     setCarry(null);
-    setPicked(null);
+    setSelected(carry.item);
+    setPlaceMsg(null);
     setDirty(true);
     setError(null);
     playTownSound("sparkle");
   };
 
-  const pickFurniture = (itemId: string) => {
-    if (!isMine) return;
-    setCarry(itemId);
-    const placed = (home?.furniture ?? []).findIndex((entry) => entry.item === itemId);
-    setPicked(placed >= 0 ? placed : null);
+  /** ↔️ 놓인 가구를 다시 들고 옮깁니다. */
+  const startMove = () => {
+    if (!selected) return;
+    const entry = placedEntry(selected);
+    setCarry({ item: selected, rot: entry?.rot ?? 0 });
+    setSelected(null);
+    setPlaceMsg(null);
+  };
+
+  /** 🔄 90도씩 돌립니다 — 들고 있으면 그림을, 놓인 가구는 그 자리에서 돌려 봅니다. */
+  const rotateCurrent = () => {
+    if (!home || !isMine) return;
+    if (carry) {
+      setCarry({ ...carry, rot: (carry.rot + 90) % 360 });
+      setPlaceMsg(null);
+      playTownSound("sparkle");
+      return;
+    }
+    if (!selected) return;
+    const entry = placedEntry(selected);
+    if (!entry) return;
+    const rot = ((entry.rot ?? 0) + 90) % 360;
+    if (!canPlace(entry.item, rot, entry.x, entry.y, entry.item)) {
+      setPlaceMsg("🔴 돌리면 자리가 모자라요 — 옮긴 뒤에 돌려 주세요");
+      return;
+    }
+    update({
+      furniture: home.furniture.map((row) =>
+        row.item === selected ? { ...row, rot } : row,
+      ),
+    });
+    setPlaceMsg(null);
     playTownSound("sparkle");
   };
 
-  const removePlaced = () => {
-    if (!home || picked === null || !isMine) return;
-    const entry = home.furniture[picked];
-    const item = furnitureOwned.find((owned) => owned.id === entry?.item);
+  const removeSelected = () => {
+    if (!home || !selected || !isMine) return;
+    const item = furnitureOwned.find((owned) => owned.id === selected);
     if (item?.basic) {
       setError("기본 가구는 치울 수 없어요. 자리만 옮길 수 있어요");
       return;
     }
-    setHome({ ...home, furniture: home.furniture.filter((_, index) => index !== picked) });
-    setPicked(null);
-    setDirty(true);
+    update({ furniture: home.furniture.filter((entry) => entry.item !== selected) });
+    setSelected(null);
+    setPlaceMsg(null);
     playTownSound("sparkle");
+  };
+
+  const cancelEdit = () => {
+    setCarry(null);
+    setSelected(null);
+    setPlaceMsg(null);
+  };
+
+  /** 90·270도는 그림을 돌리고, 180도는 좌우로 뒤집습니다. */
+  const artStyle = (rot: number, w: number, h: number): CSSProperties => {
+    if (rot === 90 || rot === 270) {
+      return {
+        width: `${((h * CELL_RATIO) / w) * 100}%`,
+        height: `${(w / (h * CELL_RATIO)) * 100}%`,
+        transform: `translate(-50%, -50%) rotate(${rot}deg)`,
+      };
+    }
+    return {
+      width: "100%",
+      height: "100%",
+      transform: `translate(-50%, -50%)${rot === 180 ? " scaleX(-1)" : ""}`,
+    };
   };
 
   const chooseTrack = (trackId: string, file?: string) => {
@@ -255,6 +425,125 @@ export function TaerinHome() {
 
   const needAvatar = () => {
     if (typeof window !== "undefined") window.location.hash = "#/taerin-avatar";
+  };
+
+  /** 🌊 파도타기 — 열린 남의 집 하나로 갑니다. */
+  const rideWave = async () => {
+    if (waveBusy) return;
+    setWaveBusy(true);
+    setWaveNotice(null);
+    setFindOpen(false);
+    try {
+      const found = await fetchRandomHome(identity?.nickname ?? "");
+      if (!alive.current) return;
+      setLocked(false);
+      setWaveNotice(`🌊 ${found.nickname}의 집에 도착했어요`);
+      goHome(found.nickname);
+      setWho(found.nickname);
+    } catch (caught) {
+      if (!alive.current) return;
+      setWaveNotice(
+        caught instanceof EconomyError
+          ? caught.message
+          : "지금은 파도타기를 할 수 없어요",
+      );
+    } finally {
+      if (alive.current) setWaveBusy(false);
+    }
+  };
+
+  /** 🔍 닉네임을 적어 친구 집으로 */
+  const findFriend = () => {
+    const name = findName.trim();
+    if (!name) {
+      setFindError("놀러 갈 친구의 아바타 이름을 적어 주세요");
+      return;
+    }
+    if (identity && name === identity.nickname) {
+      setFindError("그건 내 집이에요. 🏠 내 집으로 돌아갈게요");
+      setFindOpen(false);
+      setFindName("");
+      goMine();
+      return;
+    }
+    setFindError(null);
+    setFindOpen(false);
+    setWaveNotice(null);
+    goHome(name);
+    setWho(name);
+    setFindName("");
+  };
+
+  /** 🔓/🔒 방문 열림 토글(집 주인) */
+  const toggleVisit = async () => {
+    if (!identity || !isMine || !home || visitBusy) return;
+    setVisitBusy(true);
+    setVisitNotice(null);
+    try {
+      const result = await setVisitAllowed(identity, !visitOpen);
+      if (!alive.current) return;
+      setHome({ ...home, allow_visit: result.allow_visit });
+      setVisitNotice(
+        result.allow_visit
+          ? "🔓 방문 열림 — 이제 친구들이 파도타기로 놀러 올 수 있어요"
+          : "🔒 방문 잠금 — 친구들이 들어올 수 없어요",
+      );
+    } catch (caught) {
+      if (!alive.current) return;
+      setVisitNotice(
+        caught instanceof EconomyError ? caught.message : "방문 설정을 바꾸지 못했어요",
+      );
+    } finally {
+      if (alive.current) setVisitBusy(false);
+    }
+  };
+
+  /** 📝 방명록 남기기 */
+  const submitGuest = async () => {
+    if (!identity || guestBusy) return;
+    const message = guestText.trim();
+    if (!message) {
+      setGuestError("방명록 내용을 적어 주세요");
+      return;
+    }
+    setGuestBusy(true);
+    setGuestError(null);
+    setGuestNotice(null);
+    try {
+      const result = await writeGuestbook(identity, owner, message);
+      if (!alive.current) return;
+      setGuestbook((current) => [result.entry, ...current.filter((entry) => entry.id !== result.entry.id)]);
+      setGuestText("");
+      setGuestNotice(`📝 ${owner}의 집에 방명록을 남겼어요`);
+      playTownSound("sparkle");
+    } catch (caught) {
+      if (!alive.current) return;
+      setGuestError(
+        caught instanceof EconomyError ? caught.message : "방명록을 남기지 못했어요",
+      );
+    } finally {
+      if (alive.current) setGuestBusy(false);
+    }
+  };
+
+  /** 🗑 방명록 지우기 — 집 주인이나 글쓴이 */
+  const removeGuest = async (entry: GuestbookEntry) => {
+    if (!identity || guestBusy) return;
+    setGuestBusy(true);
+    setGuestError(null);
+    try {
+      await deleteGuestbook(identity, owner, entry.id);
+      if (!alive.current) return;
+      setGuestbook((current) => current.filter((row) => row.id !== entry.id));
+      setGuestNotice("🗑 방명록을 지웠어요");
+    } catch (caught) {
+      if (!alive.current) return;
+      setGuestError(
+        caught instanceof EconomyError ? caught.message : "방명록을 지우지 못했어요",
+      );
+    } finally {
+      if (alive.current) setGuestBusy(false);
+    }
   };
 
   const starChip = (
@@ -295,7 +584,7 @@ export function TaerinHome() {
           ← 마을로
         </a>
         <h1>
-          🏠 {isMine ? "내 집" : visitor ? `${owner}의 집` : "내 집"}
+          🏠 {isMine ? "내 집" : `${owner}의 집`}
         </h1>
         <div className="taerin-home-top-right">
           {starChip}
@@ -311,18 +600,134 @@ export function TaerinHome() {
         </div>
       </header>
 
-      {visitor ? (
-        <p className="taerin-home-visit">
-          👀 친구의 집에 놀러왔어요 — 구경만 할 수 있어요.{" "}
-          <button type="button" onClick={goMine}>
-            내 집으로
+      <div className="taerin-home-tools">
+        <button
+          type="button"
+          className="taerin-home-tide"
+          onClick={() => void rideWave()}
+          disabled={waveBusy}
+        >
+          🌊 {waveBusy ? "파도를 찾는 중…" : "파도타기"}
+        </button>
+        <button
+          type="button"
+          className="taerin-home-find-btn"
+          onClick={() => {
+            setFindOpen((open) => !open);
+            setFindError(null);
+          }}
+          aria-expanded={findOpen}
+        >
+          🔍 친구 집 놀러 가기
+        </button>
+        {isMine ? (
+          <button
+            type="button"
+            className={`taerin-home-lock${visitOpen ? "" : " is-locked"}`}
+            onClick={() => void toggleVisit()}
+            disabled={visitBusy || !home}
+            aria-pressed={!visitOpen}
+            aria-label={visitOpen ? "방문 열림 — 누르면 잠김" : "방문 잠금 — 누르면 열림"}
+          >
+            {visitOpen ? "🔓 방문 열림" : "🔒 방문 잠금"}
           </button>
+        ) : null}
+      </div>
+      {findOpen ? (
+        <div className="taerin-home-find">
+          <label>
+            <span>놀러 갈 친구 아바타 이름</span>
+            <input
+              value={findName}
+              onChange={(event) => setFindName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  findFriend();
+                }
+              }}
+              maxLength={12}
+              placeholder="예: 태린"
+              aria-label="놀러 갈 친구 아바타 이름"
+            />
+          </label>
+          <div className="taerin-home-find-actions">
+            <button type="button" className="btn btn--primary" onClick={findFriend}>
+              🚪 놀러 가기
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => setFindOpen(false)}>
+              닫기
+            </button>
+          </div>
+          {findError ? (
+            <p className="taerin-home-error" role="status">
+              {findError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {isMine && visitNotice ? (
+        <p className="taerin-home-tools-note" role="status">
+          {visitNotice}
         </p>
+      ) : null}
+      {!isMine && waveNotice ? (
+        <p className="taerin-home-tools-note" role="status">
+          {waveNotice}
+        </p>
+      ) : null}
+
+      {visiting ? (
+        <div className="taerin-home-visit">
+          <span>
+            👀 <b>{owner}</b>의 집 구경 중 — 방명록도 한 줄 남길 수 있어요
+          </span>
+          <div className="taerin-home-visit-actions">
+            <button type="button" onClick={() => void rideWave()} disabled={waveBusy}>
+              🌊 다음 파도타기
+            </button>
+            <button type="button" onClick={goMine}>
+              🏠 내 집으로 돌아가기
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {loading ? (
         <div className="taerin-home-empty">
-          <p>내 집 문을 여는 중…</p>
+          <p>집 문을 여는 중…</p>
+        </div>
+      ) : locked ? (
+        <div className="taerin-home-locked">
+          <span className="taerin-home-locked-icon" aria-hidden="true">
+            🔒
+          </span>
+          <h2>주인이 방문을 잠가 두었어요</h2>
+          <p>
+            {owner}의 집은 지금 손님을 받지 않아요.
+            <br />
+            다른 집으로 파도타기를 해 볼까요?
+          </p>
+          <div className="taerin-home-locked-actions">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => void rideWave()}
+              disabled={waveBusy}
+            >
+              🌊 다른 집 파도타기
+            </button>
+            {identity ? (
+              <button type="button" className="btn btn--ghost" onClick={goMine}>
+                🏠 내 집으로
+              </button>
+            ) : null}
+          </div>
+          {waveNotice ? (
+            <p className="taerin-home-tools-note" role="status">
+              {waveNotice}
+            </p>
+          ) : null}
         </div>
       ) : error && !home ? (
         <div className="taerin-home-empty">
@@ -337,6 +742,7 @@ export function TaerinHome() {
             className={`taerin-home-stage${carry ? " is-carrying" : ""}`}
             data-wallpaper={wallpaperSkin(home.wallpaper).id}
             data-floor={floorSkin(home.floor).id}
+            ref={stageRef}
           >
             <div className="taerin-home-wall" aria-hidden="true">
               <span className="taerin-home-window">
@@ -346,77 +752,131 @@ export function TaerinHome() {
               <span className="taerin-home-nameplate">🏠 {owner}의 집</span>
             </div>
 
-            <div
-              className="taerin-home-grid"
-              style={{
-                gridTemplateColumns: `repeat(${gridCols}, 1fr)`,
-                gridTemplateRows: `repeat(${gridRows}, 1fr)`,
-              }}
-              role="group"
-              aria-label="방 안 가구 자리"
-            >
-              {Array.from({ length: gridCols * gridRows }).map((_, index) => {
-                const x = index % gridCols;
-                const y = Math.floor(index / gridCols);
-                const occupant = cellOccupant(x, y);
-                const entry = occupant >= 0 ? home.furniture[occupant] : null;
-                const item =
-                  entry && ownedIds.has(entry.item)
-                    ? furnitureOwned.find((owned) => owned.id === entry.item)
-                    : null;
-                if (entry && item) {
-                  const scale = furnitureScale(item.id);
-                  const isJukebox = item.id === "jukebox-basic";
-                  return (
-                    <button
-                      key={`${x}-${y}`}
-                      type="button"
-                      className={`taerin-home-slot is-filled is-${scale}${
-                        picked === occupant ? " is-picked" : ""
-                      }${isJukebox && bgm.playing ? " is-playing" : ""}`}
-                      onClick={() => {
-                        if (!isMine) {
-                          if (isJukebox) setTab("music");
-                          return;
-                        }
-                        setPicked(picked === occupant ? null : occupant);
-                        setCarry(null);
-                        playTownSound("sparkle");
-                      }}
-                      aria-label={`${item.name}${isJukebox ? " — 누르면 음악" : ""}`}
-                    >
-                      <span className="taerin-home-furniture" aria-hidden="true">
-                        {item.emoji}
-                      </span>
-                      <em>{item.name}</em>
-                    </button>
-                  );
-                }
+            <div className="taerin-home-floor" role="group" aria-label="방 안 가구">
+              {(home.furniture ?? []).map((entry) => {
+                if (!ownedIds.has(entry.item)) return null;
+                const item = furnitureOwned.find((owned) => owned.id === entry.item);
+                if (!item) return null;
+                const rot = entry.rot ?? 0;
+                const [w, h] = footprintOf(entry.item, rot);
+                const isJukebox = entry.item === "jukebox-basic";
+                const picked = selected === entry.item;
                 return (
                   <button
-                    key={`${x}-${y}`}
+                    key={entry.item}
                     type="button"
-                    className={`taerin-home-slot${carry ? " is-target" : ""}`}
-                    onClick={() => placeAt(x, y)}
-                    aria-label={carry ? `이 자리에 놓기 (${x + 1}열 ${y + 1}줄)` : "빈 자리"}
+                    className={`taerin-home-piece${picked ? " is-picked" : ""}${
+                      carry?.item === entry.item ? " is-held" : ""
+                    }${isJukebox && bgm.playing ? " is-playing" : ""}`}
+                    style={{
+                      left: `${(entry.x / gridCols) * 100}%`,
+                      top: `${(entry.y / gridRows) * 100}%`,
+                      width: `${(w / gridCols) * 100}%`,
+                      height: `${(h / gridRows) * 100}%`,
+                    }}
+                    onClick={() => {
+                      if (!isMine) {
+                        if (isJukebox) setTab("music");
+                        return;
+                      }
+                      if (carry) return;
+                      if (picked) cancelEdit();
+                      else selectPlaced(entry.item);
+                    }}
+                    aria-pressed={picked}
+                    aria-label={`${item.name}${isJukebox ? " — 누르면 음악" : ""}`}
                   >
-                    {carry ? <span aria-hidden="true">＋</span> : null}
+                    <span className="taerin-home-piece-art" style={artStyle(rot, w, h)}>
+                      <FurnitureArt item={entry.item} />
+                    </span>
                   </button>
                 );
               })}
-            </div>
 
-            <div className="taerin-home-avatar" aria-hidden="true">
-              <TaerinAvatarArt parts={avatar.parts} className="taerin-home-avatar-art" label="내 아바타" />
+              <div className="taerin-home-avatar" aria-hidden="true">
+                <TaerinAvatarArt parts={avatar.parts} className="taerin-home-avatar-art" label="내 아바타" />
+              </div>
+
+              {carry ? (
+                <div
+                  className="taerin-home-cells"
+                  style={{
+                    gridTemplateColumns: `repeat(${gridCols}, 1fr)`,
+                    gridTemplateRows: `repeat(${gridRows}, 1fr)`,
+                  }}
+                >
+                  {Array.from({ length: gridCols * gridRows }).map((_, index) => {
+                    const x = index % gridCols;
+                    const y = Math.floor(index / gridCols);
+                    const ok = canPlace(carry.item, carry.rot, x, y, carry.item);
+                    return (
+                      <button
+                        key={`${x}-${y}`}
+                        type="button"
+                        className={`taerin-home-cell ${ok ? "is-ok" : "is-bad"}`}
+                        onClick={() => placeAt(x, y)}
+                        aria-label={
+                          ok
+                            ? `${carry.item} 놓기 (${x + 1}열 ${y + 1}줄)`
+                            : "여긴 놓을 수 없어요"
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
 
             {carry ? (
               <p className="taerin-home-carry" role="status">
-                {furnitureOwned.find((item) => item.id === carry)?.emoji}{" "}
-                {furnitureOwned.find((item) => item.id === carry)?.name} — 놓을 자리를 눌러요
+                <FurnitureArt item={carry.item} className="taerin-home-carry-art" />
+                {itemName(carry.item)} — 초록 칸을 눌러 놓아요 · 🔄 {carry.rot}°
               </p>
             ) : null}
           </div>
+
+          {isMine && (carry || selected) ? (
+            <div className="taerin-home-edit" role="group" aria-label="가구 다루기">
+              <div className="taerin-home-edit-info">
+                <FurnitureArt item={carry?.item ?? selected ?? ""} className="taerin-home-edit-art" />
+                <span>
+                  <b>{itemName(carry?.item ?? selected ?? "")}</b>{" "}
+                  <em>
+                    {carry
+                      ? `초록 칸에 놓아요 · 지금 ${carry.rot}°`
+                      : `고른 가구 · 지금 ${placedEntry(selected ?? "")?.rot ?? 0}°`}
+                  </em>
+                </span>
+              </div>
+              <div className="taerin-home-edit-actions">
+                {carry ? null : (
+                  <button type="button" className="btn btn--ghost" onClick={startMove}>
+                    ↔️ 옮기기
+                  </button>
+                )}
+                <button type="button" className="btn btn--ghost" onClick={rotateCurrent}>
+                  🔄 회전
+                </button>
+                {carry ? (
+                  <button type="button" className="btn btn--ghost" onClick={cancelEdit}>
+                    ✖ 그만두기
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn--ghost" onClick={removeSelected}>
+                    🧺 치우기
+                  </button>
+                )}
+                <button type="button" className="btn btn--primary" onClick={cancelEdit}>
+                  ✓ 완료
+                </button>
+              </div>
+              {placeMsg ? (
+                <p className="taerin-home-place-msg" role="status">
+                  {placeMsg}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="taerin-home-now">
             <span>
@@ -444,28 +904,88 @@ export function TaerinHome() {
             ) : null}
           </div>
 
-          {picked !== null ? (
-            <div className="taerin-home-picked" role="group" aria-label="고른 가구">
-              <span>
-                {furnitureScale(home.furniture[picked]?.item ?? "") === "wide" ? "🛋️" : "🪑"}{" "}
-                {furnitureOwned.find((item) => item.id === home.furniture[picked]?.item)?.name ?? "가구"}
-              </span>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => {
-                  const id = home.furniture[picked]?.item;
-                  setPicked(null);
-                  if (id) pickFurniture(id);
-                }}
-              >
-                ↔️ 옮기기
-              </button>
-              <button type="button" className="btn btn--ghost" onClick={removePlaced}>
-                🧺 치우기
-              </button>
-            </div>
-          ) : null}
+          <section className="taerin-home-guestbook" aria-label="방명록">
+            <header className="taerin-home-guestbook-head">
+              <h2>
+                📝 방명록 <small>{guestbook.length}</small>
+              </h2>
+              <span>{isMine ? "우리 집에 다녀간 흔적" : "다녀간 흔적을 남겨 보세요"}</span>
+            </header>
+
+            {identity ? (
+              <div className="taerin-home-guest-write">
+                <input
+                  value={guestText}
+                  onChange={(event) => setGuestText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void submitGuest();
+                    }
+                  }}
+                  maxLength={GUEST_MAX}
+                  placeholder={isMine ? "내 집 방명록에 한 줄 남기기" : `${owner}에게 한 줄 남기기`}
+                  aria-label="방명록 내용"
+                />
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => void submitGuest()}
+                  disabled={guestBusy || !guestText.trim()}
+                >
+                  {guestBusy ? "⋯" : "남기기"}
+                </button>
+              </div>
+            ) : (
+              <p className="taerin-home-guest-login">
+                방명록은 아바타를 만든 친구끼리 남길 수 있어요.{" "}
+                <button type="button" onClick={needAvatar}>
+                  🧑‍🎨 아바타 만들기
+                </button>
+              </p>
+            )}
+
+            {guestError ? (
+              <p className="taerin-home-error" role="status">
+                {guestError}
+              </p>
+            ) : null}
+            {guestNotice ? (
+              <p className="taerin-home-guest-notice" role="status">
+                {guestNotice}
+              </p>
+            ) : null}
+
+            {guestbook.length === 0 ? (
+              <p className="taerin-home-guest-empty">아직 방명록이 없어요. 첫 글을 남겨 보세요!</p>
+            ) : (
+              <ul className="taerin-home-guest-list">
+                {guestbook.map((entry) => {
+                  const canDelete = Boolean(identity) && (isMine || identity?.nickname === entry.author);
+                  return (
+                    <li key={entry.id} className="taerin-home-guest-item">
+                      <div className="taerin-home-guest-item-head">
+                        <b>🐾 {entry.author}</b>
+                        <em>{guestWhen(entry.created_at)}</em>
+                        {canDelete ? (
+                          <button
+                            type="button"
+                            className="taerin-home-guest-del"
+                            onClick={() => void removeGuest(entry)}
+                            disabled={guestBusy}
+                            aria-label={`${entry.author}의 방명록 지우기`}
+                          >
+                            🗑
+                          </button>
+                        ) : null}
+                      </div>
+                      <p>{entry.message}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
           <nav className="taerin-home-tabs" aria-label="집 꾸미기 종류">
             {TABS.map((entry) => (
@@ -476,8 +996,7 @@ export function TaerinHome() {
                 aria-pressed={tab === entry.id}
                 onClick={() => {
                   setTab(entry.id);
-                  setCarry(null);
-                  setPicked(null);
+                  if (entry.id !== "furniture") cancelEdit();
                 }}
               >
                 <span aria-hidden="true">{entry.emoji}</span> {entry.label}
@@ -493,21 +1012,56 @@ export function TaerinHome() {
               furnitureOwned.length === 0 ? (
                 <p className="taerin-home-hint">가구가 없어요. 상점에서 별로 사 보세요.</p>
               ) : (
-                <ul className="taerin-home-items">
-                  {furnitureOwned.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className={`${carry === item.id ? "is-on" : ""}${placedIds.has(item.id) ? " is-placed" : ""}`}
-                        onClick={() => pickFurniture(item.id)}
-                        disabled={!isMine}
-                      >
-                        <span aria-hidden="true">{item.emoji}</span>
-                        <b>{item.name}</b>
-                        <em>{placedIds.has(item.id) ? "방에 있음" : item.price ? `⭐ ${item.price}` : "기본"}</em>
-                      </button>
-                    </li>
-                  ))}
+                <ul className="taerin-home-items is-furniture">
+                  {furnitureOwned.map((item) => {
+                    const placed = placedEntry(item.id);
+                    const isPicked = selected === item.id || carry?.item === item.id;
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          className={`${isPicked ? "is-on" : ""}${placed ? " is-placed" : ""}`}
+                          onClick={() => pickFromBag(item.id)}
+                          disabled={!isMine}
+                          aria-pressed={isPicked}
+                          aria-label={`${item.name}${placed ? " — 방에 놓여 있어요. 누르면 고르고 옮길 수 있어요" : " — 누르면 방에 놓아요"}`}
+                        >
+                          <span className="taerin-home-item-art" aria-hidden="true">
+                            <FurnitureArt item={item.id} />
+                          </span>
+                          <b>{item.name}</b>
+                          <em>
+                            {placed
+                              ? "방에 있음 · 눌러서 옮기기"
+                              : item.price
+                                ? `⭐ ${item.price}`
+                                : "기본"}
+                          </em>
+                        </button>
+                        {isPicked ? (
+                          <div className="taerin-home-item-actions">
+                            {carry?.item === item.id ? (
+                              <button type="button" className="btn btn--ghost" onClick={cancelEdit}>
+                                ✖ 그만두기
+                              </button>
+                            ) : (
+                              <button type="button" className="btn btn--ghost" onClick={startMove}>
+                                ↔️ 옮기기
+                              </button>
+                            )}
+                            <button type="button" className="btn btn--ghost" onClick={rotateCurrent}>
+                              🔄 회전
+                            </button>
+                            {carry?.item === item.id ? null : (
+                              <button type="button" className="btn btn--ghost" onClick={removeSelected}>
+                                🧺 치우기
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               )
             ) : null}

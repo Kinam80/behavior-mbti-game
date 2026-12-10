@@ -10,7 +10,7 @@
  * - 아바타를 **지우거나 다른 아바타로 바꾸는** 버튼이 맨 위 카드에 있습니다.
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarBackdrop, TaerinAvatarArt } from "./TaerinAvatarArt";
 import {
   AVATAR_KEY_MIN,
@@ -95,6 +95,23 @@ export function TaerinAvatarScreen() {
   const [activeBox, setActiveBox] = useState<"common" | "taerin">("common");
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<"save" | "load" | "unlock" | "delete" | null>(null);
+  /** 상자를 누르면 그 상자가 화면에 보이도록 살짝 내려 줍니다(눌러도 무반응처럼 보이지 않게). */
+  const boxesRef = useRef<HTMLDivElement | null>(null);
+  const firstBox = useRef(true);
+
+  useEffect(() => {
+    if (firstBox.current) {
+      firstBox.current = false;
+      return;
+    }
+    const box = boxesRef.current;
+    if (!box) return;
+    window.setTimeout(() => {
+      if (typeof box.scrollIntoView === "function") {
+        box.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
+    }, 30);
+  }, [activeBox]);
 
   const gradient = BACKGROUND_GRADIENTS[config.parts.background] ?? BACKGROUND_GRADIENTS.sky;
   const darkStage = (DARK_BACKGROUNDS as readonly string[]).includes(config.parts.background);
@@ -505,7 +522,7 @@ export function TaerinAvatarScreen() {
         </section>
 
         {/* 3) 옷장 2상자 — 상자 이름이 둘 다 바로 보이고, 눌러서 열어 봅니다 */}
-        <div className="taerin-av-boxes">
+        <div className="taerin-av-boxes" ref={boxesRef}>
           <div className="taerin-av-tabs" role="tablist" aria-label="옷장 두 상자">
             <button
               type="button"

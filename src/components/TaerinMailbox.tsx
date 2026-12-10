@@ -127,6 +127,16 @@ export function TaerinMailbox({
     }
   };
 
+  /** 🏠 편지를 보낸 사람 집으로 놀러 가기 */
+  const goVisit = (nickname: string) => {
+    const name = nickname.trim();
+    if (!name) return;
+    onClose();
+    if (typeof window !== "undefined") {
+      window.location.hash = `#/taerin-home?who=${encodeURIComponent(name)}`;
+    }
+  };
+
   const submit = async () => {
     if (!identity || busy) return;
     if (!to.trim()) {
@@ -264,16 +274,25 @@ export function TaerinMailbox({
                         {isOpen ? (
                           <div className="taerin-mail-letter-body">
                             <p>{letter.body || "(내용 없이 선물만 보냈어요)"}</p>
-                            {letter.item && !letter.claimed ? (
+                            <div className="taerin-mail-letter-actions">
                               <button
                                 type="button"
-                                className="btn btn--primary"
-                                onClick={() => void claim(letter)}
-                                disabled={busy}
+                                className="btn btn--ghost taerin-mail-visit"
+                                onClick={() => goVisit(letter.sender)}
                               >
-                                🎁 선물 받기
+                                🏠 {letter.sender}의 집 놀러 가기
                               </button>
-                            ) : null}
+                              {letter.item && !letter.claimed ? (
+                                <button
+                                  type="button"
+                                  className="btn btn--primary"
+                                  onClick={() => void claim(letter)}
+                                  disabled={busy}
+                                >
+                                  🎁 선물 받기
+                                </button>
+                              ) : null}
+                            </div>
                           </div>
                         ) : null}
                       </li>

@@ -27,6 +27,9 @@ export interface EconomyItem {
   qty?: number;
   from?: string;
   basic?: boolean;
+  /** 가구만 — 방 안에서 차지하는 칸(12×6 기준) */
+  w?: number;
+  h?: number;
 }
 
 export interface Attendance {
@@ -61,6 +64,8 @@ export interface PlacedFurniture {
   item: string;
   x: number;
   y: number;
+  /** 0/90/180/270 — 90·270 이면 차지 칸의 가로·세로가 바뀝니다. */
+  rot?: number;
 }
 
 export interface HomeState {
@@ -69,9 +74,19 @@ export interface HomeState {
   floor: string;
   bgm: string;
   furniture: PlacedFurniture[];
+  /** 손님을 받는 집인지(주인만 바꿀 수 있어요) */
+  allow_visit?: boolean;
   inventory?: EconomyItem[];
   grid?: { cols: number; rows: number };
   updated_at?: string;
+}
+
+export interface GuestbookEntry {
+  id: number;
+  home: string;
+  author: string;
+  message: string;
+  created_at: string;
 }
 
 export interface MailLetter {
@@ -292,8 +307,11 @@ export async function buyItem(identity: Identity, itemId: string): Promise<BuyRe
 }
 
 /* ------------------------------------------------------------------ 마이홈 */
-export async function fetchHome(nickname: string): Promise<HomeState> {
-  return request<HomeState>(`/home/${encodeURIComponent(nickname)}`);
+/** 내 집은 접속 키를 함께 보냅니다 — 방문을 잠가 둬도 주인은 열어 볼 수 있게. */
+export async function fetchHome(nickname: string, key = ""): Promise<HomeState> {
+  return request<HomeState>(`/home/${encodeURIComponent(nickname)}`, {
+    query: key ? { key } : undefined,
+  });
 }
 
 export async function saveHome(
@@ -308,7 +326,56 @@ export async function saveHome(
       floor: home.floor,
       bgm: home.bgm,
       furniture: home.furniture,
+      allow_visit: home.allow_visit ?? null,
     },
+  });
+}
+
+/** 🔓/🔒 방문 열림 토글 — 꾸미던 내용은 건드리지 않습니다. */
+export async function setVisitAllowed(
+  identity: Identity,
+  allowVisit: boolean,
+): Promise<{ ok: boolean; nickname: string; allow_visit: boolean }> {
+  return request(`/home/${encodeURIComponent(identity.nickname)}/visit`, {
+    method: "POST",
+    body: { key: identity.key, allow_visit: allowVisit },
+  });
+}
+
+/** 🌊 파도타기 — 방문을 열어 둔 남의 집 하나. 열린 집이 없으면 404 오류입니다. */
+export async function fetchRandomHome(exclude: string): Promise<HomeState> {
+  return request<HomeState>("/home/random/visit", { query: { exclude } });
+}
+
+/* ------------------------------------------------------------------ 📝 방명록 */
+export async function fetchGuestbook(
+  nickname: string,
+  key = "",
+): Promise<{ ok: boolean; nickname: string; allow_visit: boolean; is_owner: boolean; entries: GuestbookEntry[] }> {
+  return request("/home/" + encodeURIComponent(nickname) + "/guestbook", {
+    query: key ? { key } : undefined,
+  });
+}
+
+export async function writeGuestbook(
+  identity: Identity,
+  home: string,
+  message: string,
+): Promise<{ ok: boolean; entry: GuestbookEntry }> {
+  return request(`/home/${encodeURIComponent(home)}/guestbook`, {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key, message },
+  });
+}
+
+export async function deleteGuestbook(
+  identity: Identity,
+  home: string,
+  entryId: number,
+): Promise<{ ok: boolean; deleted: number }> {
+  return request(`/home/${encodeURIComponent(home)}/guestbook/${entryId}`, {
+    method: "DELETE",
+    body: { nickname: identity.nickname, key: identity.key },
   });
 }
 

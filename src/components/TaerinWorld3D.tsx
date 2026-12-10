@@ -254,7 +254,7 @@ export function TaerinWorld3D({
   const [ready, setReady] = useState(false);
   const [hintVisible, setHintVisible] = useState(true);
 
-  /* 걷기 속도 1·2·3단계 — 고른 단계는 기기에 남겨 다시 와도 그대로 */
+  /* 걷기 속도 1~5단계 — 고른 단계는 기기에 남겨 다시 와도 그대로 */
   const [walkStep, setWalkStep] = useState<WalkSpeedStep>(() => readWalkStep());
   const walkOption = walkSpeedOption(walkStep);
 
@@ -1144,7 +1144,7 @@ export function TaerinWorld3D({
         </div>
       </div>
 
-      {/* 걷기 속도 — 누를 때마다 1 → 2 → 3단계 */}
+      {/* 걷기 속도 — 누를 때마다 1 → 2 → 3 → 4 → 5단계 */}
       <button
         type="button"
         className={`taerin-world-speed is-step-${walkStep}`}
