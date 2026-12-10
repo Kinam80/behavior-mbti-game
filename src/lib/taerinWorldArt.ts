@@ -16,6 +16,9 @@ import {
   CURB_X,
   PATH_HALF,
   PATH_WIDTH,
+  ROAD_HALF_DEPTH,
+  ROAD_KEEP_OUT,
+  SIDEWALK_DEPTH,
   VILLAGE_FAR_Z,
   VILLAGE_NEAR_Z,
   WORLD_FENCE,
@@ -310,30 +313,51 @@ export function makePath(): THREE.Group {
   return group;
 }
 
-/** 길을 가로지르는 횡단보도·차도·신호등 */
+/** 길을 가로지르는 횡단보도·차도·인도·신호등 */
 export function makeCrossing(z: number): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
   const roadWidth = 150;
-  // 차도 — 마을 폭보다 길게 가로지릅니다
-  parts.push(box(roadWidth, 0.1, 5.4, "#8f95a3", { y: 0.04, z }));
-  parts.push(box(roadWidth, 0.02, 0.16, "#f4f6fa", { y: 0.1, z }));
+
+  // 인도 — 차도 양옆으로 밝은 보도 블록(건물은 이 인도 바깥에만 섭니다)
+  for (const side of [-1, 1] as const) {
+    const walkZ = z + side * (ROAD_HALF_DEPTH + SIDEWALK_DEPTH / 2);
+    parts.push(box(roadWidth, 0.12, SIDEWALK_DEPTH, "#d9dce4", { y: 0.05, z: walkZ }));
+    parts.push(
+      box(roadWidth, 0.03, 0.14, "#f2f4f8", {
+        y: 0.12,
+        z: walkZ - (side * SIDEWALK_DEPTH) / 2,
+      }),
+    );
+  }
+
+  // 차도 — 돌길 판석보다 살짝 위에 깔아, 횡단보도 자리가 깔끔한 아스팔트로 보이게
+  parts.push(box(roadWidth, 0.16, ROAD_HALF_DEPTH * 2, "#8f95a3", { y: 0.1, z }));
+  for (const side of [-1, 1] as const) {
+    parts.push(
+      box(roadWidth, 0.02, 0.16, "#f4f6fa", {
+        y: 0.19,
+        z: z + side * (ROAD_HALF_DEPTH - 0.24),
+      }),
+    );
+  }
   // 차선(중앙 점선)
   for (let x = -roadWidth / 2 + 2; x <= roadWidth / 2 - 2; x += 3) {
-    parts.push(box(1.35, 0.02, 0.12, "#ffe9a8", { x, y: 0.1, z }));
+    parts.push(box(1.35, 0.02, 0.12, "#ffe9a8", { x, y: 0.19, z }));
   }
   // 횡단보도 줄무늬 — 길을 따라 걷는 방향 (길 폭만큼 넓게)
-  for (let i = 0; i < 8; i += 1) {
-    parts.push(box(PATH_WIDTH - 0.3, 0.02, 0.4, "#ffffff", { y: 0.11, z: z - 1.7 + i * 0.5 }));
+  for (let i = 0; i < 10; i += 1) {
+    parts.push(box(PATH_WIDTH - 0.3, 0.02, 0.34, "#ffffff", { y: 0.2, z: z - 2.2 + i * 0.46 }));
   }
-  // 신호등 두 그루 — 길 밖 잔디에
+  // 신호등 두 그루 — 차도가 아니라 인도 위에
   for (const side of [-1, 1] as const) {
     const x = side * (PATH_HALF + 1.0);
-    parts.push(cyl(0.08, 0.09, 2.6, "#6f7486", { x, y: 1.3, z: z + 3.1 }, 8));
-    parts.push(box(0.34, 0.82, 0.3, "#5d6274", { x, y: 2.5, z: z + 3.1 }));
-    parts.push(ball(0.09, "#ff6b6b", { x, y: 2.76, z: z + 3.27 }, 8));
-    parts.push(ball(0.09, "#ffd166", { x, y: 2.5, z: z + 3.27 }, 8));
-    parts.push(ball(0.09, "#63d39a", { x, y: 2.24, z: z + 3.27 }, 8));
+    const poleZ = z + ROAD_HALF_DEPTH + SIDEWALK_DEPTH - 0.55;
+    parts.push(cyl(0.08, 0.09, 2.6, "#6f7486", { x, y: 1.35, z: poleZ }, 8));
+    parts.push(box(0.34, 0.82, 0.3, "#5d6274", { x, y: 2.55, z: poleZ }));
+    parts.push(ball(0.09, "#ff6b6b", { x, y: 2.81, z: poleZ + 0.17 }, 8));
+    parts.push(ball(0.09, "#ffd166", { x, y: 2.55, z: poleZ + 0.17 }, 8));
+    parts.push(ball(0.09, "#63d39a", { x, y: 2.29, z: poleZ + 0.17 }, 8));
   }
   group.add(mergeParts(parts, { flat: true }));
   return group;
@@ -361,7 +385,7 @@ function makeRandom(seed: number): () => number {
 export const TREE_SPOTS: [number, number, number][] = (() => {
   const random = makeRandom(1507);
   const spots: [number, number, number][] = [];
-  const onRoad = (z: number) => z > 9.4 && z < 16.2; // 횡단보도·차도는 비워 둡니다
+  const onRoad = (z: number) => z > ROAD_KEEP_OUT.far - 1.2 && z < ROAD_KEEP_OUT.near + 1.2; // 차도·인도는 비워 둡니다
 
   // 1) 길가 앞잔디 — 길에 바짝 붙여 건물이 가리지 않게
   for (let z = VILLAGE_NEAR_Z - 1; z > VILLAGE_FAR_Z + 2; z -= 8.6) {
@@ -376,6 +400,7 @@ export const TREE_SPOTS: [number, number, number][] = (() => {
   // 2) 건물 뒤·옆 — 마을이 넓어 보이도록 바깥쪽에도
   for (let z = VILLAGE_NEAR_Z; z > VILLAGE_FAR_Z; z -= 7.6) {
     for (const side of [-1, 1] as const) {
+      if (onRoad(z)) continue;
       if (random() > 0.72) continue;
       const x = side * (BUILDING_X + 3.6 + random() * 4.4);
       spots.push([x, z + (random() - 0.5) * 3.2, Math.floor(random() * 6)]);
@@ -477,6 +502,8 @@ export function makeLamps(): THREE.Group {
   const glows: Part[] = [];
   const spots: [number, number][] = [];
   for (let z = VILLAGE_NEAR_Z - 2, k = 0; z > VILLAGE_FAR_Z; z -= 11.5, k += 1) {
+    // 차도·인도 위에는 가로등을 세우지 않습니다(차가 지나가는 자리).
+    if (z > ROAD_KEEP_OUT.far - 1.2 && z < ROAD_KEEP_OUT.near + 1.2) continue;
     spots.push([(k % 2 === 0 ? 1 : -1) * (CURB_X + 0.5), z]);
   }
   for (const [x, z] of spots) {
@@ -529,7 +556,7 @@ export function makeFurniture(): THREE.Group {
     const side = i % 2 === 0 ? -1 : 1;
     const x = side * (CURB_X + 0.5 + random() * 1.6);
     const z = VILLAGE_NEAR_Z - 2 - random() * (VILLAGE_NEAR_Z - VILLAGE_FAR_Z - 4);
-    if (z > 9.2 && z < 16.4) continue;
+    if (z > ROAD_KEEP_OUT.far - 1.2 && z < ROAD_KEEP_OUT.near + 1.2) continue;
     parts.push(
       ball(0.16 + random() * 0.12, "#c3c6d1", { x, y: 0.07, z, sy: 0.6 }, 6),
     );
@@ -1579,7 +1606,7 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
   body.add(armA, armB);
 
   /* ---------------- 옷 모양 ---------------- */
-  if (outfitId === "dress") {
+  if (outfitId === "dress" && girl) {
     const skirt = mesh(new THREE.ConeGeometry(0.36, 0.42, 14), outfit);
     skirt.position.y = 0.6;
     body.add(skirt);
@@ -1711,38 +1738,48 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
     eye.position.set(side * 0.092, 0.028, 0.258);
 
     const sclera = mesh(new THREE.SphereGeometry(0.074, 12, 10), "#ffffff");
-    sclera.scale.set(0.92, 1.0, 0.38);
+    sclera.scale.set(girl ? 0.92 : 0.88, girl ? 1.0 : 0.9, 0.38);
     eye.add(sclera);
 
     const iris = mesh(new THREE.SphereGeometry(0.055, 12, 10), EYE_INK);
     iris.position.set(0, -0.004, 0.022);
-    iris.scale.set(0.95, 1.0, 0.45);
+    iris.scale.set(girl ? 0.95 : 0.9, girl ? 1.0 : 0.92, 0.45);
     eye.add(iris);
 
-    const shine = mesh(new THREE.SphereGeometry(0.024, 8, 6), "#ffffff");
-    shine.position.set(side * -0.018, 0.024, 0.05);
+    const shine = mesh(new THREE.SphereGeometry(girl ? 0.024 : 0.018, 8, 6), "#ffffff");
+    shine.position.set(side * -0.018, girl ? 0.024 : 0.018, 0.05);
     eye.add(shine);
-    const shine2 = mesh(new THREE.SphereGeometry(0.012, 6, 5), "#ffffff");
-    shine2.position.set(side * 0.022, -0.024, 0.048);
-    eye.add(shine2);
-
     if (girl) {
+      const shine2 = mesh(new THREE.SphereGeometry(0.012, 6, 5), "#ffffff");
+      shine2.position.set(side * 0.022, -0.024, 0.048);
+      eye.add(shine2);
+
+      // 속눈썹은 여자만 — 남자는 깔끔하고 씩씩한 눈매
       const lash = mesh(new THREE.BoxGeometry(0.17, 0.014, 0.02), EYE_INK);
       lash.position.set(side * 0.004, 0.088, 0.008);
       lash.rotation.z = side * -0.16;
       eye.add(lash);
+    } else {
+      // 남자는 눈꺼풀 선을 하나 그어 또렷한 눈매를 만듭니다.
+      const lid = mesh(new THREE.BoxGeometry(0.15, 0.016, 0.02), EYE_INK);
+      lid.position.set(side * 0.004, 0.062, 0.012);
+      lid.rotation.z = side * -0.1;
+      eye.add(lid);
     }
     head.add(eye);
 
-    const brow = mesh(new THREE.BoxGeometry(girl ? 0.1 : 0.13, girl ? 0.014 : 0.022, 0.02), hair);
-    brow.position.set(side * 0.102, 0.142, 0.252);
-    brow.rotation.z = side * -0.12;
+    const brow = mesh(new THREE.BoxGeometry(girl ? 0.1 : 0.16, girl ? 0.014 : 0.03, 0.022), hair);
+    brow.position.set(side * 0.102, girl ? 0.142 : 0.152, 0.252);
+    brow.rotation.z = side * (girl ? -0.12 : -0.26);
     head.add(brow);
 
-    const blush = mesh(new THREE.SphereGeometry(0.055, 8, 6), "#ff9db0");
-    blush.position.set(side * 0.162, -0.055, 0.262);
-    blush.scale.set(0.95, 0.6, 0.22);
-    head.add(blush);
+    if (girl) {
+      // 볼터치는 여자만 — 남자는 깔끔하게
+      const blush = mesh(new THREE.SphereGeometry(0.055, 8, 6), "#ff9db0");
+      blush.position.set(side * 0.162, -0.055, 0.262);
+      blush.scale.set(0.95, 0.6, 0.22);
+      head.add(blush);
+    }
   }
 
   if (parts.mouth === "open") {
@@ -1833,17 +1870,38 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
       curl.rotation.set(0.2, side * 0.5, side * 1.2);
       head.add(curl);
     }
-  } else if (parts.hair === "short") {
+  } else if (parts.hair === "short" || parts.hair === "swept") {
+    // 귀여운 소년 숏컷 · 가르마 펌 — 옆머리와 앞머리에 볼륨을 줘 민머리처럼 보이지 않게
     for (const side of [-1, 1] as const) {
-      const sideburn = mesh(new THREE.BoxGeometry(0.05, 0.14, 0.16), hair);
-      sideburn.position.set(side * 0.275, 0.05, 0.05);
-      sideburn.rotation.z = side * -0.1;
+      const sideburn = mesh(new THREE.BoxGeometry(0.06, 0.16, 0.19), hair);
+      sideburn.position.set(side * 0.272, 0.04, 0.03);
+      sideburn.rotation.z = side * -0.12;
       head.add(sideburn);
+      const temple = mesh(new THREE.SphereGeometry(0.12, 10, 8), hair);
+      temple.position.set(side * 0.24, 0.17, 0.08);
+      temple.scale.set(0.75, 0.85, 0.9);
+      head.add(temple);
     }
-    const back = mesh(new THREE.SphereGeometry(0.24, 12, 9), hair);
-    back.position.set(0, 0.06, -0.09);
-    back.scale.set(1.05, 0.9, 0.75);
+    const back = mesh(new THREE.SphereGeometry(0.26, 12, 9), hair);
+    back.position.set(0, 0.05, -0.1);
+    back.scale.set(1.02, 0.95, 0.8);
     head.add(back);
+    const nape = mesh(new THREE.SphereGeometry(0.16, 10, 8), hair);
+    nape.position.set(0, -0.14, -0.16);
+    nape.scale.set(1.2, 0.8, 0.7);
+    head.add(nape);
+    // 한쪽으로 넘긴 앞머리 — 가르마 펄은 갈라진 자리가 더 깊습니다.
+    const part = parts.hair === "swept" ? 0.1 : 0.06;
+    const bang = mesh(new THREE.SphereGeometry(0.14, 12, 9), hair);
+    bang.position.set(part, 0.215, 0.17);
+    bang.scale.set(1.45, 0.5, 0.7);
+    bang.rotation.z = -0.22;
+    head.add(bang);
+    const tip = mesh(new THREE.SphereGeometry(0.08, 8, 7), hair);
+    tip.position.set(part + 0.12, 0.16, 0.22);
+    tip.scale.set(1.2, 0.6, 0.6);
+    tip.rotation.z = -0.4;
+    head.add(tip);
   }
 
   /* ---------------- 소품 ---------------- */

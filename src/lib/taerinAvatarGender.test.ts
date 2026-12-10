@@ -10,6 +10,8 @@ import {
   withGender,
 } from "./taerinAvatar";
 import { buildAvatarFigure } from "./taerinWorldArt";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TaerinAvatarArt } from "../components/TaerinAvatarArt";
 import { WORLD_PLACES, clampWalk, doorStepFor, mapPercent, VILLAGE_FAR_Z, VILLAGE_NEAR_Z } from "./taerinWorldPlaces";
 
 /**
@@ -125,6 +127,79 @@ describe("3D 인형에 아바타가 그대로 입혀진다", () => {
     expect(countMeshes(princess.root)).toBeGreaterThan(countMeshes(plain.root));
     const colors = colorsOf(princess.root);
     expect(colors.has("ffd166")).toBe(true); // 왕관 금색
+  });
+});
+
+
+describe("남자 아바타 외모 (2026-12-10 피드백)", () => {
+  const legColors = (gender: "girl" | "boy", outfit: string): Set<string> => {
+    const figure = buildAvatarFigure(parts({ gender, outfit }), false);
+    const found = new Set<string>();
+    for (const leg of figure.legs) {
+      leg.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        const material = mesh.material as THREE.MeshLambertMaterial | undefined;
+        if (material && material.color) found.add(material.color.getHexString());
+      });
+    }
+    return found;
+  };
+
+  it("3D 남자 얼굴에는 분홍 볼터치가 없고 여자에게만 있다", () => {
+    const girl = colorsOf(buildAvatarFigure(parts({ gender: "girl" }), false).root);
+    const boy = colorsOf(buildAvatarFigure(parts({ gender: "boy" }), false).root);
+    expect(girl.has("ff9db0")).toBe(true);
+    expect(boy.has("ff9db0")).toBe(false);
+  });
+
+  it("3D 남자 바지는 다리 끝까지 덮인다 — 원피스(남자)도 맨다리가 아니다", () => {
+    const boy = legColors("boy", "dress");
+    const girl = legColors("girl", "dress");
+    expect(girl.has("ffd6bf")).toBe(true); // 여자 원피스는 다리가 보인다
+    expect(boy.has("ffd6bf")).toBe(false); // 남자는 피부가 드러나지 않는다
+    expect(boy.size).toBeGreaterThan(0);
+  });
+
+  it("남자에게 어울리는 머리(숏컷·가르마 펌)를 고를 수 있다", () => {
+    expect(AVATAR_OPTIONS.hair.map((option) => option.id)).toContain("swept");
+    for (const hair of ["short", "swept"]) {
+      const figure = buildAvatarFigure(parts({ gender: "boy", hair }), false);
+      expect(countMeshes(figure.root)).toBeGreaterThan(12);
+    }
+  });
+
+  it("2D 남자 얼굴 — 분홍 볼터치 없이 굵은 눈썹", () => {
+    const boy = renderToStaticMarkup(
+      TaerinAvatarArt({ parts: parts({ gender: "boy" }), decorative: true }),
+    );
+    const girl = renderToStaticMarkup(
+      TaerinAvatarArt({ parts: parts({ gender: "girl" }), decorative: true }),
+    );
+    expect(boy).not.toContain("#ff9fb3");
+    expect(girl).toContain("#ff9fb3");
+    expect(boy).toContain('stroke-width="2.7"'); // 굵은 눈썹
+  });
+
+  it("2D 남자 후드티 — 맨다리 대신 긴 바지를 그린다", () => {
+    const boy = renderToStaticMarkup(
+      TaerinAvatarArt({ parts: parts({ gender: "boy", outfit: "hoodie" }), decorative: true }),
+    );
+    expect(boy).toContain("#4b5b7a"); // 청바지
+    const girl = renderToStaticMarkup(
+      TaerinAvatarArt({ parts: parts({ gender: "girl", outfit: "hoodie" }), decorative: true }),
+    );
+    expect(girl).not.toContain("#4b5b7a");
+  });
+
+  it("2D 숏컷은 민머리가 아니라 앞머리·옆머리가 있는 모양", () => {
+    const short = renderToStaticMarkup(
+      TaerinAvatarArt({ parts: parts({ gender: "boy", hair: "short" }), decorative: true }),
+    );
+    const swept = renderToStaticMarkup(
+      TaerinAvatarArt({ parts: parts({ gender: "boy", hair: "swept" }), decorative: true }),
+    );
+    expect(short).not.toBe(swept);
+    expect(short.length).toBeGreaterThan(1500);
   });
 });
 

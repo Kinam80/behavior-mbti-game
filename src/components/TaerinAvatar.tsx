@@ -201,6 +201,50 @@ export function TaerinAvatarScreen() {
   const gender = config.parts.gender === "boy" ? "boy" : "girl";
   const sections = AVATAR_SECTIONS.filter((section) => section.slot !== "gender");
 
+  /* 맨 위에 두는 저장·불러오기 카드 — 스크롤 없이 이름과 접속 키를 넣고 바로 저장 */
+  const accountCard = (
+    <section
+      className="taerin-av-panel taerin-av-account"
+      aria-label="닉네임과 접속 키로 저장하거나 불러오기"
+    >
+      <div className="taerin-av-row-head">
+        <span className="taerin-av-row-title">📝 내 이름 · 접속 키</span>
+        <span className="taerin-av-row-hint">로그인 없이, 이 키로 다른 기기에서도 불러와요</span>
+      </div>
+      <div className="taerin-av-account-fields">
+        <label className="taerin-av-field is-compact">
+          <span>닉네임</span>
+          <input
+            type="text"
+            value={name}
+            maxLength={12}
+            placeholder="예: 태린"
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <label className="taerin-av-field is-compact">
+          <span>내 접속 키</span>
+          <input
+            type="password"
+            value={passKey}
+            maxLength={32}
+            placeholder="4자 이상"
+            autoComplete="new-password"
+            onChange={(event) => setPassKey(event.target.value)}
+          />
+        </label>
+      </div>
+      <div className="taerin-av-actions">
+        <button type="button" className="btn" onClick={handleSave} disabled={busy !== null}>
+          {busy === "save" ? "저장 중…" : "💾 저장"}
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={handleLoad} disabled={busy !== null}>
+          {busy === "load" ? "불러오는 중…" : "📥 불러오기"}
+        </button>
+      </div>
+    </section>
+  );
+
   return (
     <div className="app-shell taerin-shell">
       <div className="taerin-inner taerin-avatar-inner">
@@ -211,11 +255,19 @@ export function TaerinAvatarScreen() {
           <p className="eyebrow">태린이의 비밀 놀이터</p>
           <h1 className="taerin-title">내 아바타</h1>
           <p className="taerin-lede">
-            옷·머리·소품을 골라 나만의 캐릭터를 만들어 봐.
+            옷·머리·소품을 골라 나만의 캐릭터를 만들어 보자.
             <br />
             지도 위에서 띠리띠리 걸어다닐 거야.
           </p>
         </header>
+
+        {accountCard}
+
+        {status ? (
+          <p className={`taerin-av-status is-${status.tone}`} role="status">
+            {status.text}
+          </p>
+        ) : null}
 
         <section className="taerin-av-stage" aria-label="아바타 미리보기">
           <div
@@ -249,12 +301,6 @@ export function TaerinAvatarScreen() {
           </div>
         </section>
 
-        {status ? (
-          <p className={`taerin-av-status is-${status.tone}`} role="status">
-            {status.text}
-          </p>
-        ) : null}
-
         <section className="taerin-av-panel taerin-av-gender" aria-label="성별 고르기">
           <div className="taerin-av-row-head">
             <span className="taerin-av-row-title">성별</span>
@@ -273,7 +319,7 @@ export function TaerinAvatarScreen() {
                   {value === "girl" ? "👧" : "👦"}
                 </span>
                 <b>{GENDER_PRESETS[value].label}</b>
-                <em>{value === "girl" ? "치마 · 긴 머리" : "바지 · 짧은 머리"}</em>
+                <em>{value === "girl" ? "치마 · 긴 머리" : "굵은 눈썹 · 바지 · 숏컷"}</em>
               </button>
             ))}
           </div>
@@ -335,42 +381,6 @@ export function TaerinAvatarScreen() {
               </div>
             </div>
           ))}
-        </section>
-
-        <section className="taerin-av-panel" aria-label="접속 키로 저장하고 불러오기">
-          <h2 className="taerin-av-panel-title">📝 저장하고 불러오기</h2>
-          <p className="taerin-av-panel-note">
-            로그인은 없어. 닉네임과 나만의 접속 키만 있으면 다른 기기에서도 그대로 불러와.
-          </p>
-          <label className="taerin-av-field">
-            <span>닉네임</span>
-            <input
-              type="text"
-              value={name}
-              maxLength={12}
-              placeholder="예: 태린"
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <label className="taerin-av-field">
-            <span>내 접속 키</span>
-            <input
-              type="password"
-              value={passKey}
-              maxLength={32}
-              placeholder="4자 이상, 나만 아는 것"
-              autoComplete="new-password"
-              onChange={(event) => setPassKey(event.target.value)}
-            />
-          </label>
-          <div className="taerin-av-actions">
-            <button type="button" className="btn" onClick={handleSave} disabled={busy !== null}>
-              {busy === "save" ? "저장 중…" : "💾 저장"}
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={handleLoad} disabled={busy !== null}>
-              {busy === "load" ? "불러오는 중…" : "📥 불러오기"}
-            </button>
-          </div>
         </section>
 
         <section className={`taerin-av-panel taerin-av-admin${unlocked ? " is-open" : ""}`} aria-label="태린 전용">

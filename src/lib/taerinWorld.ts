@@ -82,19 +82,71 @@ export interface WorldBeat {
   opacity: number;
 }
 
+/** 초대 방으로 함께 걷는 친구 한 명 — 서버가 준 자리·아바타·걷기·이모트 */
+export interface FriendPose {
+  id: string;
+  nickname: string;
+  avatar: AvatarParts;
+  x: number;
+  z: number;
+  yaw: number;
+  walking: boolean;
+  /** 이모트를 시작한 지 지난 시간(ms). 없으면 동작을 멈춥니다. */
+  emote?: { id: string; ageMs: number } | null;
+}
+
+interface FriendEntry {
+  id: string;
+  /** 아바타 모습이 바뀌면 인형을 다시 만드는 데 쓰는 지문 */
+  key: string;
+  figure: Figure;
+  x: number;
+  z: number;
+  yaw: number;
+  tx: number;
+  tz: number;
+  tyaw: number;
+  walking: boolean;
+  phase: number;
+  swing: number;
+  emote: { def: EmoteDef; start: number } | null;
+  walk: { legLX: number; legRX: number; armLX: number; armRX: number };
+}
+
+/** 3D 인형에 보이는 파츠만 — 이 값이 바뀌면 친구 인형을 다시 그립니다. */
+function avatarLookKey(parts: AvatarParts): string {
+  return [
+    parts.gender,
+    parts.skin,
+    parts.hair,
+    parts.hairColor,
+    parts.outfit,
+    parts.outfitColor,
+    parts.accessory,
+  ].join("|");
+}
+
 export interface TaerinWorld {
   anchors: { key: string; object: THREE.Object3D }[];
   frame: (dt: number) => void;
   resize: (width: number, height: number) => void;
   hitTest: (ndcX: number, ndcY: number) => WorldHitData | null;
   walkToPointer: (ndcX: number, ndcY: number) => void;
-  dragBy: (dx: number, dy: number) => void;
-  endDrag: () => void;
   nudge: (id: CritterId) => void;
   walkTo: (x: number, z: number) => void;
   playerPosition: () => { x: number; z: number };
-  /** 미니맵·전체 지도가 쓰는 내 자리와 바라보는 방향 */
-  playerPose: () => { x: number; z: number; heading: number };
+  /** 미니맵·전체 지도·초대 방 동기화가 쓰는 내 자리·방향·걷는 중 여부 */
+  playerPose: () => { x: number; z: number; heading: number; walking: boolean };
+  /** 화면 드래그 — 360도 좌우 회전 + 상하 시점(땅 아래로 내려가지 않게) */
+  orbit: (dx: number, dy: number) => void;
+  /** 시점을 내 캐릭터 뒤(처음 각도)로 되돌립니다 */
+  resetOrbit: () => void;
+  /** 조이스틱·키보드 이동 — 카메라가 보는 방향 기준 (right 오른쪽, forward 앞) */
+  setMoveIntent: (right: number, forward: number) => void;
+  /** 초대 방 친구들 — 들어오고 나가는 사람을 맞춰 그립니다 */
+  setFriends: (friends: FriendPose[]) => void;
+  /** 방에 함께 있는 동안 길의 장식 아이들(지나가는 아이·어른)을 잠시 감춥니다 */
+  setCrowd: (joined: boolean) => void;
   /** 걷기 속도 바꾸기 (1·2·3단계 버튼) */
   setSpeed: (speed: number) => void;
   /** 지금 걷기 속도 */
@@ -127,13 +179,22 @@ export interface WorldOptions {
   onContextLost?: () => void;
 }
 
-/** 1단계 걷기에서의 한 걸음 길이 — 속도에 따라 채워 씁니다 */
-const CAMERA_BACK = 12.2;
-const CAMERA_HEIGHT = 7.6;
-const CAMERA_LEAD = 11.0;
-
+/**
+ * 카메라 — 내 캐릭터를 중심으로 **360도 둘러보는** 궤도 카메라입니다.
+ * - yaw: 좌우 회전(라디안). 0 이면 캐릭터 뒤(입구 쪽)에서 길을 내려다봅니다.
+ * - pitch: 상하 시점. 땅 아래로 내려가지 않게 최소값을 둡니다.
+ */
+const ORBIT_DEFAULT_PITCH = 0.4;
+const ORBIT_MIN_PITCH = 0.06;
+const ORBIT_MAX_PITCH = 1.15;
 /** 세로로 긴 폰 화면은 조금 더 멀리서 — 넓어진 길 양옆 건물까지 한눈에 */
-const PORTRAIT_RIG = { back: 14.6, height: 8.9, lead: 12.8, fov: 74 };
+const ORBIT_DIST = { portrait: 16.4, wide: 15.0 };
+const ORBIT_FOV_PORTRAIT = 74;
+const CAMERA_LOOK_HEIGHT = 1.45;
+/** 캐릭터보다 조금 앞을 바라봐 캐릭터가 화면 아래쪽에 서게 합니다 */
+const CAMERA_LEAD = 4.4;
+const ORBIT_KEY_SPEED = 0.006;
+const ORBIT_PITCH_SPEED = 0.0045;
 const LABEL_FADE_START = 20;
 const LABEL_FADE_END = 44;
 
@@ -163,15 +224,21 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   // 세로로 긴 폰 화면에서는 화각을 조금 넓혀 길 양옆 건물이 함께 들어오게 합니다.
   const aspectOf = (width: number, height: number) => width / Math.max(1, height);
-  const fovFor = (aspect: number) => (aspect < 0.75 ? PORTRAIT_RIG.fov : 62);
+  const fovFor = (aspect: number) => (aspect < 0.75 ? ORBIT_FOV_PORTRAIT : 62);
   const startAspect = aspectOf(canvas.clientWidth || 390, canvas.clientHeight || 844);
   const camera = new THREE.PerspectiveCamera(fovFor(startAspect), startAspect, 0.1, 320);
-  /** 화면 비율에 맞춘 카메라 거리 — 폰 세로 화면이면 더 멀리서 봅니다 */
-  const rig = startAspect < 0.75
-    ? { back: PORTRAIT_RIG.back, height: PORTRAIT_RIG.height, lead: PORTRAIT_RIG.lead }
-    : { back: CAMERA_BACK, height: CAMERA_HEIGHT, lead: CAMERA_LEAD };
+
+  /* ---------------- 시점(360도 회전) ---------------- */
+  const orbit = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
+  let orbitDist = startAspect < 0.75 ? ORBIT_DIST.portrait : ORBIT_DIST.wide;
   const spawn = clampWalk(options.startAt?.x ?? START_POSITION.x, options.startAt?.z ?? START_POSITION.z);
-  camera.position.set(spawn.x * 0.78, rig.height, spawn.z + rig.back);
+  const lookTarget = new THREE.Vector3(spawn.x, CAMERA_LOOK_HEIGHT, spawn.z - CAMERA_LEAD);
+  camera.position.set(
+    lookTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+    lookTarget.y + Math.sin(orbit.pitch) * orbitDist,
+    lookTarget.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+  );
+  camera.lookAt(lookTarget);
 
   /* ---------------- 빛 ---------------- */
   scene.add(new THREE.HemisphereLight(0xdff3ff, 0xa8c98d, 1.15));
@@ -283,7 +350,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     z: spawn.z,
     heading: Math.PI,
     target: null as { x: number; z: number } | null,
-    /** 드래그 유지 중 걷는 방향·세기(0~1). 손을 떼면 0 */
+    /** 조이스틱·키보드 이동 (오른쪽, 앞) — 카메라가 보는 방향 기준. 손을 떼면 0 */
     intent: new THREE.Vector2(0, 0),
     vx: 0,
     vz: 0,
@@ -348,6 +415,166 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     bird.rotation.y = 0.4 * i;
     scene.add(bird);
     birds.push(bird);
+  }
+
+  /* ---------------- 초대 방 친구들 --------------
+   * 방에 들어온 친구의 아바타를 길 위에 그리고, 0.8초마다 온 자리로
+   * **부드럽게(lerp)** 걸어가게 합니다. 말풍선·이모트는 이름표 고리로 화면 좌표를 받습니다. */
+  const friends = new Map<string, FriendEntry>();
+
+  function removeFriendAnchors(id: string): void {
+    for (let index = anchors.length - 1; index >= 0; index -= 1) {
+      if (anchors[index].key === `friend:${id}` || anchors[index].key === `friend-say:${id}`) {
+        anchors.splice(index, 1);
+      }
+    }
+  }
+
+  function removeFriend(id: string): void {
+    const entry = friends.get(id);
+    if (!entry) return;
+    friends.delete(id);
+    scene.remove(entry.figure.root);
+    // 기하만 반환합니다 — 재질은 여러 아바타가 함께 쓰는 공용 캐시입니다.
+    entry.figure.root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      mesh.geometry?.dispose();
+    });
+    removeFriendAnchors(id);
+  }
+
+  function setFriends(list: FriendPose[]): void {
+    const seen = new Set<string>();
+    for (const pose of list) {
+      seen.add(pose.id);
+      const key = avatarLookKey(pose.avatar);
+      let entry = friends.get(pose.id);
+      if (entry && entry.key !== key) {
+        removeFriend(pose.id);
+        entry = undefined;
+      }
+      if (!entry) {
+        const figure = buildAvatarFigure(pose.avatar, false);
+        figure.root.position.set(pose.x, 0, pose.z);
+        figure.root.rotation.y = pose.yaw;
+        scene.add(figure.root);
+        const nameAnchor = new THREE.Object3D();
+        nameAnchor.position.set(0, 1.92, 0);
+        figure.root.add(nameAnchor);
+        const sayAnchor = new THREE.Object3D();
+        sayAnchor.position.set(0, 2.5, 0);
+        figure.root.add(sayAnchor);
+        anchors.push({ key: `friend:${pose.id}`, object: nameAnchor });
+        anchors.push({ key: `friend-say:${pose.id}`, object: sayAnchor });
+        entry = {
+          id: pose.id,
+          key,
+          figure,
+          x: pose.x,
+          z: pose.z,
+          yaw: pose.yaw,
+          tx: pose.x,
+          tz: pose.z,
+          tyaw: pose.yaw,
+          walking: pose.walking,
+          phase: 0,
+          swing: 0,
+          emote: null,
+          walk: { legLX: 0, legRX: 0, armLX: 0, armRX: 0 },
+        };
+        friends.set(pose.id, entry);
+      }
+      entry.tx = pose.x;
+      entry.tz = pose.z;
+      entry.tyaw = pose.yaw;
+      entry.walking = pose.walking;
+      const def = pose.emote ? emoteById(pose.emote.id) : null;
+      entry.emote = def
+        ? {
+            def,
+            start:
+              elapsed -
+              Math.max(0, Math.min(pose.emote?.ageMs ?? 0, def.duration * 1000)) / 1000,
+          }
+        : null;
+    }
+    for (const id of [...friends.keys()]) {
+      if (!seen.has(id)) removeFriend(id);
+    }
+  }
+
+  /** 방에 함께 있는 동안 길의 장식 아이들(지나가는 아이·어른)을 잠시 감춥니다 */
+  function setCrowd(joined: boolean): void {
+    for (const walker of walkers) walker.figure.root.visible = !joined;
+    for (const critter of critters) {
+      if (critter.id === "adult") critter.group.visible = !joined;
+    }
+  }
+
+  function applyFriendEmote(entry: FriendEntry): void {
+    const figure = entry.figure;
+    if (!entry.emote) return;
+    const phase = (elapsed - entry.emote.start) / entry.emote.def.duration;
+    if (phase >= 1) {
+      entry.emote = null;
+      return;
+    }
+    const weight = Math.min(1, Math.min(phase / 0.12, (1 - phase) / 0.18));
+    const pose: EmotePose = entry.emote.def.pose(phase);
+    const mix = THREE.MathUtils.lerp;
+    figure.arms[0].rotation.x = mix(entry.walk.armLX, pose.armLX, weight);
+    figure.arms[1].rotation.x = mix(entry.walk.armRX, pose.armRX, weight);
+    figure.arms[0].rotation.z = pose.armLZ * weight;
+    figure.arms[1].rotation.z = pose.armRZ * weight;
+    figure.legs[0].rotation.x = mix(entry.walk.legLX, pose.legLX, weight);
+    figure.legs[1].rotation.x = mix(entry.walk.legRX, pose.legRX, weight);
+    figure.body.rotation.x = pose.bodyPitch * weight;
+    figure.body.rotation.z = pose.bodyRoll * weight;
+    figure.root.position.y = pose.hop * weight;
+    figure.root.rotation.y = entry.yaw + pose.spin * weight;
+  }
+
+  function updateFriends(dt: number): void {
+    for (const entry of friends.values()) {
+      const k = 1 - Math.exp(-6.5 * dt);
+      const prevX = entry.x;
+      const prevZ = entry.z;
+      entry.x += (entry.tx - entry.x) * k;
+      entry.z += (entry.tz - entry.z) * k;
+      const moved = Math.hypot(entry.x - prevX, entry.z - prevZ);
+      entry.yaw = turnToward(entry.yaw, entry.tyaw, 1 - Math.exp(-8 * dt));
+
+      const speedNow = dt > 0 ? moved / dt : 0;
+      const targetSwing = reducedMotion
+        ? 0
+        : Math.min(1, speedNow / 2.0 + (entry.walking ? 0.4 : 0));
+      entry.swing += (targetSwing - entry.swing) * Math.min(1, dt * 7);
+      entry.phase += moved * (Math.PI / strideForSpeed(2.4));
+      const swing = Math.sin(entry.phase) * 0.55 * entry.swing;
+
+      entry.walk.legLX = swing;
+      entry.walk.legRX = -swing;
+      entry.walk.armLX = -swing * 0.62;
+      entry.walk.armRX = swing * 0.62;
+
+      const figure = entry.figure;
+      figure.legs[0].rotation.x = swing;
+      figure.legs[1].rotation.x = -swing;
+      figure.arms[0].rotation.x = -swing * 0.62;
+      figure.arms[1].rotation.x = swing * 0.62;
+      figure.body.position.y = Math.abs(Math.sin(entry.phase)) * 0.026 * entry.swing;
+      figure.root.position.set(entry.x, 0, entry.z);
+      figure.root.rotation.y = entry.yaw;
+
+      applyFriendEmote(entry);
+      if (!entry.emote) {
+        figure.arms[0].rotation.z = 0;
+        figure.arms[1].rotation.z = 0;
+        figure.body.rotation.x = 0;
+        figure.body.rotation.z = 0;
+        figure.root.position.y = 0;
+      }
+    }
   }
 
   /* ---------------- 입력 ---------------- */
@@ -419,8 +646,16 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         wantZ = (dz / distance) * walkSpeed * ease;
       }
     } else if (player.intent.lengthSq() > 0.004) {
-      wantX = player.intent.x * walkSpeed;
-      wantZ = player.intent.y * walkSpeed;
+      // 조이스틱·키보드 — **지금 카메라가 보는 방향**을 기준으로 걸어갑니다.
+      const { yaw } = orbit;
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      const magnitude = Math.min(1, player.intent.length());
+      const right = player.intent.x / Math.max(0.0001, player.intent.length());
+      const forward = player.intent.y / Math.max(0.0001, player.intent.length());
+      // 오른쪽 = (cos, -sin), 앞 = (-sin, -cos)
+      wantX = (right * cos - forward * sin) * walkSpeed * magnitude;
+      wantZ = (-right * sin - forward * cos) * walkSpeed * magnitude;
     }
 
     /* 2) 속도는 천천히 붙었다 빠집니다 — 급가속 없이 일정한 산책 */
@@ -482,17 +717,26 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     }
   }
 
-  const lookTarget = new THREE.Vector3();
+  const followTarget = new THREE.Vector3();
+  const desiredEye = new THREE.Vector3();
   function updateCamera(dt: number): void {
-    const k = 1 - Math.exp(-3.4 * dt);
-    // 오픈월드에서는 길 밖으로도 걷기 때문에, 카메라가 좌우로도 더 따라갑니다.
-    const desiredX = player.x * 0.78;
-    const desiredZ = player.z + rig.back;
-    camera.position.x += (desiredX - camera.position.x) * k;
-    camera.position.z += (desiredZ - camera.position.z) * k;
-    camera.position.y = rig.height + Math.sin(player.phase) * 0.015 * player.swing;
-    lookTarget.set(player.x * 0.72, 1.5, player.z - rig.lead);
+    const k = 1 - Math.exp(-4.2 * dt);
+    // 캐릭터를 중심으로, 바라보는 쪽으로 조금 앞을 목표로 잡습니다(캐릭터가 화면 아래쪽).
+    followTarget.set(
+      player.x - Math.sin(orbit.yaw) * CAMERA_LEAD,
+      CAMERA_LOOK_HEIGHT,
+      player.z - Math.cos(orbit.yaw) * CAMERA_LEAD,
+    );
+    desiredEye.set(
+      followTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+      followTarget.y + Math.sin(orbit.pitch) * orbitDist,
+      followTarget.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+    );
+    camera.position.lerp(desiredEye, k);
+    lookTarget.lerp(followTarget, k);
     camera.lookAt(lookTarget);
+    // 걸을 때의 작은 흔들림 — 시점이 360도라도 발걸음 느낌은 유지합니다.
+    camera.position.y += Math.sin(player.phase) * 0.012 * player.swing;
   }
 
   /* ---------------- 감정표현(이모트) ---------------- */
@@ -572,6 +816,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
     updatePlayer(step);
     applyEmote();
+    updateFriends(step);
     updateCamera(step);
     updateWalkers();
     updateCars();
@@ -647,21 +892,29 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     player.target = clampWalk(x, z);
   }
 
-  function dragBy(dx: number, dy: number): void {
-    player.target = null;
-    // 손가락이 처음 닿은 자리에서 **조금만** 밀어도 그 방향으로 일정한 산책 속도로 걷습니다.
-    // (조금 밀었는지 많이 밀었는지에 따라 빨라졌다 느려졌다 하지 않습니다.)
-    const distance = Math.hypot(dx, dy);
-    if (distance < 18) {
-      player.intent.set(0, 0);
-      return;
-    }
-    // 위로 밀면 마을 위쪽(-z), 아래로 밀면 카메라 쪽(+z)
-    player.intent.set(dx, dy).normalize();
+  /* ---------------- 360도 시점 · 조이스틱·키보드 이동 ---------------- */
+  function orbitBy(dx: number, dy: number): void {
+    // 오른쪽으로 밀면 시점이 오른쪽으로 돌아가고, 위아래로 밀면 시점이 올라갔다 내려옵니다.
+    orbit.yaw -= dx * ORBIT_KEY_SPEED;
+    orbit.pitch = THREE.MathUtils.clamp(
+      orbit.pitch + dy * ORBIT_PITCH_SPEED,
+      ORBIT_MIN_PITCH,
+      ORBIT_MAX_PITCH,
+    );
   }
 
-  function endDrag(): void {
-    player.intent.set(0, 0);
+  function resetOrbit(): void {
+    orbit.yaw = 0;
+    orbit.pitch = ORBIT_DEFAULT_PITCH;
+  }
+
+  function setMoveIntent(right: number, forward: number): void {
+    const clampAxis = (value: number) =>
+      Number.isFinite(value) ? THREE.MathUtils.clamp(value, -1, 1) : 0;
+    const r = clampAxis(right);
+    const f = clampAxis(forward);
+    player.target = null;
+    player.intent.set(r, f);
   }
 
   function nudge(id: CritterId): void {
@@ -711,15 +964,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.fov = fovFor(camera.aspect);
-    if (camera.aspect < 0.75) {
-      rig.back = PORTRAIT_RIG.back;
-      rig.height = PORTRAIT_RIG.height;
-      rig.lead = PORTRAIT_RIG.lead;
-    } else {
-      rig.back = CAMERA_BACK;
-      rig.height = CAMERA_HEIGHT;
-      rig.lead = CAMERA_LEAD;
-    }
+    orbitDist = camera.aspect < 0.75 ? ORBIT_DIST.portrait : ORBIT_DIST.wide;
     camera.updateProjectionMatrix();
   }
 
@@ -743,12 +988,20 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     resize,
     hitTest,
     walkToPointer,
-    dragBy,
-    endDrag,
+    orbit: orbitBy,
+    resetOrbit,
+    setMoveIntent,
+    setFriends,
+    setCrowd,
     nudge,
     walkTo,
     playerPosition: () => ({ x: player.x, z: player.z }),
-    playerPose: () => ({ x: player.x, z: player.z, heading: player.heading }),
+    playerPose: () => ({
+      x: player.x,
+      z: player.z,
+      heading: player.heading,
+      walking: Math.hypot(player.vx, player.vz) > 0.12,
+    }),
     setSpeed,
     speed: () => walkSpeed,
     doorNear,

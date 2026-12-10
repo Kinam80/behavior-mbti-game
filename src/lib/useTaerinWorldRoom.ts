@@ -1,0 +1,302 @@
+/**
+ * 💌 태린이 지도 — 초대 방에 함께 있는 동안의 연결을 맡는 훅.
+ *
+ * - 방에 들어가면 0.8초마다 내 자리·걷기·아바타를 올리고(`state`), 같은 응답으로
+ *   방 안 모든 사람의 지금 모습을 받아 화면(3D)에 넘깁니다.
+ * - 말·감정표현은 보내는 즉시 한 번 더 올려서 친구 화면에 빨리 뜨게 합니다.
+ * - 창을 닫거나 방을 나가면 서버에서 자리를 비웁니다(15초 안에 다른 친구가 들어올 수 있음).
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AvatarParts } from "./taerinAvatar";
+import {
+  WORLD_SYNC_MS,
+  WorldRoomError,
+  clearWorldSeat,
+  createWorldRoom,
+  joinWorldRoom,
+  leaveWorldRoom,
+  readWorldSeat,
+  saveWorldSeat,
+  syncWorldRoom,
+  worldClientId,
+  type WorldPose,
+  type WorldRoomState,
+} from "./taerinWorldRooms";
+
+export type WorldRoomStatus = "off" | "joining" | "joined" | "error";
+
+export interface WorldRoomOptions {
+  /** 지금 주소에 붙은 방 코드(없으면 null) */
+  code: string | null;
+  /** 아바타가 있고 3D 화면이 준비됐는지 */
+  ready: boolean;
+  nickname: string;
+  avatar: AvatarParts;
+  getPose: () => WorldPose | null;
+  /** 방 안 사람들이 바뀔 때마다 — 3D 가 친구 인형을 맞춥니다 */
+  onSnapshot?: (state: WorldRoomState, youId: string) => void;
+  /** "○○ 님이 들어왔어요" 같은 가벼운 안내 */
+  onNotice?: (text: string) => void;
+}
+
+export interface WorldRoomController {
+  status: WorldRoomStatus;
+  state: WorldRoomState | null;
+  youId: string | null;
+  error: string | null;
+  /** 방을 새로 만들고 코드를 돌려줍니다(실패하면 null) */
+  create: () => Promise<string | null>;
+  /** 방을 나갑니다(서버 자리도 비움) */
+  leave: () => void;
+  /** 지금 코드로 다시 들어가기(연결이 끊겼을 때) */
+  retry: () => void;
+  /** 한마디 — 다음 동기화에 말풍선으로 실려 갑니다 */
+  say: (text: string) => void;
+  /** 감정표현 — 친구 화면에도 같은 동작이 재생됩니다 */
+  emote: (id: string) => void;
+}
+
+const DEFAULT_POSE: WorldPose = { x: 0, z: 20.4, yaw: Math.PI, walking: false };
+
+export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomController {
+  const { code, ready, nickname } = options;
+  const [status, setStatus] = useState<WorldRoomStatus>("off");
+  const [state, setState] = useState<WorldRoomState | null>(null);
+  const [youId, setYouId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const avatar = useRef(options.avatar);
+  avatar.current = options.avatar;
+  const pose = useRef(options.getPose);
+  pose.current = options.getPose;
+  const snapshot = useRef(options.onSnapshot);
+  snapshot.current = options.onSnapshot;
+  const notice = useRef(options.onNotice);
+  notice.current = options.onNotice;
+
+  const seat = useRef<{ code: string; memberId: string; token: string } | null>(null);
+  const pendingChat = useRef<{ text: string } | null>(null);
+  const pendingEmote = useRef<{ id: string } | null>(null);
+  const inFlight = useRef(false);
+  const misses = useRef(0);
+  const known = useRef<Map<string, string>>(new Map());
+  const tickRef = useRef<() => void>(() => undefined);
+
+  const apply = useCallback((next: WorldRoomState, mine: string) => {
+    setState(next);
+    setYouId(mine);
+    snapshot.current?.(next, mine);
+    const names = new Map(next.members.map((member) => [member.id, member.nickname]));
+    if (known.current.size > 0) {
+      for (const [id, name] of names) {
+        if (!known.current.has(id) && id !== mine) notice.current?.(`💌 ${name} 님이 들어왔어요`);
+      }
+      for (const [id, name] of known.current) {
+        if (!names.has(id) && id !== mine) notice.current?.(`👋 ${name} 님이 나갔어요`);
+      }
+    }
+    known.current = names;
+  }, []);
+
+  /* ---------------- 방 들어가기 ---------------- */
+  useEffect(() => {
+    if (!code || !ready || !nickname) {
+      return;
+    }
+    let cancelled = false;
+    setStatus("joining");
+    setError(null);
+
+    const stored = readWorldSeat(code);
+    const enter = async () => {
+      try {
+        if (stored) {
+          const nextSeat = { code, memberId: stored.memberId, token: stored.token };
+          const next = await syncWorldRoom(nextSeat, {
+            ...(pose.current() ?? DEFAULT_POSE),
+            avatar: avatar.current,
+          });
+          if (cancelled) return;
+          seat.current = nextSeat;
+          apply(next, nextSeat.memberId);
+        } else {
+          const joined = await joinWorldRoom({
+            code,
+            nickname,
+            avatar: avatar.current,
+            clientId: worldClientId(),
+          });
+          if (cancelled) return;
+          const nextSeat = { code: joined.code, memberId: joined.memberId, token: joined.token };
+          seat.current = nextSeat;
+          saveWorldSeat(nextSeat.code, nextSeat);
+          known.current = new Map();
+          apply(joined.state, nextSeat.memberId);
+        }
+        misses.current = 0;
+        setStatus("joined");
+      } catch (caught) {
+        if (cancelled) return;
+        // 저장해 둔 자리가 이미 정리됐으면(서버가 새로 시작 등) 새 자리로 다시 들어갑니다.
+        if (stored) {
+          clearWorldSeat(code);
+          try {
+            const joined = await joinWorldRoom({
+              code,
+              nickname,
+              avatar: avatar.current,
+              clientId: worldClientId(),
+            });
+            if (cancelled) return;
+            const nextSeat = { code: joined.code, memberId: joined.memberId, token: joined.token };
+            seat.current = nextSeat;
+            saveWorldSeat(nextSeat.code, nextSeat);
+            apply(joined.state, nextSeat.memberId);
+            setStatus("joined");
+            return;
+          } catch (retry) {
+            if (cancelled) return;
+            setStatus("error");
+            setError(retry instanceof WorldRoomError ? retry.message : "방에 들어가지 못했어요.");
+            return;
+          }
+        }
+        setStatus("error");
+        setError(caught instanceof WorldRoomError ? caught.message : "방에 들어가지 못했어요.");
+      }
+    };
+    void enter();
+
+    return () => {
+      cancelled = true;
+      const current = seat.current;
+      seat.current = null;
+      known.current = new Map();
+      if (current) {
+        clearWorldSeat(current.code);
+        void leaveWorldRoom(current).catch(() => undefined);
+      }
+    };
+  }, [apply, code, nickname, ready, attempt]);
+
+  /* ---------------- 0.8초마다 자리 올리기 ---------------- */
+  useEffect(() => {
+    if (status !== "joined" || !code) return;
+    let stopped = false;
+
+    const tick = async () => {
+      const mine = seat.current;
+      if (!mine || inFlight.current || stopped) return;
+      inFlight.current = true;
+      const chat = pendingChat.current;
+      const emote = pendingEmote.current;
+      pendingChat.current = null;
+      pendingEmote.current = null;
+      try {
+        const next = await syncWorldRoom(mine, {
+          ...(pose.current() ?? DEFAULT_POSE),
+          avatar: avatar.current,
+          chat: chat ? { text: chat.text } : null,
+          emote: emote ? { id: emote.id } : null,
+        });
+        if (stopped) return;
+        misses.current = 0;
+        apply(next, mine.memberId);
+      } catch (caught) {
+        if (stopped) return;
+        // 못 보낸 말·동작은 다음 차례에 다시 실어 보냅니다.
+        if (chat && !pendingChat.current) pendingChat.current = chat;
+        if (emote && !pendingEmote.current) pendingEmote.current = emote;
+        misses.current += 1;
+        if (caught instanceof WorldRoomError && (caught.status === 403 || caught.status === 404)) {
+          setStatus("error");
+          setError("방에서 잠시 끊겼어요. 나갔다가 다시 들어와 주세요.");
+        } else if (misses.current >= 3) {
+          setStatus("error");
+          setError(caught instanceof WorldRoomError ? caught.message : "친구들과 연결이 끊겼어요.");
+        }
+      } finally {
+        inFlight.current = false;
+      }
+    };
+
+    tickRef.current = () => void tick();
+    void tick();
+    const timer = window.setInterval(() => void tick(), WORLD_SYNC_MS);
+    const onVisible = () => {
+      if (!document.hidden) void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      tickRef.current = () => undefined;
+    };
+  }, [apply, code, status]);
+
+  const create = useCallback(async (): Promise<string | null> => {
+    const current = seat.current;
+    if (current) {
+      seat.current = null;
+      clearWorldSeat(current.code);
+      void leaveWorldRoom(current).catch(() => undefined);
+    }
+    setStatus("joining");
+    setError(null);
+    try {
+      const made = await createWorldRoom({
+        nickname,
+        avatar: avatar.current,
+        clientId: worldClientId(),
+      });
+      const nextSeat = { code: made.code, memberId: made.memberId, token: made.token };
+      seat.current = nextSeat;
+      saveWorldSeat(nextSeat.code, nextSeat);
+      known.current = new Map();
+      apply(made.state, nextSeat.memberId);
+      setStatus("joined");
+      return made.code;
+    } catch (caught) {
+      setStatus("error");
+      setError(caught instanceof WorldRoomError ? caught.message : "방을 만들지 못했어요.");
+      return null;
+    }
+  }, [apply, nickname]);
+
+  const retry = useCallback(() => {
+    setError(null);
+    setAttempt((count) => count + 1);
+  }, []);
+
+  const leave = useCallback(() => {
+    const current = seat.current;
+    seat.current = null;
+    known.current = new Map();
+    setStatus("off");
+    setState(null);
+    setYouId(null);
+    setError(null);
+    if (current) {
+      clearWorldSeat(current.code);
+      void leaveWorldRoom(current).catch(() => undefined);
+    }
+  }, []);
+
+  const say = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    pendingChat.current = { text: trimmed };
+    tickRef.current();
+  }, []);
+
+  const emote = useCallback((id: string) => {
+    if (!id) return;
+    pendingEmote.current = { id };
+    tickRef.current();
+  }, []);
+
+  return { status, state, youId, error, create, leave, retry, say, emote };
+}

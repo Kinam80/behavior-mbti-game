@@ -11391,3 +11391,403 @@ body.is-taerin-world {
     animation-duration: 0.01s;
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * 💌 친구 초대 방 · 360도 시점 · 조이스틱 (2026-12-10)
+ * ------------------------------------------------------------------ */
+
+/* --- 화면 드래그는 시점 회전 — 캔버스가 손가락을 그대로 받습니다 --- */
+.taerin-world-canvas {
+  touch-action: none;
+}
+
+/* --- 초대 방 친구 이름표 --- */
+.taerin-world-friend-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate3d(-999px, -999px, 0);
+  visibility: hidden;
+  will-change: transform, opacity;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #2b3350;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 10px 22px -14px rgba(30, 50, 90, 0.9);
+}
+
+.taerin-world-friend-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #7ad0a8;
+  box-shadow: 0 0 0 2px rgba(122, 208, 168, 0.25);
+}
+
+/* 친구 말풍선 — 내 말풍선과 같은 모양, 살짝 작고 하늘빛 */
+.taerin-world-say.is-friend {
+  visibility: visible;
+}
+
+.taerin-world-say-bubble.is-friend {
+  max-width: 180px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  background: linear-gradient(180deg, #ffffff 0%, #eef7ff 100%);
+}
+
+.taerin-world-say-bubble.is-friend::after {
+  background: #eef7ff;
+}
+
+/* --- 왼쪽 아래 조이스틱 --- */
+.taerin-world-stick {
+  position: absolute;
+  left: 10px;
+  bottom: calc(80px + env(safe-area-inset-bottom));
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.taerin-world-stick-base {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.28));
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: 0 12px 26px -18px rgba(20, 40, 80, 0.9);
+  touch-action: none;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.taerin-world-stick-base:active {
+  cursor: grabbing;
+}
+
+.taerin-world-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+  color: #4a5470;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 18px -10px rgba(30, 50, 90, 0.9);
+  transition: transform 0.08s linear;
+}
+
+.taerin-world-stick-hint {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #46506c;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* 조이스틱이 생긴 만큼 안내 문구는 위로 */
+.taerin-world-hint {
+  bottom: calc(170px + env(safe-area-inset-bottom));
+}
+
+/* --- 시점 처음으로 --- */
+.taerin-world-view {
+  position: absolute;
+  left: max(10px, calc(50% - 522px));
+  top: calc(94px + env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 22px -16px rgba(30, 50, 90, 0.9);
+  cursor: pointer;
+}
+
+.taerin-world-view:hover,
+.taerin-world-view:focus-visible {
+  background: rgba(255, 255, 255, 0.9);
+  outline: 2px solid rgba(139, 124, 255, 0.55);
+  outline-offset: 2px;
+}
+
+/* --- 함께 걷는 중 표시 --- */
+.taerin-world-room-chip {
+  position: absolute;
+  left: 50%;
+  top: calc(102px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #2f3852;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 24px -18px rgba(30, 50, 90, 0.9);
+  cursor: pointer;
+}
+
+.taerin-world-room-chip b {
+  color: #6b57d8;
+}
+
+/* 위쪽 바의 💌 인원 배지 */
+.taerin-glass-btn.is-live {
+  background: rgba(255, 240, 245, 0.92);
+  border-color: rgba(255, 190, 210, 0.95);
+}
+
+.taerin-glass-count {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 15px;
+  color: #ffffff;
+  text-align: center;
+  border-radius: 999px;
+  background: #e8607f;
+}
+
+/* --- 초대 창 --- */
+.taerin-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.taerin-invite-code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff5f8 0%, #f2ecff 100%);
+  border: 1px solid rgba(214, 200, 255, 0.9);
+}
+
+.taerin-invite-code span {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6a6182;
+}
+
+.taerin-invite-code b {
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #4b3fa8;
+}
+
+.taerin-invite-code em {
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 800;
+  color: #7a6f96;
+}
+
+.taerin-invite-link {
+  margin: 0;
+  padding: 8px 11px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #4a5578;
+  word-break: break-all;
+  border-radius: 12px;
+  background: #f4f6fb;
+  border: 1px dashed #c9d2e6;
+}
+
+.taerin-invite-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.taerin-invite-actions .btn {
+  flex: 1;
+}
+
+.taerin-invite-members {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.taerin-invite-members li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px 6px;
+  border-radius: 14px;
+  background: #f7f8fc;
+  border: 1px solid #e6eaf4;
+}
+
+.taerin-invite-members li.is-me {
+  background: #eef8ff;
+  border-color: #c9e6ff;
+}
+
+.taerin-invite-members li.is-empty {
+  color: #9aa3b8;
+  background: #fbfcfe;
+  border-style: dashed;
+}
+
+.taerin-invite-members li b {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #37425f;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-invite-members li em {
+  padding: 0 6px;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+  color: #4b7fc4;
+  border-radius: 999px;
+  background: #dceeff;
+}
+
+.taerin-invite-face {
+  width: 40px;
+  height: 52px;
+}
+
+.taerin-invite-empty {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 52px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #b9c1d4;
+  border-radius: 10px;
+  background: #f1f3f9;
+}
+
+.taerin-invite-note,
+.taerin-invite-busy {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #7b8296;
+}
+
+.taerin-world-guest-invite {
+  width: 100%;
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #8a4a63;
+}
+
+.taerin-world-guest {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 400px) {
+  .taerin-world-stick-base {
+    width: 70px;
+    height: 70px;
+  }
+
+  .taerin-world-room-chip {
+    top: calc(98px + env(safe-area-inset-top));
+    font-size: 10.5px;
+  }
+}
+
+/* --- 아바타 꾸미기 — 맨 위 저장·불러오기 카드 (2026-12-10) --- */
+.taerin-av-account {
+  gap: 8px;
+  padding: 12px 12px 13px;
+}
+
+.taerin-av-account .taerin-av-row-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.taerin-av-account-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.taerin-av-field.is-compact span {
+  font-size: 10.5px;
+}
+
+.taerin-av-field.is-compact input {
+  padding: 9px 10px;
+  font-size: 13.5px;
+  border-radius: 10px;
+}
+
+.taerin-av-account .taerin-av-actions .btn {
+  min-width: 0;
+  padding: 9px 10px;
+  font-size: 12.5px;
+}
+
+/* 남자 아바타 — 바지가 다리 끝까지 덮이도록 다리 칸을 조금 넓게 */
+.taerin-av-gender-btn em {
+  font-size: 10px;
+}
+
+@media (max-width: 360px) {
+  .taerin-av-account-fields {
+    grid-template-columns: 1fr;
+  }
+}

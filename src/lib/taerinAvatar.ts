@@ -82,7 +82,8 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "twin", label: "트윈테일" },
     { id: "pony", label: "포니테일" },
     { id: "wave", label: "웨이브" },
-    { id: "short", label: "짧은 머리" },
+    { id: "short", label: "숏컷" },
+    { id: "swept", label: "가르마 펌" },
   ],
   hairColor: [
     { id: "black", label: "흑발", color: "#2e2836" },
@@ -174,6 +175,9 @@ export const GENDER_PRESETS: Record<"girl" | "boy", { hair: string; outfit: stri
   girl: { hair: "long", outfit: "sailor", label: "여자" },
   boy: { hair: "short", outfit: "hoodie", label: "남자" },
 };
+
+/** 남자에게 특히 잘 어울리는 머리 — 꾸미기 안내 문구에 씁니다. */
+export const BOY_HAIR = ["short", "swept"] as const;
 
 /** 화면에서 성별을 고를 때 — 성별 + (필요하면) 기본 머리·옷까지 한 번에 */
 export function withGender(parts: AvatarParts, gender: "girl" | "boy"): AvatarParts {

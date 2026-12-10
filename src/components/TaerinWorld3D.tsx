@@ -53,7 +53,22 @@ import {
   type WalkSpeedStep,
 } from "../lib/taerinWalkSpeed";
 import { playTownSound } from "../lib/taerinTownAudio";
-import { createTaerinWorld, type TaerinWorld, type WorldBeat } from "../lib/taerinWorld";
+import { createTaerinWorld, type FriendPose, type TaerinWorld, type WorldBeat } from "../lib/taerinWorld";
+import { useTaerinWorldRoom } from "../lib/useTaerinWorldRoom";
+import {
+  WORLD_MAX_MEMBERS,
+  chatRemainingMs,
+  clearPendingRoom,
+  isChatVisible,
+  otherMembers,
+  readPendingRoom,
+  rememberPendingRoom,
+  roomCodeFromLocation,
+  setRoomCodeInLocation,
+  shareWorldRoom,
+  worldRoomLink,
+  type WorldRoomState,
+} from "../lib/taerinWorldRooms";
 import {
   CLOUD_SPOTS,
   SOON_MESSAGE,
@@ -116,6 +131,72 @@ export interface TaerinWorld3DProps {
   onStartSurvival: () => void;
   /** WebGL 을 못 켰을 때 — 부모가 2D 로 넘깁니다 */
   onFail: () => void;
+}
+
+/** 왼쪽 아래 작은 조이스틱 — 카메라가 보는 방향 기준으로 걷습니다(화면 드래그는 시점 회전). */
+function WorldJoystick({ onMove }: { onMove: (right: number, forward: number) => void }) {
+  const baseRef = useRef<HTMLDivElement | null>(null);
+  const knobRef = useRef<HTMLSpanElement | null>(null);
+  const activeId = useRef<number | null>(null);
+
+  const place = (dx: number, dy: number) => {
+    if (!knobRef.current) return;
+    knobRef.current.style.transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px)`;
+  };
+
+  const apply = (event: React.PointerEvent<HTMLDivElement>) => {
+    const base = baseRef.current;
+    if (!base) return;
+    const rect = base.getBoundingClientRect();
+    const radius = Math.max(18, rect.width * 0.34);
+    let dx = event.clientX - (rect.left + rect.width / 2);
+    let dy = event.clientY - (rect.top + rect.height / 2);
+    const length = Math.hypot(dx, dy);
+    if (length > radius) {
+      dx = (dx / length) * radius;
+      dy = (dy / length) * radius;
+    }
+    place(dx, dy);
+    onMove(dx / radius, -dy / radius);
+  };
+
+  const release = () => {
+    activeId.current = null;
+    place(0, 0);
+    onMove(0, 0);
+  };
+
+  return (
+    <div className="taerin-world-stick">
+      <div
+        ref={baseRef}
+        className="taerin-world-stick-base"
+        role="application"
+        aria-label="이동 조이스틱 — 밀면 그 방향으로 걸어요"
+        onPointerDown={(event) => {
+          activeId.current = event.pointerId;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          apply(event);
+        }}
+        onPointerMove={(event) => {
+          if (activeId.current !== event.pointerId) return;
+          apply(event);
+        }}
+        onPointerUp={(event) => {
+          if (activeId.current !== event.pointerId) return;
+          release();
+        }}
+        onPointerCancel={release}
+      >
+        <span ref={knobRef} className="taerin-world-stick-knob" aria-hidden="true">
+          ✥
+        </span>
+      </div>
+      <span className="taerin-world-stick-hint" aria-hidden="true">
+        밀어서 걷기
+      </span>
+    </div>
+  );
 }
 
 export function TaerinWorld3D({
@@ -186,6 +267,16 @@ export function TaerinWorld3D({
     return pool[Math.floor(Math.random() * pool.length)] ?? "none";
   });
 
+  /* 💌 친구 초대 방 — 초대 링크(#/?room=AB12)로 들어오면 그 방에 함께 섭니다 */
+  const [roomCode, setRoomCode] = useState<string | null>(
+    () => roomCodeFromLocation() ?? readPendingRoom(),
+  );
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [friendBubbles, setFriendBubbles] = useState<
+    Record<string, { text: string; until: number; key: string }>
+  >({});
+  const friendChatSeen = useRef(new Set<string>());
+
   const handlers = useRef({ onStart, onStartMode, onStartSurvival, onFail });
   handlers.current = { onStart, onStartMode, onStartSurvival, onFail };
 
@@ -205,6 +296,104 @@ export function TaerinWorld3D({
     if (sayTimer.current !== null) window.clearTimeout(sayTimer.current);
     sayTimer.current = window.setTimeout(() => setSay(null), CHAT_BUBBLE_MS);
   }, []);
+
+  /* ---------------- 💌 초대 방 연결 ---------------- */
+  const applyRoomFriends = useCallback((state: WorldRoomState, youId: string) => {
+    const world = worldRef.current;
+    const others = otherMembers(state, youId);
+    const friends: FriendPose[] = others.map((member) => ({
+      id: member.id,
+      nickname: member.nickname,
+      avatar: member.avatar,
+      x: member.x,
+      z: member.z,
+      yaw: member.yaw,
+      walking: member.walking,
+      emote: member.emote
+        ? { id: member.emote.id, ageMs: Math.max(0, state.server_ms - member.emote.at) }
+        : null,
+    }));
+    world?.setFriends(friends);
+    world?.setCrowd(true);
+
+    const now = Date.now();
+    setFriendBubbles((previous) => {
+      const next: Record<string, { text: string; until: number; key: string }> = {};
+      for (const [id, bubble] of Object.entries(previous)) {
+        if (bubble.until > now) next[id] = bubble;
+      }
+      for (const member of others) {
+        if (!member.chat || !isChatVisible(member, state.server_ms)) continue;
+        const key = `${member.id}:${member.chat.at}`;
+        const until = now + chatRemainingMs(member, state.server_ms);
+        const before = next[member.id];
+        next[member.id] =
+          before && before.key === key
+            ? { ...before, until: Math.max(before.until, until) }
+            : { text: member.chat.text, until, key };
+      }
+      return next;
+    });
+  }, []);
+
+  const room = useTaerinWorldRoom({
+    code: roomCode,
+    ready: ready && hasAvatar,
+    nickname: name,
+    avatar: avatar.parts,
+    getPose: () => {
+      const world = worldRef.current;
+      if (!world) return null;
+      const pose = world.playerPose();
+      return { x: pose.x, z: pose.z, yaw: pose.heading, walking: pose.walking };
+    },
+    onSnapshot: applyRoomFriends,
+    onNotice: showToast,
+  });
+
+  useEffect(() => {
+    if (room.status === "joined") clearPendingRoom();
+  }, [room.status]);
+
+  useEffect(() => {
+    if (room.status === "joined") return;
+    if (!roomCode) {
+      worldRef.current?.setFriends([]);
+      worldRef.current?.setCrowd(false);
+    }
+  }, [room.status, roomCode]);
+
+  /* 친구 말풍선은 시간이 지나면 스스로 사라집니다(서버 응답 사이에도). */
+  useEffect(() => {
+    if (!Object.keys(friendBubbles).length) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setFriendBubbles((previous) => {
+        const next: typeof previous = {};
+        let changed = false;
+        for (const [id, bubble] of Object.entries(previous)) {
+          if (bubble.until > now) next[id] = bubble;
+          else changed = true;
+        }
+        return changed ? next : previous;
+      });
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [friendBubbles]);
+
+  /* 친구가 한 말은 채팅 기록에도 남겨, 채팅창을 열면 방금 이야기를 볼 수 있게 */
+  useEffect(() => {
+    const members = room.state?.members ?? [];
+    for (const [id, bubble] of Object.entries(friendBubbles)) {
+      const key = `${id}:${bubble.key}`;
+      if (friendChatSeen.current.has(key)) continue;
+      friendChatSeen.current.add(key);
+      const author = members.find((member) => member.id === id)?.nickname ?? "친구";
+      const line = makeChatLine(bubble.text, author);
+      if (!line.text) continue;
+      setChatLines((previous) => appendChatLine(previous, line, CHAT_HISTORY_LIMIT));
+    }
+  }, [friendBubbles, room.state]);
 
   const hideHint = useCallback(() => setHintVisible(false), []);
 
@@ -341,6 +530,13 @@ export function TaerinWorld3D({
     // 한 번만 만듭니다. 아바타·이름은 화면에 들어올 때 정해집니다.
   }, []);
 
+  /* 3D 가 준비된 뒤에 들어온 방 상태도 반영합니다(친구가 나보다 먼저 들어와 있을 때). */
+  useEffect(() => {
+    if (!ready) return;
+    if (room.state && room.youId) applyRoomFriends(room.state, room.youId);
+    worldRef.current?.setCrowd(room.status === "joined");
+  }, [ready, room.state, room.youId, room.status, applyRoomFriends]);
+
   useEffect(() => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     return () => {
@@ -373,10 +569,11 @@ export function TaerinWorld3D({
     setMapPick(null);
     setProfileOpen(false);
     setGateEditOpen(false);
+    setInviteOpen(false);
   }, []);
 
   useEffect(() => {
-    if (!sheetOpen && !leagueOpen && !mapOpen && !profileOpen && !gateEditOpen && !chatOpen) return;
+    if (!sheetOpen && !leagueOpen && !mapOpen && !profileOpen && !gateEditOpen && !chatOpen && !inviteOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (chatOpen) setChatOpen(false);
@@ -384,7 +581,7 @@ export function TaerinWorld3D({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOpen, leagueOpen, mapOpen, profileOpen, gateEditOpen, chatOpen, closeAll]);
+  }, [sheetOpen, leagueOpen, mapOpen, profileOpen, gateEditOpen, chatOpen, inviteOpen, closeAll]);
 
   /* ---------------- 지도에서 걷거나 들어가기 ---------------- */
   const walkToPlace = useCallback(
@@ -398,15 +595,64 @@ export function TaerinWorld3D({
   );
 
   const goMakeAvatar = useCallback(() => {
+    // 초대 링크로 들어온 방이 있으면, 아바타를 만들고 돌아왔을 때 그 방으로 들어갑니다.
+    if (roomCode) rememberPendingRoom(roomCode);
     navigatingRef.current = true;
     window.location.hash = "#/taerin-avatar";
-  }, []);
+  }, [roomCode]);
 
   /** 아바타가 없을 때는 먼저 만들도록 안내합니다. */
   const needAvatar = useCallback(() => {
     playTownSound("sparkle");
     setGuestPromptOpen(true);
   }, []);
+
+  /* ---------------- 💌 친구 초대 방 ---------------- */
+  const openInvite = useCallback(async () => {
+    if (!hasAvatar) {
+      needAvatar();
+      return;
+    }
+    hideHint();
+    if (room.status === "joined") {
+      setInviteOpen(true);
+      return;
+    }
+    if (roomCode && room.status !== "joining") {
+      // 초대 링크로 이미 방 코드를 받아 둔 상태 — 그 방에 들어갑니다.
+      room.retry();
+      setInviteOpen(true);
+      return;
+    }
+    const made = await room.create();
+    if (!made) {
+      setInviteOpen(true);
+      return;
+    }
+    setRoomCode(made);
+    setRoomCodeInLocation(made);
+    playTownSound("sparkle");
+    setInviteOpen(true);
+  }, [hasAvatar, hideHint, needAvatar, room, roomCode]);
+
+  const sendInvite = useCallback(async () => {
+    if (!roomCode) return;
+    const result = await shareWorldRoom(roomCode);
+    if (result === "copied") showToast("🔗 초대 링크를 복사했어요 — 친구에게 붙여넣어 보내요");
+    else if (result === "shared") showToast("💌 친구에게 초대장을 보냈어요!");
+    else if (result === "failed") showToast(`초대 링크: ${worldRoomLink(roomCode)}`);
+  }, [roomCode, showToast]);
+
+  const leaveRoom = useCallback(() => {
+    room.leave();
+    setRoomCode(null);
+    setRoomCodeInLocation(null);
+    setInviteOpen(false);
+    setFriendBubbles({});
+    worldRef.current?.setFriends([]);
+    worldRef.current?.setCrowd(false);
+    showToast("👋 방에서 나왔어요");
+  }, [room, showToast]);
   const runEmote = useCallback(
     (def: EmoteDef) => {
       const played = worldRef.current?.playEmote(def.id) ?? false;
@@ -415,8 +661,10 @@ export function TaerinWorld3D({
       hideHint();
       setChatOpen(false);
       if (def.say) showSay(def.say);
+      // 초대 방에 함께 있으면 친구 화면에서도 같은 동작을 춥니다.
+      if (room.status === "joined") room.emote(def.id);
     },
-    [hideHint, showSay],
+    [hideHint, room, showSay],
   );
 
   const sendChat = useCallback(() => {
@@ -439,7 +687,9 @@ export function TaerinWorld3D({
     setChatOpen(false);
     playTownSound("sparkle");
     showSay(text);
-  }, [draft, runEmote, showSay, showToast]);
+    // 초대 방에 함께 있으면 친구 머리 위에도 말풍선이 뜨도록 서버로 보냅니다.
+    if (room.status === "joined") room.say(text);
+  }, [draft, room, runEmote, showSay, showToast]);
 
   /* ---------------- 현판 (주인만 고치기) ---------------- */
   const openGate = useCallback(() => {
@@ -471,7 +721,8 @@ export function TaerinWorld3D({
   }, [showToast]);
 
   /* ---------------- 캔버스 조작 ---------------- */
-  const pointer = useRef({ id: -1, sx: 0, sy: 0, moved: 0, time: 0, dragging: false });
+  /* 화면 드래그 = 시점 회전(360도 좌우 · 상하), 길 탭 = 그 자리로 걸어가기 */
+  const pointer = useRef({ id: -1, sx: 0, sy: 0, lx: 0, ly: 0, moved: 0, time: 0, dragging: false });
 
   const handleTapAt = useCallback(
     (clientX: number, clientY: number) => {
@@ -513,6 +764,8 @@ export function TaerinWorld3D({
     state.id = event.pointerId;
     state.sx = event.clientX;
     state.sy = event.clientY;
+    state.lx = event.clientX;
+    state.ly = event.clientY;
     state.moved = 0;
     state.time = performance.now();
     state.dragging = false;
@@ -528,23 +781,70 @@ export function TaerinWorld3D({
     state.moved = Math.max(state.moved, Math.hypot(dx, dy));
     if (!state.dragging && state.moved > 10) state.dragging = true;
     if (!state.dragging) return;
-    // 손가락이 닿았을 때로부터 민 만큼이 "걷는 방향과 세기"입니다 —
-    // 밀고 있으면 그 방향으로 일정한 산책 속도로 계속 걷습니다.
-    worldRef.current?.dragBy(dx, dy);
+    // 손가락이 움직인 만큼 카메라를 돌립니다 — 옆과 뒤도 둘러볼 수 있어요.
+    worldRef.current?.orbit(event.clientX - state.lx, event.clientY - state.ly);
+    state.lx = event.clientX;
+    state.ly = event.clientY;
   };
 
   const onPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const state = pointer.current;
     if (state.id !== event.pointerId) return;
     state.id = -1;
-    if (state.dragging) {
-      worldRef.current?.endDrag();
-      return;
-    }
+    if (state.dragging) return;
     if (state.moved < 12 && performance.now() - state.time < 700) {
       handleTapAt(event.clientX, event.clientY);
     }
   };
+
+  /* ---------------- WASD·방향키 — 카메라가 보는 방향으로 ---------------- */
+  useEffect(() => {
+    const pressed = new Set<string>();
+    const keys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
+    const isTyping = () => {
+      const element = document.activeElement as HTMLElement | null;
+      return Boolean(
+        element &&
+          (element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.isContentEditable),
+      );
+    };
+    const apply = () => {
+      let right = 0;
+      let forward = 0;
+      if (pressed.has("a") || pressed.has("arrowleft")) right -= 1;
+      if (pressed.has("d") || pressed.has("arrowright")) right += 1;
+      if (pressed.has("w") || pressed.has("arrowup")) forward += 1;
+      if (pressed.has("s") || pressed.has("arrowdown")) forward -= 1;
+      worldRef.current?.setMoveIntent(right, forward);
+    };
+    const down = (event: KeyboardEvent) => {
+      if (isTyping() || event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (!keys.has(key)) return;
+      event.preventDefault();
+      pressed.add(key);
+      apply();
+      hideHint();
+    };
+    const up = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (!keys.has(key)) return;
+      pressed.delete(key);
+      apply();
+    };
+    const blur = () => {
+      pressed.clear();
+      apply();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, [hideHint]);
 
   /* ---------------- 이름표 붙이기 ---------------- */
   const registerLabel = (key: string) => (element: HTMLElement | null) => {
@@ -561,6 +861,7 @@ export function TaerinWorld3D({
 
   /* 캐릭터 창에 보여 줄 것들 */
   const partBadges = describeAvatarParts(avatar.parts);
+  const roomFriends = otherMembers(room.state, room.youId);
   const leagueBadge: LeagueBadge | undefined = name ? boards.league.badges[name] : undefined;
   const myCrowns = leagueBadge ? badgeText(leagueBadge) : "";
   const studyTitles = [
@@ -644,6 +945,32 @@ export function TaerinWorld3D({
             <b>{name || "내 캐릭터"}</b>
           </button>
         ) : null}
+
+        {/* 💌 초대 방 친구들 — 이름표와 머리 위 말풍선 */}
+        {roomFriends.map((friend) => (
+          <div
+            key={`tag-${friend.id}`}
+            className="taerin-world-friend-tag"
+            ref={registerLabel(`friend:${friend.id}`)}
+          >
+            <b>{friend.nickname}</b>
+          </div>
+        ))}
+        {roomFriends.map((friend) => {
+          const bubble = friendBubbles[friend.id];
+          if (!bubble) return null;
+          return (
+            <div
+              key={`say-${friend.id}`}
+              className="taerin-world-say is-friend"
+              ref={registerLabel(`friend-say:${friend.id}`)}
+            >
+              <span key={bubble.key} className="taerin-world-say-bubble is-friend">
+                {bubble.text}
+              </span>
+            </div>
+          );
+        })}
       </div>
 
       {/* 위쪽 유리 바 */}
@@ -665,6 +992,18 @@ export function TaerinWorld3D({
             aria-label={town.muted ? "소리 켜기" : "소리 끄기"}
           >
             {town.muted ? "🔇" : "🔊"}
+          </button>
+          <button
+            type="button"
+            className={`taerin-glass-btn is-icon${room.status === "joined" ? " is-live" : ""}`}
+            onClick={() => void openInvite()}
+            aria-label={room.status === "joined" ? "친구 초대 · 지금 방 보기" : "친구 초대 방 만들기"}
+            title="친구 초대"
+          >
+            💌
+            {room.status === "joined" ? (
+              <b className="taerin-glass-count">{room.state?.member_count ?? 1}</b>
+            ) : null}
           </button>
           <button
             type="button"
@@ -723,13 +1062,33 @@ export function TaerinWorld3D({
         </span>
       </button>
 
+      {/* 시점을 캐릭터 뒤로 되돌리기 */}
+      <button
+        type="button"
+        className="taerin-world-view"
+        onClick={() => {
+          worldRef.current?.resetOrbit();
+          hideHint();
+          showToast("🧭 시점을 처음으로 돌렸어요");
+        }}
+        aria-label="시점을 캐릭터 뒤로 되돌리기"
+        title="시점 처음으로"
+      >
+        🧭
+      </button>
+
       <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
-        손가락을 밀어 걸어 다녀요 · 건물 문 앞에 가면 들어갈 수 있어요
+        손가락을 밀면 둘러보기 · 길을 누르면 걸어가기 · 왼쪽 아래로 걸어 다녀요
       </p>
 
       {/* 아직 아바타가 없는 신규 방문자 — 길은 그대로 구경하고, 만들면 내 캐릭터가 섭니다 */}
       {!hasAvatar && !nearDoor && !chatOpen ? (
         <div className="taerin-world-guest" role="region" aria-label="아바타 만들기 안내">
+          {roomCode ? (
+            <p className="taerin-world-guest-invite">
+              💌 친구가 <b>{roomCode}</b> 방으로 초대했어요 — 아바타를 만들면 바로 들어가요
+            </p>
+          ) : null}
           <p>
             ✨ 아바타를 만들면 이 길에 <b>내 캐릭터</b>가 서서 걸어요
           </p>
@@ -845,6 +1204,35 @@ export function TaerinWorld3D({
           <span>🗺️</span> 지도
         </span>
       </button>
+
+      {/* 왼쪽 아래 작은 조이스틱 — 카메라가 보는 방향으로 걷기 */}
+      {hasAvatar ? (
+        <WorldJoystick
+          onMove={(right, forward) => {
+            worldRef.current?.setMoveIntent(right, forward);
+          }}
+        />
+      ) : null}
+
+      {(room.status === "joined" || roomCode) && !inviteOpen && !chatOpen ? (
+        <button
+          type="button"
+          className="taerin-world-room-chip"
+          onClick={() => setInviteOpen(true)}
+          aria-label="친구들과 함께 걷는 중 — 방 보기"
+        >
+          <span aria-hidden="true">💌</span>
+          {room.status === "joined" ? (
+            <>
+              함께 걷는 중 <b>{room.state?.member_count ?? 1}/{WORLD_MAX_MEMBERS}</b>
+            </>
+          ) : (
+            <>
+              초대받은 방 <b>{roomCode}</b>
+            </>
+          )}
+        </button>
+      ) : null}
 
       {/* 아래쪽 유리 독 */}
       <nav className="taerin-world-dock" aria-label="바로 가기">
@@ -1198,6 +1586,129 @@ export function TaerinWorld3D({
                 저장하기
               </button>
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 💌 친구 초대 — 방 코드·초대 링크·함께 있는 친구들 */}
+      {inviteOpen ? (
+        <div
+          className="taerin-world-sheet-wrap"
+          role="dialog"
+          aria-modal="true"
+          aria-label="친구 초대"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setInviteOpen(false);
+          }}
+        >
+          <div className="taerin-world-sheet taerin-invite">
+            <header className="taerin-world-sheet-head">
+              <h2>💌 친구 초대</h2>
+              <button type="button" onClick={() => setInviteOpen(false)} aria-label="초대 창 닫기">
+                ✕
+              </button>
+            </header>
+
+            {room.status === "joined" && roomCode ? (
+              <>
+                <p className="taerin-world-sheet-lede">
+                  이 링크를 친구에게 보내면, 친구도 <b>같은 3D 길</b>에 들어와 함께 걸어요.
+                  서로의 아바타·이름표·말풍선·춤이 한 화면에 보여요.
+                </p>
+                <div className="taerin-invite-code">
+                  <span>방 코드</span>
+                  <b>{roomCode}</b>
+                  <em>
+                    {room.state?.member_count ?? 1}/{room.state?.max_members ?? WORLD_MAX_MEMBERS}명
+                  </em>
+                </div>
+                <p className="taerin-invite-link">{worldRoomLink(roomCode)}</p>
+                <div className="taerin-invite-actions">
+                  <button type="button" className="btn btn--primary" onClick={() => void sendInvite()}>
+                    📤 카톡·문자로 보내기
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(worldRoomLink(roomCode)).then(
+                        () => showToast("🔗 초대 링크를 복사했어요"),
+                        () => showToast(`초대 링크: ${worldRoomLink(roomCode)}`),
+                      );
+                    }}
+                  >
+                    🔗 링크 복사
+                  </button>
+                </div>
+                <ul className="taerin-invite-members" aria-label="함께 있는 사람들">
+                  {(room.state?.members ?? []).map((member) => (
+                    <li key={member.id} className={member.id === room.youId ? "is-me" : ""}>
+                      <TaerinAvatarArt
+                        parts={member.avatar}
+                        className="taerin-invite-face"
+                        decorative
+                      />
+                      <b>{member.nickname}</b>
+                      {member.id === room.youId ? <em>나</em> : null}
+                    </li>
+                  ))}
+                  {Array.from({
+                    length: Math.max(
+                      0,
+                      (room.state?.max_members ?? WORLD_MAX_MEMBERS) - (room.state?.member_count ?? 0),
+                    ),
+                  }).map((_, index) => (
+                    <li key={`empty-${index}`} className="is-empty">
+                      <span className="taerin-invite-empty" aria-hidden="true">
+                        +
+                      </span>
+                      <b>자리 {index + 1}</b>
+                    </li>
+                  ))}
+                </ul>
+                <p className="taerin-invite-note">
+                  창을 닫거나 방을 나가면 15초 뒤에 자리가 비워져 다른 친구가 들어올 수 있어요.
+                </p>
+                <div className="taerin-invite-actions">
+                  <button type="button" className="btn btn--ghost" onClick={leaveRoom}>
+                    🚪 방에서 나가기
+                  </button>
+                </div>
+              </>
+            ) : room.status === "joining" ? (
+              <p className="taerin-invite-busy">방을 여는 중…</p>
+            ) : (
+              <>
+                <p className="taerin-world-sheet-lede">
+                  지금 내 마을 방을 만들면 친구들이 <b>같은 길</b>로 들어와 함께 걸어요.
+                  <br />한 방에 최대 <b>{WORLD_MAX_MEMBERS}명</b>까지 모일 수 있어요.
+                </p>
+                {room.status === "error" ? (
+                  <p className="taerin-av-status is-error" role="status">
+                    {room.error ?? "방에 들어가지 못했어요."}
+                  </p>
+                ) : null}
+                <div className="taerin-invite-actions">
+                  {roomCode ? (
+                    <button type="button" className="btn btn--primary" onClick={() => room.retry()}>
+                      🚪 {roomCode} 방에 들어가기
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn--primary" onClick={() => void openInvite()}>
+                      ✨ 방 만들고 초대 링크 받기
+                    </button>
+                  )}
+                  {roomCode && room.status === "error" ? (
+                    <button type="button" className="btn btn--ghost" onClick={() => void openInvite()}>
+                      ✨ 새 방 만들기
+                    </button>
+                  ) : null}
+                </div>
+                <p className="taerin-invite-note">
+                  초대받은 링크로 들어오면 아바타를 만든 뒤 그 방에 바로 들어가요.
+                </p>
+              </>
+            )}
           </div>
         </div>
       ) : null}

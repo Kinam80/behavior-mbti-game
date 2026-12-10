@@ -6,6 +6,9 @@ import {
   DOOR_NEAR_RADIUS,
   PATH_WIDTH,
   PLACE_BLOCKERS,
+  ROAD_FAR_EDGE,
+  ROAD_KEEP_OUT,
+  ROAD_NEAR_EDGE,
   START_POSITION,
   VILLAGE_FAR_Z,
   VILLAGE_NEAR_Z,
@@ -18,6 +21,7 @@ import {
   doorPointFor,
   doorStepFor,
   placeById,
+  placeFootprint,
 } from "./taerinWorldPlaces";
 import { blockedAt, type Blockers } from "./taerinWorldCollision";
 
@@ -89,6 +93,43 @@ describe("태린이 3D 마을 배치", () => {
       (place) => place.action.kind !== "map" && !listed.includes(place.id),
     );
     expect(missing).toEqual([]);
+  });
+
+  it("건물은 차도·인도 위에 올라타지 않는다 — 입구 → 인도 → 차도 → 인도 → 건물 줄", () => {
+    // 가로 차도(횡단보도·자동차)는 z 12.8 을 중심으로 폭 5.4, 양옆에 1.4 인도가 붙습니다.
+    expect(ROAD_KEEP_OUT.far).toBeCloseTo(8.7, 5);
+    expect(ROAD_KEEP_OUT.near).toBeCloseTo(16.9, 5);
+    for (const place of WORLD_PLACES) {
+      const footprint = placeFootprint(place);
+      if (!footprint) continue;
+      // 아스팔트(차가 다니는 길) 위에는 어떤 건물도 올라타지 않습니다.
+      const onAsphalt = footprint.z2 > ROAD_FAR_EDGE && footprint.z1 < ROAD_NEAR_EDGE;
+      expect({ id: place.id, onAsphalt }).toEqual({ id: place.id, onAsphalt: false });
+    }
+    // 다른 건물은 차도 **건너편** 건물 줄에, 아바타 공방·안내판은 입구 쪽에 있습니다.
+    const avatar = placeById("avatar")!;
+    const avatarFoot = placeFootprint(avatar)!;
+    expect(avatarFoot.z1).toBeGreaterThan(ROAD_NEAR_EDGE);
+    expect(placeById("sign")!.z).toBeGreaterThan(ROAD_KEEP_OUT.near);
+    for (const place of WORLD_PLACES) {
+      if (place.id === "avatar" || place.id === "sign") continue;
+      const footprint = placeFootprint(place);
+      if (!footprint) continue;
+      expect({ id: place.id, beyond: footprint.z2 < ROAD_KEEP_OUT.far }).toEqual({
+        id: place.id,
+        beyond: true,
+      });
+    }
+    // 건물은 차도 건너편에서 좌우 짝을 맞춰 나란히 섭니다.
+    const rows = new Map<number, string[]>();
+    for (const place of WORLD_PLACES) {
+      if (!place.side) continue;
+      if (place.id === "avatar" || place.id === "sign") continue;
+      rows.set(place.z, [...(rows.get(place.z) ?? []), place.side]);
+    }
+    for (const [, sides] of rows) {
+      expect(sides.sort()).toEqual(["left", "right"]);
+    }
   });
 
   it("걷는 범위를 벗어난 탭은 길 안으로 당긴다", () => {

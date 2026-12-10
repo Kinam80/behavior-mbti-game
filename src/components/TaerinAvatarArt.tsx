@@ -85,12 +85,30 @@ function Wings() {
 
 function HairBack({ style, hair }: { style: string; hair: Tone }) {
   const highlight = "rgba(255,255,255,0.16)";
-  if (style === "short") {
+  if (style === "short" || style === "swept") {
+    // 남자 숏컷 — 민머리처럼 보이지 않게 뒷머리·옆머리에 볼륨을 준다.
     return (
-      <path
-        d="M60 21 C42 21 33 33 33 50 C33 58 36 64 40 68 C40 52 46 41 60 41 C74 41 80 52 80 68 C84 64 87 58 87 50 C87 33 78 21 60 21 Z"
-        fill={hair.base}
-      />
+      <g>
+        <path
+          d="M60 19 C42 19 31 31 31 50 C31 59 33 66 36 71 C38 62 40 55 43 50 C46 44 52 41 60 41 C68 41 74 44 77 50 C80 55 82 62 84 71 C87 66 89 59 89 50 C89 31 78 19 60 19 Z"
+          fill={hair.base}
+        />
+        <ellipse cx="34.5" cy="49" rx="4.6" ry="9" fill={hair.shade} />
+        <ellipse cx="85.5" cy="49" rx="4.6" ry="9" fill={hair.shade} />
+        <path
+          d="M39 40 C41 50 41 58 39 66"
+          stroke={highlight}
+          strokeWidth="2.4"
+          fill="none"
+          strokeLinecap="round"
+        />
+        {style === "swept" ? (
+          <path
+            d="M44 62 C48 70 54 74 60 74 C66 74 72 70 76 62 C72 66 66 68 60 68 C54 68 48 66 44 62 Z"
+            fill={hair.shade}
+          />
+        ) : null}
+      </g>
     );
   }
   if (style === "bob") {
@@ -163,12 +181,12 @@ function HairBack({ style, hair }: { style: string; hair: Tone }) {
 
 /* ---------------- 얼굴 ---------------- */
 
-function Eyes({ style }: { style: string }) {
+function Eyes({ style, boy = false }: { style: string; boy?: boolean }) {
   const left = 50;
   const right = 70;
   if (style === "happy") {
     return (
-      <g stroke={INK} strokeWidth="2.4" fill="none" strokeLinecap="round">
+      <g stroke={INK} strokeWidth={boy ? 2.7 : 2.4} fill="none" strokeLinecap="round">
         <path d={`M${left - 5} 55 Q${left} 49 ${left + 5} 55`} />
         <path d={`M${right - 5} 55 Q${right} 49 ${right + 5} 55`} />
       </g>
@@ -177,11 +195,11 @@ function Eyes({ style }: { style: string }) {
   if (style === "wink") {
     return (
       <g>
-        <EllipseEye x={left} y={54} />
+        <EllipseEye x={left} y={54} boy={boy} />
         <path
           d={`M${right - 5} 55 Q${right} 49 ${right + 5} 55`}
           stroke={INK}
-          strokeWidth="2.4"
+          strokeWidth={boy ? 2.7 : 2.4}
           fill="none"
           strokeLinecap="round"
         />
@@ -191,47 +209,60 @@ function Eyes({ style }: { style: string }) {
   if (style === "calm") {
     return (
       <g>
-        <ellipse cx={left} cy={55} rx="4.6" ry="3.6" fill={INK} />
-        <ellipse cx={right} cy={55} rx="4.6" ry="3.6" fill={INK} />
-        <path d={`M${left - 5.4} 52.4 Q${left} 50.6 ${left + 5.4} 52.4`} stroke={INK} strokeWidth="1.6" fill="none" />
-        <path d={`M${right - 5.4} 52.4 Q${right} 50.6 ${right + 5.4} 52.4`} stroke={INK} strokeWidth="1.6" fill="none" />
+        <ellipse cx={left} cy={55} rx="4.6" ry={boy ? 3.1 : 3.6} fill={INK} />
+        <ellipse cx={right} cy={55} rx="4.6" ry={boy ? 3.1 : 3.6} fill={INK} />
+        <path
+          d={`M${left - 5.4} ${boy ? 51.4 : 52.4} Q${left} 50.4 ${left + 5.4} ${boy ? 51.4 : 52.4}`}
+          stroke={INK}
+          strokeWidth={boy ? 2.1 : 1.6}
+          fill="none"
+        />
+        <path
+          d={`M${right - 5.4} ${boy ? 51.4 : 52.4} Q${right} 50.4 ${right + 5.4} ${boy ? 51.4 : 52.4}`}
+          stroke={INK}
+          strokeWidth={boy ? 2.1 : 1.6}
+          fill="none"
+        />
       </g>
     );
   }
   if (style === "round") {
     return (
       <g>
-        <circle cx={left} cy={54} r="4.2" fill={INK} />
-        <circle cx={right} cy={54} r="4.2" fill={INK} />
+        <circle cx={left} cy={54} r={boy ? 4 : 4.2} fill={INK} />
+        <circle cx={right} cy={54} r={boy ? 4 : 4.2} fill={INK} />
         <circle cx={left - 1.4} cy={52.4} r="1.5" fill="#ffffff" />
         <circle cx={right - 1.4} cy={52.4} r="1.5" fill="#ffffff" />
-        <path d={`M${left - 5} 48.6 Q${left} 47 ${left + 5} 48.6`} stroke={INK} strokeWidth="1.5" fill="none" strokeLinecap="round" />
-        <path d={`M${right - 5} 48.6 Q${right} 47 ${right + 5} 48.6`} stroke={INK} strokeWidth="1.5" fill="none" strokeLinecap="round" />
+        <path d={`M${left - 5} 48.6 Q${left} 47 ${left + 5} 48.6`} stroke={INK} strokeWidth={boy ? 2 : 1.5} fill="none" strokeLinecap="round" />
+        <path d={`M${right - 5} 48.6 Q${right} 47 ${right + 5} 48.6`} stroke={INK} strokeWidth={boy ? 2 : 1.5} fill="none" strokeLinecap="round" />
       </g>
     );
   }
   // sparkle (기본)
   return (
     <g>
-      <EllipseEye x={left} y={54} />
-      <EllipseEye x={right} y={54} />
+      <EllipseEye x={left} y={54} boy={boy} />
+      <EllipseEye x={right} y={54} boy={boy} />
     </g>
   );
 }
 
-function EllipseEye({ x, y }: { x: number; y: number }) {
+function EllipseEye({ x, y, boy = false }: { x: number; y: number; boy?: boolean }) {
   return (
     <g>
-      <ellipse cx={x} cy={y} rx="4.6" ry="5.4" fill={INK} />
-      <circle cx={x - 1.5} cy={y - 1.8} r="1.7" fill="#ffffff" />
-      <circle cx={x + 1.6} cy={y + 1.9} r="0.9" fill="#ffffff" opacity="0.85" />
-      <path
-        d={`M${x - 5.4} ${y - 3.4} Q${x} ${y - 7.4} ${x + 5.4} ${y - 3.4}`}
-        stroke={INK}
-        strokeWidth="1.5"
-        fill="none"
-        strokeLinecap="round"
-      />
+      <ellipse cx={x} cy={y} rx={boy ? 4.2 : 4.6} ry={boy ? 4.8 : 5.4} fill={INK} />
+      <circle cx={x - 1.5} cy={y - 1.8} r={boy ? 1.4 : 1.7} fill="#ffffff" />
+      {boy ? null : <circle cx={x + 1.6} cy={y + 1.9} r="0.9" fill="#ffffff" opacity="0.85" />}
+      {/* 속눈썹은 여자만 — 남자는 깔끔하고 씩씩한 눈매 */}
+      {boy ? null : (
+        <path
+          d={`M${x - 5.4} ${y - 3.4} Q${x} ${y - 7.4} ${x + 5.4} ${y - 3.4}`}
+          stroke={INK}
+          strokeWidth="1.5"
+          fill="none"
+          strokeLinecap="round"
+        />
+      )}
     </g>
   );
 }
@@ -268,16 +299,36 @@ function Mouth({ style }: { style: string }) {
 
 /* ---------------- 옷 ---------------- */
 
+function boyPantsTone(outfit: string, cloth: Tone): Tone {
+  // 남자 바지 — 후드는 정바지, 코트는 면바지, 교복·원피스(남자)는 교복 바지
+  if (outfit === "gym") return { base: "#3f4663", shade: "#333a54", line: "#2a3047" };
+  if (outfit === "hoodie") return { base: "#4b5b7a", shade: "#3d4a66", line: "#333d54" };
+  if (outfit === "coat") return { base: "#3c3947", shade: "#2e2b38", line: "#25232e" };
+  return { base: cloth.shade, shade: cloth.line, line: cloth.line };
+}
+
 function Legs({ skin, outfit, cloth, boy }: { skin: Tone; outfit: string; cloth: Tone; boy: boolean }) {
   if (outfit === "hanbok" && !boy) return null;
-  const covered = outfit === "gym" || outfit === "coat" || (boy && (outfit === "sailor" || outfit === "hanbok"));
-  const pants = outfit === "gym" ? tone(CLOTH, "black", "black").base : cloth.base;
+  // 남자는 어떤 옷을 입어도 다리가 드러나지 않게 **항상 긴 바지**를 그립니다.
+  const boyPants = boy && outfit !== "hanbok" ? boyPantsTone(outfit, cloth) : null;
+  const covered = Boolean(boyPants) || outfit === "gym" || outfit === "coat" || (boy && outfit === "hanbok");
+  const pants = boyPants
+    ? boyPants.base
+    : outfit === "gym"
+      ? tone(CLOTH, "black", "black").base
+      : cloth.base;
+  const seam = boyPants ? boyPants.shade : "#ffffff";
   return (
     <g>
-      <rect x="51" y="118" width="7" height="26" rx="3.5" fill={covered ? pants : skin.base} />
-      <rect x="62" y="118" width="7" height="26" rx="3.5" fill={covered ? pants : skin.base} />
+      <rect x="51" y="117" width="8" height="27" rx="4" fill={covered ? pants : skin.base} />
+      <rect x="61" y="117" width="8" height="27" rx="4" fill={covered ? pants : skin.base} />
       {covered ? (
-        <path d="M51 132 H58 M62 132 H69" stroke="#ffffff" strokeWidth="1.6" opacity="0.8" />
+        <g stroke={seam} strokeWidth="1" opacity={boyPants ? 0.8 : 0.6}>
+          <path d="M55 120 V141" />
+          <path d="M65 120 V141" />
+          <path d="M51.5 141.4 H58.5" />
+          <path d="M61.5 141.4 H68.5" />
+        </g>
       ) : null}
       <rect x="49" y="143" width="11" height="8" rx="4" fill={SHOE} />
       <rect x="60" y="143" width="11" height="8" rx="4" fill={SHOE} />
@@ -412,10 +463,38 @@ function Outfit({ outfit, cloth, boy }: { outfit: string; cloth: Tone; boy: bool
 function HairFront({ style, hair }: { style: string; hair: Tone }) {
   const highlight = HAIR_HIGHLIGHT[hair.base] ?? "rgba(255,255,255,0.3)";
   if (style === "short") {
+    // 귀여운 소년 숏컷 — 한쪽으로 넘긴 앞머리(뱅) + 옆머리 볼륨
     return (
       <g>
-        <path d="M35 49 C35 27 46 19 60 19 C74 19 85 27 85 49 C80 36 72 30 60 30 C48 30 41 36 35 49 Z" fill={hair.base} />
-        <path d="M45 30 C50 25 58 24 63 26" stroke={highlight} strokeWidth="2.6" fill="none" strokeLinecap="round" />
+        <path
+          d="M34 50 C34 28 45 18 60 18 C75 18 86 28 86 50 C82 40 76 34 68 32 C60 30 50 32 43 37 C39 40 36 44 34 50 Z"
+          fill={hair.base}
+        />
+        <path
+          d="M60 20 C51 20 44 25 41 33 C48 29 55 28 61 29 C58 33 54 36 50 39 C58 39 66 35 72 30 C76 27 80 26 84 25 C78 21 70 20 60 20 Z"
+          fill={hair.shade}
+        />
+        <path d="M36 44 C35 50 36 56 39 60 C38 52 39 46 42 41 Z" fill={hair.shade} />
+        <path d="M84 44 C85 50 84 56 81 60 C82 52 81 46 78 41 Z" fill={hair.shade} />
+        <path d="M46 26 C52 22 60 21 66 23" stroke={highlight} strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (style === "swept") {
+    // 가르마 펌 — 가운데서 갈라 옆으로 넘긴 머리
+    return (
+      <g>
+        <path
+          d="M33 50 C33 27 45 17 60 17 C75 17 87 27 87 50 C84 38 77 31 66 29 C58 28 50 30 44 34 C40 37 36 43 33 50 Z"
+          fill={hair.base}
+        />
+        <path
+          d="M62 19 C54 20 47 25 44 33 C52 29 61 28 70 30 C76 31 81 34 85 39 C85 33 81 27 74 23 C70 21 66 19 62 19 Z"
+          fill={hair.shade}
+        />
+        <path d="M42 40 C40 47 40 55 43 62 C41 54 43 46 48 40 Z" fill={hair.base} />
+        <path d="M80 38 C83 46 83 55 80 63 C82 55 80 46 76 39 Z" fill={hair.base} />
+        <path d="M50 25 C56 21 64 20 71 23" stroke={highlight} strokeWidth="2.8" fill="none" strokeLinecap="round" />
       </g>
     );
   }
@@ -540,13 +619,18 @@ export function TaerinAvatarArt({ parts, className, decorative = false, label }:
       <ellipse cx="60" cy="52" rx="25" ry="27" fill={skin.base} />
       <ellipse cx="36.6" cy="56" rx="3.4" ry="4.4" fill={skin.shade} />
       <ellipse cx="83.4" cy="56" rx="3.4" ry="4.4" fill={skin.shade} />
-      <ellipse cx="44" cy="61.4" rx="5" ry="2.8" fill="#ff9fb3" opacity="0.42" />
-      <ellipse cx="76" cy="61.4" rx="5" ry="2.8" fill="#ff9fb3" opacity="0.42" />
-      <Eyes style={parts.eyes} />
+      {boy ? null : (
+        <>
+          <ellipse cx="44" cy="61.4" rx="5" ry="2.8" fill="#ff9fb3" opacity="0.42" />
+          <ellipse cx="76" cy="61.4" rx="5" ry="2.8" fill="#ff9fb3" opacity="0.42" />
+        </>
+      )}
+      <Eyes style={parts.eyes} boy={boy} />
       {boy ? (
-        <g stroke={INK} strokeWidth="1.9" fill="none" strokeLinecap="round" opacity="0.85">
-          <path d="M45.4 47.6 Q50 45.4 54.6 47.4" />
-          <path d="M65.4 47.4 Q70 45.4 74.6 47.6" />
+        /* 남자 — 굵고 씩씩한 눈썹(속눈썹·볼터치 없음) */
+        <g stroke={INK} strokeWidth="2.7" fill="none" strokeLinecap="round">
+          <path d="M44.6 45.4 L55 47.8" />
+          <path d="M65 47.8 L75.4 45.4" />
         </g>
       ) : null}
       <Mouth style={parts.mouth} />

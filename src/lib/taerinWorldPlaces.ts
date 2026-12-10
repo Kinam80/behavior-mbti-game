@@ -81,6 +81,22 @@ export const BUILDING_X = 11.5;
 export const CROSSWALK_Z = 12.8;
 
 /**
+ * 차도 — 폭 5.4 (z ±2.7). **건물은 이 길 위에 올라타지 않습니다.**
+ * 입구 아치문 → 인도 → 가로 차도(횡단보도·신호등) → 인도 → 건물 줄 순서입니다.
+ */
+export const ROAD_HALF_DEPTH = 2.7;
+/** 차도 양옆 인도 폭 */
+export const SIDEWALK_DEPTH = 1.4;
+/** 차도의 가까운(+z)·먼(-z) 가장자리 */
+export const ROAD_NEAR_EDGE = CROSSWALK_Z + ROAD_HALF_DEPTH; // 15.5
+export const ROAD_FAR_EDGE = CROSSWALK_Z - ROAD_HALF_DEPTH; // 10.1
+/** 차도 + 인도 — 이 사이에는 건물을 세우지 않습니다(차도 위 건물 금지) */
+export const ROAD_KEEP_OUT = {
+  near: CROSSWALK_Z + ROAD_HALF_DEPTH + SIDEWALK_DEPTH, // 16.9
+  far: CROSSWALK_Z - ROAD_HALF_DEPTH - SIDEWALK_DEPTH, // 8.7
+} as const;
+
+/**
  * 걸을 수 있는 범위 — 길과 길가 잔디, 건물 사이, 울타리 안쪽 마을 전체.
  * (2026-12-10: 길 위만 걷던 좁은 범위를 오픈월드로 크게 넓혔습니다.)
  */
@@ -161,7 +177,8 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "내 캐릭터를 꾸며요",
     side: "right",
     x: 10.4,
-    z: 16.6,
+    // 차도 **앞쪽(입구 쪽) 인도** — 문을 나서면 바로 차도를 건너지 않아도 됩니다.
+    z: 18.2,
     labelY: 3.9,
     action: { kind: "route", route: "#/taerin-avatar" },
     blocker: { ox: -0.18, oz: -0.13, hw: 1.26, hd: 1.95 },
@@ -173,7 +190,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "좋아하는 색으로 네 글자",
     side: "left",
     x: -11.7,
-    z: 9.6,
+    z: 6.0,
     labelY: 4.6,
     action: { kind: "route", route: "#/taerin-color" },
     blocker: { ox: 0.3, oz: -0.2, hw: 2.1, hd: 2.6 },
@@ -185,7 +202,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "친구랑 방 코드로 모여 놀기",
     side: "right",
     x: 11.6,
-    z: 4.2,
+    z: 6.0,
     labelY: 3.8,
     action: { kind: "route", route: "#/taerin-lounge" },
     blocker: { ox: -0.1, oz: -0.21, hw: 2.2, hd: 2.25 },
@@ -197,7 +214,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "혼자 문제를 풀어 기록 세우기",
     side: "left",
     x: -11.4,
-    z: -3.2,
+    z: -5.0,
     labelY: 4.1,
     action: { kind: "route", route: "#/taerin-study" },
     blocker: { ox: 0.28, oz: 0.33, hw: 1.5, hd: 2.5 },
@@ -209,7 +226,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "4교시 시험으로 겨루는 교실",
     side: "right",
     x: 12.4,
-    z: -8.6,
+    z: -5.0,
     labelY: 5.4,
     action: { kind: "route", route: "#/taerin-school" },
     blocker: { ox: -0.24, oz: 0, hw: 1.65, hd: 2.35 },
@@ -221,7 +238,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "물건 3개로 위기를 넘어가요",
     side: "left",
     x: -13.2,
-    z: -16.4,
+    z: -16.0,
     labelY: 4.4,
     action: { kind: "survival" },
     blocker: { ox: 0, oz: 0, hw: 3.8, hd: 3.9 },
@@ -233,7 +250,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "MZ 일상·센스 테스트",
     side: "right",
     x: 11.4,
-    z: -21.2,
+    z: -16.0,
     labelY: 3.8,
     action: { kind: "mode", mode: "mz" },
     blocker: { ox: -0.69, oz: -0.2, hw: 1.75, hd: 2.6 },
@@ -245,7 +262,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "어린이·초등 동물 테스트",
     side: "left",
     x: -11.6,
-    z: -29.2,
+    z: -27.0,
     labelY: 4.0,
     action: { kind: "mode", mode: "kids" },
     blocker: { ox: 0.96, oz: 0.38, hw: 2.1, hd: 2.7 },
@@ -257,7 +274,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "심층 성향 코드 (약 3분)",
     side: "right",
     x: 11.6,
-    z: -33.8,
+    z: -27.0,
     labelY: 4.6,
     action: { kind: "mode", mode: "deep" },
     blocker: { ox: -0.1, oz: 0, hw: 1.25, hd: 1.6 },
@@ -269,7 +286,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "행동 MBTI 라이트 (1~2분)",
     side: "left",
     x: -11.4,
-    z: -41.2,
+    z: -38.0,
     labelY: 3.9,
     action: { kind: "mode", mode: "lite" },
     blocker: { ox: 0.04, oz: 0, hw: 1.25, hd: 1.7 },
@@ -281,12 +298,26 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "새 놀이를 짓고 있어요",
     side: "right",
     x: 10.8,
-    z: -45.4,
+    z: -38.0,
     labelY: 3.0,
     action: { kind: "soon" },
     blocker: { ox: 0, oz: -0.03, hw: 1.9, hd: 1.9 },
   },
 ];
+
+/** 건물 본체가 차지하는 자리(월드 좌표) — 차도 위에 올라타지 않는지 테스트가 확인합니다. */
+export function placeFootprint(
+  place: WorldPlace,
+): { x1: number; x2: number; z1: number; z2: number } | null {
+  const b = place.blocker;
+  if (!b) return null;
+  return {
+    x1: place.x + b.ox - b.hw,
+    x2: place.x + b.ox + b.hw,
+    z1: place.z + b.oz - b.hd,
+    z2: place.z + b.oz + b.hd,
+  };
+}
 
 /** 안내판·전체 목록에 묶어 보여 줄 순서 */
 export interface ZoneGroup {
