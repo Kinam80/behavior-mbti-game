@@ -14,8 +14,8 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
-OUT = "/workspace/downloads/taerin-pc-fix/local"
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8321"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "/workspace/downloads/taerin-pc-fix/local"
 os.makedirs(OUT, exist_ok=True)
 
 SEED = """
