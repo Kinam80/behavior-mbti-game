@@ -1,17 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
+  ARCH_GATE,
   BUILDING_X,
   CLOUD_SPOTS,
+  DOOR_NEAR_RADIUS,
   PATH_WIDTH,
+  PLACE_BLOCKERS,
   START_POSITION,
   VILLAGE_FAR_Z,
   VILLAGE_NEAR_Z,
   WORLD_BOUNDS,
+  WORLD_FENCE,
   WORLD_PLACES,
   ZONE_GROUPS,
   clampWalk,
+  doorPaths,
+  doorPointFor,
+  doorStepFor,
   placeById,
 } from "./taerinWorldPlaces";
+import { blockedAt, type Blockers } from "./taerinWorldCollision";
 
 /**
  * 🗺️ 3D 마을 배치표 — 화면(3D/2D)·장면·목록이 같은 구역을 가리키는지 확인합니다.
@@ -96,5 +104,69 @@ describe("태린이 3D 마을 배치", () => {
       expect(cloud.z).toBeLessThan(-20);
       expect(cloud.y).toBeGreaterThan(5);
     }
+  });
+
+  it("오픈월드 — 길 밖 잔디·건물 사이·울타리 안쪽까지 걸을 수 있다", () => {
+    // 가운데 길 폭(±4.3)보다 훨씬 넓게, 건물 줄(±11.5) 바깥까지 열려 있습니다.
+    expect(WORLD_BOUNDS.minX).toBeLessThan(-BUILDING_X);
+    expect(WORLD_BOUNDS.maxX).toBeGreaterThan(BUILDING_X);
+    expect(WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX).toBeGreaterThan(30);
+    expect(VILLAGE_NEAR_Z - VILLAGE_FAR_Z).toBeGreaterThan(60);
+    // 건물 뒤편·마을 위쪽도 걸을 수 있습니다.
+    expect(clampWalk(BUILDING_X + 4, -20)).toEqual({ x: BUILDING_X + 4, z: -20 });
+    // 울타리는 걸을 수 있는 범위의 가장자리입니다.
+    expect(WORLD_FENCE.x).toBe(WORLD_BOUNDS.maxX);
+    expect(WORLD_FENCE.farZ).toBe(WORLD_BOUNDS.minZ);
+  });
+
+  it("건물 본체는 충돌 상자로 막고, 그 앞 문 자리는 비어 있다", () => {
+    const blockers: Blockers = { rects: PLACE_BLOCKERS, circles: [] };
+    for (const place of WORLD_PLACES) {
+      if (!place.blocker) continue;
+      // 건물 중심은 막혀 있다
+      expect(blockedAt(place.x + place.blocker.ox, place.z + place.blocker.oz, blockers)).toBe(true);
+      // 문 앞 자리는 서 있을 수 있다
+      const door = doorPointFor(place);
+      expect(blockedAt(door.x, door.z, blockers)).toBe(false);
+      // 문 앞은 걸을 수 있는 범위 안
+      expect(door.x).toBeGreaterThan(WORLD_BOUNDS.minX);
+      expect(door.x).toBeLessThan(WORLD_BOUNDS.maxX);
+      expect(door.z).toBeGreaterThan(WORLD_BOUNDS.minZ);
+      expect(door.z).toBeLessThan(WORLD_BOUNDS.maxZ);
+      // 지도·목록에서 건물로 갈 때도 문 앞으로 갑니다
+      expect(doorStepFor(place)).toEqual(door);
+    }
+    // 시작 자리와 입구 아치 기둥 사이도 걸을 수 있다
+    expect(blockedAt(START_POSITION.x, START_POSITION.z, blockers)).toBe(false);
+    expect(DOOR_NEAR_RADIUS).toBeGreaterThan(1.5);
+  });
+
+  it("돌길에서 각 건물 문 앞으로 오솔길이 이어진다", () => {
+    const paths = doorPaths();
+    expect(paths.length).toBe(WORLD_PLACES.filter((place) => place.blocker).length);
+    for (const path of paths) {
+      const place = placeById(path.id)!;
+      expect(path.end).toEqual(doorPointFor(place));
+      // 길 쪽에서 건물 쪽으로 이어집니다
+      expect(Math.sign(path.end.x - path.start.x)).toBe(Math.sign(place.x));
+      expect(Math.hypot(path.end.x - path.start.x, path.end.z - path.start.z)).toBeGreaterThan(3);
+    }
+  });
+
+  it("입구 아치문은 캐릭터 앞, 길 폭보다 넓게 서고 기둥은 비켜 간다", () => {
+    expect(ARCH_GATE.z).toBeLessThan(START_POSITION.z);
+    // 기둥은 길 가장자리 돌(턱) 밖 잔디에 서고, 길은 그대로 열려 있습니다
+    expect(ARCH_GATE.span).toBeGreaterThan(PATH_WIDTH / 2);
+    expect(ARCH_GATE.span).toBeLessThan(PATH_WIDTH / 2 + 1.4);
+    expect(ARCH_GATE.title).toBe("태린이의 비밀 놀이터");
+    expect(ARCH_GATE.subtitle).toContain("환영합니다");
+    // 현판은 지붕 아래, 캐릭터 머리 위에 매달립니다
+    expect(ARCH_GATE.signY).toBeLessThan(ARCH_GATE.postHeight);
+    expect(ARCH_GATE.signY).toBeGreaterThan(2.2);
+    const blockers: Blockers = { rects: PLACE_BLOCKERS, circles: [] };
+    // 기둥은 막히고, 아치 아래 길은 그대로 걸을 수 있다
+    expect(blockedAt(-ARCH_GATE.span, ARCH_GATE.z, blockers)).toBe(true);
+    expect(blockedAt(ARCH_GATE.span, ARCH_GATE.z, blockers)).toBe(true);
+    expect(blockedAt(0, ARCH_GATE.z, blockers)).toBe(false);
   });
 });

@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_GATE_SIGN,
+  GATE_SUBTITLE_KEY,
+  GATE_TITLE_KEY,
+  GATE_TITLE_MAX,
+  canEditGate,
+  cleanGateTitle,
+  readGateSign,
+  saveGateSign,
+  type GateStorage,
+} from "./taerinGateSign";
+
+function memoryStorage(seed: Record<string, string> = {}): GateStorage & { data: Record<string, string> } {
+  const data = { ...seed };
+  return {
+    data,
+    getItem: (key) => (key in data ? data[key] : null),
+    setItem: (key, value) => {
+      data[key] = value;
+    },
+  };
+}
+
+/**
+ * 🪧 입구 현판 — 기본 글자는 "태린이의 비밀 놀이터", 주인이 바꾼 글자는 기기에 남습니다.
+ */
+describe("입구 현판 글자", () => {
+  it("기본 현판은 태린이의 비밀 놀이터", () => {
+    expect(DEFAULT_GATE_SIGN.title).toBe("태린이의 비밀 놀이터");
+    expect(DEFAULT_GATE_SIGN.subtitle).toContain("환영합니다");
+    expect(readGateSign(memoryStorage())).toEqual(DEFAULT_GATE_SIGN);
+  });
+
+  it("빈 제목은 기본 제목으로 돌아가고, 너무 길면 자릅니다", () => {
+    expect(cleanGateTitle("   ")).toBe(DEFAULT_GATE_SIGN.title);
+    expect(cleanGateTitle("  태린이의   놀이터 ")).toBe("태린이의 놀이터");
+    expect(Array.from(cleanGateTitle("가".repeat(40))).length).toBe(GATE_TITLE_MAX);
+  });
+
+  it("저장한 글자는 localStorage 에 남아 다시 읽힙니다", () => {
+    const storage = memoryStorage();
+    const saved = saveGateSign("  기남이의 비밀 놀이터  ", "오늘도 환영해요", storage);
+    expect(saved.title).toBe("기남이의 비밀 놀이터");
+    expect(storage.data[GATE_TITLE_KEY]).toBe("기남이의 비밀 놀이터");
+    expect(storage.data[GATE_SUBTITLE_KEY]).toBe("오늘도 환영해요");
+    expect(readGateSign(storage)).toEqual({ title: "기남이의 비밀 놀이터", subtitle: "오늘도 환영해요" });
+  });
+
+  it("작은 한 줄은 비워도 됩니다", () => {
+    const storage = memoryStorage();
+    saveGateSign("새 이름", "", storage);
+    expect(readGateSign(storage).subtitle).toBe("");
+    expect(readGateSign(storage).title).toBe("새 이름");
+  });
+
+  it("현판은 주인(해금된 사람)만 고칩니다", () => {
+    expect(canEditGate(true)).toBe(true);
+    expect(canEditGate(false)).toBe(false);
+  });
+});

@@ -10738,3 +10738,656 @@ body.is-taerin-world {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * 3D 마을 — 걷기 속도 · 한마디(말풍선) · 문 앞 안내 · 캐릭터 창 · 현판
+ * ------------------------------------------------------------------ */
+
+/* --- 걷기 속도 1·2·3단계 --- */
+.taerin-world-speed {
+  position: absolute;
+  left: max(10px, calc(50% - 522px));
+  top: calc(56px + env(safe-area-inset-top));
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px 6px 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #2f3852;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(16px) saturate(1.35);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  box-shadow: 0 12px 26px -18px rgba(30, 55, 95, 0.8);
+  cursor: pointer;
+}
+
+.taerin-world-speed b {
+  font-weight: 900;
+}
+
+.taerin-world-speed:hover,
+.taerin-world-speed:focus-visible {
+  background: rgba(255, 255, 255, 0.74);
+  outline: 2px solid rgba(139, 124, 255, 0.5);
+  outline-offset: 2px;
+}
+
+.taerin-world-speed.is-step-3 {
+  background: rgba(255, 236, 214, 0.72);
+  border-color: rgba(255, 205, 150, 0.9);
+}
+
+.taerin-world-speed-dots {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.taerin-world-speed-dots i {
+  width: 3px;
+  border-radius: 2px;
+  background: rgba(120, 130, 160, 0.35);
+}
+
+.taerin-world-speed-dots i:nth-child(1) {
+  height: 6px;
+}
+
+.taerin-world-speed-dots i:nth-child(2) {
+  height: 9px;
+}
+
+.taerin-world-speed-dots i:nth-child(3) {
+  height: 12px;
+}
+
+.taerin-world-speed-dots i.is-on {
+  background: #7b6cf0;
+}
+
+/* --- 내가 한 마디 — 머리 위 말풍선 --- */
+.taerin-world-say {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate3d(-999px, -999px, 0);
+  will-change: transform;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.taerin-world-say-bubble {
+  position: relative;
+  display: block;
+  max-width: 210px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #3a3350;
+  text-align: center;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: linear-gradient(180deg, #ffffff 0%, #fdf7ee 100%);
+  box-shadow: 0 14px 26px -16px rgba(40, 55, 95, 0.85);
+  animation: taerinSayFloat 5.6s ease-out both;
+}
+
+.taerin-world-say-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #fdf7ee;
+  border-right: 1px solid rgba(255, 255, 255, 0.95);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 2px;
+}
+
+@keyframes taerinSayFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.98);
+  }
+}
+
+/* --- 문 앞 안내 --- */
+.taerin-world-door {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  text-align: left;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: 0 18px 36px -24px rgba(30, 50, 90, 0.9);
+  cursor: pointer;
+  animation: taerinDoorIn 0.22s ease both;
+}
+
+@keyframes taerinDoorIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.taerin-world-door:hover,
+.taerin-world-door:focus-visible {
+  background: rgba(255, 255, 255, 0.95);
+  outline: 2px solid rgba(139, 124, 255, 0.5);
+  outline-offset: 2px;
+}
+
+.taerin-world-door-emoji {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  font-size: 18px;
+  border-radius: 12px;
+  background: #fff3d8;
+}
+
+.taerin-world-door-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.taerin-world-door-text b {
+  font-size: 13px;
+  font-weight: 900;
+  color: #2b3350;
+}
+
+.taerin-world-door-text em {
+  overflow: hidden;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  color: #6b7488;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-world-door-go {
+  margin-left: auto;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8b7cff 0%, #6d5cf0 100%);
+}
+
+/* --- 한마디 버튼 · 입력창 --- */
+.taerin-world-chat-btn {
+  position: absolute;
+  right: 10px;
+  top: calc(196px + env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  font-size: 19px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 14px 30px -20px rgba(30, 50, 90, 0.9);
+  cursor: pointer;
+}
+
+.taerin-world-chat-btn:hover,
+.taerin-world-chat-btn:focus-visible,
+.taerin-world-chat-btn.is-open {
+  background: rgba(255, 255, 255, 0.86);
+  outline: 2px solid rgba(139, 124, 255, 0.55);
+  outline-offset: 2px;
+}
+
+.taerin-world-chat {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  box-shadow: 0 22px 44px -26px rgba(30, 50, 90, 0.95);
+  animation: taerinDoorIn 0.2s ease both;
+}
+
+.taerin-world-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 68px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.taerin-world-chat-log li {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #5b6478;
+  line-height: 1.35;
+}
+
+.taerin-world-chat-log b {
+  margin-right: 4px;
+  font-weight: 900;
+  color: #6d5cf0;
+}
+
+.taerin-world-chat-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 1px;
+  scrollbar-width: none;
+}
+
+.taerin-world-chat-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.taerin-world-chat-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #40385e;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid rgba(190, 180, 230, 0.7);
+  background: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+}
+
+.taerin-world-chat-chips button:hover,
+.taerin-world-chat-chips button:focus-visible {
+  background: #f1ecff;
+  border-color: rgba(139, 124, 255, 0.7);
+}
+
+.taerin-world-chat-form {
+  display: flex;
+  gap: 7px;
+}
+
+.taerin-world-chat-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 13px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #2b3350;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 200, 220, 0.85);
+  background: #ffffff;
+}
+
+.taerin-world-chat-form input:focus {
+  outline: 2px solid rgba(139, 124, 255, 0.6);
+  outline-offset: 1px;
+}
+
+.taerin-world-chat-form button {
+  flex: 0 0 auto;
+  padding: 10px 15px;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #ffffff;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8b7cff 0%, #6d5cf0 100%);
+  cursor: pointer;
+}
+
+.taerin-world-chat-help {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #7b849b;
+}
+
+/* --- 아바타 없는 신규 방문자 안내 --- */
+.taerin-world-guest {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 13px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: 0 18px 36px -24px rgba(30, 50, 90, 0.9);
+}
+
+.taerin-world-guest p {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #3a4360;
+}
+
+.taerin-world-guest p b {
+  font-weight: 900;
+  color: #6d5cf0;
+}
+
+.taerin-world-guest button {
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffb35c 0%, #ff8f3d 100%);
+  box-shadow: 0 10px 22px -14px rgba(214, 120, 30, 0.9);
+  cursor: pointer;
+}
+
+/* --- 캐릭터 창 --- */
+.taerin-world-tag {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.taerin-world-tag:hover,
+.taerin-world-tag:focus-visible {
+  background: #ffffff;
+  outline: 2px solid rgba(139, 124, 255, 0.5);
+  outline-offset: 2px;
+}
+
+.taerin-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.taerin-profile-hero {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.taerin-profile-art-wrap {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 118px;
+  padding: 8px 6px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.9), transparent 60%),
+    linear-gradient(180deg, #e9f5ff 0%, #d5ecff 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+
+.taerin-profile-art {
+  width: 96px;
+  height: auto;
+}
+
+.taerin-profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.taerin-profile-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+  color: #262d45;
+}
+
+.taerin-profile-gender {
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  border-radius: 999px;
+  background: #ffe7f0;
+  color: #b5477a;
+}
+
+.taerin-profile-gender.is-boy {
+  background: #e2efff;
+  color: #2f6bb5;
+}
+
+.taerin-profile-meta {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6f7890;
+}
+
+.taerin-profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.taerin-profile-tag {
+  padding: 4px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #4a4266;
+  border-radius: 999px;
+  background: #f1ecff;
+}
+
+.taerin-profile-tag.is-score {
+  color: #7a5a24;
+  background: #fff0c8;
+}
+
+.taerin-profile-tag.is-crown {
+  color: #7a5210;
+  background: #ffe9b8;
+}
+
+.taerin-profile-tag.is-star {
+  color: #8a5a00;
+  background: #ffeeb0;
+}
+
+.taerin-profile-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.taerin-profile-part {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(246, 245, 252, 0.95);
+  border: 1px solid rgba(220, 216, 238, 0.9);
+}
+
+.taerin-profile-part-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #8b87a6;
+}
+
+.taerin-profile-part-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #333a55;
+}
+
+.taerin-profile-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 5px;
+  border: 1px solid rgba(80, 80, 110, 0.25);
+}
+
+.taerin-profile-actions {
+  display: flex;
+  padding-top: 2px;
+}
+
+.taerin-profile-actions .btn {
+  flex: 1 1 auto;
+}
+
+/* --- 입구 현판 고치기 · 안내 --- */
+.taerin-gate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #6f7890;
+}
+
+.taerin-gate-field input {
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #2b3350;
+  border-radius: 12px;
+  border: 1px solid rgba(200, 196, 222, 0.95);
+  background: #ffffff;
+}
+
+.taerin-gate-field input:focus {
+  outline: 2px solid rgba(139, 124, 255, 0.6);
+  outline-offset: 1px;
+}
+
+.taerin-gate-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  padding: 12px 14px;
+  text-align: center;
+  border-radius: 14px;
+  border: 3px solid #e8c37a;
+  background: linear-gradient(180deg, #5d3d28 0%, #3d2718 100%);
+}
+
+.taerin-gate-preview b {
+  font-size: 17px;
+  font-weight: 900;
+  color: #ffeab2;
+}
+
+.taerin-gate-preview em {
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: #f3dcaa;
+}
+
+.taerin-gate-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.taerin-gate-actions .btn {
+  flex: 1 1 0;
+}
+
+.taerin-guest-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.taerin-guest-steps li {
+  padding: 7px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4a4266;
+  border-radius: 999px;
+  background: #f1ecff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taerin-world-say-bubble {
+    animation-duration: 0.01s;
+  }
+}

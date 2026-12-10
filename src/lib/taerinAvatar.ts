@@ -207,6 +207,27 @@ export function hasAdminPart(parts: AvatarParts): boolean {
   return AVATAR_SLOTS.some((slot) => isAdminPart(slot, parts[slot]));
 }
 
+/** 캐릭터 창에 보여 줄 "지금 내가 고른 파츠" 목록 (성별 → 머리 → 옷 …) */
+export interface AvatarPartBadge {
+  slot: AvatarSlot;
+  title: string;
+  label: string;
+  /** 색 칸이면 실제 색 */
+  color?: string;
+}
+
+export function describeAvatarParts(parts: AvatarParts): AvatarPartBadge[] {
+  return AVATAR_SECTIONS.map(({ slot, title }) => {
+    const option = optionsFor(slot).find((item) => item.id === parts[slot]);
+    return {
+      slot,
+      title,
+      label: option?.label ?? "—",
+      color: option?.color,
+    };
+  });
+}
+
 /** 서버에서 온 값이든 저장된 값이든, 아는 파츠만 남기고 기본값으로 채웁니다. */
 export function sanitizeAvatar(raw: unknown, unlocked = false): AvatarConfig {
   const source =
@@ -301,6 +322,20 @@ export function storeAvatar(config: AvatarConfig): void {
 
 export function recallAvatarName(): string {
   return read(NAME_KEY);
+}
+
+/**
+ * 이 기기에 "내 아바타"가 이미 있는가 — 닉네임과 아바타 설정이 모두 저장되어 있으면 참.
+ * 신규 방문자(빈 저장소)는 거짓이라, 3D 마을은 먼저 구경만 하고 아바타를 만든 뒤 걷습니다.
+ */
+export function hasStoredAvatarIdentity(): boolean {
+  try {
+    const config = window.localStorage.getItem(CONFIG_KEY);
+    const name = window.localStorage.getItem(NAME_KEY) ?? "";
+    return Boolean(config && name.trim());
+  } catch {
+    return false;
+  }
 }
 
 export function recallAvatarKey(): string {

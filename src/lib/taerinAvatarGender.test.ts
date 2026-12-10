@@ -141,12 +141,16 @@ describe("마을 지도 좌표", () => {
     expect(mapPercent(-5, 0).left).toBeLessThan(mapPercent(5, 0).left);
   });
 
-  it("건물 앞에 서는 자리는 길 안쪽이다", () => {
+  it("건물 앞에 서는 자리는 문 앞이고, 걸을 수 있는 범위 안이다", () => {
     for (const place of WORLD_PLACES) {
       const step = doorStepFor(place);
       expect(step).toEqual(clampWalk(step.x, step.z));
-      expect(Math.abs(step.x)).toBeLessThan(4.4);
-      expect(Math.abs(step.z - place.z)).toBeLessThan(3);
+      // 2026-12-10 오픈월드: 건물 문 앞으로 직접 걸어갈 수 있습니다.
+      if (place.blocker) {
+        expect(Math.abs(step.x - place.x)).toBeLessThan(place.blocker.hw + 1);
+        expect(Math.abs(step.z - place.z)).toBeLessThan(place.blocker.hd + 2);
+        expect(step.z).toBeGreaterThan(place.z);
+      }
     }
   });
 });

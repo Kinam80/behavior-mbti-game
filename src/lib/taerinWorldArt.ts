@@ -11,12 +11,15 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AvatarParts } from "./taerinAvatar";
 import {
+  ARCH_GATE,
   BUILDING_X,
   CURB_X,
   PATH_HALF,
   PATH_WIDTH,
   VILLAGE_FAR_Z,
   VILLAGE_NEAR_Z,
+  WORLD_FENCE,
+  doorPaths,
 } from "./taerinWorldPlaces";
 
 /* ------------------------------------------------------------------ *
@@ -355,7 +358,7 @@ function makeRandom(seed: number): () => number {
  * 나무 자리 — 넓어진 마을의 길가·건물 앞잔디·먼 숲까지 한 번에 계산합니다.
  * [x, z, 잎 색 index]
  */
-const TREE_SPOTS: [number, number, number][] = (() => {
+export const TREE_SPOTS: [number, number, number][] = (() => {
   const random = makeRandom(1507);
   const spots: [number, number, number][] = [];
   const onRoad = (z: number) => z > 9.4 && z < 16.2; // 횡단보도·차도는 비워 둡니다
@@ -534,6 +537,222 @@ export function makeFurniture(): THREE.Group {
 
   group.add(mergeParts(parts, { flat: true }));
   return group;
+}
+
+/* ------------------------------------------------------------------ *
+ * 4-b. 오픈월드 — 울타리 · 건물 진입로 · 입구 환영 아치문
+ * ------------------------------------------------------------------ */
+
+/** 마을을 두르는 낮은 나무 울타리 (왼쪽·오른쪽·위쪽 끝) */
+export function makeFence(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const { x, farZ, nearZ, height } = WORLD_FENCE;
+  const postColor = "#b98f61";
+  const railColor = "#cfae83";
+
+  const run = (ax: number, az: number, bx: number, bz: number) => {
+    const length = Math.hypot(bx - ax, bz - az);
+    const count = Math.max(1, Math.round(length / 2.4));
+    for (let i = 0; i <= count; i += 1) {
+      const t = i / count;
+      const px = ax + (bx - ax) * t;
+      const pz = az + (bz - az) * t;
+      parts.push(box(0.16, height, 0.16, postColor, { x: px, y: height / 2, z: pz }));
+      parts.push(ball(0.1, "#f6e7cf", { x: px, y: height + 0.03, z: pz }, 6));
+      if (i === count) continue;
+      const t2 = (i + 1) / count;
+      const qx = ax + (bx - ax) * t2;
+      const qz = az + (bz - az) * t2;
+      const seg = Math.hypot(qx - px, qz - pz);
+      const angle = Math.atan2(qx - px, qz - pz);
+      for (const y of [height * 0.7, height * 0.36]) {
+        parts.push(
+          box(0.07, 0.1, seg * 0.99, railColor, { x: (px + qx) / 2, y, z: (pz + qz) / 2, ry: angle }),
+        );
+      }
+    }
+  };
+
+  run(-x, farZ, -x, nearZ);
+  run(x, farZ, x, nearZ);
+  run(-x, farZ, x, farZ);
+  group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+/** 돌길에서 각 건물 문 앞으로 이어지는 작은 오솔길 (발돌 한 장씩) */
+export function makeDoorPaths(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const random = makeRandom(515);
+  const tones = ["#d3d6de", "#c8ccd5", "#dde0e7"];
+  let index = 0;
+
+  for (const path of doorPaths()) {
+    const dx = path.end.x - path.start.x;
+    const dz = path.end.z - path.start.z;
+    const length = Math.hypot(dx, dz);
+    const steps = Math.max(2, Math.round(length / 0.8));
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      parts.push(
+        part(new THREE.CircleGeometry(0.34 + random() * 0.07, 7), tones[index % tones.length], {
+          x: path.start.x + dx * t + (random() - 0.5) * 0.12,
+          y: 0.065,
+          z: path.start.z + dz * t + (random() - 0.5) * 0.12,
+          rx: -Math.PI / 2,
+          rz: random() * Math.PI,
+        }),
+      );
+      index += 1;
+    }
+    // 문 앞에는 조금 넓은 디딤돌
+    parts.push(
+      part(new THREE.CircleGeometry(0.62, 9), "#dfe2e9", {
+        x: path.end.x,
+        y: 0.07,
+        z: path.end.z + 0.25,
+        rx: -Math.PI / 2,
+      }),
+    );
+  }
+
+  group.add(mergeParts(parts, { flat: false }));
+  return group;
+}
+
+/** 현판 그림 — 글씨가 또렷하게 보이도록 캔버스에 그려 붙입니다. */
+function signTexture(title: string, subtitle: string): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.anisotropy = 4;
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#5d3d28");
+    grad.addColorStop(1, "#3d2718");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 256);
+    ctx.strokeStyle = "#e8c37a";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(15, 15, 994, 226);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    // 제목은 현판 폭에 맞춰 글자 크기를 줄여 가며 한 줄로 꽉 채웁니다.
+    const family = "'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif";
+    let size = 104;
+    do {
+      ctx.font = `900 ${size}px ${family}`;
+      if (ctx.measureText(title).width <= 900 || size <= 44) break;
+      size -= 4;
+    } while (size > 44);
+    ctx.fillStyle = "#ffeab2";
+    ctx.shadowColor = "rgba(255, 214, 130, 0.45)";
+    ctx.shadowBlur = 14;
+    ctx.fillText(title, 512, subtitle ? 104 : 128);
+    ctx.shadowBlur = 0;
+
+    if (subtitle) {
+      ctx.fillStyle = "#f3dcaa";
+      let sub = 38;
+      do {
+        ctx.font = `700 ${sub}px ${family}`;
+        if (ctx.measureText(subtitle).width <= 880 || sub <= 22) break;
+        sub -= 2;
+      } while (sub > 22);
+      ctx.fillText(subtitle, 512, 196);
+    }
+  }
+  return texture;
+}
+
+/**
+ * 입구 환영 아치문 — 첫 화면에서 내 캐릭터가 바로 정면으로 마주하고,
+ * 그 아래를 지나 마을로 걸어 들어갑니다.
+ * 일주문처럼 두 기둥 + 지붕 + 현판으로 짜고, 꽃·별·리본을 달았습니다.
+ */
+export function buildArchGate(
+  title: string = ARCH_GATE.title,
+  subtitle: string = ARCH_GATE.subtitle,
+): { group: THREE.Group; plaque: THREE.Mesh } {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const { span, postHeight, signY } = ARCH_GATE;
+  const wood = "#c99a6d";
+  const woodDark = "#a97c53";
+  const roofTile = "#b07a58";
+  const ribbon = "#ef8a92";
+  const petal = ["#ffb3c8", "#fff3b0", "#b7a6f5", "#8fd6c4"];
+
+  for (const [index, side] of ([-1, 1] as const).entries()) {
+    const x = side * span;
+    // 돌 받침 + 나무 기둥
+    parts.push(box(0.92, 0.22, 0.92, "#b8b3c4", { x, y: 0.11, z: 0 }));
+    parts.push(cyl(0.26, 0.32, postHeight, wood, { x, y: postHeight / 2 + 0.1, z: 0 }, 8));
+    parts.push(cyl(0.36, 0.4, 0.18, woodDark, { x, y: 0.32, z: 0 }, 8));
+    // 기둥 끝 꽃
+    parts.push(ball(0.2, petal[index % petal.length], { x, y: postHeight + 0.08, z: 0.02 }, 8));
+    parts.push(ball(0.09, "#ffe08a", { x, y: postHeight + 0.08, z: 0.19 }, 6));
+    // 기둥을 감는 리본
+    for (let i = 0; i < 2; i += 1) {
+      const y = 1.25 + i * 0.95;
+      parts.push(box(0.42, 0.1, 0.42, ribbon, { x, y, z: 0, ry: 0.5 + i * 0.8 }));
+      parts.push(ball(0.075, "#fff3b0", { x: x + side * 0.2, y: y + 0.04, z: 0.2 }, 6));
+    }
+  }
+
+  // 지붕 — 얕은 맞배지붕 두 장 + 용마루
+  const roofY = postHeight + 0.22;
+  for (const side of [-1, 1] as const) {
+    parts.push(
+      box(span * 2 + 0.9, 0.16, 0.9, roofTile, {
+        y: roofY,
+        z: side * 0.44,
+        rx: side * 0.3,
+      }),
+    );
+  }
+  parts.push(box(span * 2 + 1.0, 0.14, 0.22, "#8a5e44", { y: roofY + 0.19, z: 0 }));
+  for (let i = -4; i <= 4; i += 1) {
+    parts.push(ball(0.09, petal[(i + 7) % petal.length], { x: i * 1.15, y: roofY + 0.28, z: 0.06 }, 6));
+  }
+
+  // 현판 받침(나무 테) — 지붕 아래에 매답니다. 글씨 판은 따로 붙입니다
+  parts.push(box(4.72, 1.24, 0.22, "#6d4a33", { y: signY, z: 0.02 }));
+  parts.push(box(4.84, 0.1, 0.28, "#e8c37a", { y: signY + 0.63, z: 0.02 }));
+  parts.push(box(4.84, 0.1, 0.28, "#e8c37a", { y: signY - 0.63, z: 0.02 }));
+  // 현판을 다는 두 줄
+  for (const side of [-1, 1] as const) {
+    parts.push(box(0.06, roofY - signY - 0.5, 0.06, "#57475a", { x: side * 1.6, y: (roofY + signY + 0.5) / 2, z: 0.06 }));
+  }
+
+  group.add(mergeParts(parts, { flat: true }));
+
+  // 길 시작점 앞에 세웁니다 — 첫 화면에서 캐릭터가 정면으로 마주합니다.
+  group.position.z = ARCH_GATE.z;
+
+  // 또렷한 글씨 현판 (빛을 받지 않게 해서 어떤 화면에서도 선명하게)
+  const plaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.5, 1.12),
+    new THREE.MeshBasicMaterial({ map: signTexture(title, subtitle) }),
+  );
+  plaque.position.set(0, signY, 0.14);
+  group.add(plaque);
+
+  return { group, plaque };
+}
+
+/** 현판 글자를 바꿉니다 — 주인이 새 이름을 저장하면 그 자리에서 바로 다시 그립니다. */
+export function paintSign(plaque: THREE.Mesh, title: string, subtitle: string): void {
+  const material = plaque.material as THREE.MeshBasicMaterial;
+  const previous = material.map;
+  material.map = signTexture(title, subtitle);
+  material.needsUpdate = true;
+  previous?.dispose();
 }
 
 /* ------------------------------------------------------------------ *

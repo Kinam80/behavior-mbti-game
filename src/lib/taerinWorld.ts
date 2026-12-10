@@ -14,15 +14,32 @@ import * as THREE from "three";
 import {
   CLOUD_SPOTS,
   CROSSWALK_Z,
+  DOOR_NEAR_RADIUS,
+  PLACE_BLOCKERS,
   START_POSITION,
   VILLAGE_FAR_Z,
   VILLAGE_NEAR_Z,
+  WORLD_BOUNDS,
   WORLD_PLACES,
   clampWalk,
+  doorPointFor,
   type WorldPlace,
 } from "./taerinWorldPlaces";
 import {
+  slideStep,
+  type Blockers,
+  type CircleBlocker,
+} from "./taerinWorldCollision";
+import {
+  DEFAULT_WALK_STEP,
+  legSwingForSpeed,
+  strideForSpeed,
+  walkSpeedOf,
+} from "./taerinWalkSpeed";
+import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
+import {
   buildAvatarFigure,
+  buildArchGate,
   buildCar,
   buildCloud,
   buildCritter,
@@ -30,6 +47,8 @@ import {
   buildPlace,
   makeCrossing,
   makeDistantHills,
+  makeDoorPaths,
+  makeFence,
   makeFlowers,
   makeFurniture,
   makeGround,
@@ -37,6 +56,8 @@ import {
   makePath,
   makeSky,
   makeTrees,
+  paintSign,
+  TREE_SPOTS,
   type CarKind,
   type CritterId,
   type Figure,
@@ -44,7 +65,13 @@ import {
 } from "./taerinWorldArt";
 import type { AvatarParts } from "./taerinAvatar";
 
-export type WorldHitData = { kind: "place"; place: WorldPlace } | { kind: "critter"; id: CritterId };
+export type WorldHitData =
+  | { kind: "place"; place: WorldPlace }
+  | { kind: "critter"; id: CritterId }
+  /** 내 캐릭터를 직접 눌렀을 때 — 캐릭터 창을 엽니다 */
+  | { kind: "player" }
+  /** 입구 현판을 눌렀을 때 — 주인이면 글자를 고칩니다 */
+  | { kind: "gate" };
 
 export interface WorldBeat {
   key: string;
@@ -68,6 +95,16 @@ export interface TaerinWorld {
   playerPosition: () => { x: number; z: number };
   /** 미니맵·전체 지도가 쓰는 내 자리와 바라보는 방향 */
   playerPose: () => { x: number; z: number; heading: number };
+  /** 걷기 속도 바꾸기 (1·2·3단계 버튼) */
+  setSpeed: (speed: number) => void;
+  /** 지금 걷기 속도 */
+  speed: () => number;
+  /** 지금 문 앞에 서 있는 건물 id (없으면 null) */
+  doorNear: () => string | null;
+  /** 감정표현 시작 — 모르는 이름이면 false */
+  playEmote: (id: string) => boolean;
+  /** 현판 글자 바꾸기 (주인 전용 편집) */
+  setGateTitle: (title: string, subtitle?: string) => void;
   syncLabels: (width: number, height: number, emit: (beat: WorldBeat) => void) => void;
   dispose: () => void;
 }
@@ -80,11 +117,17 @@ export interface WorldOptions {
   reducedMotion?: boolean;
   /** 마지막으로 서 있던 자리 — 건물에 들어갔다 돌아와도 그 자리에 섭니다 */
   startAt?: { x: number; z: number } | null;
+  /** 걷기 속도 — 고른 단계의 값(없으면 2단계) */
+  speed?: number;
+  /** 현판에 쓸 제목·한 줄 (주인이 바꿨으면 그 글자로) */
+  gateTitle?: string;
+  gateSubtitle?: string;
+  /** 내 아바타가 아직 없는 신규 방문자 — 인형은 세우지 않고 마을만 둘러봄 */
+  hidePlayer?: boolean;
   onContextLost?: () => void;
 }
 
-const PLAYER_SPEED = 1.6;
-const STRIDE = 0.62;
+/** 1단계 걷기에서의 한 걸음 길이 — 속도에 따라 채워 씁니다 */
 const CAMERA_BACK = 12.2;
 const CAMERA_HEIGHT = 7.6;
 const CAMERA_LEAD = 11.0;
@@ -128,7 +171,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     ? { back: PORTRAIT_RIG.back, height: PORTRAIT_RIG.height, lead: PORTRAIT_RIG.lead }
     : { back: CAMERA_BACK, height: CAMERA_HEIGHT, lead: CAMERA_LEAD };
   const spawn = clampWalk(options.startAt?.x ?? START_POSITION.x, options.startAt?.z ?? START_POSITION.z);
-  camera.position.set(spawn.x * 0.42, rig.height, spawn.z + rig.back);
+  camera.position.set(spawn.x * 0.78, rig.height, spawn.z + rig.back);
 
   /* ---------------- 빛 ---------------- */
   scene.add(new THREE.HemisphereLight(0xdff3ff, 0xa8c98d, 1.15));
@@ -142,14 +185,22 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   scene.add(makeGround());
   scene.add(makePath());
   scene.add(makeCrossing(CROSSWALK_Z));
+  scene.add(makeDoorPaths());
   scene.add(makeTrees());
   scene.add(makeFlowers());
   scene.add(makeLamps());
   scene.add(makeFurniture());
+  scene.add(makeFence());
+
+  /* ---------------- 입구 환영 아치문 (현판) ---------------- */
+  const gate = buildArchGate(options.gateTitle, options.gateSubtitle);
+  gate.group.userData.hit = { kind: "gate" } satisfies WorldHitData;
+  scene.add(gate.group);
 
   /* ---------------- 누를 수 있는 것들 ---------------- */
   const pickables: THREE.Object3D[] = [];
   const anchors: { key: string; object: THREE.Object3D }[] = [];
+  pickables.push(gate.group);
 
   for (const place of WORLD_PLACES) {
     const { group, anchorY } = buildPlace(place.id, place.side);
@@ -213,8 +264,19 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const figure = buildAvatarFigure(avatar, star);
   figure.root.position.set(spawn.x, 0, spawn.z);
   figure.root.rotation.y = Math.PI;
-  scene.add(figure.root);
-  anchors.push({ key: "player", object: figure.headTop });
+  if (!options.hidePlayer) {
+    // 내 캐릭터를 직접 눌러도 캐릭터 창이 열립니다.
+    figure.root.userData.hit = { kind: "player" } satisfies WorldHitData;
+    scene.add(figure.root);
+    pickables.push(figure.root);
+    anchors.push({ key: "player", object: figure.headTop });
+
+    /* 말풍선이 머리 위 이름표보다 살짝 위에 떠오르도록 별도 기준점 */
+    const sayAnchor = new THREE.Object3D();
+    sayAnchor.position.set(0, 2.5, 0);
+    figure.root.add(sayAnchor);
+    anchors.push({ key: "chat", object: sayAnchor });
+  }
 
   const player = {
     x: spawn.x,
@@ -230,6 +292,29 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     /** 건물에 들어갔다 나와도 그 자리에 설 때의 잔여 표시 */
     walkHold: 0,
   };
+
+  /* ---------------- 걷기 속도·걸음 · 충돌 ---------------- */
+  let walkSpeed = options.speed && options.speed > 0 ? options.speed : walkSpeedOf(DEFAULT_WALK_STEP);
+  let stride = strideForSpeed(walkSpeed);
+  let swingAmp = legSwingForSpeed(walkSpeed);
+
+  /** 건물·아치문 기둥 + 큰 나무만 피해 갑니다 (잔디·건물 사이·골목은 그대로 걸을 수 있습니다) */
+  const treeBlockers: CircleBlocker[] = TREE_SPOTS.filter(
+    ([x, z]) =>
+      x > WORLD_BOUNDS.minX - 1 &&
+      x < WORLD_BOUNDS.maxX + 1 &&
+      z > WORLD_BOUNDS.minZ - 1 &&
+      z < WORLD_BOUNDS.maxZ + 1,
+  ).map(([x, z], index) => ({ id: `tree-${index}`, x, z, radius: 0.42 }));
+
+  const blockers: Blockers = { rects: [...PLACE_BLOCKERS], circles: treeBlockers };
+
+  /** 문 앞에 서 있을 때 안내를 띄워 줄 건물 */
+  const doorTargets = WORLD_PLACES.filter((place) => place.blocker).map((place) => ({
+    id: place.id,
+    x: doorPointFor(place).x,
+    z: doorPointFor(place).z,
+  }));
 
   /* ---------------- 같이 걷는 아이들 ---------------- */
   const walkers = [
@@ -303,6 +388,11 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   /* ---------------- 움직임 ---------------- */
   let elapsed = 0;
 
+  /** 지금 하고 있는 감정표현 */
+  let emote: { def: EmoteDef; start: number } | null = null;
+  /** 걷기 자세 — 이모트가 끝나면 이 값으로 돌아옵니다 */
+  const walkPose = { legLX: 0, legRX: 0, armLX: 0, armRX: 0 };
+
   /** 각도를 짧게 돌려 줍니다(휙 돌지 않고 스르르) */
   function turnToward(current: number, target: number, k: number): number {
     let diff = target - current;
@@ -325,12 +415,12 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       } else {
         // 목표에 거의 닿으면 살짝 줄여 부드럽게 섭니다.
         const ease = Math.min(1, distance / 0.9);
-        wantX = (dx / distance) * PLAYER_SPEED * ease;
-        wantZ = (dz / distance) * PLAYER_SPEED * ease;
+        wantX = (dx / distance) * walkSpeed * ease;
+        wantZ = (dz / distance) * walkSpeed * ease;
       }
     } else if (player.intent.lengthSq() > 0.004) {
-      wantX = player.intent.x * PLAYER_SPEED;
-      wantZ = player.intent.y * PLAYER_SPEED;
+      wantX = player.intent.x * walkSpeed;
+      wantZ = player.intent.y * walkSpeed;
     }
 
     /* 2) 속도는 천천히 붙었다 빠집니다 — 급가속 없이 일정한 산책 */
@@ -343,10 +433,18 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     const speed = Math.hypot(player.vx, player.vz);
     let moved = 0;
     if (speed > 0.001) {
-      const next = clampWalk(player.x + player.vx * dt, player.z + player.vz * dt);
+      const want = clampWalk(player.x + player.vx * dt, player.z + player.vz * dt);
+      // 건물·나무에 부딪히면 벽을 따라 미끄러집니다 (오픈월드 충돌)
+      const next = slideStep(player.x, player.z, want.x, want.z, blockers);
       moved = Math.hypot(next.x - player.x, next.z - player.z);
       player.x = next.x;
       player.z = next.z;
+      if (next.blocked) {
+        player.vx *= 0.55;
+        player.vz *= 0.55;
+        // 벽에 막혀 못 가는 목표는 잊어버려 제자리에서 떨지 않게
+        if (player.target && moved < 0.002) player.target = null;
+      }
       if (moved > 0.0004) {
         player.heading = turnToward(
           player.heading,
@@ -357,15 +455,20 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     }
 
     /* 3) 다리는 **걸은 거리**에 맞춰 흔듭니다 — 빠를 때만 빨라지고, 서면 멈춤 */
-    const targetSwing = reducedMotion ? 0 : Math.min(1, speed / PLAYER_SPEED + 0.08);
+    const targetSwing = reducedMotion ? 0 : Math.min(1, speed / walkSpeed + 0.08);
     player.swing += (targetSwing - player.swing) * Math.min(1, dt * 7);
-    player.phase += moved * (Math.PI / STRIDE);
+    player.phase += moved * (Math.PI / stride);
 
-    const swing = Math.sin(player.phase) * 0.42 * player.swing;
+    const swing = Math.sin(player.phase) * swingAmp * player.swing;
     figure.legs[0].rotation.x = swing;
     figure.legs[1].rotation.x = -swing;
     figure.arms[0].rotation.x = -swing * 0.62;
     figure.arms[1].rotation.x = swing * 0.62;
+    // 감정표현(이모트)이 끝날 때 이 자세로 돌아오도록 기록
+    walkPose.legLX = swing;
+    walkPose.legRX = -swing;
+    walkPose.armLX = -swing * 0.62;
+    walkPose.armRX = swing * 0.62;
     figure.body.position.y =
       Math.abs(Math.sin(player.phase)) * 0.028 * player.swing +
       (player.swing < 0.2 ? Math.sin(elapsed * 1.3) * 0.008 : 0);
@@ -382,13 +485,44 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const lookTarget = new THREE.Vector3();
   function updateCamera(dt: number): void {
     const k = 1 - Math.exp(-3.4 * dt);
-    const desiredX = player.x * 0.42;
+    // 오픈월드에서는 길 밖으로도 걷기 때문에, 카메라가 좌우로도 더 따라갑니다.
+    const desiredX = player.x * 0.78;
     const desiredZ = player.z + rig.back;
     camera.position.x += (desiredX - camera.position.x) * k;
     camera.position.z += (desiredZ - camera.position.z) * k;
     camera.position.y = rig.height + Math.sin(player.phase) * 0.015 * player.swing;
-    lookTarget.set(player.x * 0.24, 1.5, player.z - rig.lead);
+    lookTarget.set(player.x * 0.72, 1.5, player.z - rig.lead);
     camera.lookAt(lookTarget);
+  }
+
+  /* ---------------- 감정표현(이모트) ---------------- */
+  function applyEmote(): void {
+    if (!emote) return;
+    const phase = (elapsed - emote.start) / emote.def.duration;
+    if (phase >= 1) {
+      emote = null;
+      figure.body.rotation.x = 0;
+      figure.body.rotation.z = 0;
+      figure.arms[0].rotation.z = 0;
+      figure.arms[1].rotation.z = 0;
+      figure.root.position.y = 0;
+      figure.root.rotation.y = player.heading;
+      return;
+    }
+    // 시작·끝에 살짝 블렌딩해 툭 튀지 않게
+    const weight = Math.min(1, Math.min(phase / 0.12, (1 - phase) / 0.18));
+    const pose: EmotePose = emote.def.pose(phase);
+    const mix = THREE.MathUtils.lerp;
+    figure.arms[0].rotation.x = mix(walkPose.armLX, pose.armLX, weight);
+    figure.arms[1].rotation.x = mix(walkPose.armRX, pose.armRX, weight);
+    figure.arms[0].rotation.z = pose.armLZ * weight;
+    figure.arms[1].rotation.z = pose.armRZ * weight;
+    figure.legs[0].rotation.x = mix(walkPose.legLX, pose.legLX, weight);
+    figure.legs[1].rotation.x = mix(walkPose.legRX, pose.legRX, weight);
+    figure.body.rotation.x = pose.bodyPitch * weight;
+    figure.body.rotation.z = pose.bodyRoll * weight;
+    figure.root.position.y = pose.hop * weight;
+    figure.root.rotation.y = player.heading + pose.spin * weight;
   }
 
   function updateWalkers(): void {
@@ -437,6 +571,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     tuneQuality(step);
 
     updatePlayer(step);
+    applyEmote();
     updateCamera(step);
     updateWalkers();
     updateCars();
@@ -533,6 +668,41 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     bounce.set(id, elapsed);
   }
 
+  /* ---------------- 걷기 속도 · 문 앞 · 감정표현 · 현판 ---------------- */
+  function setSpeed(next: number): void {
+    if (!Number.isFinite(next) || next <= 0) return;
+    walkSpeed = THREE.MathUtils.clamp(next, 0.8, 4.5);
+    stride = strideForSpeed(walkSpeed);
+    swingAmp = legSwingForSpeed(walkSpeed);
+  }
+
+  function doorNear(): string | null {
+    let best: string | null = null;
+    let bestDistance = DOOR_NEAR_RADIUS;
+    for (const target of doorTargets) {
+      const distance = Math.hypot(player.x - target.x, player.z - target.z);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = target.id;
+      }
+    }
+    return best;
+  }
+
+  function playEmote(id: string): boolean {
+    const def = emoteById(id);
+    if (!def) return false;
+    emote = { def, start: elapsed };
+    // 제자리에서 추는 동작 — 걷던 목표는 놓아둡니다
+    player.target = null;
+    player.intent.set(0, 0);
+    return true;
+  }
+
+  function setGateTitle(title: string, subtitle = ""): void {
+    paintSign(gate.plaque, title, subtitle);
+  }
+
   function resize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;
     viewWidth = width;
@@ -579,6 +749,11 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     walkTo,
     playerPosition: () => ({ x: player.x, z: player.z }),
     playerPose: () => ({ x: player.x, z: player.z, heading: player.heading }),
+    setSpeed,
+    speed: () => walkSpeed,
+    doorNear,
+    playEmote,
+    setGateTitle,
     syncLabels,
     dispose,
   };

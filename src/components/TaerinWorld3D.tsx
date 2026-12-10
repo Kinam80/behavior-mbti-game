@@ -1,19 +1,57 @@
 /**
  * 🌳 태린이 지도 — 3D 마을 화면(첫 화면 겸 지도).
  *
- * - 화면 전체가 3D 마을입니다. 길을 누르면 그 자리로 걸어가고, 위아래로 끌면 앞뒤로 걸어갑니다.
- * - 건물·안내판·동물을 누르면 각자 할 일(테스트 시작 / 페이지 이동 / 소리)을 합니다.
+ * - 화면 전체가 3D 마을입니다. 길·잔디·건물 사이를 자유롭게 걸어 다니고(오픈월드),
+ *   길을 누르면 그 자리로, 위아래로 끌면 앞뒤로 걸어갑니다.
+ * - 건물·안내판·동물·입구 현판을 누르면 각자 할 일을 합니다.
+ * - 건물 문 앞에 다가가면 이름과 "들어가기" 안내가 떠서, 걸어가서 들어갈 수 있습니다.
  * - 위·아래 UI 는 반투명 유리(글래스모피즘)로 띄웁니다.
  * - 3D 를 못 쓰는 기기(또는 WebGL 실패)에서는 부모가 2D 화면을 대신 보여 줍니다.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TaerinLeagueBoard } from "./TaerinLeague";
+import { TaerinAvatarArt } from "./TaerinAvatarArt";
 import { TaerinMapBoard } from "./TaerinWorldMap";
 import { COSTUME_LINES, type MulboraCostume } from "./TaerinTown";
 import { useTaerinTown } from "../lib/useTaerinTown";
-import { useTaerinBoards } from "../lib/taerinBoards";
-import { loadStoredAvatar, recallAvatarName } from "../lib/taerinAvatar";
+import { useTaerinBoards, badgeText, CROWN_EMOJI, type LeagueBadge } from "../lib/taerinBoards";
+import {
+  AVATAR_OPTIONS,
+  describeAvatarParts,
+  hasStoredAvatarIdentity,
+  isAdminUnlocked,
+  loadStoredAvatar,
+  recallAvatarName,
+} from "../lib/taerinAvatar";
+import {
+  CHAT_BUBBLE_MS,
+  CHAT_HISTORY_LIMIT,
+  appendChatLine,
+  cleanChatText,
+  makeChatLine,
+  type ChatLine,
+} from "../lib/taerinChat";
+import { EMOTES, EMOTE_HELP, parseEmoteCommand, type EmoteDef } from "../lib/taerinEmotes";
+import {
+  DEFAULT_GATE_SIGN,
+  canEditGate,
+  readGateSign,
+  saveGateSign,
+  GATE_SUBTITLE_MAX,
+  GATE_TITLE_MAX,
+  type GateSign,
+} from "../lib/taerinGateSign";
+import { shareWorld } from "../lib/taerinShare";
+import {
+  WALK_SPEED_STEPS,
+  nextWalkStep,
+  readWalkStep,
+  saveWalkStep,
+  walkSpeedOf,
+  walkSpeedOption,
+  type WalkSpeedStep,
+} from "../lib/taerinWalkSpeed";
 import { playTownSound } from "../lib/taerinTownAudio";
 import { createTaerinWorld, type TaerinWorld, type WorldBeat } from "../lib/taerinWorld";
 import {
@@ -94,6 +132,7 @@ export function TaerinWorld3D({
   const labelRefs = useRef(new Map<string, HTMLElement>());
   const sizeRef = useRef({ width: 0, height: 0 });
   const navigatingRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const town = useTaerinTown();
   const townRef = useRef(town);
@@ -105,14 +144,39 @@ export function TaerinWorld3D({
   const [leagueOpen, setLeagueOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [mapPick, setMapPick] = useState<WorldPlace | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [hintVisible, setHintVisible] = useState(true);
+
+  /* 걷기 속도 1·2·3단계 — 고른 단계는 기기에 남겨 다시 와도 그대로 */
+  const [walkStep, setWalkStep] = useState<WalkSpeedStep>(() => readWalkStep());
+  const walkOption = walkSpeedOption(walkStep);
+
+  /* 한마디(채팅) — 지금은 내 말풍선 하나, 나중에 함께 쓰는 채팅으로 늘릴 수 있게 */
+  const [chatOpen, setChatOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [chatLines, setChatLines] = useState<ChatLine[]>([]);
+  const [say, setSay] = useState<ChatLine | null>(null);
+
+  /* 문 앞 안내 */
+  const nearRef = useRef<string | null>(null);
+  const [nearDoor, setNearDoor] = useState<WorldPlace | null>(null);
+
+  /* 입구 현판 — 주인은 글자를 고칠 수 있습니다 */
+  const adminUnlocked = useMemo(() => isAdminUnlocked(), []);
+  const [gateSign, setGateSign] = useState<GateSign>(() => readGateSign());
+  const [gateEditOpen, setGateEditOpen] = useState(false);
+  const [gateTitleDraft, setGateTitleDraft] = useState(() => readGateSign().title);
+  const [gateSubtitleDraft, setGateSubtitleDraft] = useState(() => readGateSign().subtitle);
 
   const miniDotRef = useRef<HTMLDivElement | null>(null);
   const bigDotRef = useRef<HTMLDivElement | null>(null);
 
   const name = useMemo(() => recallAvatarName().trim(), []);
   const avatar = useMemo(() => loadStoredAvatar(), []);
+  /** 아직 아바타를 만들지 않은 신규 방문자 — 길만 둘러보고, 게임은 모두 그대로 쓸 수 있습니다. */
+  const hasAvatar = useMemo(() => hasStoredAvatarIdentity(), []);
+  const [guestPromptOpen, setGuestPromptOpen] = useState(false);
   const starNickname = boards.study.plates.star.nickname;
   const iAmStar = Boolean(starNickname && name && name === starNickname);
 
@@ -132,6 +196,16 @@ export function TaerinWorld3D({
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
 
+  const sayTimer = useRef<number | null>(null);
+  const showSay = useCallback((text: string) => {
+    const line = makeChatLine(text, recallAvatarName().trim() || "나");
+    if (!line.text) return;
+    setChatLines((previous) => appendChatLine(previous, line, CHAT_HISTORY_LIMIT));
+    setSay(line);
+    if (sayTimer.current !== null) window.clearTimeout(sayTimer.current);
+    sayTimer.current = window.setTimeout(() => setSay(null), CHAT_BUBBLE_MS);
+  }, []);
+
   const hideHint = useCallback(() => setHintVisible(false), []);
 
   /* ---------------- 건물·안내판 누르기 ---------------- */
@@ -149,7 +223,7 @@ export function TaerinWorld3D({
         return;
       }
 
-      // 돌아왔을 때 그 건물 앞에 서 있도록 자리를 기억합니다.
+      // 돌아왔을 때 그 건물 문 앞에 서 있도록 자리를 기억합니다.
       navigatingRef.current = true;
       const step = doorStepFor(place);
       savePosition({ x: step.x, z: step.z });
@@ -184,6 +258,10 @@ export function TaerinWorld3D({
         mulboraLook: look,
         reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false,
         startAt: readSavedPosition(),
+        speed: walkSpeedOf(readWalkStep()),
+        gateTitle: gateSign.title,
+        gateSubtitle: gateSign.subtitle,
+        hidePlayer: !hasAvatar,
         onContextLost: () => handlers.current.onFail(),
       });
     } catch {
@@ -242,6 +320,13 @@ export function TaerinWorld3D({
         dot.style.top = `${spot.top}%`;
         dot.style.setProperty("--heading", `${(pose.heading * 180) / Math.PI}deg`);
       }
+
+      // 문 앞에 다가가면 "들어가기" 안내 (바뀔 때만 다시 그립니다)
+      const doorId = world.doorNear();
+      if (doorId !== nearRef.current) {
+        nearRef.current = doorId;
+        setNearDoor(doorId ? placeById(doorId) ?? null : null);
+      }
     };
     raf = window.requestAnimationFrame(loop);
 
@@ -260,6 +345,7 @@ export function TaerinWorld3D({
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     return () => {
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+      if (sayTimer.current !== null) window.clearTimeout(sayTimer.current);
     };
   }, []);
 
@@ -268,26 +354,120 @@ export function TaerinWorld3D({
     return () => window.clearTimeout(timer);
   }, []);
 
+  /* 걷기 속도 버튼 — 3D 에 바로 알리고 기기에 남깁니다 */
   useEffect(() => {
-    if (!sheetOpen && !leagueOpen && !mapOpen) return;
+    worldRef.current?.setSpeed(walkSpeedOf(walkStep));
+    saveWalkStep(walkStep);
+  }, [walkStep]);
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
+    return () => window.clearTimeout(timer);
+  }, [chatOpen]);
+
+  const closeAll = useCallback(() => {
+    setSheetOpen(false);
+    setLeagueOpen(false);
+    setMapOpen(false);
+    setMapPick(null);
+    setProfileOpen(false);
+    setGateEditOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (!sheetOpen && !leagueOpen && !mapOpen && !profileOpen && !gateEditOpen && !chatOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSheetOpen(false);
-        setLeagueOpen(false);
-        setMapOpen(false);
-        setMapPick(null);
-      }
+      if (event.key !== "Escape") return;
+      if (chatOpen) setChatOpen(false);
+      else closeAll();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sheetOpen, leagueOpen, mapOpen]);
+  }, [sheetOpen, leagueOpen, mapOpen, profileOpen, gateEditOpen, chatOpen, closeAll]);
 
   /* ---------------- 지도에서 걷거나 들어가기 ---------------- */
-  const walkToPlace = useCallback((place: WorldPlace) => {
-    const step = doorStepFor(place);
-    worldRef.current?.walkTo(step.x, step.z);
-    showToast(`${place.emoji} ${place.name} 쪽으로 걸어가요`);
+  const walkToPlace = useCallback(
+    (place: WorldPlace) => {
+      const step = doorStepFor(place);
+      worldRef.current?.walkTo(step.x, step.z);
+      showToast(`${place.emoji} ${place.name} 쪽으로 걸어가요`);
+      playTownSound("sparkle");
+    },
+    [showToast],
+  );
+
+  const goMakeAvatar = useCallback(() => {
+    navigatingRef.current = true;
+    window.location.hash = "#/taerin-avatar";
+  }, []);
+
+  /** 아바타가 없을 때는 먼저 만들도록 안내합니다. */
+  const needAvatar = useCallback(() => {
     playTownSound("sparkle");
+    setGuestPromptOpen(true);
+  }, []);
+  const runEmote = useCallback(
+    (def: EmoteDef) => {
+      const played = worldRef.current?.playEmote(def.id) ?? false;
+      if (!played) return;
+      playTownSound("sparkle");
+      hideHint();
+      setChatOpen(false);
+      if (def.say) showSay(def.say);
+    },
+    [hideHint, showSay],
+  );
+
+  const sendChat = useCallback(() => {
+    const text = cleanChatText(draft);
+    if (!text) {
+      setChatOpen(false);
+      return;
+    }
+    const emote = parseEmoteCommand(text);
+    if (emote) {
+      setDraft("");
+      runEmote(emote);
+      return;
+    }
+    if (text.startsWith("/")) {
+      showToast(`그 동작은 아직 없어요 · ${EMOTE_HELP}`);
+      return;
+    }
+    setDraft("");
+    setChatOpen(false);
+    playTownSound("sparkle");
+    showSay(text);
+  }, [draft, runEmote, showSay, showToast]);
+
+  /* ---------------- 현판 (주인만 고치기) ---------------- */
+  const openGate = useCallback(() => {
+    if (!canEditGate(adminUnlocked)) {
+      playTownSound("sparkle");
+      showToast(`🪧 ${gateSign.title} — 현판은 주인만 고칠 수 있어요`);
+      return;
+    }
+    setGateTitleDraft(gateSign.title);
+    setGateSubtitleDraft(gateSign.subtitle);
+    setGateEditOpen(true);
+  }, [adminUnlocked, gateSign, showToast]);
+
+  const saveGate = useCallback(() => {
+    const next = saveGateSign(gateTitleDraft, gateSubtitleDraft);
+    setGateSign(next);
+    worldRef.current?.setGateTitle(next.title, next.subtitle);
+    setGateEditOpen(false);
+    playTownSound("sparkle");
+    showToast("🪧 현판 글자를 바꿨어요");
+  }, [gateSubtitleDraft, gateTitleDraft, showToast]);
+
+  /* ---------------- 친구에게 공유 ---------------- */
+  const share = useCallback(async () => {
+    const result = await shareWorld();
+    if (result === "copied") showToast("🔗 주소를 복사했어요 — 친구에게 붙여넣어 보내요");
+    else if (result === "failed") showToast("공유를 열지 못했어요 · 주소: mbti.hancum.com");
+    else if (result === "shared") showToast("🔗 친구에게 보냈어요!");
   }, [showToast]);
 
   /* ---------------- 캔버스 조작 ---------------- */
@@ -304,6 +484,14 @@ export function TaerinWorld3D({
       const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
 
       const hit = world.hitTest(ndcX, ndcY);
+      if (hit?.kind === "player") {
+        setProfileOpen(true);
+        return;
+      }
+      if (hit?.kind === "gate") {
+        openGate();
+        return;
+      }
       if (hit?.kind === "critter") {
         const controller = townRef.current;
         controller.tap(hit.id, hit.id, hit.id === "mulbora" && look !== "none" ? COSTUME_LINES[look] : undefined);
@@ -316,7 +504,7 @@ export function TaerinWorld3D({
       }
       world.walkToPointer(ndcX, ndcY);
     },
-    [goToPlace, look],
+    [goToPlace, look, openGate],
   );
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -371,13 +559,24 @@ export function TaerinWorld3D({
       .filter((place): place is WorldPlace => Boolean(place)),
   }));
 
+  /* 캐릭터 창에 보여 줄 것들 */
+  const partBadges = describeAvatarParts(avatar.parts);
+  const leagueBadge: LeagueBadge | undefined = name ? boards.league.badges[name] : undefined;
+  const myCrowns = leagueBadge ? badgeText(leagueBadge) : "";
+  const studyTitles = [
+    starNickname && name && starNickname === name ? "⭐ 독서실의 우주 대스타" : "",
+    boards.study.plates.first.nickname && name && boards.study.plates.first.nickname === name
+      ? "📚 독서실의 1인자"
+      : "",
+  ].filter(Boolean);
+
   return (
     <div className={`taerin-world${ready ? " is-ready" : ""}`} ref={wrapRef}>
       <canvas
         ref={canvasRef}
         className="taerin-world-canvas"
         role="img"
-        aria-label="태린이 3D 마을 — 길을 눌러 걷고, 건물을 눌러 들어가요"
+        aria-label="태린이 3D 마을 — 길과 잔디를 걸어 다니고, 건물 문 앞에서 들어가요"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -424,10 +623,27 @@ export function TaerinWorld3D({
           );
         })}
 
-        <div className="taerin-world-tag" ref={registerLabel("player")}>
-          <span className="taerin-world-tag-me">나</span>
-          <b>{name || "내 캐릭터"}</b>
-        </div>
+        {/* 내가 한 마디 — 머리 위로 둥실 떠올랐다가 사라집니다 */}
+        {say ? (
+          <div className="taerin-world-say" ref={registerLabel("chat")} aria-live="polite">
+            <span key={say.id} className="taerin-world-say-bubble">
+              {say.text}
+            </span>
+          </div>
+        ) : null}
+
+        {hasAvatar ? (
+          <button
+            type="button"
+            className="taerin-world-tag"
+            ref={registerLabel("player")}
+            onClick={() => setProfileOpen(true)}
+            aria-label={`${name || "내 캐릭터"} 캐릭터 창 열기`}
+          >
+            <span className="taerin-world-tag-me">나</span>
+            <b>{name || "내 캐릭터"}</b>
+          </button>
+        ) : null}
       </div>
 
       {/* 위쪽 유리 바 */}
@@ -449,6 +665,15 @@ export function TaerinWorld3D({
             aria-label={town.muted ? "소리 켜기" : "소리 끄기"}
           >
             {town.muted ? "🔇" : "🔊"}
+          </button>
+          <button
+            type="button"
+            className="taerin-glass-btn is-icon"
+            onClick={() => void share()}
+            aria-label="친구에게 공유하기"
+            title="친구에게 공유하기"
+          >
+            🔗
           </button>
         </div>
         <div className="taerin-world-bar">
@@ -475,9 +700,133 @@ export function TaerinWorld3D({
         </div>
       </div>
 
-      <p className={`taerin-world-hint${hintVisible ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
-        손가락을 살짝 밀고 있으면 천천히 걸어요 · 길을 눌러도 걸어가요
+      {/* 걷기 속도 — 누를 때마다 1 → 2 → 3단계 */}
+      <button
+        type="button"
+        className={`taerin-world-speed is-step-${walkStep}`}
+        onClick={() => {
+          const next = nextWalkStep(walkStep);
+          setWalkStep(next);
+          const option = walkSpeedOption(next);
+          hideHint();
+          showToast(`🚶 걷기 속도 ${option.label} · ${option.name}`);
+        }}
+        aria-label={`걷기 속도 ${walkOption.label}(${walkOption.name}) — 누르면 ${walkSpeedOption(nextWalkStep(walkStep)).label}로 바뀝니다`}
+        title={`걷기 속도 ${walkOption.label} · ${walkOption.name}`}
+      >
+        <span aria-hidden="true">🚶</span>
+        <b>{walkOption.label}</b>
+        <span className="taerin-world-speed-dots" aria-hidden="true">
+          {WALK_SPEED_STEPS.map((dot) => (
+            <i key={dot.step} className={dot.step <= walkStep ? "is-on" : ""} />
+          ))}
+        </span>
+      </button>
+
+      <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
+        손가락을 밀어 걸어 다녀요 · 건물 문 앞에 가면 들어갈 수 있어요
       </p>
+
+      {/* 아직 아바타가 없는 신규 방문자 — 길은 그대로 구경하고, 만들면 내 캐릭터가 섭니다 */}
+      {!hasAvatar && !nearDoor && !chatOpen ? (
+        <div className="taerin-world-guest" role="region" aria-label="아바타 만들기 안내">
+          <p>
+            ✨ 아바타를 만들면 이 길에 <b>내 캐릭터</b>가 서서 걸어요
+          </p>
+          <button type="button" onClick={goMakeAvatar}>
+            내 아바타 만들기 / 불러오기
+          </button>
+        </div>
+      ) : null}
+
+      {/* 문 앞 안내 — 직접 걸어가서 들어가기 */}
+      {nearDoor && !chatOpen ? (
+        <button
+          type="button"
+          className="taerin-world-door"
+          onClick={() => goToPlace(nearDoor)}
+          aria-label={`${nearDoor.name} 들어가기`}
+        >
+          <span className="taerin-world-door-emoji" aria-hidden="true">
+            {nearDoor.emoji}
+          </span>
+          <span className="taerin-world-door-text">
+            <b>{nearDoor.name}</b>
+            <em>{nearDoor.desc}</em>
+          </span>
+          <span className="taerin-world-door-go" aria-hidden="true">
+            들어가기 →
+          </span>
+        </button>
+      ) : null}
+
+      {/* 한마디 — 작은 💬 버튼만 두고, 누르면 입력창이 열립니다 */}
+      <button
+        type="button"
+        className={`taerin-world-chat-btn${chatOpen ? " is-open" : ""}`}
+        onClick={() => {
+          if (!hasAvatar) {
+            needAvatar();
+            return;
+          }
+          setChatOpen((open) => !open);
+          hideHint();
+        }}
+        aria-label={chatOpen ? "한마디 닫기" : "한마디 보내기"}
+        aria-expanded={chatOpen}
+        aria-haspopup="dialog"
+      >
+        <span aria-hidden="true">💬</span>
+      </button>
+
+      {chatOpen ? (
+        <div className="taerin-world-chat" role="dialog" aria-label="한마디 보내기">
+          {chatLines.length ? (
+            <ul className="taerin-world-chat-log" aria-label="최근 한마디">
+              {chatLines.slice(-3).map((line) => (
+                <li key={line.id}>
+                  <b>{line.author}</b> {line.text}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="taerin-world-chat-chips">
+            {EMOTES.map((emote) => (
+              <button
+                key={emote.id}
+                type="button"
+                onClick={() => runEmote(emote)}
+                aria-label={`${emote.label} 동작 (/${emote.label})`}
+              >
+                <span aria-hidden="true">{emote.emoji}</span> {emote.short}
+              </button>
+            ))}
+          </div>
+          <form
+            className="taerin-world-chat-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              sendChat();
+            }}
+          >
+            <input
+              ref={inputRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="한마디… (동작은 /인사 /춤)"
+              aria-label="한마디 입력"
+              maxLength={60}
+              enterKeyHint="send"
+            />
+            <button type="submit" aria-label="보내기">
+              보내기
+            </button>
+          </form>
+          <p className="taerin-world-chat-help">
+            슬래시로 동작을 불러요 · {EMOTE_HELP}
+          </p>
+        </div>
+      ) : null}
 
       {/* 오른쪽 위 미니맵 — 누르면 전체 지도가 열립니다 */}
       <button
@@ -672,6 +1021,183 @@ export function TaerinWorld3D({
                 ⇢ 건물을 누르면 여기에 "걸어가기 · 들어가기" 버튼이 나타나요.
               </p>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* 아바타가 없을 때 — 먼저 만들도록 안내 */}
+      {guestPromptOpen ? (
+        <div
+          className="taerin-world-sheet-wrap"
+          role="dialog"
+          aria-modal="true"
+          aria-label="아바타를 먼저 만들어요"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setGuestPromptOpen(false);
+          }}
+        >
+          <div className="taerin-world-sheet taerin-guest-prompt">
+            <header className="taerin-world-sheet-head">
+              <h2>✨ 먼저 내 아바타를 만들어요</h2>
+              <button type="button" onClick={() => setGuestPromptOpen(false)} aria-label="닫기">
+                ✕
+              </button>
+            </header>
+            <p className="taerin-world-sheet-lede">
+              닉네임과 나만의 비밀번호(<b>접속 키</b>)로 만들면, 이 길에 내 캐릭터가 서서 걷고
+              이야기할 수 있어요. 다른 기기에서도 같은 이름 + 접속 키로 불러옵니다.
+            </p>
+            <ul className="taerin-guest-steps">
+              <li>🧑‍🎨 캐릭터 꾸미기</li>
+              <li>🔑 닉네임 + 접속 키</li>
+              <li>🚶 마을 길에서 걷고 인사하기</li>
+            </ul>
+            <div className="taerin-gate-actions">
+              <button type="button" className="btn btn--ghost" onClick={() => setGuestPromptOpen(false)}>
+                둘러볼게요
+              </button>
+              <button type="button" className="btn btn--primary" onClick={goMakeAvatar}>
+                ✨ 아바타 만들기 / 불러오기
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 캐릭터 창 — 내가 어떻게 꾸몄는지 한눈에 */}
+      {profileOpen ? (
+        <div
+          className="taerin-world-sheet-wrap"
+          role="dialog"
+          aria-modal="true"
+          aria-label="내 캐릭터"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setProfileOpen(false);
+          }}
+        >
+          <div className="taerin-world-sheet taerin-profile">
+            <header className="taerin-world-sheet-head">
+              <h2>🧑‍🎨 내 캐릭터</h2>
+              <button type="button" onClick={() => setProfileOpen(false)} aria-label="캐릭터 창 닫기">
+                ✕
+              </button>
+            </header>
+
+            <div className="taerin-profile-hero">
+              <div className="taerin-profile-art-wrap">
+                <TaerinAvatarArt parts={avatar.parts} className="taerin-profile-art" label="내 아바타" />
+              </div>
+              <div className="taerin-profile-info">
+                <p className="taerin-profile-name">
+                  {name || "내 캐릭터"}
+                  <span className={`taerin-profile-gender is-${avatar.parts.gender}`}>
+                    {avatar.parts.gender === "boy" ? "👦 남자" : "👧 여자"}
+                  </span>
+                </p>
+                <p className="taerin-profile-meta">
+                  {AVATAR_OPTIONS.outfit.find((option) => option.id === avatar.parts.outfit)?.label ?? "옷"} ·{" "}
+                  {AVATAR_OPTIONS.hair.find((option) => option.id === avatar.parts.hair)?.label ?? "머리"}
+                </p>
+                <div className="taerin-profile-tags">
+                  <span className="taerin-profile-tag is-score">
+                    ⭐ {town.score}점
+                  </span>
+                  {myCrowns ? (
+                    <span className="taerin-profile-tag is-crown">
+                      {leagueBadge?.crown ? CROWN_EMOJI[leagueBadge.crown] : "👑"} {myCrowns}
+                    </span>
+                  ) : null}
+                  {studyTitles.map((title) => (
+                    <span key={title} className="taerin-profile-tag">
+                      {title}
+                    </span>
+                  ))}
+                  {iAmStar ? <span className="taerin-profile-tag is-star">⭐ 별빛</span> : null}
+                </div>
+              </div>
+            </div>
+
+            <section className="taerin-profile-parts" aria-label="지금 착용한 파츠">
+              {partBadges.map((part) => (
+                <div key={part.slot} className="taerin-profile-part">
+                  <span className="taerin-profile-part-title">{part.title}</span>
+                  <span className="taerin-profile-part-value">
+                    {part.color ? (
+                      <i className="taerin-profile-swatch" style={{ background: part.color }} aria-hidden="true" />
+                    ) : null}
+                    {part.label}
+                  </span>
+                </div>
+              ))}
+            </section>
+
+            <div className="taerin-profile-actions">
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  navigatingRef.current = true;
+                  window.location.hash = "#/taerin-avatar";
+                }}
+              >
+                👗 옷 갈아입기 / 꾸미기
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 입구 현판 고치기 — 주인만 */}
+      {gateEditOpen ? (
+        <div
+          className="taerin-world-sheet-wrap"
+          role="dialog"
+          aria-modal="true"
+          aria-label="입구 현판 글자 고치기"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setGateEditOpen(false);
+          }}
+        >
+          <div className="taerin-world-sheet taerin-gate-edit">
+            <header className="taerin-world-sheet-head">
+              <h2>🪧 입구 현판</h2>
+              <button type="button" onClick={() => setGateEditOpen(false)} aria-label="현판 편집 닫기">
+                ✕
+              </button>
+            </header>
+            <p className="taerin-world-sheet-lede">
+              마을 길 입구에 걸린 현판이에요. 주인만 글자를 바꿀 수 있어요.
+            </p>
+            <label className="taerin-gate-field">
+              <span>현판 제목</span>
+              <input
+                value={gateTitleDraft}
+                onChange={(event) => setGateTitleDraft(event.target.value)}
+                maxLength={GATE_TITLE_MAX}
+                placeholder={DEFAULT_GATE_SIGN.title}
+              />
+            </label>
+            <label className="taerin-gate-field">
+              <span>작은 한 줄</span>
+              <input
+                value={gateSubtitleDraft}
+                onChange={(event) => setGateSubtitleDraft(event.target.value)}
+                maxLength={GATE_SUBTITLE_MAX}
+                placeholder={DEFAULT_GATE_SIGN.subtitle}
+              />
+            </label>
+            <div className="taerin-gate-preview" aria-hidden="true">
+              <b>{cleanChatText(gateTitleDraft) || DEFAULT_GATE_SIGN.title}</b>
+              <em>{gateSubtitleDraft}</em>
+            </div>
+            <div className="taerin-gate-actions">
+              <button type="button" className="btn btn--ghost" onClick={() => setGateEditOpen(false)}>
+                그대로 두기
+              </button>
+              <button type="button" className="btn btn--primary" onClick={saveGate}>
+                저장하기
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

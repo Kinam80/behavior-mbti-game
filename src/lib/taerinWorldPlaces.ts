@@ -13,9 +13,16 @@
  *
  * 좌표 약속
  * - 길은 z 축을 따라 놓입니다. **z 가 작아질수록 지도 위쪽**(새로 자라는 쪽)입니다.
- * - x 는 길의 왼쪽(-)·오른쪽(+). 걷는 범위(WORLD_BOUNDS)는 길과 길가 잔디까지만입니다.
+ * - x 는 길의 왼쪽(-)·오른쪽(+).
  * - 카메라는 캐릭터 뒤(+z 쪽)에서 길을 내려다봅니다.
+ *
+ * 2026-12-10(3차): **오픈월드** — 예전에는 가운데 돌길(±5.55)에서만 걸었지만, 이제는
+ * 울타리 안쪽 마을 전체(가로 ±17.5 · 세로 -48.9~25.5)를 잔디·건물 사이까지 자유롭게
+ * 걸어 다닙니다. 건물 본체(`blocker`)와 큰 나무만 살짝 피해 갑니다.
+ * 건물마다 문 앞 자리(`door`)와, 돌길에서 문 앞으로 이어지는 작은 오솔길을 함께 적어 둡니다.
  */
+
+import type { RectBlocker } from "./taerinWorldCollision";
 
 export type PlaceAction =
   | { kind: "route"; route: string }
@@ -40,6 +47,11 @@ export interface WorldPlace {
   /** 이름표를 띄울 높이(y) */
   labelY: number;
   action: PlaceAction;
+  /**
+   * 건물 본체의 충돌 상자 — 건물 중심에서의 오프셋(ox·oz)과 반폭(hw)·반깊이(hd).
+   * 안내판처럼 부딪히지 않아도 되는 것은 비워 둡니다.
+   */
+  blocker?: { ox: number; oz: number; hw: number; hd: number };
 }
 
 /** 아직 길이 나지 않은 자리를 누르면 하는 말 */
@@ -68,16 +80,45 @@ export const BUILDING_X = 11.5;
 /** 길을 가로지르는 동네 횡단보도 자리 */
 export const CROSSWALK_Z = 12.8;
 
-/** 걸을 수 있는 범위 — 길과 길가 잔디까지 */
+/**
+ * 걸을 수 있는 범위 — 길과 길가 잔디, 건물 사이, 울타리 안쪽 마을 전체.
+ * (2026-12-10: 길 위만 걷던 좁은 범위를 오픈월드로 크게 넓혔습니다.)
+ */
 export const WORLD_BOUNDS = {
-  minX: -WALK_EDGE,
-  maxX: WALK_EDGE,
-  minZ: VILLAGE_FAR_Z - 1.5,
-  maxZ: VILLAGE_NEAR_Z - 0.6,
+  minX: -(BUILDING_X + 6), // -17.5 — 울타리 왼쪽 끝
+  maxX: BUILDING_X + 6,
+  minZ: VILLAGE_FAR_Z - 0.4,
+  // 입구 쪽(카메라 뒤)은 울타리 없이 잔디가 이어집니다.
+  maxZ: VILLAGE_NEAR_Z + 1.5,
+} as const;
+
+/** 마을을 두르는 낮은 나무 울타리 — 왼쪽·오른쪽·위쪽 끝에만 세웁니다. */
+export const WORLD_FENCE = {
+  x: WORLD_BOUNDS.maxX,
+  farZ: WORLD_BOUNDS.minZ,
+  nearZ: WORLD_BOUNDS.maxZ,
+  height: 0.85,
+} as const;
+
+/** 입구 환영 아치문 — 첫 화면에서 캐릭터가 정면으로 마주하고 그 아래를 걸어 지나갑니다. */
+export const ARCH_GATE = {
+  z: 17.4,
+  /** 기둥이 서는 x (길 폭보다 조금 넓게) */
+  span: 4.9,
+  postHeight: 3.5,
+  /** 현판 높이 — 지붕 아래에 매달려 캐릭터 머리 위로 지나갑니다 */
+  signY: 2.88,
+  title: "태린이의 비밀 놀이터",
+  subtitle: "태린이의 3D 마을 길 · 환영합니다",
 } as const;
 
 /** 내 캐릭터가 서서 시작하는 자리 */
 export const START_POSITION = { x: 0, z: 20.4 } as const;
+
+/** 건물 문 앞에 서는 자리 — 건물 앞면에서 이만큼 떨어져 섭니다. */
+export const DOOR_GAP = 0.95;
+/** 문 앞 이만큼 안으로 들어가면 "들어가기" 안내가 뜹니다. */
+export const DOOR_NEAR_RADIUS = 2.5;
 
 /**
  * 지도 위 좌표 → 0~1 (미니맵·전체 지도가 같은 비율을 씁니다)
@@ -123,6 +164,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: 16.6,
     labelY: 3.9,
     action: { kind: "route", route: "#/taerin-avatar" },
+    blocker: { ox: -0.18, oz: -0.13, hw: 1.26, hd: 1.95 },
   },
   {
     id: "color",
@@ -134,6 +176,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: 9.6,
     labelY: 4.6,
     action: { kind: "route", route: "#/taerin-color" },
+    blocker: { ox: 0.3, oz: -0.2, hw: 2.1, hd: 2.6 },
   },
   {
     id: "lounge",
@@ -145,6 +188,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: 4.2,
     labelY: 3.8,
     action: { kind: "route", route: "#/taerin-lounge" },
+    blocker: { ox: -0.1, oz: -0.21, hw: 2.2, hd: 2.25 },
   },
   {
     id: "study",
@@ -156,6 +200,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: -3.2,
     labelY: 4.1,
     action: { kind: "route", route: "#/taerin-study" },
+    blocker: { ox: 0.28, oz: 0.33, hw: 1.5, hd: 2.5 },
   },
   {
     id: "school",
@@ -167,6 +212,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: -8.6,
     labelY: 5.4,
     action: { kind: "route", route: "#/taerin-school" },
+    blocker: { ox: -0.24, oz: 0, hw: 1.65, hd: 2.35 },
   },
   {
     id: "hill",
@@ -178,6 +224,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: -16.4,
     labelY: 4.4,
     action: { kind: "survival" },
+    blocker: { ox: 0, oz: 0, hw: 3.8, hd: 3.9 },
   },
   {
     id: "mz",
@@ -189,6 +236,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: -21.2,
     labelY: 3.8,
     action: { kind: "mode", mode: "mz" },
+    blocker: { ox: -0.69, oz: -0.2, hw: 1.75, hd: 2.6 },
   },
   {
     id: "kids",
@@ -200,6 +248,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: -29.2,
     labelY: 4.0,
     action: { kind: "mode", mode: "kids" },
+    blocker: { ox: 0.96, oz: 0.38, hw: 2.1, hd: 2.7 },
   },
   {
     id: "deep",
@@ -211,6 +260,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: -33.8,
     labelY: 4.6,
     action: { kind: "mode", mode: "deep" },
+    blocker: { ox: -0.1, oz: 0, hw: 1.25, hd: 1.6 },
   },
   {
     id: "light",
@@ -222,6 +272,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: -41.2,
     labelY: 3.9,
     action: { kind: "mode", mode: "lite" },
+    blocker: { ox: 0.04, oz: 0, hw: 1.25, hd: 1.7 },
   },
   {
     id: "works",
@@ -233,6 +284,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     z: -45.4,
     labelY: 3.0,
     action: { kind: "soon" },
+    blocker: { ox: 0, oz: -0.03, hw: 1.9, hd: 1.9 },
   },
 ];
 
@@ -278,7 +330,7 @@ export function placeById(id: string): WorldPlace | undefined {
   return WORLD_PLACES.find((place) => place.id === id);
 }
 
-/** 길 밖으로 나가지 않게 — 탭·드래그로 걷는 목표 지점을 다듬습니다. */
+/** 길 밖으로 나가지 않게 — 탭·드래그·충돌 뒤에 걷는 자리를 다듬습니다. */
 export function clampWalk(x: number, z: number): { x: number; z: number } {
   return {
     x: Math.min(WORLD_BOUNDS.maxX, Math.max(WORLD_BOUNDS.minX, x)),
@@ -286,8 +338,48 @@ export function clampWalk(x: number, z: number): { x: number; z: number } {
   };
 }
 
-/** 그 건물 앞, 길 위에 서는 자리 (건물로 걸어갈 때 씁니다) */
+/** 건물마다의 문 앞 자리 — 지금은 건물 앞면 가운데에서 살짝 떨어진 곳입니다. */
+export function doorPointFor(place: WorldPlace): { x: number; z: number } {
+  const b = place.blocker;
+  if (!b) return clampWalk(place.x, place.z + 1.2);
+  return clampWalk(place.x + b.ox, place.z + b.oz + b.hd + DOOR_GAP);
+}
+
+/** 그 건물 앞, 문 앞에 서는 자리 (지도·건물 탭으로 걸어갈 때도 여기로 갑니다) */
 export function doorStepFor(place: WorldPlace): { x: number; z: number } {
-  const x = place.x > 0 ? Math.min(WORLD_BOUNDS.maxX, PATH_HALF - 0.6) : Math.max(WORLD_BOUNDS.minX, -PATH_HALF + 0.6);
-  return { x, z: Math.min(WORLD_BOUNDS.maxZ, place.z + 1.2) };
+  return doorPointFor(place);
+}
+
+/** 건물 본체 충돌 상자 + 입구 아치문 기둥 — 오픈월드에서 피해 갈 것들. */
+export const PLACE_BLOCKERS: RectBlocker[] = [
+  ...WORLD_PLACES.filter((place) => place.blocker).map((place) => {
+    const b = place.blocker!;
+    return {
+      id: `place:${place.id}`,
+      x: place.x + b.ox,
+      z: place.z + b.oz,
+      hw: b.hw,
+      hd: b.hd,
+    };
+  }),
+  { id: "arch:left", x: -ARCH_GATE.span, z: ARCH_GATE.z, hw: 0.42, hd: 0.42 },
+  { id: "arch:right", x: ARCH_GATE.span, z: ARCH_GATE.z, hw: 0.42, hd: 0.42 },
+];
+
+/** 돌길에서 건물 문 앞으로 이어지는 작은 오솔길 (바닥에 그립니다) */
+export interface DoorPath {
+  id: string;
+  start: { x: number; z: number };
+  end: { x: number; z: number };
+}
+
+export function doorPaths(): DoorPath[] {
+  return WORLD_PLACES.filter((place) => place.blocker).map((place) => {
+    const door = doorPointFor(place);
+    return {
+      id: place.id,
+      start: { x: (place.x > 0 ? 1 : -1) * (CURB_X + 0.3), z: door.z },
+      end: door,
+    };
+  });
 }
