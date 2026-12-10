@@ -507,7 +507,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   for (const walker of walkers) scene.add(walker.figure.root);
 
   /* ---------------- 지나가는 자동차 ----------------
-   * 차도는 x 축으로 뻗어 있고, 가까운 차선(lane -1.4)은 +x, 먼 차선(lane +1.4)은 -x 로
+   * 차도는 x 축으로 뻗어 있고, 한쪽 차선(lane -1.4)은 +x, 다른 쪽(lane +1.4)은 -x 로
    * 달립니다(서로 마주 보는 길). 차마다 위치·속도를 들고 있다가, 횡단보도에 보행자가
    * 있으면 정지선 앞에서 서고 없어지면 다시 부드럽게 출발합니다(taerinTraffic). */
   const CAR_SPAN = 170;
