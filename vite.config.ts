@@ -10,6 +10,8 @@ export default defineConfig({
   preview: { host: "127.0.0.1" },
   test: {
     environment: "node",
+    // CSS 원문(`?raw`)을 검사하는 회귀 테스트(styles.worldchecklist.test.ts)가 있어 CSS 처리를 켭니다.
+    css: true,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
 });

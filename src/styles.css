@@ -11043,15 +11043,21 @@ body.is-taerin-world {
   cursor: pointer;
 }
 
-/* 넓은 화면 — 아래 독·채팅창·문 앞 카드를 같은 폭으로 가운데 정렬 */
+/* 넓은 화면 — 아래 독·채팅창·문 앞 카드를 같은 폭으로 가운데 정렬
+ *
+ * 가운데는 transform: translateX(-50%) 이 아니라 **좌우 auto 마진**으로 잡습니다.
+ * 문 앞 카드(.taerin-world-door)는 taerinDoorIn 애니메이션이 transform 을 쓰고
+ * fill-mode(both) 로 마지막 `translateY(0)` 이 남기 때문에, 예전처럼 transform 으로
+ * 가운데를 잡으면 PC 넓은 화면에서 카드만 오른쪽으로 밀려 보였습니다.
+ * → 세 요소의 가로 기준을 margin auto 로 통일해 어느 폭에서도 정확히 겹칩니다. */
 @media (min-width: 720px) {
   .taerin-world-dock,
   .taerin-world-chatbar,
   .taerin-world-door {
-    left: 50%;
-    right: auto;
+    left: 0;
+    right: 0;
     width: 420px;
-    transform: translateX(-50%);
+    margin: 0 auto;
   }
 }
 

@@ -1050,7 +1050,17 @@ export function TaerinWorld3D({
     return () => canvas.removeEventListener("wheel", onWheel);
   }, []);
 
-  /* ---------------- WASD·방향키 — 카메라가 보는 방향으로 ---------------- */
+  /* ---------------- WASD·방향키 — 카메라가 보는 방향으로 ----------------
+   *
+   * 키를 놓친(keyup 을 못 받은) 키가 Set 에 남으면 캐릭터가 영원히 걸어갑니다.
+   * 그래서 "놓칠 수 있는 순간"마다 눌린 키를 모두 지웁니다.
+   * - 창 포커스가 빠짐(window blur) · 탭이 가려짐(visibilitychange)
+   * - 입력창/글상자에 포커스가 들어감(focusin)
+   * - 창(모달)·문 앞 카드·채팅 칩이 열림 → 아래 effect 에서 clearKeysRef 로 호출
+   * - 마우스 휠·포인터 조작 중 이벤트가 끊김(pointercancel / 휠 시작)
+   * keydown·keyup 은 **capture** 로 먼저 받아, 안쪽 요소가 stopPropagation 해도 놓치지 않습니다.
+   */
+  const clearKeysRef = useRef<() => void>(() => undefined);
   useEffect(() => {
     const pressed = new Set<string>();
     const keys = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
@@ -1070,6 +1080,11 @@ export function TaerinWorld3D({
       if (pressed.has("s") || pressed.has("arrowdown")) forward -= 1;
       worldRef.current?.setMoveIntent(right, forward);
     };
+    const clearKeys = () => {
+      pressed.clear();
+      apply();
+    };
+    clearKeysRef.current = clearKeys;
     const down = (event: KeyboardEvent) => {
       if (isTyping() || event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
@@ -1085,19 +1100,49 @@ export function TaerinWorld3D({
       pressed.delete(key);
       apply();
     };
-    const blur = () => {
-      pressed.clear();
-      apply();
+    const onFocusIn = (event: FocusEvent) => {
+      const element = event.target as HTMLElement | null;
+      if (!element) return;
+      if (element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.isContentEditable) {
+        clearKeys();
+      }
     };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", blur);
+    const onVisibility = () => {
+      if (document.hidden) clearKeys();
+    };
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("blur", clearKeys);
+    document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", blur);
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("blur", clearKeys);
+      document.removeEventListener("focusin", onFocusIn, true);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearKeysRef.current = () => undefined;
     };
   }, [hideHint]);
+
+  /** 창·문 앞 카드·채팅 칩이 열리면 걸어가던 키를 놓습니다(키가 눌린 채 굳지 않게) */
+  const anyWindowOpen =
+    chatOpen ||
+    typing ||
+    Boolean(nearDoor) ||
+    sheetOpen ||
+    leagueOpen ||
+    mapOpen ||
+    profileOpen ||
+    walletOpen ||
+    mailOpen ||
+    inviteOpen ||
+    gateEditOpen ||
+    guestPromptOpen ||
+    panel !== null;
+  useEffect(() => {
+    if (anyWindowOpen) clearKeysRef.current();
+  }, [anyWindowOpen]);
 
   /* ---------------- 이름표 붙이기 ---------------- */
   const registerLabel = (key: string) => (element: HTMLElement | null) => {

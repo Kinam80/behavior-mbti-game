@@ -548,18 +548,57 @@ export function makeCrossing(z: number): THREE.Group {
   for (let i = 0; i < 10; i += 1) {
     parts.push(box(PATH_WIDTH - 0.3, 0.02, 0.34, "#ffffff", { y: 0.2, z: z - 2.2 + i * 0.46 }));
   }
-  // 신호등 두 그루 — 차도가 아니라 인도 위에
+  // 신호등 두 그루 — 차도가 아니라 인도 위에 (불빛은 buildCrossingSignals 가 따로 켭니다)
   for (const side of [-1, 1] as const) {
     const x = side * (PATH_HALF + 1.0);
     const poleZ = z + ROAD_HALF_DEPTH + SIDEWALK_DEPTH - 0.55;
     parts.push(cyl(0.08, 0.09, 2.6, "#6f7486", { x, y: 1.35, z: poleZ }, 8));
     parts.push(box(0.34, 0.82, 0.3, "#5d6274", { x, y: 2.55, z: poleZ }));
-    parts.push(ball(0.09, "#ff6b6b", { x, y: 2.81, z: poleZ + 0.17 }, 8));
-    parts.push(ball(0.09, "#ffd166", { x, y: 2.55, z: poleZ + 0.17 }, 8));
-    parts.push(ball(0.09, "#63d39a", { x, y: 2.29, z: poleZ + 0.17 }, 8));
   }
   group.add(mergeParts(parts, { flat: true }));
   return group;
+}
+
+/**
+ * 횡단보도 신호등 불빛 — 보행자가 건널 때는 빨간불, 차만 다닐 때는 초록불.
+ * 기둥·상자는 makeCrossing 이 세우고, 여기서는 불빛 세 개만 켜고 끕니다.
+ */
+export interface CrossingSignals {
+  group: THREE.Group;
+  /** 보행자가 건너는 중이면 true — 차는 빨간불에서 섭니다 */
+  setWaiting: (waiting: boolean) => void;
+}
+
+export function buildCrossingSignals(z: number): CrossingSignals {
+  const group = new THREE.Group();
+  const lamps: { mesh: THREE.Mesh; kind: "red" | "amber" | "green" }[] = [];
+  const geometry = new THREE.SphereGeometry(0.1, 10, 8);
+  for (const side of [-1, 1] as const) {
+    const x = side * (PATH_HALF + 1.0);
+    const poleZ = z + ROAD_HALF_DEPTH + SIDEWALK_DEPTH - 0.55;
+    const spots: { kind: "red" | "amber" | "green"; y: number }[] = [
+      { kind: "red", y: 2.81 },
+      { kind: "amber", y: 2.55 },
+      { kind: "green", y: 2.29 },
+    ];
+    for (const spot of spots) {
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: "#3a3f52" }));
+      mesh.position.set(x, spot.y, poleZ + 0.18);
+      group.add(mesh);
+      lamps.push({ mesh, kind: spot.kind });
+    }
+  }
+  const LIT = { red: "#ff5566", amber: "#ffd166", green: "#4be1a0" } as const;
+  const DIM = { red: "#5a2f38", amber: "#5a4a2a", green: "#235244" } as const;
+  const setWaiting = (waiting: boolean) => {
+    for (const lamp of lamps) {
+      const lit = lamp.kind === "red" ? waiting : lamp.kind === "green" ? !waiting : false;
+      const material = lamp.mesh.material as THREE.MeshBasicMaterial;
+      material.color.set(lit ? LIT[lamp.kind] : DIM[lamp.kind]);
+    }
+  };
+  setWaiting(false);
+  return { group, setWaiting };
 }
 
 /* ------------------------------------------------------------------ *

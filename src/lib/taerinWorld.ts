@@ -31,6 +31,17 @@ import {
   type CircleBlocker,
 } from "./taerinWorldCollision";
 import {
+  CAR_FOLLOW_GAP,
+  PEDESTRIAN_GAP,
+  PEDESTRIAN_RADIUS,
+  anybodyOnCrosswalk,
+  crosswalkStopX,
+  pedestrianInLane,
+  stepCar,
+  type CarObstacle,
+  type PointLike,
+} from "./taerinTraffic";
+import {
   DEFAULT_WALK_STEP,
   legSwingForSpeed,
   strideForSpeed,
@@ -43,6 +54,7 @@ import {
   buildCar,
   buildCloud,
   buildCritter,
+  buildCrossingSignals,
   buildKid,
   buildPlace,
   makeCelestial,
@@ -304,6 +316,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   scene.add(makeGround());
   scene.add(makePath());
   scene.add(makeCrossing(CROSSWALK_Z));
+  const crossingSignals = buildCrossingSignals(CROSSWALK_Z);
+  scene.add(crossingSignals.group);
   scene.add(makeDoorPaths());
   scene.add(makeTrees());
   scene.add(makeFlowers());
@@ -492,16 +506,37 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   ];
   for (const walker of walkers) scene.add(walker.figure.root);
 
-  /* ---------------- 지나가는 자동차 ---------------- */
-  const cars: { group: THREE.Group; kind: CarKind; lane: number; speed: number; offset: number }[] = [
-    { group: buildCar("sedan"), kind: "sedan", lane: -1.4, speed: 5.2, offset: 6 },
-    { group: buildCar("bus"), kind: "bus", lane: 1.4, speed: 3.6, offset: 26 },
-    { group: buildCar("truck"), kind: "truck", lane: -1.4, speed: 6.1, offset: 44 },
+  /* ---------------- 지나가는 자동차 ----------------
+   * 차도는 x 축으로 뻗어 있고, 가까운 차선(lane -1.4)은 +x, 먼 차선(lane +1.4)은 -x 로
+   * 달립니다(서로 마주 보는 길). 차마다 위치·속도를 들고 있다가, 횡단보도에 보행자가
+   * 있으면 정지선 앞에서 서고 없어지면 다시 부드럽게 출발합니다(taerinTraffic). */
+  const CAR_SPAN = 170;
+  const cars: {
+    group: THREE.Group;
+    kind: CarKind;
+    lane: number;
+    /** 막는 것이 없을 때의 속도 (m/s) */
+    cruise: number;
+    /** 지금 속도 (m/s) — 정지선에서 0 까지 줄어듭니다 */
+    speed: number;
+    x: number;
+    /** 차 반길이 — 정지선 계산에 씁니다 */
+    halfLength: number;
+    dir: 1 | -1;
+    /** 지금 실제로 서 있는지(정지선 대기) */
+    waiting: boolean;
+  }[] = [
+    { group: buildCar("sedan"), kind: "sedan", lane: -1.4, cruise: 5.2, speed: 5.2, x: 0, halfLength: 1.3, dir: 1, waiting: false },
+    { group: buildCar("bus"), kind: "bus", lane: 1.4, cruise: 3.6, speed: 3.6, x: 0, halfLength: 1.95, dir: -1, waiting: false },
+    { group: buildCar("truck"), kind: "truck", lane: -1.4, cruise: 6.1, speed: 6.1, x: 0, halfLength: 1.55, dir: 1, waiting: false },
   ];
-  for (const car of cars) {
-    car.group.position.set(0, 0, CROSSWALK_Z + car.lane);
+  cars.forEach((car, index) => {
+    const offset = [6, 26, 44][index] ?? 0;
+    car.x = -CAR_SPAN / 2 + (((offset % CAR_SPAN) + CAR_SPAN) % CAR_SPAN);
+    car.group.position.set(car.x, 0, CROSSWALK_Z + car.lane);
+    car.group.rotation.y = car.dir < 0 ? Math.PI : 0;
     scene.add(car.group);
-  }
+  });
 
   /* ---------------- 하늘을 나는 새 ---------------- */
   const birds: THREE.Group[] = [];
@@ -901,12 +936,63 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     });
   }
 
-  function updateCars(): void {
+  /** 신호등 빨간불을 이번에 켰는지 (매 프레임 색을 다시 칠하지 않으려고) */
+  let signalsOn = false;
+
+  function updateCars(dt: number): void {
+    // 1) 지금 횡단보도 위에 있는 사람 — 내 아바타·초대 방 친구·길을 걷는 아이들
+    const pedestrians: PointLike[] = [];
+    if (!options.hidePlayer) pedestrians.push({ x: player.x, z: player.z });
+    for (const entry of friends.values()) pedestrians.push({ x: entry.x, z: entry.z });
+    for (const walker of walkers) {
+      if (walker.figure.root.visible) {
+        pedestrians.push({ x: walker.figure.root.position.x, z: walker.figure.root.position.z });
+      }
+    }
+    const crossing = anybodyOnCrosswalk(pedestrians);
+
     for (const car of cars) {
-      const span = 170;
-      const x = ((car.offset + elapsed * car.speed) % span) - span / 2;
-      car.group.position.set(x, 0, CROSSWALK_Z + car.lane);
-      car.group.rotation.y = car.lane < 0 ? 0 : Math.PI;
+      const laneZ = CROSSWALK_Z + car.lane;
+      const obstacles: CarObstacle[] = [];
+      // 2) 횡단보도에 사람이 있으면 줄무늬 앞 정지선에서 섭니다
+      if (crossing) {
+        obstacles.push({ x: crosswalkStopX(car.dir, car.halfLength), radius: 0, gap: 0 });
+      }
+      // 3) 차도 위에 선 사람 앞에서도 섭니다 (유령처럼 통과하지 않게)
+      for (const person of pedestrians) {
+        if (!pedestrianInLane(person, laneZ)) continue;
+        obstacles.push({ x: person.x, radius: PEDESTRIAN_RADIUS, gap: PEDESTRIAN_GAP });
+      }
+      // 4) 같은 차선 앞차와는 간격을 두고 따라갑니다 (정지선 대기 중 겹침 방지)
+      for (const other of cars) {
+        if (other === car || other.lane !== car.lane) continue;
+        obstacles.push({ x: other.x, radius: other.halfLength, gap: CAR_FOLLOW_GAP });
+      }
+
+      const step = stepCar({
+        x: car.x,
+        speed: car.speed,
+        dir: car.dir,
+        cruise: car.cruise,
+        halfLength: car.halfLength,
+        dt,
+        obstacles,
+      });
+      car.x = step.x;
+      car.speed = step.speed;
+      car.waiting = crossing && step.stopped;
+      // 맵 끝에서 반대편으로 (순환)
+      if (car.dir > 0 && car.x > CAR_SPAN / 2) car.x = -CAR_SPAN / 2;
+      if (car.dir < 0 && car.x < -CAR_SPAN / 2) car.x = CAR_SPAN / 2;
+      car.group.position.set(car.x, 0, laneZ);
+      car.group.rotation.y = car.dir < 0 ? Math.PI : 0;
+    }
+
+    // 보행자가 건너는 동안은 빨간불 — 차가 정지선에 서 있다는 표시입니다.
+    const waiting = crossing || cars.some((car) => car.waiting);
+    if (waiting !== signalsOn) {
+      signalsOn = waiting;
+      crossingSignals.setWaiting(waiting);
     }
   }
 
@@ -1025,7 +1111,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     updateFriends(step);
     updateCamera(step);
     updateWalkers();
-    updateCars();
+    updateCars(step);
     if (!reducedMotion) updateBirds();
 
     for (const critter of critters) {
