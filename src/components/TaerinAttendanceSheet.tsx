@@ -42,8 +42,10 @@ export function TaerinAttendanceSheet({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  /* 지갑을 막 받아 온 순간에는 출석 정보가 아직 없을 수 있어 한 번 더 확인합니다. */
+  const ready = Boolean(wallet && wallet.attendance);
   const calendar = useMemo(
-    () => (wallet ? monthCalendar(wallet.attendance) : []),
+    () => (wallet?.attendance ? monthCalendar(wallet.attendance) : []),
     [wallet],
   );
 
@@ -90,7 +92,7 @@ export function TaerinAttendanceSheet({
           </button>
         </header>
 
-        {!identity || !wallet ? (
+        {!identity ? (
           <div className="taerin-wallet-empty">
             <p>
               별은 <b>아바타를 만든 닉네임 + 접속 키</b>에 쌓여요. 먼저 내 아바타를 만들어
@@ -100,6 +102,8 @@ export function TaerinAttendanceSheet({
               🧑‍🎨 아바타 만들기
             </button>
           </div>
+        ) : !wallet || !ready ? (
+          <p className="taerin-mail-empty">내 별을 불러오는 중…</p>
         ) : (
           <>
             <div className="taerin-wallet-hero">
