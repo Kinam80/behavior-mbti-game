@@ -2698,19 +2698,20 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
     body.add(ribbon);
   } else if (parts.hand === "balloon") {
     // 손에서 하늘로 떠오르는 풍선 — 가느다란 줄과 반짝 하이라이트
-    const string = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.98, 5), "#e7d9c8");
-    string.position.set(0.43, 1.14, 0.08);
-    string.rotation.z = -0.2;
+    // 이름표에 가리지 않도록 머리 위로 높이 떠 있는 풍선
+    const string = mesh(new THREE.CylinderGeometry(0.006, 0.006, 1.46, 5), "#e7d9c8");
+    string.position.set(0.44, 1.39, 0.08);
+    string.rotation.z = -0.06;
     body.add(string);
     const balloon = mesh(new THREE.SphereGeometry(0.17, 14, 11), "#ff6f91");
-    balloon.position.set(0.53, 1.72, 0.08);
+    balloon.position.set(0.54, 2.26, 0.08);
     balloon.scale.set(1, 1.14, 1);
     body.add(balloon);
     const shine = mesh(new THREE.SphereGeometry(0.045, 8, 6), "#ffe3ec");
-    shine.position.set(0.47, 1.8, 0.19);
+    shine.position.set(0.48, 2.34, 0.19);
     body.add(shine);
     const knot = mesh(new THREE.ConeGeometry(0.035, 0.06, 6), "#e05a7a");
-    knot.position.set(0.53, 1.52, 0.08);
+    knot.position.set(0.54, 2.06, 0.08);
     knot.rotation.x = Math.PI;
     body.add(knot);
     const hand = mesh(new THREE.SphereGeometry(0.055, 8, 6), skin);
