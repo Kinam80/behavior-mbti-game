@@ -209,8 +209,16 @@ const ORBIT_MAX_PITCH = 1.15;
 const ORBIT_DIST = { portrait: 23.5, wide: 21.0 };
 const ORBIT_FOV_PORTRAIT = 74;
 const CAMERA_LOOK_HEIGHT = 1.5;
-/** 캐릭터보다 조금 앞을 바라봐 캐릭터가 화면 아래쪽에 서게 합니다 */
-const CAMERA_LEAD = 11.0;
+/**
+ * 캐릭터보다 조금 앞을 바라봐 캐릭터가 화면 가운데보다 살짝 아래에 서게 합니다.
+ *
+ * 폰(390px) 세로 화면 실측: 이 값이 5.0 일 때 아바타는 머리 54.8% ~ 발 60.3% 에 서고,
+ * 하단 조이스틱 원은 77~86% 에 있습니다(간격 약 143px). 예전 값 11.0 은 발이 74% 라
+ * 조이스틱 원 안으로 들어가 캐릭터가 가려졌습니다. 값을 키우면 아바타가 화면 아래로
+ * 내려가므로, 조이스틱·하단 카드와 겹치지 않는 55~62% 범위를 넘기지 마세요.
+ * (시점을 360도로 돌려도 아바타는 카메라가 도는 중심이라 화면 위치가 그대로입니다.)
+ */
+const CAMERA_LEAD = 5.0;
 const ORBIT_KEY_SPEED = 0.006;
 const ORBIT_PITCH_SPEED = 0.0045;
 const LABEL_FADE_START = 26;
