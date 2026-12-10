@@ -168,6 +168,8 @@ export function TaerinHome() {
     () => inventory.filter((item) => item.slot === "furniture"),
     [inventory],
   );
+  /** 가방에 없는(선물로 건넨) 가구는 방에 그리지 않습니다. */
+  const ownedIds = useMemo(() => new Set(inventory.map((item) => item.id)), [inventory]);
   const placedIds = useMemo(
     () => new Set((home?.furniture ?? []).map((entry) => entry.item)),
     [home],
@@ -343,9 +345,10 @@ export function TaerinHome() {
                 const y = Math.floor(index / gridCols);
                 const occupant = cellOccupant(x, y);
                 const entry = occupant >= 0 ? home.furniture[occupant] : null;
-                const item = entry
-                  ? furnitureOwned.find((owned) => owned.id === entry.item)
-                  : null;
+                const item =
+                  entry && ownedIds.has(entry.item)
+                    ? furnitureOwned.find((owned) => owned.id === entry.item)
+                    : null;
                 if (entry && item) {
                   const scale = furnitureScale(item.id);
                   const isJukebox = item.id === "jukebox-basic";
@@ -467,7 +470,10 @@ export function TaerinHome() {
             ))}
           </nav>
 
-          <section className="taerin-home-drawer" aria-label={`${tab} 목록`}>
+          <section
+            className="taerin-home-drawer"
+            aria-label={`${TABS.find((entry) => entry.id === tab)?.label ?? ""} 목록`}
+          >
             {tab === "furniture" ? (
               furnitureOwned.length === 0 ? (
                 <p className="taerin-home-hint">가구가 없어요. 상점에서 별로 사 보세요.</p>
