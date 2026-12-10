@@ -539,7 +539,8 @@ export function TaerinAvatarScreen() {
               <p className="taerin-av-box-note">누구나 쓸 수 있는 머리·옷·얼굴·소품이에요.</p>
               {COMMON_SECTIONS.map((section) => {
                 const options = AVATAR_OPTIONS[section.slot].filter((option) => !option.admin);
-                if (!options.length) return null;
+                // 태린 전용 파츠만 있는 칸(날개·손 소품)은 모두의 옷장에서 숨깁니다 — '없음' 하나뿐이라
+                if (!options.length || (options.length === 1 && options[0].id === "none")) return null;
                 return (
                   <div className="taerin-av-row" key={section.slot}>
                     <div className="taerin-av-row-head">

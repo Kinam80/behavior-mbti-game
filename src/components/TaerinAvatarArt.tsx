@@ -208,11 +208,11 @@ function HairBack({ style, hair, highlight }: HairLayerProps) {
           strokeOpacity="0.35"
         />
         {/* 옆머리 볼륨 */}
-        <ellipse cx="33.6" cy="50" rx="5" ry="10" fill={deep} />
-        <ellipse cx="86.4" cy="50" rx="5" ry="10" fill={deep} />
+        <ellipse cx="34" cy="48.4" rx="4.6" ry="7.6" fill={deep} />
+        <ellipse cx="86" cy="48.4" rx="4.6" ry="7.6" fill={deep} />
         {/* 목덜미로 흐르는 끝 */}
-        <Strand d="M34.4 56 C33.4 64 33.6 71 35.8 77 C38 72 38.6 65 38.4 58 Z" fill={hair.base} />
-        <Strand d="M85.6 56 C86.6 64 86.4 71 84.2 77 C82 72 81.4 65 81.6 58 Z" fill={hair.base} />
+        <Strand d="M34.6 54 C33.8 60 34 65 35.8 69 C37.6 65 38.2 60 38 55 Z" fill={hair.base} />
+        <Strand d="M85.4 54 C86.2 60 86 65 84.2 69 C82.4 65 81.8 60 82 55 Z" fill={hair.base} />
         {wolf ? (
           <g>
             <Strand d="M37 70 C35 80 35 88 38 94 C41 86 41 78 40 72 Z" fill={deep} />
