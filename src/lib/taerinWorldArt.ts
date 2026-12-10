@@ -1653,6 +1653,97 @@ export interface Figure {
   arms: [THREE.Group, THREE.Group];
   headTop: THREE.Object3D;
   star: THREE.Mesh | null;
+  /** 펴면 머리 위를 덮는 3D 우산 — 비가 올 때 켜고, 갤 때 접습니다 */
+  umbrella: THREE.Group;
+}
+
+/** 우산 색 — 캐릭터마다 노랑·파랑·분홍·민트·보라로 다르게 */
+export const UMBRELLA_COLORS = ["#ffd166", "#6fbcf0", "#ff9ec4", "#7fd8c0", "#b7a6f5", "#ffb27a"] as const;
+
+/** 아바타가 고른 옷·머리 색에서 우산 색을 정합니다(같은 아바타는 늘 같은 우산). */
+export function umbrellaColorFor(parts: AvatarParts): string {
+  const seed = `${parts.outfitColor}|${parts.outfit}|${parts.hairColor}`;
+  let sum = 0;
+  for (let index = 0; index < seed.length; index += 1) sum += seed.charCodeAt(index);
+  return UMBRELLA_COLORS[sum % UMBRELLA_COLORS.length];
+}
+
+/**
+ * 🌂 귀여운 3D 우산 — 지붕 돔(8쪽 천) + 살대 + 꼬부라진 손잡이.
+ *
+ * - 사람 인형(키 1.5칸)의 손 높이(0.62)에서 머리 위(2.1)까지 올라갑니다.
+ * - `clear: true` 면 비닐 우산처럼 비치는 투명 우산이 됩니다.
+ * - 인형의 `body` 에 붙여 두고 날씨에 따라 `visible` 만 바꿉니다.
+ */
+export function makeUmbrella(
+  color: string,
+  opts: { clear?: boolean; scale?: number } = {},
+): THREE.Group {
+  const clear = opts.clear === true;
+  const scale = opts.scale ?? 1;
+  const group = new THREE.Group();
+
+  const R = 0.56;
+  const canopyY = 1.84;
+  const alternate = new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.42).getStyle();
+  const parts: Part[] = [];
+  // 8쪽으로 나눈 둥근 지붕 — 두 색을 번갈아 부드러운 줄무늬를 냅니다.
+  for (let panel = 0; panel < 8; panel += 1) {
+    parts.push(
+      part(
+        new THREE.SphereGeometry(R, 6, 4, (panel * Math.PI) / 4, Math.PI / 4, 0, Math.PI * 0.47),
+        panel % 2 === 0 ? color : alternate,
+        { y: canopyY, sy: 0.62 },
+      ),
+    );
+  }
+  // 지붕 가장자리 테두리
+  parts.push(
+    part(new THREE.TorusGeometry(R * 0.995, 0.018, 5, 24), "#fffdf7", {
+      y: canopyY + 0.015,
+      rx: Math.PI / 2,
+    }),
+  );
+  const canopy = mergeParts(parts, { flat: true });
+  if (clear) {
+    const material = canopy.material as THREE.MeshLambertMaterial;
+    material.transparent = true;
+    material.opacity = 0.42;
+    material.depthWrite = false;
+    material.side = THREE.DoubleSide;
+  }
+  canopy.renderOrder = clear ? 2 : 0;
+  group.add(canopy);
+
+  // 꼭대기 꼭지 — 공 하나와 짧은 대
+  const tipStick = mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.16, 6), "#8f7a63");
+  tipStick.position.y = canopyY + R * 0.62 + 0.05;
+  group.add(tipStick);
+  const tipBall = mesh(new THREE.SphereGeometry(0.032, 8, 6), clear ? "#f4fbff" : color);
+  tipBall.position.y = canopyY + R * 0.62 + 0.14;
+  group.add(tipBall);
+
+  // 살대 — 손 높이에서 지붕까지
+  const poleTop = canopyY - 0.02;
+  const poleBottom = 0.66;
+  const pole = mesh(new THREE.CylinderGeometry(0.016, 0.016, poleTop - poleBottom, 8), "#9a8468");
+  pole.position.y = (poleTop + poleBottom) / 2;
+  group.add(pole);
+
+  // 꼬부라진 손잡이 (J 자)
+  const hook = mesh(new THREE.TorusGeometry(0.075, 0.019, 6, 12, Math.PI), "#7c5a44");
+  hook.position.set(0, poleBottom - 0.02, 0);
+  hook.rotation.z = Math.PI;
+  group.add(hook);
+  const grip = mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.09, 8), "#7c5a44");
+  grip.position.set(0, poleBottom + 0.04, 0);
+  group.add(grip);
+
+  // 지붕을 살짝 머리 쪽으로 기울여 쓴 것처럼
+  canopy.position.x = -0.07;
+  group.rotation.z = -0.06;
+  if (scale !== 1) group.scale.setScalar(scale);
+  return group;
 }
 
 const AVATAR_COLORS: Record<string, Record<string, string>> = {
@@ -2605,6 +2696,81 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
     const ribbon = mesh(new THREE.SphereGeometry(0.032, 6, 5), "#ff6f91");
     ribbon.position.set(0.34, 0.86, 0.06);
     body.add(ribbon);
+  } else if (parts.hand === "balloon") {
+    // 손에서 하늘로 떠오르는 풍선 — 가느다란 줄과 반짝 하이라이트
+    const string = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.98, 5), "#e7d9c8");
+    string.position.set(0.43, 1.14, 0.08);
+    string.rotation.z = -0.2;
+    body.add(string);
+    const balloon = mesh(new THREE.SphereGeometry(0.17, 14, 11), "#ff6f91");
+    balloon.position.set(0.53, 1.72, 0.08);
+    balloon.scale.set(1, 1.14, 1);
+    body.add(balloon);
+    const shine = mesh(new THREE.SphereGeometry(0.045, 8, 6), "#ffe3ec");
+    shine.position.set(0.47, 1.8, 0.19);
+    body.add(shine);
+    const knot = mesh(new THREE.ConeGeometry(0.035, 0.06, 6), "#e05a7a");
+    knot.position.set(0.53, 1.52, 0.08);
+    knot.rotation.x = Math.PI;
+    body.add(knot);
+    const hand = mesh(new THREE.SphereGeometry(0.055, 8, 6), skin);
+    hand.position.set(0.35, 0.65, 0.08);
+    body.add(hand);
+  } else if (parts.hand === "flower") {
+    // 손에 든 한 송이 꽃 — 줄기·잎·다섯 꽃잎
+    const stem = mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.5, 6), "#5f9e5a");
+    stem.position.set(0.4, 0.92, 0.1);
+    stem.rotation.z = -0.12;
+    body.add(stem);
+    for (const side of [-1, 1] as const) {
+      const leaf = mesh(new THREE.SphereGeometry(0.05, 8, 6), "#7cc46f");
+      leaf.position.set(0.4 + side * 0.05, 0.9 + side * 0.05, 0.1);
+      leaf.scale.set(1.3, 0.45, 0.4);
+      leaf.rotation.z = side * 0.6;
+      body.add(leaf);
+    }
+    const center = mesh(new THREE.SphereGeometry(0.048, 10, 8), "#ffce4f");
+    center.position.set(0.43, 1.2, 0.1);
+    body.add(center);
+    for (let petal = 0; petal < 5; petal += 1) {
+      const angle = (petal / 5) * Math.PI * 2;
+      const petalMesh = mesh(new THREE.SphereGeometry(0.055, 8, 6), "#ff9ec4");
+      petalMesh.position.set(0.43 + Math.cos(angle) * 0.075, 1.2 + Math.sin(angle) * 0.075, 0.1);
+      petalMesh.scale.set(1, 1, 0.5);
+      body.add(petalMesh);
+    }
+  } else if (parts.hand === "book") {
+    // 손에 든 동화책 — 펼친 두 쪽과 책등
+    const spine = mesh(new THREE.BoxGeometry(0.03, 0.18, 0.05), "#8f5a3c");
+    spine.position.set(0.4, 0.78, 0.14);
+    spine.rotation.z = -0.14;
+    body.add(spine);
+    for (const side of [-1, 1] as const) {
+      const page = mesh(new THREE.BoxGeometry(0.13, 0.17, 0.02), "#fffdf6");
+      page.position.set(0.4 + side * 0.075, 0.79, 0.14);
+      page.rotation.z = -0.14 + side * 0.22;
+      body.add(page);
+      const line = mesh(new THREE.BoxGeometry(0.08, 0.006, 0.004), "#cdbfa8");
+      line.position.set(0.4 + side * 0.075, 0.8, 0.152);
+      line.rotation.z = -0.14 + side * 0.22;
+      body.add(line);
+    }
+    const cover = mesh(new THREE.BoxGeometry(0.3, 0.035, 0.05), "#d9556f");
+    cover.position.set(0.4, 0.7, 0.14);
+    cover.rotation.z = -0.14;
+    body.add(cover);
+  }
+
+  // 🌂 우산 소품 — 날씨와 상관없이 손에 펼쳐 듭니다(비가 오면 그대로 씁니다).
+  const umbrella = makeUmbrella(umbrellaColorFor(parts));
+  umbrella.position.set(0.31, 0, 0.06);
+  umbrella.visible = parts.hand === "umbrella";
+  body.add(umbrella);
+  if (parts.hand === "umbrella") {
+    // 우산을 잡은 손을 살대 위에 올려 둡니다
+    const gripHand = mesh(new THREE.SphereGeometry(0.062, 8, 6), skin);
+    gripHand.position.set(0.34, 0.68, 0.08);
+    body.add(gripHand);
   }
 
   const headTop = new THREE.Object3D();
@@ -2619,11 +2785,11 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
     root.add(starMesh);
   }
 
-  return { root, body, legs: [legA, legB], arms: [armA, armB], headTop, star: starMesh };
+  return { root, body, legs: [legA, legB], arms: [armA, armB], headTop, star: starMesh, umbrella };
 }
 
 /** 길 위를 같이 걷는 장식 아이 */
-export function buildKid(shirt: string, hair: string, skin: string): Figure {
+export function buildKid(shirt: string, hair: string, skin: string, umbrellaColor = "#7fd8c0"): Figure {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -2665,10 +2831,15 @@ export function buildKid(shirt: string, hair: string, skin: string): Figure {
   const crown = mesh(new THREE.SphereGeometry(0.285, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.55), hair);
   head.add(crown);
 
+  const umbrella = makeUmbrella(umbrellaColor, { scale: 0.82 });
+  umbrella.position.set(0.27, 0, 0.05);
+  umbrella.visible = false;
+  body.add(umbrella);
+
   const headTop = new THREE.Object3D();
   headTop.position.set(0, 1.5, 0);
   root.add(headTop);
-  return { root, body, legs: [legA, legB], arms: [armA, armB], headTop, star: null };
+  return { root, body, legs: [legA, legB], arms: [armA, armB], headTop, star: null, umbrella };
 }
 
 /* ------------------------------------------------------------------ *

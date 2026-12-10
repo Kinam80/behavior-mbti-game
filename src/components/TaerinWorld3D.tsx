@@ -881,8 +881,18 @@ export function TaerinWorld3D({
   }, [showToast]);
 
   /* ---------------- 캔버스 조작 ---------------- */
-  /* 화면 드래그 = 시점 회전(360도 좌우 · 상하), 길 탭 = 그 자리로 걸어가기 */
+  /* 한 손가락 드래그 = 시점 회전(360도 좌우 · 상하), 두 손가락 핀치 = 줌,
+   * 길 탭 = 그 자리로 걸어가기. 두 손가락이 닿는 순간 회전은 멈추고 줌으로 바꿉니다. */
   const pointer = useRef({ id: -1, sx: 0, sy: 0, lx: 0, ly: 0, moved: 0, time: 0, dragging: false });
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef({ active: false, distance: 0 });
+
+  /** 지금 닿아 있는 손가락 중 첫 두 개 사이의 거리 */
+  const touchSpan = () => {
+    const [first, second] = [...touches.current.values()];
+    if (!first || !second) return 0;
+    return Math.hypot(first.x - second.x, first.y - second.y);
+  };
 
   const handleTapAt = useCallback(
     (clientX: number, clientY: number) => {
@@ -919,7 +929,20 @@ export function TaerinWorld3D({
   );
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (pointer.current.id !== -1) return;
+    touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    hideHint();
+    setPanel(null);
+
+    if (touches.current.size >= 2) {
+      // 두 번째 손가락 — 회전을 멈추고 곧바로 핀치 줌으로 전환합니다.
+      pointer.current.id = -1;
+      pointer.current.dragging = true;
+      pinch.current.active = true;
+      pinch.current.distance = touchSpan();
+      return;
+    }
+
     const state = pointer.current;
     state.id = event.pointerId;
     state.sx = event.clientX;
@@ -929,12 +952,30 @@ export function TaerinWorld3D({
     state.moved = 0;
     state.time = performance.now();
     state.dragging = false;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    hideHint();
-    setPanel(null);
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const tracked = touches.current.get(event.pointerId);
+    if (!tracked) return;
+    tracked.x = event.clientX;
+    tracked.y = event.clientY;
+
+    if (touches.current.size >= 2) {
+      const span = touchSpan();
+      if (!pinch.current.active) {
+        pinch.current.active = true;
+        pinch.current.distance = span;
+        return;
+      }
+      if (span > 8 && pinch.current.distance > 8) {
+        // 벌리면(거리 증가) 가까이 — 오므리면(거리 감소) 멀리.
+        const ratio = pinch.current.distance / span;
+        worldRef.current?.zoomBy(Math.min(1.12, Math.max(0.9, ratio)));
+        pinch.current.distance = span;
+      }
+      return;
+    }
+
     const state = pointer.current;
     if (state.id !== event.pointerId) return;
     const dx = event.clientX - state.sx;
@@ -948,15 +989,66 @@ export function TaerinWorld3D({
     state.ly = event.clientY;
   };
 
-  const onPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const endPointer = (event: React.PointerEvent<HTMLCanvasElement>, allowTap: boolean) => {
+    const wasPinching = pinch.current.active;
+    touches.current.delete(event.pointerId);
+
+    if (wasPinching) {
+      if (touches.current.size >= 2) {
+        pinch.current.distance = touchSpan();
+        return;
+      }
+      pinch.current.active = false;
+      pinch.current.distance = 0;
+      // 남은 한 손가락은 새 드래그로 다시 시작합니다(튀는 회전 방지).
+      const [id, spot] = [...touches.current.entries()][0] ?? [];
+      if (id === undefined || !spot) {
+        pointer.current.id = -1;
+        pointer.current.dragging = false;
+        return;
+      }
+      pointer.current.id = id;
+      pointer.current.sx = spot.x;
+      pointer.current.sy = spot.y;
+      pointer.current.lx = spot.x;
+      pointer.current.ly = spot.y;
+      pointer.current.moved = 0;
+      pointer.current.time = performance.now();
+      pointer.current.dragging = true;
+      return;
+    }
+
     const state = pointer.current;
     if (state.id !== event.pointerId) return;
     state.id = -1;
-    if (state.dragging) return;
+    if (!allowTap || state.dragging) return;
     if (state.moved < 12 && performance.now() - state.time < 700) {
       handleTapAt(event.clientX, event.clientY);
     }
   };
+
+  const onPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    endPointer(event, true);
+  };
+
+  const onPointerCancel = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    endPointer(event, false);
+  };
+
+  /* ---------------- 마우스 휠 = 같은 줌 (PC) ---------------- */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      // 트랙패드의 작은 이동도 부드럽게 — 위로 굴리면 가까이, 아래로 굴리면 멀리.
+      const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+      const factor = Math.min(1.25, Math.max(0.8, Math.exp(delta * 0.0012)));
+      worldRef.current?.zoomBy(factor);
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, []);
 
   /* ---------------- WASD·방향키 — 카메라가 보는 방향으로 ---------------- */
   useEffect(() => {
@@ -1048,7 +1140,7 @@ export function TaerinWorld3D({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerCancel={onPointerCancel}
       />
 
       {/* 3D 위에 띄우는 이름표·말풍선 */}
@@ -1283,7 +1375,7 @@ export function TaerinWorld3D({
       </button>
 
       <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && !typing && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
-        밀면 둘러보기 · 길을 누르면 걸어가기 · 아래 조이스틱으로도 걷기
+        밀면 둘러보기 · 두 손가락으로 벌리면 클로즈업 · 길을 누르면 걸어가기
       </p>
 
       {/* 아직 아바타가 없는 신규 방문자 — 길은 그대로 구경하고, 만들면 내 캐릭터가 섭니다 */}

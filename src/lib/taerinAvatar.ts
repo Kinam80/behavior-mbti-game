@@ -68,7 +68,7 @@ export const AVATAR_SECTIONS: { slot: AvatarSlot; title: string; hint: string }[
   { slot: "outfitColor", title: "옷 색", hint: "" },
   { slot: "accessory", title: "머리 소품", hint: "리본·안경·베레모·티아라" },
   { slot: "back", title: "날개", hint: "천사·요정" },
-  { slot: "hand", title: "손 소품", hint: "요술봉" },
+  { slot: "hand", title: "손 소품", hint: "우산·풍선·꽃·동화책" },
   { slot: "skin", title: "피부", hint: "" },
   { slot: "background", title: "배경", hint: "별빛·벚꽃·오로라" },
 ];
@@ -169,6 +169,10 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
   ],
   hand: [
     { id: "none", label: "없음" },
+    { id: "umbrella", label: "우산" },
+    { id: "balloon", label: "풍선" },
+    { id: "flower", label: "꽃" },
+    { id: "book", label: "동화책" },
     { id: "wand", label: "요술봉", admin: true },
   ],
   background: [

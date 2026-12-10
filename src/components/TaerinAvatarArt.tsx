@@ -1670,22 +1670,91 @@ function HeadAccessory({ id }: { id: string }) {
 }
 
 function HandItem({ id }: { id: string }) {
-  if (id !== "wand") return null;
-  return (
-    <g>
-      <path d="M81.4 119.6 L89 100" stroke="#f0dcbc" strokeWidth="3.2" strokeLinecap="round" />
-      <path d="M81.6 119 L88.6 100.6" stroke="#fff8e8" strokeWidth="1.2" strokeLinecap="round" />
-      <circle cx="81.4" cy="118.4" r="3.4" fill={RIBBON} stroke="#e0557a" strokeWidth="0.7" />
-      <StarShape x={89} y={95.4} size={8.4} fill={GOLD} />
-      <StarShape x={89} y={95.4} size={4.2} fill="#fff6d8" />
-      <g fill="#ffffff">
-        <StarSparkle x={98.4} y={87} size={2.1} fill="#ffffff" />
-        <StarSparkle x={79.4} y={89.6} size={1.6} fill="#ffffff" />
-        <StarSparkle x={96.4} y={104} size={1.3} fill="#ffffff" />
+  if (id === "wand") {
+    return (
+      <g>
+        <path d="M81.4 119.6 L89 100" stroke="#f0dcbc" strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M81.6 119 L88.6 100.6" stroke="#fff8e8" strokeWidth="1.2" strokeLinecap="round" />
+        <circle cx="81.4" cy="118.4" r="3.4" fill={RIBBON} stroke="#e0557a" strokeWidth="0.7" />
+        <StarShape x={89} y={95.4} size={8.4} fill={GOLD} />
+        <StarShape x={89} y={95.4} size={4.2} fill="#fff6d8" />
+        <g fill="#ffffff">
+          <StarSparkle x={98.4} y={87} size={2.1} fill="#ffffff" />
+          <StarSparkle x={79.4} y={89.6} size={1.6} fill="#ffffff" />
+          <StarSparkle x={96.4} y={104} size={1.3} fill="#ffffff" />
+        </g>
+        <path d="M84.4 106.4 Q88.4 110.4 92.4 106.4" stroke="#ffd0dc" strokeWidth="1.4" fill="none" strokeLinecap="round" />
       </g>
-      <path d="M84.4 106.4 Q88.4 110.4 92.4 106.4" stroke="#ffd0dc" strokeWidth="1.4" fill="none" strokeLinecap="round" />
-    </g>
-  );
+    );
+  }
+
+  if (id === "umbrella") {
+    return (
+      <g>
+        <path d="M81.4 120 L85.6 82.4" stroke="#9a8468" strokeWidth="2" strokeLinecap="round" />
+        <path d="M81.4 119.4 Q81.4 124.4 75.8 122.6" stroke="#7c5a44" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        <path d="M65 81 A21 21 0 0 1 107 81 Q96.4 87.4 86 84.2 Q75.6 87.4 65 81 Z" fill="#ffcf4a" stroke="#e2ab2e" strokeWidth="1" />
+        <path d="M65 81 Q75.6 87.4 86 84.2 L86 62.6 Q74.4 64.4 65 81 Z" fill="#ffe28e" opacity="0.85" />
+        <path d="M86 84.2 Q96.4 87.4 107 81 M86 84.2 L86 62.6" stroke="#e2ab2e" strokeWidth="0.8" fill="none" opacity="0.8" />
+        <path d="M67.6 74.4 Q76 78.6 86 76.4 M104.4 74.4 Q96 78.6 86 76.4" stroke="#ffffff" strokeWidth="1.2" fill="none" strokeLinecap="round" opacity="0.7" />
+        <path d="M86 61.4 L86 57.8" stroke="#9a8468" strokeWidth="1.8" strokeLinecap="round" />
+        <circle cx="86" cy="56.6" r="2" fill="#ffcf4a" stroke="#e2ab2e" strokeWidth="0.6" />
+        <circle cx="81.4" cy="118.6" r="3.2" fill="#ffd6bf" stroke="#e0a985" strokeWidth="0.6" />
+      </g>
+    );
+  }
+
+  if (id === "balloon") {
+    return (
+      <g>
+        <path d="M81.4 119 C82.8 108 86.4 99.6 87.2 94" stroke="#cdbfa8" strokeWidth="1.2" fill="none" strokeLinecap="round" />
+        <path d="M87.2 93.4 L84.8 90.6 L89.6 90.6 Z" fill="#e05a7a" />
+        <ellipse cx="87" cy="80.2" rx="8.6" ry="10.6" fill="#ff6f91" stroke="#e05a7a" strokeWidth="0.8" />
+        <ellipse cx="84.4" cy="76" rx="2.6" ry="3.8" fill="#ffe3ec" opacity="0.9" transform="rotate(-24 84.4 76)" />
+        <circle cx="81.4" cy="118.6" r="3.2" fill="#ffd6bf" stroke="#e0a985" strokeWidth="0.6" />
+      </g>
+    );
+  }
+
+  if (id === "flower") {
+    return (
+      <g>
+        <path d="M81.4 119 C82 110 83.8 103 85.2 98.4" stroke="#5f9e5a" strokeWidth="2" fill="none" strokeLinecap="round" />
+        <path d="M83.2 108.4 Q79.2 106 77.8 109.6 Q81.6 110.6 83.2 108.4 Z" fill="#7cc46f" />
+        <path d="M83.6 104.2 Q87.8 102.2 89.4 105.6 Q85.4 106.8 83.6 104.2 Z" fill="#7cc46f" />
+        {[0, 72, 144, 216, 288].map((angle) => (
+          <ellipse
+            key={angle}
+            cx="85.4"
+            cy="94.6"
+            rx="3.6"
+            ry="5.4"
+            fill="#ff9ec4"
+            stroke="#e8799f"
+            strokeWidth="0.4"
+            transform={`rotate(${angle} 85.4 94.6)`}
+          />
+        ))}
+        <circle cx="85.4" cy="94.6" r="3" fill="#ffce4f" stroke="#e2ab2e" strokeWidth="0.5" />
+        <circle cx="81.4" cy="118.6" r="3.2" fill="#ffd6bf" stroke="#e0a985" strokeWidth="0.6" />
+      </g>
+    );
+  }
+
+  if (id === "book") {
+    return (
+      <g>
+        <path d="M74.6 107.4 L83.6 105.6 L83.6 116.6 L74.6 118.2 Z" fill="#fffdf6" stroke="#cdbfa8" strokeWidth="0.7" />
+        <path d="M83.6 105.6 L92.6 107.4 L92.6 118.2 L83.6 116.6 Z" fill="#fffdf6" stroke="#cdbfa8" strokeWidth="0.7" />
+        <path d="M83.6 105.6 L83.6 116.6" stroke="#8f5a3c" strokeWidth="1.6" />
+        <path d="M76.8 110.4 L81.8 109.6 M76.8 113.2 L81.8 112.4 M85.6 109.6 L90.6 110.4 M85.6 112.4 L90.6 113.2" stroke="#cdbfa8" strokeWidth="0.7" strokeLinecap="round" />
+        <path d="M74.6 118.2 L83.6 116.6 L92.6 118.2" stroke="#d9556f" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="81.4" cy="118.6" r="3.2" fill="#ffd6bf" stroke="#e0a985" strokeWidth="0.6" />
+      </g>
+    );
+  }
+
+  return null;
 }
 
 /* ------------------------------------------------------------------ *

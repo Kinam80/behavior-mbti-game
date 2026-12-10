@@ -68,7 +68,14 @@ describe("아바타 파츠 목록", () => {
       expect.arrayContaining(["ribbon", "glasses", "headphones", "beret", "cap", "crown", "tiara", "cat-ears", "bunny-ears"]),
     );
     expect(AVATAR_OPTIONS.back.map((option) => option.id)).toEqual(["none", "angel", "fairy"]);
-    expect(AVATAR_OPTIONS.hand.map((option) => option.id)).toEqual(["none", "wand"]);
+    expect(AVATAR_OPTIONS.hand.map((option) => option.id)).toEqual([
+      "none",
+      "umbrella",
+      "balloon",
+      "flower",
+      "book",
+      "wand",
+    ]);
     expect(AVATAR_OPTIONS.background.map((option) => option.id)).toEqual(
       expect.arrayContaining(["starlight", "cherry", "heart", "aurora"]),
     );
@@ -80,6 +87,7 @@ describe("아바타 파츠 목록", () => {
     expect(isAdminPart("accessory", "tiara")).toBe(true);
     expect(isAdminPart("back", "angel")).toBe(true);
     expect(isAdminPart("hand", "wand")).toBe(true);
+    expect(isAdminPart("hand", "umbrella")).toBe(false);
     expect(isAdminPart("outfit", "cardigan")).toBe(false);
     expect(isAdminPart("hair", "wolf")).toBe(false);
     expect(hasAdminPart({ ...AVATAR_DEFAULT_PARTS, outfit: "idol" })).toBe(true);

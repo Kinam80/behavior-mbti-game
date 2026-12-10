@@ -46,6 +46,7 @@ import {
   buildKid,
   buildPlace,
   makeCelestial,
+  makeUmbrella,
   makeCrossing,
   makeDistantHills,
   makeDoorPaths,
@@ -108,6 +109,8 @@ interface FriendEntry {
   /** 아바타 모습이 바뀌면 인형을 다시 만드는 데 쓰는 지문 */
   key: string;
   figure: Figure;
+  /** 손 소품으로 우산을 골랐으면 비가 안 와도 펴 둡니다 */
+  umbrellaProp: boolean;
   x: number;
   z: number;
   yaw: number;
@@ -151,6 +154,10 @@ export interface TaerinWorld {
   orbit: (dx: number, dy: number) => void;
   /** 시점을 내 캐릭터 뒤(처음 각도)로 되돌립니다 */
   resetOrbit: () => void;
+  /** 두 손가락 벌리기·마우스 휠 — 1보다 작으면 클로즈업, 크면 멀리 */
+  zoomBy: (factor: number) => void;
+  /** 지금 줌 배율 (1 = 기본) */
+  zoomLevel: () => number;
   /** 조이스틱·키보드 이동 — 카메라가 보는 방향 기준 (right 오른쪽, forward 앞) */
   setMoveIntent: (right: number, forward: number) => void;
   /** 초대 방 친구들 — 들어오고 나가는 사람을 맞춰 그립니다 */
@@ -207,6 +214,9 @@ const ORBIT_MIN_PITCH = 0.06;
 const ORBIT_MAX_PITCH = 1.15;
 /** 세로로 긴 폰 화면은 조금 더 멀리서 — 넓어진 길 양옆 건물까지 한눈에 */
 const ORBIT_DIST = { portrait: 23.5, wide: 21.0 };
+/** 줌 한계 — 너무 가까이(바닥 뚫기)도, 너무 멀리도 가지 않게 */
+const ORBIT_ZOOM_MIN = 0.3;
+const ORBIT_ZOOM_MAX = 1.6;
 const ORBIT_FOV_PORTRAIT = 74;
 const CAMERA_LOOK_HEIGHT = 1.5;
 /**
@@ -256,9 +266,12 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const startAspect = aspectOf(canvas.clientWidth || 390, canvas.clientHeight || 844);
   const camera = new THREE.PerspectiveCamera(fovFor(startAspect), startAspect, 0.1, 320);
 
-  /* ---------------- 시점(360도 회전) ---------------- */
+  /* ---------------- 시점(360도 회전 · 핀치 줌) ---------------- */
   const orbit = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
-  let orbitDist = startAspect < 0.75 ? ORBIT_DIST.portrait : ORBIT_DIST.wide;
+  const baseDistFor = (aspect: number) => (aspect < 0.75 ? ORBIT_DIST.portrait : ORBIT_DIST.wide);
+  let zoomFactor = 1;
+  let orbitDist = baseDistFor(startAspect);
+  let orbitDistTarget = orbitDist;
   const spawn = clampWalk(options.startAt?.x ?? START_POSITION.x, options.startAt?.z ?? START_POSITION.z);
   const lookTarget = new THREE.Vector3(spawn.x, CAMERA_LOOK_HEIGHT, spawn.z - CAMERA_LEAD);
   camera.position.set(
@@ -368,19 +381,39 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     { id: "santa", x: -3.6, z: -37.4, turn: 0.4 },
   ];
 
+  /** 길을 지나가는 어른 — 비가 오면 투명 우산을 씁니다 */
+  let adultUmbrella: THREE.Group | null = null;
   const critters = critterSpots.map((spot) => {
     const critter = buildCritter(spot.id, spot.id === "mulbora" ? options.mulboraLook : "none");
     critter.group.position.set(spot.x, 0, spot.z);
     critter.group.rotation.y = spot.turn;
     critter.group.userData.hit = { kind: "critter", id: spot.id } satisfies WorldHitData;
     critter.group.userData.baseY = 0;
+    if (spot.id === "adult") {
+      adultUmbrella = makeUmbrella("#eaf8ff", { clear: true, scale: 1.04 });
+      adultUmbrella.position.set(0.36, 0, 0.06);
+      adultUmbrella.visible = false;
+      critter.group.add(adultUmbrella);
+    }
     scene.add(critter.group);
     pickables.push(critter.group);
     anchors.push({ key: `bubble:${spot.id}`, object: critter.anchor });
     return critter;
   });
 
+  /** 지금 날씨(비)에 맞춰 모두의 우산을 펴거나 접습니다. */
+  function applyUmbrellaStates(): void {
+    const rainy = rainAmount > 0.03;
+    if (!options.hidePlayer) figure.umbrella.visible = rainy || playerUmbrellaProp;
+    for (const walker of walkers) walker.figure.umbrella.visible = rainy;
+    for (const entry of friends.values()) {
+      entry.figure.umbrella.visible = rainy || entry.umbrellaProp;
+    }
+    if (adultUmbrella) adultUmbrella.visible = rainy;
+  }
+
   /* ---------------- 내 캐릭터 ---------------- */
+  const playerUmbrellaProp = avatar.hand === "umbrella";
   const figure = buildAvatarFigure(avatar, star);
   figure.root.position.set(spawn.x, 0, spawn.z);
   figure.root.rotation.y = Math.PI;
@@ -438,8 +471,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   /* ---------------- 같이 걷는 아이들 ---------------- */
   const walkers = [
-    { figure: buildKid("#ffd166", "#4a3f3a", "#ffd6bf"), x: 3.9, speed: 0.7, offset: 3 },
-    { figure: buildKid("#8fd6c4", "#2e2836", "#d9a06f"), x: -4.1, speed: 0.55, offset: 17 },
+    { figure: buildKid("#ffd166", "#4a3f3a", "#ffd6bf", "#ff9ec4"), x: 3.9, speed: 0.7, offset: 3 },
+    { figure: buildKid("#8fd6c4", "#2e2836", "#d9a06f", "#6fbcf0"), x: -4.1, speed: 0.55, offset: 17 },
   ];
   for (const walker of walkers) scene.add(walker.figure.root);
 
@@ -523,6 +556,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
           id: pose.id,
           key,
           figure,
+          umbrellaProp: pose.avatar.hand === "umbrella",
           x: pose.x,
           z: pose.z,
           yaw: pose.yaw,
@@ -541,6 +575,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       entry.tz = pose.z;
       entry.tyaw = pose.yaw;
       entry.walking = pose.walking;
+      entry.umbrellaProp = pose.avatar.hand === "umbrella";
+      entry.figure.umbrella.visible = rainAmount > 0.03 || entry.umbrellaProp;
       const def = pose.emote ? emoteById(pose.emote.id) : null;
       entry.emote = def
         ? {
@@ -774,11 +810,15 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const desiredEye = new THREE.Vector3();
   function updateCamera(dt: number): void {
     const k = 1 - Math.exp(-4.2 * dt);
+    // 줌도 목표 거리로 부드럽게 미끄러집니다(핀치·휠이 툭 튀지 않게).
+    orbitDist += (orbitDistTarget - orbitDist) * (1 - Math.exp(-9 * dt));
     // 캐릭터를 중심으로, 바라보는 쪽으로 조금 앞을 목표로 잡습니다(캐릭터가 화면 아래쪽).
+    // 클로즈업일 때는 앞을 보는 거리도 같이 줄여야 카메라가 캐릭터를 지나쳐 가지 않습니다.
+    const lead = CAMERA_LEAD * Math.min(1, zoomFactor);
     followTarget.set(
-      player.x - Math.sin(orbit.yaw) * CAMERA_LEAD,
+      player.x - Math.sin(orbit.yaw) * lead,
       CAMERA_LOOK_HEIGHT,
-      player.z - Math.cos(orbit.yaw) * CAMERA_LEAD,
+      player.z - Math.cos(orbit.yaw) * lead,
     );
     desiredEye.set(
       followTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
@@ -923,6 +963,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     rainAmount = Math.max(0, Math.min(1, Number.isFinite(rain) ? rain : 0));
     windAmount = Math.max(0, Math.min(1, Number.isFinite(wind) ? wind : 0));
     rainLines.visible = rainAmount > 0.03;
+    applyUmbrellaStates();
   }
 
   /** 보슴보슴 내리는 빗줄기 — 내 자리를 따라다니며 18m 높이에서 다시 내립니다. */
@@ -1062,6 +1103,17 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     orbit.pitch = ORBIT_DEFAULT_PITCH;
   }
 
+  /** 두 손가락 핀치·마우스 휠 — 1보다 작으면 카메라가 가까이(클로즈업), 크면 멀리. */
+  function zoomBy(factor: number): void {
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    zoomFactor = THREE.MathUtils.clamp(zoomFactor * factor, ORBIT_ZOOM_MIN, ORBIT_ZOOM_MAX);
+    orbitDistTarget = baseDistFor(camera.aspect) * zoomFactor;
+  }
+
+  function zoomLevel(): number {
+    return zoomFactor;
+  }
+
   function setMoveIntent(right: number, forward: number): void {
     const clampAxis = (value: number) =>
       Number.isFinite(value) ? THREE.MathUtils.clamp(value, -1, 1) : 0;
@@ -1118,7 +1170,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.fov = fovFor(camera.aspect);
-    orbitDist = camera.aspect < 0.75 ? ORBIT_DIST.portrait : ORBIT_DIST.wide;
+    orbitDistTarget = baseDistFor(camera.aspect) * zoomFactor;
+    orbitDist = orbitDistTarget;
     camera.updateProjectionMatrix();
   }
 
@@ -1144,6 +1197,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     walkToPointer,
     orbit: orbitBy,
     resetOrbit,
+    zoomBy,
+    zoomLevel,
     setMoveIntent,
     setFriends,
     setCrowd,
