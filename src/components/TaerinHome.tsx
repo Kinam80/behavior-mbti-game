@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   EconomyError,
   fetchHome,
+  fetchMailCount,
   getCachedWallet,
   saveHome,
   setCachedWallet,
@@ -115,6 +116,20 @@ export function TaerinHome() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /* 집에서도 📮 새 편지 배지가 보이도록 한 번 받아 둡니다(편지를 닫을 때 다시). */
+  useEffect(() => {
+    if (!identity) return;
+    let alive = true;
+    fetchMailCount(identity)
+      .then((count) => {
+        if (alive) setUnread(count.unread);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [identity, mailOpen]);
 
   /* 처음 들어오면 저장된 BGM을 조용히 틀어 봅니다(막히면 버튼으로). */
   useEffect(() => {
