@@ -6,7 +6,7 @@
  * - 내가 받은 별·쓴 별, 건물 첫 이용 보너스, 오늘 업적 별(하루 3개까지)을 함께 보여 줍니다.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   EconomyError,
   announceStarReward,
@@ -44,6 +44,15 @@ export function TaerinAttendanceSheet({
 
   /* 지갑을 막 받아 온 순간에는 출석 정보가 아직 없을 수 있어 한 번 더 확인합니다. */
   const ready = Boolean(wallet && wallet.attendance);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   const calendar = useMemo(
     () => (wallet?.attendance ? monthCalendar(wallet.attendance) : []),
     [wallet],

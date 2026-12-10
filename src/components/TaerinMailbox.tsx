@@ -87,6 +87,15 @@ export function TaerinMailbox({
 
   useEffect(() => {
     if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
     setNotice(null);
     void load();
     // 열 때마다 새로 받아 옵니다(새 편지 배지도 함께 맞춥니다).
