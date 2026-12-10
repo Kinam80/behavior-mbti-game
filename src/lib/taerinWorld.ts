@@ -109,8 +109,9 @@ interface FriendEntry {
   /** 아바타 모습이 바뀌면 인형을 다시 만드는 데 쓰는 지문 */
   key: string;
   figure: Figure;
-  /** 우산을 펴면 이름표도 우산 위로 올라갑니다 */
+  /** 우산을 펴면 이름표·말풍선도 우산 위로 올라갑니다 */
   labelAnchor: THREE.Object3D;
+  sayAnchor: THREE.Object3D;
   /** 손 소품으로 우산을 골랐으면 비가 안 와도 펴 둡니다 */
   umbrellaProp: boolean;
   x: number;
@@ -409,25 +410,28 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     if (!options.hidePlayer) {
       const open = rainy || playerUmbrellaProp;
       figure.umbrella.visible = open;
-      // 이름표가 우산 지붕을 덮지 않도록 우산을 폈을 때만 머리 위로 올립니다.
-      figure.headTop.position.y = open ? 2.48 : 1.74;
+      // 이름표·말풍선이 우산 지붕을 덮지 않도록 우산을 폈을 때만 머리 위로 올립니다.
+      figure.headTop.position.y = open ? 2.9 : 1.74;
+      if (playerSayAnchor) playerSayAnchor.position.y = open ? 3.24 : 2.5;
     }
     for (const walker of walkers) walker.figure.umbrella.visible = rainy;
     for (const entry of friends.values()) {
       const open = rainy || entry.umbrellaProp;
       entry.figure.umbrella.visible = open;
-      entry.labelAnchor.position.y = open ? 2.56 : 1.92;
+      entry.labelAnchor.position.y = open ? 2.9 : 1.92;
+      entry.sayAnchor.position.y = open ? 3.24 : 2.5;
     }
     if (adultUmbrella) adultUmbrella.visible = rainy;
   }
 
   /* ---------------- 내 캐릭터 ---------------- */
   const playerUmbrellaProp = avatar.hand === "umbrella";
+  let playerSayAnchor: THREE.Object3D | null = null;
   const figure = buildAvatarFigure(avatar, star);
   figure.root.position.set(spawn.x, 0, spawn.z);
   figure.root.rotation.y = Math.PI;
   // 우산 소품을 들고 시작하면 이름표도 처음부터 우산 위에 둡니다.
-  if (playerUmbrellaProp) figure.headTop.position.y = 2.48;
+  if (playerUmbrellaProp) figure.headTop.position.y = 2.9;
   if (!options.hidePlayer) {
     // 내 캐릭터를 직접 눌러도 캐릭터 창이 열립니다.
     figure.root.userData.hit = { kind: "player" } satisfies WorldHitData;
@@ -439,6 +443,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     const sayAnchor = new THREE.Object3D();
     sayAnchor.position.set(0, 2.5, 0);
     figure.root.add(sayAnchor);
+    playerSayAnchor = sayAnchor;
     anchors.push({ key: "chat", object: sayAnchor });
   }
 
@@ -568,6 +573,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
           key,
           figure,
           labelAnchor: nameAnchor,
+          sayAnchor,
           umbrellaProp: pose.avatar.hand === "umbrella",
           x: pose.x,
           z: pose.z,
@@ -590,7 +596,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       entry.umbrellaProp = pose.avatar.hand === "umbrella";
       const friendOpen = rainAmount > 0.03 || entry.umbrellaProp;
       entry.figure.umbrella.visible = friendOpen;
-      entry.labelAnchor.position.y = friendOpen ? 2.56 : 1.92;
+      entry.labelAnchor.position.y = friendOpen ? 2.9 : 1.92;
+      entry.sayAnchor.position.y = friendOpen ? 3.24 : 2.5;
       const def = pose.emote ? emoteById(pose.emote.id) : null;
       entry.emote = def
         ? {
