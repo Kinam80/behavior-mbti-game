@@ -20,6 +20,7 @@ import {
   VILLAGE_FAR_Z,
   VILLAGE_NEAR_Z,
   WORLD_FENCE,
+  WORLD_PLACES,
   doorPaths,
 } from "./taerinWorldPlaces";
 import {
@@ -196,22 +197,39 @@ export function blobShadow(radius: number, opacity = 1): THREE.Mesh {
  * 3. 하늘·땅·길
  * ------------------------------------------------------------------ */
 
-export function makeSky(): THREE.Mesh {
-  const geometry = new THREE.SphereGeometry(220, 26, 16);
+const SKY_RADIUS = 220;
+
+/**
+ * 하늘 색을 다시 칠합니다 — 24시간 하늘(새벽·낮·노을·밤)이 시간에 따라 바뀝니다.
+ * 꼭대기는 `top`, 지평선은 `bottom` 색입니다.
+ */
+function paintSkyGeometry(geometry: THREE.BufferGeometry, top: string, bottom: string): void {
   const position = geometry.attributes.position;
-  const colors = new Float32Array(position.count * 3);
-  const top = new THREE.Color("#5fb2f0");
-  const bottom = new THREE.Color("#e9f7ff");
+  if (!position) return;
+  let attribute = geometry.attributes.color as THREE.BufferAttribute | undefined;
+  if (!attribute || attribute.count !== position.count) {
+    attribute = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+    geometry.setAttribute("color", attribute);
+  }
+  const topColor = new THREE.Color(top);
+  const bottomColor = new THREE.Color(bottom);
   const mixed = new THREE.Color();
+  const colors = attribute.array as Float32Array;
   for (let i = 0; i < position.count; i += 1) {
-    const normalized = position.getY(i) / 220; // -1 ~ 1
-    const k = THREE.MathUtils.clamp((normalized + 0.12) / 0.85, 0, 1);
-    mixed.copy(bottom).lerp(top, k);
+    const normalized = position.getY(i) / SKY_RADIUS; // -1 ~ 1
+    // 화면에 보이는 하늘 띠(지평선~위쪽) 안에서 색이 확실히 넘어가도록 좁게 잡습니다.
+    const k = THREE.MathUtils.clamp((normalized + 0.02) / 0.34, 0, 1);
+    mixed.copy(bottomColor).lerp(topColor, k);
     colors[i * 3] = mixed.r;
     colors[i * 3 + 1] = mixed.g;
     colors[i * 3 + 2] = mixed.b;
   }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  attribute.needsUpdate = true;
+}
+
+export function makeSky(): THREE.Mesh {
+  const geometry = new THREE.SphereGeometry(SKY_RADIUS, 26, 16);
+  paintSkyGeometry(geometry, "#5fb2f0", "#e9f7ff");
   return new THREE.Mesh(
     geometry,
     new THREE.MeshBasicMaterial({
@@ -221,6 +239,177 @@ export function makeSky(): THREE.Mesh {
       depthWrite: false,
     }),
   );
+}
+
+/** 지금 시각의 하늘색으로 다시 칠하기 (장면이 만든 하늘 메시에) */
+export function paintSky(sky: THREE.Mesh, top: string, bottom: string): void {
+  paintSkyGeometry(sky.geometry, top, bottom);
+}
+
+let starTexture: THREE.Texture | null = null;
+/** 별 하나를 동그랗고 부드러운 점으로 그리는 작은 그림 */
+function softDotTexture(): THREE.Texture {
+  if (starTexture) return starTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = 32;
+  canvas.height = 32;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const gradient = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
+    gradient.addColorStop(0.45, "rgba(255, 255, 255, 0.85)");
+    gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 32, 32);
+  }
+  starTexture = new THREE.CanvasTexture(canvas);
+  return starTexture;
+}
+
+/** 밤하늘 별 — 밤에만 천천히 나타납니다. */
+export function makeStars(count = 300): THREE.Points {
+  const positions = new Float32Array(count * 3);
+  const random = makeRandom(4242);
+  for (let i = 0; i < count; i += 1) {
+    const angle = random() * Math.PI * 2;
+    // 화면에 보이는 지평선 위 띠에 별이 고르게 퍼지도록 낮은 쪽을 넉넉히 둡니다.
+    const up = 0.03 + Math.pow(random(), 2.4) * 0.85;
+    const radius = 188 + random() * 20;
+    const flat = Math.sqrt(1 - up * up);
+    positions[i * 3] = Math.cos(angle) * flat * radius;
+    positions[i * 3 + 1] = up * radius;
+    positions[i * 3 + 2] = Math.sin(angle) * flat * radius;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({
+    color: "#ffffff",
+    map: softDotTexture(),
+    size: 3.6,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    fog: false,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  points.visible = false;
+  return points;
+}
+
+/** 해와 달 — 하루 동안 하늘을 가로질러 오릅니다. */
+export interface Celestial {
+  group: THREE.Group;
+  sun: THREE.Mesh;
+  moon: THREE.Mesh;
+}
+
+export function makeCelestial(): Celestial {
+  const group = new THREE.Group();
+  const halo = (radius: number, color: string) =>
+    new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 12, 10),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.25,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      }),
+    );
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(7, 16, 12),
+    new THREE.MeshBasicMaterial({ color: "#ffe6a8", transparent: true, opacity: 1, fog: false }),
+  );
+  sun.add(halo(13, "#ffe9b0"));
+  const moon = new THREE.Mesh(
+    new THREE.SphereGeometry(5.2, 16, 12),
+    new THREE.MeshBasicMaterial({ color: "#eaf0ff", transparent: true, opacity: 1, fog: false }),
+  );
+  moon.add(halo(9, "#c9d6ff"));
+  group.add(sun, moon);
+  return { group, sun, moon };
+}
+
+/**
+ * 밤에 켜지는 **건물 창문 불빛** — 각 건물 앞면(+z, 길 쪽)에 따뜻한 사각 불빛을 붙입니다.
+ * 낮에는 투명(0)이고, 해가 지면 서서히 켜집니다.
+ */
+export function makeNightWindows(): THREE.Mesh {
+  const parts: Part[] = [];
+  for (const place of WORLD_PLACES) {
+    const blocker = place.blocker;
+    if (!blocker) continue;
+    const frontZ = place.z + blocker.oz + blocker.hd + 0.07;
+    const centerX = place.x + blocker.ox;
+    const span = Math.min(2.6, Math.max(0.9, blocker.hw * 1.2));
+    const count = span > 1.7 ? 3 : span > 1.1 ? 2 : 1;
+    for (let index = 0; index < count; index += 1) {
+      const ratio = count === 1 ? 0.5 : index / (count - 1);
+      const x = centerX - span / 2 + span * ratio;
+      parts.push(part(new THREE.PlaneGeometry(0.44, 0.56), "#ffce7d", { x, y: 1.62, z: frontZ }));
+      if (blocker.hd > 2.2) {
+        parts.push(part(new THREE.PlaneGeometry(0.36, 0.46), "#ffdf9e", { x, y: 2.62, z: frontZ }));
+      }
+    }
+  }
+  const mesh = mergeParts(parts, { glow: true });
+  const material = mesh.material as THREE.MeshBasicMaterial;
+  material.transparent = true;
+  material.opacity = 0;
+  material.depthWrite = false;
+  material.blending = THREE.AdditiveBlending;
+  mesh.visible = false;
+  return mesh;
+}
+
+/** 가로등 불빛 무리 — 밤에만 켜집니다. */
+export function makeLampHalos(): THREE.Mesh {
+  const parts: Part[] = [];
+  for (const [x, z] of LAMP_SPOTS) {
+    parts.push(ball(0.46, "#ffe6a0", { x, y: 2.58, z }, 8));
+    parts.push(ball(0.24, "#fff6d8", { x, y: 2.58, z }, 7));
+  }
+  const mesh = mergeParts(parts, { glow: true });
+  const material = mesh.material as THREE.MeshBasicMaterial;
+  material.transparent = true;
+  material.opacity = 0;
+  material.depthWrite = false;
+  material.blending = THREE.AdditiveBlending;
+  mesh.visible = false;
+  return mesh;
+}
+
+/** 보슬보슬 내리는 비 — 짧은 선분 다발. `taerinWorld` 가 내리게 합니다. */
+export function makeRain(count = 460): THREE.LineSegments {
+  const positions = new Float32Array(count * 2 * 3);
+  const random = makeRandom(909);
+  for (let i = 0; i < count; i += 1) {
+    const x = (random() - 0.5) * 34;
+    const y = random() * 18;
+    const z = (random() - 0.5) * 34;
+    positions[i * 6] = x;
+    positions[i * 6 + 1] = y;
+    positions[i * 6 + 2] = z;
+    positions[i * 6 + 3] = x + 0.05;
+    positions[i * 6 + 4] = y - 0.62;
+    positions[i * 6 + 5] = z;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.LineBasicMaterial({
+    color: "#d6e6ff",
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    fog: false,
+  });
+  const lines = new THREE.LineSegments(geometry, material);
+  lines.frustumCulled = false;
+  lines.visible = false;
+  return lines;
 }
 
 /** 먼 산·언덕 — 안개에 잠겨 지평선을 가립니다. */

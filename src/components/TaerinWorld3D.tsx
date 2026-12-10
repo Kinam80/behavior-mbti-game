@@ -56,7 +56,19 @@ import {
   walkSpeedOption,
   type WalkSpeedStep,
 } from "../lib/taerinWalkSpeed";
-import { playTownSound } from "../lib/taerinTownAudio";
+import { playTownSound, setTownMuted, setTownVolumeScale } from "../lib/taerinTownAudio";
+import {
+  createWorldMix,
+  readStoredMuted,
+  readStoredVolume,
+  saveStoredMuted,
+  saveStoredVolume,
+  volumeLabel,
+  type WorldMix,
+} from "../lib/taerinWorldMix";
+import { surfaceAt } from "../lib/taerinWorldSurface";
+import type { SkyLook, WeatherNow } from "../lib/taerinSky";
+import { TaerinSkyBadge, TaerinVolumePanel } from "./TaerinWorldSky";
 import { createTaerinWorld, type FriendPose, type TaerinWorld, type WorldBeat } from "../lib/taerinWorld";
 import { useTaerinWorldRoom } from "../lib/useTaerinWorldRoom";
 import {
@@ -254,6 +266,12 @@ export function TaerinWorld3D({
   const [ready, setReady] = useState(false);
   const [hintVisible, setHintVisible] = useState(true);
 
+  /* 🔊 마을 전체 음량 (0~100) · ⏸ 음소거 — 기기에 남겨 다시 와도 그대로 */
+  const [worldVolume, setWorldVolume] = useState(() => readStoredVolume());
+  const [worldMuted, setWorldMuted] = useState(() => readStoredMuted());
+  /* 위쪽 유리 판 — 🕕 시간·날씨와 🔊 음량 판은 한 번에 하나만 */
+  const [panel, setPanel] = useState<"sky" | "sound" | null>(null);
+
   /* 걷기 속도 1~5단계 — 고른 단계는 기기에 남겨 다시 와도 그대로 */
   const [walkStep, setWalkStep] = useState<WalkSpeedStep>(() => readWalkStep());
   const walkOption = walkSpeedOption(walkStep);
@@ -308,8 +326,7 @@ export function TaerinWorld3D({
   const handlers = useRef({ onStart, onStartMode, onStartSurvival, onFail });
   handlers.current = { onStart, onStartMode, onStartSurvival, onFail };
 
-  const toastTimer = useRef<number | null>(null);
-  const showToast = useCallback((message: string) => {
+  const toastTimer = useRef<number | null>(null);  const showToast = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
@@ -324,6 +341,60 @@ export function TaerinWorld3D({
     if (sayTimer.current !== null) window.clearTimeout(sayTimer.current);
     sayTimer.current = window.setTimeout(() => setSay(null), CHAT_BUBBLE_MS);
   }, []);
+
+  /* ---------------- 🔊 길 위의 소리 · 🕕 시간·날씨 ---------------- */
+  const mixRef = useRef<WorldMix | null>(null);
+  const skyRef = useRef<{ look: SkyLook; weather: WeatherNow; minutes: number } | null>(null);
+
+  /** 시계·날씨 배지가 알려 준 하늘과 날씨를 3D 장면에 그대로 입힙니다 */
+  const handleSky = useCallback((look: SkyLook, weather: WeatherNow, minutes: number) => {
+    skyRef.current = { look, weather, minutes };
+    worldRef.current?.setLook(look, minutes);
+    worldRef.current?.setWeather(weather.rain, weather.wind);
+  }, []);
+
+  /* 배경음악·발자국·차·비·바람 — 모바일은 손가락이 처음 닿은 순간에만 소리를 열어 줍니다 */
+  useEffect(() => {
+    const mix = createWorldMix({ volume: readStoredVolume(), muted: readStoredMuted() });
+    mixRef.current = mix;
+    const unlock = () => mix.unlock();
+    window.addEventListener("pointerdown", unlock, { once: true, passive: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    const timer = window.setInterval(() => {
+      const world = worldRef.current;
+      if (!world) return;
+      const pose = world.playerPose();
+      const weather = skyRef.current?.weather;
+      mix.update({
+        walking: pose.walking,
+        surface: surfaceAt(pose.x, pose.z),
+        speed: world.speedNow(),
+        traffic: world.trafficNear(),
+        rain: weather?.rain ?? 0,
+        wind: weather?.wind ?? 0,
+      });
+    }, 220);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      mix.dispose();
+      mixRef.current = null;
+    };
+  }, []);
+
+  /* 음량·음소거는 기기에 남기고, 동물·종소리 효과음에도 같은 음량을 걸어 둡니다 */
+  useEffect(() => {
+    mixRef.current?.setVolume(worldVolume);
+    saveStoredVolume(worldVolume);
+    setTownVolumeScale(worldVolume / 100);
+  }, [worldVolume]);
+
+  useEffect(() => {
+    mixRef.current?.setMuted(worldMuted);
+    saveStoredMuted(worldMuted);
+    setTownMuted(worldMuted);
+  }, [worldMuted]);
 
   /* ---------------- 💌 초대 방 연결 ---------------- */
   const applyRoomFriends = useCallback((state: WorldRoomState, youId: string) => {
@@ -503,6 +574,11 @@ export function TaerinWorld3D({
     }
     worldRef.current = world;
     setReady(true);
+    // 배지가 미리 계산해 둔 지금 시각·날씨를 첫 화면부터 입힙니다.
+    if (skyRef.current) {
+      world.setLook(skyRef.current.look, skyRef.current.minutes);
+      world.setWeather(skyRef.current.weather.rain, skyRef.current.weather.wind);
+    }
     document.body.classList.add("is-taerin-world");
 
     world.resize(wrap.clientWidth || 390, wrap.clientHeight || 844);
@@ -627,6 +703,7 @@ export function TaerinWorld3D({
     setInviteOpen(false);
     setWalletOpen(false);
     setMailOpen(false);
+    setPanel(null);
   }, []);
 
   useEffect(() => {
@@ -639,13 +716,15 @@ export function TaerinWorld3D({
       !chatOpen &&
       !inviteOpen &&
       !walletOpen &&
-      !mailOpen
+      !mailOpen &&
+      !panel
     ) {
       return;
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (chatOpen) setChatOpen(false);
+      else if (panel) setPanel(null);
       else closeAll();
     };
     window.addEventListener("keydown", onKey);
@@ -660,6 +739,7 @@ export function TaerinWorld3D({
     inviteOpen,
     walletOpen,
     mailOpen,
+    panel,
     closeAll,
   ]);
 
@@ -851,6 +931,7 @@ export function TaerinWorld3D({
     state.dragging = false;
     event.currentTarget.setPointerCapture(event.pointerId);
     hideHint();
+    setPanel(null);
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1072,12 +1153,14 @@ export function TaerinWorld3D({
           </button>
           <button
             type="button"
-            className="taerin-glass-btn is-icon"
-            onClick={town.toggleMuted}
-            aria-pressed={!town.muted}
-            aria-label={town.muted ? "소리 켜기" : "소리 끄기"}
+            className={`taerin-glass-btn is-icon${panel === "sound" ? " is-live" : ""}`}
+            onClick={() => setPanel(panel === "sound" ? null : "sound")}
+            aria-pressed={panel === "sound"}
+            aria-haspopup="dialog"
+            aria-label={`마을 소리 음량 ${volumeLabel(worldVolume)}${worldMuted ? " (음소거)" : ""} — 눌러서 조절`}
+            title="마을 소리 음량"
           >
-            {town.muted ? "🔇" : "🔊"}
+            {worldMuted || worldVolume === 0 ? "🔇" : "🔊"}
           </button>
           <button
             type="button"
@@ -1143,6 +1226,23 @@ export function TaerinWorld3D({
           </button>
         </div>
       </div>
+
+      {/* 🕕 지금 시각 · 날씨 배지 — 누르면 맑음·바람·비, 새벽·낮·노을·밤을 미리 봅니다 */}
+      <TaerinSkyBadge
+        open={panel === "sky"}
+        onOpenChange={(next) => setPanel(next ? "sky" : null)}
+        onSky={handleSky}
+      />
+
+      {/* 🔊 전체 음량 판 — 0~100% + 음소거 */}
+      {panel === "sound" ? (
+        <TaerinVolumePanel
+          volume={worldVolume}
+          muted={worldMuted}
+          onChange={(value) => setWorldVolume(value)}
+          onToggleMute={() => setWorldMuted((muted) => !muted)}
+        />
+      ) : null}
 
       {/* 걷기 속도 — 누를 때마다 1 → 2 → 3 → 4 → 5단계 */}
       <button

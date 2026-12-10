@@ -38,6 +38,8 @@ const SOUND_FILES: Record<Exclude<TownSound, "adult">, string> = {
 const POOL_SIZE = 3;
 
 let muted = readMuted();
+/** 마을 전체 음량(0~1) — 3D 길의 음량 슬라이더가 효과음에도 함께 적용합니다. */
+let volumeScale = 1;
 const pools = new Map<string, HTMLAudioElement[]>();
 
 function readMuted(): boolean {
@@ -60,6 +62,15 @@ export function setTownMuted(value: boolean): void {
   } catch {
     /* 저장을 못 해도 이번 화면에서는 적용됩니다 */
   }
+}
+
+/** 마을 전체 음량(0~1) — 슬라이더를 내리면 동물·종소리 효과음도 같이 작아집니다. */
+export function setTownVolumeScale(scale: number): void {
+  volumeScale = Number.isFinite(scale) ? Math.max(0, Math.min(1, scale)) : 1;
+}
+
+export function townVolumeScale(): number {
+  return volumeScale;
 }
 
 function audioPath(file: string): string {
@@ -103,7 +114,7 @@ function playFile(file: string, volume = 0.9, rate = 1): void {
   try {
     element.pause();
     element.currentTime = 0;
-    element.volume = Math.max(0, Math.min(1, volume));
+    element.volume = Math.max(0, Math.min(1, volume * volumeScale));
     element.playbackRate = Math.max(0.5, Math.min(2, rate));
   } catch {
     /* 기기마다 막는 속성이 있습니다 */
@@ -163,7 +174,7 @@ export function speakTownLine(text: string, options: SpeakOptions = {}): boolean
     utterance.lang = "ko-KR";
     utterance.pitch = Math.max(0.5, Math.min(2, options.pitch ?? 1.5));
     utterance.rate = Math.max(0.5, Math.min(2, options.rate ?? 1.05));
-    utterance.volume = 0.95;
+    utterance.volume = Math.max(0, Math.min(1, 0.95 * volumeScale));
     const voices = synth.getVoices?.() ?? [];
     const korean = voices.find((voice) => /^ko([-_]|$)/i.test(voice.lang) || /korean|한국/i.test(voice.name));
     if (korean) utterance.voice = korean;

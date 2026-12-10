@@ -45,6 +45,7 @@ import {
   buildCritter,
   buildKid,
   buildPlace,
+  makeCelestial,
   makeCrossing,
   makeDistantHills,
   makeDoorPaths,
@@ -52,17 +53,24 @@ import {
   makeFlowers,
   makeFurniture,
   makeGround,
+  makeLampHalos,
   makeLamps,
+  makeNightWindows,
   makePath,
+  makeRain,
   makeSky,
+  makeStars,
   makeTrees,
+  paintSky,
   paintSign,
   TREE_SPOTS,
+  type BuiltCloud,
   type CarKind,
   type CritterId,
   type Figure,
   type MulboraLook,
 } from "./taerinWorldArt";
+import type { SkyLook } from "./taerinSky";
 import type { AvatarParts } from "./taerinAvatar";
 
 export type WorldHitData =
@@ -159,6 +167,14 @@ export interface TaerinWorld {
   playEmote: (id: string) => boolean;
   /** 현판 글자 바꾸기 (주인 전용 편집) */
   setGateTitle: (title: string, subtitle?: string) => void;
+  /** 지금 시각에 맞는 하늘·조명으로 바꿉니다 (분: 0~1440) */
+  setLook: (look: SkyLook, minutes: number) => void;
+  /** 비·바람의 세기 (0~1) — 빗줄기와 구름 흐름이 따라갑니다 */
+  setWeather: (rain: number, wind: number) => void;
+  /** 내 자리에서 가장 가까운 차가 얼마나 가까운지 0(멀리)~1(바로 옆) */
+  trafficNear: () => number;
+  /** 지금 걷는 속도(초당 거리) — 발자국 소리 빠르기에 씁니다 */
+  speedNow: () => number;
   syncLabels: (width: number, height: number, emit: (beat: WorldBeat) => void) => void;
   dispose: () => void;
 }
@@ -221,8 +237,10 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 844, false);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#bfe3ff");
-  scene.fog = new THREE.Fog("#d8efff", 52, 120);
+  const background = new THREE.Color("#bfe3ff");
+  scene.background = background;
+  const fog = new THREE.Fog("#d8efff", 52, 120);
+  scene.fog = fog;
 
   // 세로로 긴 폰 화면에서는 화각을 조금 넓혀 길 양옆 건물이 함께 들어오게 합니다.
   const aspectOf = (width: number, height: number) => width / Math.max(1, height);
@@ -243,13 +261,21 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   camera.lookAt(lookTarget);
 
   /* ---------------- 빛 ---------------- */
-  scene.add(new THREE.HemisphereLight(0xdff3ff, 0xa8c98d, 1.15));
-  const sun = new THREE.DirectionalLight(0xfff4df, 1.3);
-  sun.position.set(9, 16, 10);
-  scene.add(sun);
+  const hemi = new THREE.HemisphereLight(0xdff3ff, 0xa8c98d, 1.15);
+  scene.add(hemi);
+  const ambient = new THREE.AmbientLight(0xffffff, 0.02);
+  scene.add(ambient);
+  const sunLight = new THREE.DirectionalLight(0xfff4df, 1.3);
+  sunLight.position.set(9, 16, 10);
+  scene.add(sunLight);
 
   /* ---------------- 하늘·땅·길 ---------------- */
-  scene.add(makeSky());
+  const sky = makeSky();
+  scene.add(sky);
+  const stars = makeStars();
+  scene.add(stars);
+  const celestial = makeCelestial();
+  scene.add(celestial.group);
   scene.add(makeDistantHills());
   scene.add(makeGround());
   scene.add(makePath());
@@ -258,6 +284,12 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   scene.add(makeTrees());
   scene.add(makeFlowers());
   scene.add(makeLamps());
+  const lampHalos = makeLampHalos();
+  scene.add(lampHalos);
+  const nightWindows = makeNightWindows();
+  scene.add(nightWindows);
+  const rainLines = makeRain();
+  scene.add(rainLines);
   scene.add(makeFurniture());
   scene.add(makeFence());
 
@@ -305,6 +337,17 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     anchors.push({ key: `place:${spot.id}`, object: cloud.anchor });
     return cloud;
   });
+
+  /* ---------------- 하늘을 흐르는 구름 (중경) ----------------
+   * 바람이 불면 조금 빨리, 잔잔하면 천천히 흘러갑니다. 누를 수는 없습니다. */
+  const drifting: { cloud: BuiltCloud; speed: number }[] = [];
+  for (let index = 0; index < 6; index += 1) {
+    const random = ((index * 37) % 11) / 11;
+    const cloud = buildCloud(-64 + random * 128, 21 + (index % 3) * 4.5, -78 + index * 9, 900 + index * 17);
+    cloud.group.scale.setScalar(2.2 + (index % 3) * 0.5);
+    scene.add(cloud.group);
+    drifting.push({ cloud, speed: 0.35 + (index % 4) * 0.12 });
+  }
 
   /* ---------------- 동물·산타·어른·물보라 ---------------- */
   const critterSpots: { id: CritterId; x: number; z: number; turn: number }[] = [
@@ -811,6 +854,97 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     });
   }
 
+  /* ---------------- 24시간 하늘 · 날씨 (실제 시각) ---------------- */
+  let rainAmount = 0;
+  let windAmount = 0;
+  const rainAttribute = rainLines.geometry.attributes.position as THREE.BufferAttribute;
+
+  /** 해는 6시에 뜨고 6시에 지며, 달은 반대편에서 오릅니다. */
+  function placeCelestial(minutes: number): void {
+    const angle = ((minutes / 60 - 6) / 12) * Math.PI;
+    const radius = 168;
+    // 카메라가 마을을 내려다보므로 해·달은 지평선 위 낮은 띠에 놓아야 화면에 보입니다.
+    celestial.sun.position.set(
+      Math.cos(angle) * radius * 0.85,
+      Math.sin(angle) * radius * 0.2 + 6,
+      -radius * 0.85,
+    );
+    celestial.moon.position.set(
+      Math.cos(angle + Math.PI) * radius * 0.85,
+      Math.sin(angle + Math.PI) * radius * 0.2 + 6,
+      -radius * 0.8,
+    );
+  }
+
+  /** 시각에 맞는 하늘·조명으로 바꿉니다(색은 부드럽게 이어져 있습니다). */
+  function setLook(look: SkyLook, minutes: number): void {
+    paintSky(sky, look.top, look.bottom);
+    background.set(look.bottom);
+    fog.color.set(look.fog);
+    fog.near = look.fogNear;
+    fog.far = look.fogFar;
+    hemi.color.set(look.hemiSky);
+    hemi.groundColor.set(look.hemiGround);
+    hemi.intensity = look.hemiIntensity;
+    sunLight.color.set(look.sun);
+    sunLight.intensity = look.sunIntensity;
+    ambient.intensity = look.ambient;
+
+    const starsMaterial = stars.material as THREE.PointsMaterial;
+    starsMaterial.opacity = look.stars;
+    stars.visible = look.stars > 0.02;
+
+    const sunMaterial = celestial.sun.material as THREE.MeshBasicMaterial;
+    sunMaterial.opacity = look.sunDisc;
+    celestial.sun.visible = look.sunDisc > 0.02;
+    const moonMaterial = celestial.moon.material as THREE.MeshBasicMaterial;
+    moonMaterial.opacity = look.moonDisc;
+    celestial.moon.visible = look.moonDisc > 0.02;
+
+    const windowMaterial = nightWindows.material as THREE.MeshBasicMaterial;
+    windowMaterial.opacity = 0.85 * look.lamps;
+    nightWindows.visible = look.lamps > 0.03;
+    const haloMaterial = lampHalos.material as THREE.MeshBasicMaterial;
+    haloMaterial.opacity = 0.7 * look.lamps;
+    lampHalos.visible = look.lamps > 0.03;
+
+    placeCelestial(minutes);
+  }
+
+  function setWeather(rain: number, wind: number): void {
+    rainAmount = Math.max(0, Math.min(1, Number.isFinite(rain) ? rain : 0));
+    windAmount = Math.max(0, Math.min(1, Number.isFinite(wind) ? wind : 0));
+    rainLines.visible = rainAmount > 0.03;
+  }
+
+  /** 보슴보슴 내리는 빗줄기 — 내 자리를 따라다니며 18m 높이에서 다시 내립니다. */
+  function updateRain(dt: number): void {
+    if (!rainLines.visible) return;
+    const material = rainLines.material as THREE.LineBasicMaterial;
+    material.opacity = 0.28 + 0.32 * rainAmount;
+    rainLines.position.set(player.x, 0, player.z);
+    const array = rainAttribute.array as Float32Array;
+    const fall = (13 + windAmount * 8) * dt;
+    const slant = 0.04 + windAmount * 0.16;
+    for (let index = 0; index < array.length; index += 6) {
+      let y = array[index + 1] - fall;
+      if (y < 0) y += 18;
+      array[index + 1] = y;
+      array[index + 4] = y - 0.62;
+      array[index + 3] = array[index] + slant;
+    }
+    rainAttribute.needsUpdate = true;
+  }
+
+  function trafficNear(): number {
+    let best = Number.POSITIVE_INFINITY;
+    for (const car of cars) {
+      const distance = Math.hypot(car.group.position.x - player.x, car.group.position.z - player.z);
+      if (distance < best) best = distance;
+    }
+    return THREE.MathUtils.clamp(1 - best / 26, 0, 1);
+  }
+
   function frame(dt: number): void {
     const step = Math.min(0.05, Math.max(0.001, dt));
     elapsed += step;
@@ -838,6 +972,16 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     }
 
     for (const cloud of clouds) cloud.update(elapsed);
+
+    // 하늘을 흐르는 구름 — 바람이 세면 조금 빨리
+    const drift = (0.45 + windAmount * 2.8) * step;
+    for (const item of drifting) {
+      item.cloud.update(elapsed);
+      item.cloud.group.position.x += drift * item.speed;
+      if (item.cloud.group.position.x > 76) item.cloud.group.position.x = -76;
+    }
+
+    updateRain(step);
 
     renderer.render(scene, camera);
   }
@@ -1009,6 +1153,10 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     doorNear,
     playEmote,
     setGateTitle,
+    setLook,
+    setWeather,
+    trafficNear,
+    speedNow: () => Math.hypot(player.vx, player.vz),
     syncLabels,
     dispose,
   };
