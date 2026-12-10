@@ -677,7 +677,7 @@ export function TaerinHome() {
         </p>
       ) : null}
 
-      {visiting ? (
+      {visiting && !locked ? (
         <div className="taerin-home-visit">
           <span>
             👀 <b>{owner}</b>의 집 구경 중 — 방명록도 한 줄 남길 수 있어요
