@@ -52,6 +52,12 @@ export interface WorldPlace {
    * 안내판처럼 부딪히지 않아도 되는 것은 비워 둡니다.
    */
   blocker?: { ox: number; oz: number; hw: number; hd: number };
+  /**
+   * 문 앞 자리를 직접 정할 때 — 건물 중심에서의 오프셋(dx·dz).
+   * 비우면 앞면(+z) 가운데에서 조금 떨어진 곳을 씁니다.
+   * (내 집은 문이 길 쪽을 보므로 길에서 바로 마주 서도록 적어 둡니다)
+   */
+  door?: { dx: number; dz: number };
 }
 
 /** 아직 길이 나지 않은 자리를 누르면 하는 말 */
@@ -243,6 +249,8 @@ export const WORLD_PLACES: WorldPlace[] = [
     labelY: 4.5,
     action: { kind: "route", route: "#/taerin-home" },
     blocker: { ox: -0.1, oz: 0, hw: 2.0, hd: 2.15 },
+    // 문이 길(동쪽)을 보고 있어, 길에서 집 앞으로 바로 마주 서게 합니다.
+    door: { dx: 2.95, dz: 0.2 },
   },
   {
     id: "hill",
@@ -384,6 +392,7 @@ export function clampWalk(x: number, z: number): { x: number; z: number } {
 
 /** 건물마다의 문 앞 자리 — 지금은 건물 앞면 가운데에서 살짝 떨어진 곳입니다. */
 export function doorPointFor(place: WorldPlace): { x: number; z: number } {
+  if (place.door) return clampWalk(place.x + place.door.dx, place.z + place.door.dz);
   const b = place.blocker;
   if (!b) return clampWalk(place.x, place.z + 1.2);
   return clampWalk(place.x + b.ox, place.z + b.oz + b.hd + DOOR_GAP);
