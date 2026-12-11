@@ -430,6 +430,8 @@ const CONFIG_KEY = "taerin:avatar:config";
 const NAME_KEY = "taerin:avatar:name";
 const KEY_KEY = "taerin:avatar:key";
 const ADMIN_KEY = "taerin:avatar:admin";
+/** 이번 탭에서 태린 전용 열쇠를 넣었을 때만 남기는 자리 — 탭을 닫으면 사라집니다. */
+const ADMIN_KEY_SESSION = "taerin:avatar:admin-key";
 
 /** 접속 키 최소 길이 — 집에서 정한 `123` 처럼 세 자리 키도 쓸 수 있습니다. */
 export const AVATAR_KEY_MIN = 3;
@@ -492,6 +494,33 @@ export function hasStoredAvatarIdentity(): boolean {
 
 export function recallAvatarKey(): string {
   return read(KEY_KEY);
+}
+
+/** 이번 탭에서 넣은 태린 전용 열쇠(sessionStorage) — 없으면 빈 값. */
+export function recallAdminKeySession(): string {
+  try {
+    return window.sessionStorage.getItem(ADMIN_KEY_SESSION) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** 태린 전용 열쇠를 이번 탭에만 남깁니다(비우면 지움). */
+export function rememberAdminKeySession(value: string): void {
+  try {
+    if (value) window.sessionStorage.setItem(ADMIN_KEY_SESSION, value);
+    else window.sessionStorage.removeItem(ADMIN_KEY_SESSION);
+  } catch {
+    /* 세션 저장을 못 해도 이번 화면에서는 열려 있습니다 */
+  }
+}
+
+/**
+ * 관리자 열쇠 — 이번 탭에서 넣은 전용 열쇠 → 이 기기에 저장한 접속 키 순서.
+ * 📊 방문자 통계처럼 서버가 관리자만 열어 주는 창구에 그대로 보냅니다.
+ */
+export function recallAdminPass(): string {
+  return recallAdminKeySession() || recallAvatarKey();
 }
 
 export function rememberAvatarAccount(name: string, key: string): void {

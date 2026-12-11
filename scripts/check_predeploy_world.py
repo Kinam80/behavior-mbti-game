@@ -130,6 +130,14 @@ def run(browser, width, height, mobile, tag):
     errors = []
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    # 📊 접속 현황 ping 은 가로채 '받았다'로만 답합니다 — 검증 실행이 실제 방문자 수를
+    # 부풀리지 않게(콘솔 오류도 남기지 않게) 하기 위한 것입니다.
+    page.route(
+        "**/api/taerin/presence/**",
+        lambda route: route.fulfill(
+            status=200, content_type="application/json", body='{"ok": true}'
+        ),
+    )
     page.goto(BASE + "/#/", wait_until="networkidle")
     page.wait_for_selector(".taerin-world.is-ready .taerin-world-canvas", timeout=30000)
     page.wait_for_timeout(2500)

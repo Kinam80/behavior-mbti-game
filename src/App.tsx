@@ -37,6 +37,7 @@ import {
 } from "./engine/session";
 import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
 import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, useRoute } from "./lib/router";
+import { useTaerinPresence } from "./lib/taerinPresence";
 import { readChallengeFromLocation, type SharedChallenge } from "./lib/share";
 import {
   consumeAttempt,
@@ -60,6 +61,8 @@ interface MiniRun {
 
 export default function App() {
   const route = useRoute();
+  /* 📊 접속 현황 — 어느 화면이든 35초마다 조용히 한 번 알립니다(관리자 통계의 원천) */
+  useTaerinPresence(route);
   const [session, setSession] = useState<SessionState | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [picked, setPicked] = useState<ChoiceOption | null>(null);

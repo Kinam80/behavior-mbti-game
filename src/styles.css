@@ -14527,3 +14527,205 @@ body.is-taerin-world {
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------- *
+ * 📊 방문자 통계 (관리자 전용)
+ * 3D 마을 위 '마을 안내·왕관 리그'와 같은 시트를 쓰고, 안쪽만 숫자 판으로 채웁니다.
+ * 390px 에서도 세 칸이 한 줄에 서도록 글자를 줄이고, 7일 막대는 남은 높이를 나눠 씁니다.
+ * ---------------------------------------------------------------- */
+.taerin-stats-sheet {
+  max-width: 470px;
+}
+
+.taerin-stats-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: #6b7590;
+}
+
+.taerin-stats-note.is-error p {
+  margin: 0 0 8px;
+  color: #b4483f;
+}
+
+.taerin-stats-now {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 10px;
+}
+
+.taerin-stats-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px 9px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f7f4ff 0%, #eef1ff 100%);
+  border: 1px solid rgba(160, 150, 235, 0.28);
+}
+
+.taerin-stats-big-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7b83a0;
+  letter-spacing: -0.01em;
+}
+
+.taerin-stats-big b {
+  font-size: clamp(20px, 6vw, 28px);
+  font-weight: 900;
+  line-height: 1.05;
+  color: #3b3f7a;
+  letter-spacing: -0.02em;
+}
+
+.taerin-stats-big-unit {
+  font-size: 10px;
+  font-weight: 700;
+  color: #8b93ab;
+}
+
+.taerin-stats-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-stats-facts li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  color: #5a6480;
+  border-radius: 14px;
+  background: #f7f8fc;
+  border: 1px solid rgba(170, 180, 205, 0.28);
+}
+
+.taerin-stats-facts b {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2b3350;
+}
+
+.taerin-stats-facts small {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8a93aa;
+}
+
+.taerin-stats-section {
+  margin-top: 14px;
+}
+
+.taerin-stats-section h3 {
+  margin: 0 0 7px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #3c4766;
+}
+
+.taerin-stats-pages {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-stats-pages li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #5a6480;
+}
+
+.taerin-stats-pages b {
+  font-weight: 800;
+  color: #3b3f7a;
+}
+
+.taerin-stats-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 112px;
+  margin: 0;
+  padding: 0 2px 0;
+  list-style: none;
+}
+
+.taerin-stats-chart li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+  min-width: 0;
+}
+
+.taerin-stats-bar-value {
+  font-size: 10px;
+  font-weight: 800;
+  color: #6b7590;
+}
+
+.taerin-stats-bar {
+  width: 100%;
+  max-width: 30px;
+  min-height: 3px;
+  border-radius: 7px 7px 3px 3px;
+  background: linear-gradient(180deg, #b9b0ff 0%, #8b7cff 100%);
+}
+
+.taerin-stats-chart li.is-today .taerin-stats-bar {
+  background: linear-gradient(180deg, #ffcf7a 0%, #ff9f5a 100%);
+}
+
+.taerin-stats-chart li.is-today .taerin-stats-bar-day,
+.taerin-stats-chart li.is-today .taerin-stats-bar-value {
+  color: #b06a18;
+}
+
+.taerin-stats-bar-day {
+  font-size: 10px;
+  font-weight: 700;
+  color: #8a93aa;
+  white-space: nowrap;
+}
+
+.taerin-stats-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 10.5px;
+  color: #8a93aa;
+}
+
+.taerin-stats-refresh {
+  padding: 7px 12px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4b3fb0;
+  border: 1px solid rgba(139, 124, 255, 0.45);
+  border-radius: 999px;
+  background: #f4f1ff;
+  cursor: pointer;
+}
+
+.taerin-stats-refresh:hover,
+.taerin-stats-refresh:focus-visible {
+  background: #ebe6ff;
+}

@@ -34,8 +34,10 @@ import {
   loadAvatarFromServer,
   loadStoredAvatar,
   randomAvatar,
+  recallAdminKeySession,
   recallAvatarKey,
   recallAvatarName,
+  rememberAdminKeySession,
   rememberAvatarAccount,
   saveAvatarToServer,
   sanitizeAvatar,
@@ -50,25 +52,6 @@ type StatusTone = "ok" | "warn" | "error";
 interface Status {
   tone: StatusTone;
   text: string;
-}
-
-const ADMIN_KEY_SESSION = "taerin:avatar:admin-key";
-
-function readAdminKeySession(): string {
-  try {
-    return window.sessionStorage.getItem(ADMIN_KEY_SESSION) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function writeAdminKeySession(value: string): void {
-  try {
-    if (value) window.sessionStorage.setItem(ADMIN_KEY_SESSION, value);
-    else window.sessionStorage.removeItem(ADMIN_KEY_SESSION);
-  } catch {
-    /* 세션 저장을 못 해도 이번 화면에서는 열려 있습니다 */
-  }
 }
 
 /** 성별 칸을 뺀 나머지 — 모두의 옷장 상자에 들어가는 칸들 */
@@ -87,7 +70,7 @@ export function TaerinAvatarScreen() {
   const [identity, setIdentity] = useState<string>(() => recallAvatarName());
   const [name, setName] = useState<string>(() => recallAvatarName());
   const [passKey, setPassKey] = useState<string>(() => recallAvatarKey());
-  const [adminKey, setAdminKey] = useState<string>(() => readAdminKeySession());
+  const [adminKey, setAdminKey] = useState<string>(() => recallAdminKeySession());
   const [adminInput, setAdminInput] = useState("");
   /** 다른 아바타로 바꾸는 중 — 닉네임·접속 키를 새로 넣고 전환합니다. */
   const [switching, setSwitching] = useState(false);
@@ -126,7 +109,7 @@ export function TaerinAvatarScreen() {
     setAdminUnlocked(value);
     if (!value) {
       setAdminKey("");
-      writeAdminKeySession("");
+      rememberAdminKeySession("");
     }
   }, []);
 
@@ -190,7 +173,7 @@ export function TaerinAvatarScreen() {
       setUnlocked(true);
       setAdminUnlocked(true);
       setAdminKey(value);
-      writeAdminKeySession(value);
+      rememberAdminKeySession(value);
       setAdminInput("");
       setStatus({ tone: "ok", text: "👑 태린 전용 옷과 소품을 열었어요!" });
     } finally {

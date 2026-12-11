@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TaerinLeagueBoard } from "./TaerinLeague";
+import { TaerinStatsPanel } from "./TaerinStatsPanel";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
@@ -260,6 +261,8 @@ export function TaerinWorld3D({
   const [toast, setToast] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [leagueOpen, setLeagueOpen] = useState(false);
+  /* 📊 방문자 통계 — 관리자에게만 단추가 보입니다 */
+  const [statsOpen, setStatsOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [mapPick, setMapPick] = useState<WorldPlace | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -1132,6 +1135,7 @@ export function TaerinWorld3D({
     Boolean(nearDoor) ||
     sheetOpen ||
     leagueOpen ||
+    statsOpen ||
     mapOpen ||
     profileOpen ||
     walletOpen ||
@@ -1332,6 +1336,18 @@ export function TaerinWorld3D({
           >
             ☰
           </button>
+          {adminUnlocked ? (
+            <button
+              type="button"
+              className={`taerin-glass-btn is-icon${statsOpen ? " is-live" : ""}`}
+              onClick={() => setStatsOpen(true)}
+              aria-label="방문자 통계 보기 (관리자)"
+              aria-haspopup="dialog"
+              title="방문자 통계"
+            >
+              📊
+            </button>
+          ) : null}
           <button
             type="button"
             className="taerin-glass-btn is-icon"
@@ -1683,6 +1699,8 @@ export function TaerinWorld3D({
           </div>
         </div>
       ) : null}
+
+      {statsOpen ? <TaerinStatsPanel onClose={() => setStatsOpen(false)} /> : null}
 
       {mapOpen ? (
         <div
