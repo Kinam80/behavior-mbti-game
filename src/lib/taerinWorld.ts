@@ -56,6 +56,7 @@ import {
   type DefenseEvent,
 } from "./taerinDefense3D";
 import type { DefenseLevels, Equipment, TransformForm, WaveMonster } from "./taerinDefense";
+import { combatProfile, playerStrike, type CombatProfile } from "./taerinCombat";
 import { createHeroLayer, type HeroEvent } from "./taerinHeroes3D";
 import {
   buildAvatarFigure,
@@ -208,6 +209,8 @@ export interface TaerinWorld {
   /** 지금 걷는 속도(초당 거리) — 발자국 소리 빠르기에 씁니다 */
   speedNow: () => number;
   syncLabels: (width: number, height: number, emit: (beat: WorldBeat) => void) => void;
+  /** 3D 자리 → 화면 px — 맞은 자리에 데미지 숫자를 띄울 때 씁니다 */
+  screenOf: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean };
   /** 🧭 목표 핀 + 바닥 화살표 — 아이템 [획득 경로] 의 길 안내 */
   setGuide: (target: { x: number; z: number } | null) => void;
   /** 목표까지 남은 거리(없으면 Infinity) */
@@ -224,7 +227,11 @@ export interface TaerinWorld {
     /** 아바타가 검을 휘두른다 — 앞쪽 3.6m 안의 몬스터를 벱니다 */
     attack: () => void;
     /** 지금 살아 있는 몬스터 자리(검사·미니맵) */
-    spots: () => { x: number; z: number; hp: number; name: string }[];
+    spots: () => { x: number; z: number; hp: number; maxHp: number; boss: boolean; name: string }[];
+    /** 💔 기절·무적 중에는 몬스터가 때리지 않습니다 */
+    setVulnerable: (on: boolean) => void;
+    /** 내 전투 값(무기·갑옷 반영) — 화면이 HP 바에 보여 줍니다 */
+    profile: () => CombatProfile;
     /** 지금 서 있는 방어 유닛(경찰·특공대·포탑) — 교전을 검사합니다 */
     defenders: () => { x: number; z: number; kind: keyof DefenseLevels; level: number }[];
   };
@@ -539,7 +546,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   let armorLookNow = "";
   let transformGroup: THREE.Group | null = null;
   let transformPower = 0;
-  let attackBonus = 1;
+  /** ⚔️ 내 전투 값 — 무기(한 방)·갑옷(HP·피해 감소)을 반영합니다(v3.5.2) */
+  let combat = combatProfile(options.equipment ?? null);
 
   function buildWeapon(next: "sword" | "greatsword" | "thunder"): void {
     if (weaponLook === next && weaponMesh) return;
@@ -566,7 +574,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   function applyEquipment(next: Equipment): void {
     const weapon = next.weapon === "weapon-thunder-blade" ? "thunder" : next.weapon === "weapon-steel-greatsword" ? "greatsword" : "sword";
     buildWeapon(weapon);
-    attackBonus = 1 + Math.max(0, next.bonus?.atk ?? 0);
+    combat = combatProfile(next);
     const armorLook = next.armor === "armor-starlight-cape" ? "cape" : next.armor === "armor-guardian-plate" ? "plate" : "";
     if (armorLook !== armorLookNow) {
       if (armorMesh) {
@@ -626,7 +634,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     const phase = swing.t / swing.dur;
     if (!swing.hitDone && phase >= swing.hitAt / swing.dur) {
       swing.hitDone = true;
-      defenseLayer.hitFromPlayer(player.x, player.z, player.heading, attackBonus);
+      // ⚔️ 무기에 따른 한 방 + 치명타 — 맞은 몬스터는 번쩍이며 뒤로 밀립니다.
+      const strike = playerStrike(combat);
+      defenseLayer.hitFromPlayer(player.x, player.z, player.heading, strike.damage, strike.crit);
     }
     let armX: number;
     if (phase < 0.35) {
@@ -1355,6 +1365,16 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   /* ---------------- 화면 좌표 ---------------- */
   const projected = new THREE.Vector3();
+  function screenOf(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
+    projected.set(x, y, z).project(camera);
+    const width = viewWidth || renderer.domElement.clientWidth || 1;
+    const height = viewHeight || renderer.domElement.clientHeight || 1;
+    return {
+      x: (projected.x * 0.5 + 0.5) * width,
+      y: (-projected.y * 0.5 + 0.5) * height,
+      visible: projected.z < 1 && Math.abs(projected.x) < 1.2 && Math.abs(projected.y) < 1.2,
+    };
+  }
   function syncLabels(width: number, height: number, emit: (beat: WorldBeat) => void): void {
     for (const anchor of anchors) {
       anchor.object.getWorldPosition(projected);
@@ -1573,6 +1593,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       total: () => defenseLayer.total(),
       attack: swingNow,
       spots: () => defenseLayer.spots(),
+      setVulnerable: (on: boolean) => defenseLayer.setVulnerable(on),
+      profile: () => combat,
       defenders: () => defenseLayer.defenders(),
     },
     teleport,
@@ -1587,6 +1609,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       effects: () => heroLayer.effects(),
     },
     syncLabels,
+    screenOf,
     dispose,
   };
 }

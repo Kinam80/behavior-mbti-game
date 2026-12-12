@@ -143,8 +143,14 @@ describe("웨이브 엔진", () => {
     // 몬스터는 z 가 -21 에서 시작해 조금씩 걸어옵니다 — 그 앞으로 가서 벱니다.
     const spot = layer.spots()[0];
     expect(spot).toBeDefined();
+    // v3.5.2: 몬스터에게도 HP 가 생겨 **여러 번** 벼야 쓰러집니다(기본 검 4, 슬라임 6).
+    expect(spot!.maxHp).toBeGreaterThan(MONSTER.hp);
     const kills = layer.hitFromPlayer(spot!.x, spot!.z - 0.6, 0, 5);
-    expect(kills).toBe(1);
+    expect(kills).toBe(0);
+    expect(layer.kills()).toBe(0);
+    expect(events).toContain("damage");
+    const last = layer.hitFromPlayer(spot!.x, spot!.z - 0.6, 0, 5);
+    expect(last).toBe(1);
     expect(layer.kills()).toBe(1);
     expect(events).toContain("kill");
     layer.dispose();
@@ -246,6 +252,61 @@ describe("🌑 외곽 침공 · 방어 유닛 교전 (v3.5.0)", () => {
     const after = defenderNodes(scene).map((node) => node.position.clone());
     // 초소에서 벗어나 몬스터 쪽(-z)으로 나갔습니다(배회가 아니라 추격).
     expect(after.some((pos, index) => pos.z < spots[index]!.z - 0.5)).toBe(true);
+    layer.dispose();
+  });
+});
+
+describe("⚔️ 내 HP · 타격감 · 보스 (v3.5.2)", () => {
+  function makeLayer() {
+    const scene = new THREE.Scene();
+    const events: { kind: string; [key: string]: unknown }[] = [];
+    const layer = createDefenseLayer({ scene, onEvent: (event) => events.push(event as never) });
+    return { scene, layer, events };
+  }
+
+  it("맞으면 damage 이벤트로 HP·데미지가 알려지고, HP가 0 이면 kill", () => {
+    const { layer, events } = makeLayer();
+    layer.startWave([{ ...MONSTER, hp: 10 }], 21);
+    for (let step = 0; step < 60; step += 1) layer.frame(0.016, { x: 0, z: 20 });
+    const spot = layer.spots()[0]!;
+    expect(spot.maxHp).toBeGreaterThan(10);
+    layer.hitFromPlayer(spot.x, spot.z - 0.6, 0, 4);
+    const damage = events.find((event) => event.kind === "damage");
+    expect(damage).toBeDefined();
+    expect(Number(damage!.damage)).toBe(4);
+    expect(Number(damage!.hp)).toBeLessThan(Number(damage!.maxHp));
+    layer.dispose();
+  });
+
+  it("몬스터가 코앞이면 나를 때리고(hurt), 기절 중(setVulnerable(false))에는 안 맞는다", () => {
+    const { layer, events } = makeLayer();
+    layer.setLevels({ police: 0, swat: 0, turret: 0 });
+    layer.startWave([{ ...MONSTER, hp: 30, speed: 2 }], 22);
+    // 몬스터가 나에게 붙을 때까지
+    for (let step = 0; step < 900; step += 1) layer.frame(0.05, { x: 0, z: 0 });
+    expect(events.some((event) => event.kind === "hurt")).toBe(true);
+    const before = events.filter((event) => event.kind === "hurt").length;
+    layer.setVulnerable(false);
+    for (let step = 0; step < 120; step += 1) layer.frame(0.05, { x: 0, z: 0 });
+    expect(events.filter((event) => event.kind === "hurt").length).toBe(before);
+    layer.dispose();
+  });
+
+  it("👑 보스는 더 큰 HP를 갖고, 처치는 여러 마리로 세어 보상이 커진다", () => {
+    const { layer } = makeLayer();
+    layer.setLevels({ police: 0, swat: 0, turret: 0 });
+    layer.startWave([{ ...MONSTER, id: "boss", hp: 4, boss: true }], 23);
+    for (let step = 0; step < 60; step += 1) layer.frame(0.016, { x: 0, z: 20 });
+    const spot = layer.spots()[0]!;
+    expect(spot.boss).toBe(true);
+    expect(spot.maxHp).toBeGreaterThan(20);
+    // 여러 번 벼서 쓰러뜨립니다
+    let killed = 0;
+    for (let swing = 0; swing < 20 && killed === 0; swing += 1) {
+      killed = layer.hitFromPlayer(spot.x, spot.z - 0.6, 0, 6);
+    }
+    expect(killed).toBe(1);
+    expect(layer.kills()).toBeGreaterThan(1);
     layer.dispose();
   });
 });

@@ -390,16 +390,24 @@ export interface HuntResult {
   monster: FieldMonster;
   stars_awarded: number;
   stars: number;
+  /** 👑 보스 보너스 — 서버가 보스 사냥을 알아보았을 때만(구버전 서버면 없음) */
+  boss_bonus?: { dark?: number; drops?: number } | null;
+  message?: string;
 }
 
+/**
+ * 사냥 — 몬스터 HP를 다 깎았을 때 **한 번** 부릅니다.
+ * `boss: true` 는 서버가 보스 보너스를 줄 수 있게 알려 주는 값입니다(모르는 서버는 그냥 무시).
+ */
 export async function huntMonster(
   identity: Identity,
   zone: string,
   monster: string,
+  options: { boss?: boolean } = {},
 ): Promise<HuntResult> {
   return request<HuntResult>("/hunt", {
     method: "POST",
-    body: { nickname: identity.nickname, key: identity.key, zone, monster },
+    body: { nickname: identity.nickname, key: identity.key, zone, monster, boss: Boolean(options.boss) },
   });
 }
 

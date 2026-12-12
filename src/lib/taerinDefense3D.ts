@@ -18,6 +18,14 @@
 import * as THREE from "three";
 import { ball, blobShadow, box, cone, cyl, mergeParts, part } from "./taerinWorldArt";
 import type { DefenseLevels, WaveMonster } from "./taerinDefense";
+import {
+  BOSS_KILL_WEIGHT,
+  COMBAT,
+  hpRatio,
+  monsterMaxHp,
+  monsterRawDamage,
+} from "./taerinCombat";
+import { createHpBarSprite, makeEmojiSprite, type HpBar } from "./taerinCombat3D";
 
 /** 방어선이 서는 자리 — 몬스터는 z 가 커지는 쪽(마을 안)으로 걸어옵니다. */
 export const DEFENDER_SPOTS: Record<keyof DefenseLevels, { x: number; z: number }> = {
@@ -45,9 +53,24 @@ export const WAVE_BREACH_Z = 11.5;
 export const PLAYER_REACH = 3.6;
 
 export type DefenseEvent =
-  | { kind: "kill"; by: "player" | "defense" | "hero"; name: string; x: number; z: number }
+  | { kind: "kill"; by: "player" | "defense" | "hero"; name: string; x: number; z: number; boss: boolean }
   | { kind: "loot"; x: number; z: number }
   | { kind: "breach"; name: string }
+  /** ⚔️ 한 대 맞았을 때 — 화면이 떠오르는 데미지 숫자를 띄웁니다(타격감) */
+  | {
+      kind: "damage";
+      by: "player" | "defense" | "hero";
+      name: string;
+      damage: number;
+      crit: boolean;
+      hp: number;
+      maxHp: number;
+      boss: boolean;
+      x: number;
+      z: number;
+    }
+  /** 💔 몬스터가 나를 때렸을 때 — 갑옷 감소는 화면(내 HP)이 계산합니다 */
+  | { kind: "hurt"; name: string; amount: number; boss: boolean; x: number; z: number }
   | { kind: "wave-end"; kills: number; defenseKills: number; leaked: number; total: number };
 
 export interface DefenseLayer {
@@ -60,7 +83,9 @@ export interface DefenseLayer {
   alive: () => number;
   total: () => number;
   /** 아바타가 칼을 휘두를 때 — 벤 마릿수(쓰러진 수)를 돌려줍니다. */
-  hitFromPlayer: (x: number, z: number, heading: number, atk: number) => number;
+  hitFromPlayer: (x: number, z: number, heading: number, atk: number, crit?: boolean) => number;
+  /** 💔 기절·무적 동안에는 몬스터가 때리지 않습니다 */
+  setVulnerable: (on: boolean) => void;
   /**
    * 🦸 히어로 필살기 — (x, z) 반경 안의 몬스터를 모두 때립니다.
    * 방어선·칼과 구분해 `by: "hero"` 로 알리고, 쓰러뜨린 수를 돌려줍니다.
@@ -68,7 +93,7 @@ export interface DefenseLayer {
   strikeArea: (x: number, z: number, radius: number, amount: number) => number;
   frame: (dt: number, player: { x: number; z: number }) => void;
   /** 지금 살아 있는 몬스터 자리 — 화면(미니맵)·테스트가 씁니다 */
-  spots: () => { x: number; z: number; hp: number; name: string }[];
+  spots: () => { x: number; z: number; hp: number; maxHp: number; boss: boolean; name: string }[];
   /** 지금 서 있는 방어 유닛(경찰·특공대·포탑) 자리 — 교전 여부를 검사합니다 */
   defenders: () => { x: number; z: number; kind: keyof DefenseLevels; level: number }[];
   dispose: () => void;
@@ -751,6 +776,18 @@ interface MonsterEntry {
   body: THREE.Group;
   shadow: THREE.Object3D;
   hp: number;
+  /** 화면용 최대 HP(서버 hp × 배율 · 보스는 몇 배) */
+  maxHp: number;
+  /** 👑 보스인가 */
+  boss: boolean;
+  /** 보스 몸집 배율 */
+  scaleBase: number;
+  /** 머리 위 HP 게이지 */
+  hpBar: HpBar | null;
+  /** 맞은 뒤 뒤로 밀리는 거리(넉백) */
+  knock: number;
+  /** 다음에 나를 때릴 수 있는 시각(초) */
+  hitCool: number;
   x: number;
   z: number;
   laneX: number;
@@ -833,6 +870,10 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
   const defenders: DefenderEntry[] = [];
   let levels: DefenseLevels = { police: 0, swat: 0, turret: 0 };
   let waveActive = false;
+  /** 기절·무적 중인가 — 그동안은 몬스터가 나를 때리지 않습니다 */
+  let vulnerable = true;
+  /** 여러 몬스터가 한꺼번에 때려 HP가 순식간에 녹지 않도록 — 한 대 맞은 뒤 이만큼 쉽니다 */
+  let hurtCool = 0;
   let playerKills = 0;
   let defenseKills = 0;
   let leaked = 0;
@@ -1026,13 +1067,49 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
       const groupSpot = WAVE_SPAWN_GROUPS[index % WAVE_SPAWN_GROUPS.length] ?? { x: 0, z: WAVE_SPAWN_Z };
       const laneX = groupSpot.x + ((index % 3) - 1) * 1.5 + (Math.random() - 0.5) * 0.6;
       const spawnZ = groupSpot.z + ((index % 4) - 1.5) * 0.9;
+      const boss = Boolean(spec.boss);
+      const maxHp = monsterMaxHp(spec.hp, boss);
+      const scaleBase = boss ? 1.62 : 1;
+      groupNode.scale.setScalar(scaleBase);
       group.add(groupNode);
+      /* 👑 보스 표식 — 머리 위 왕관과 금색 이름, 더 큰 HP 게이지 */
+      let crown: THREE.Sprite | null = null;
+      if (boss) {
+        crown = makeEmojiSprite("👑", 0.96);
+        crown.position.set(0, 2.55, 0);
+        groupNode.add(crown);
+      }
+      const hpBar = createHpBarSprite(boss);
+      hpBar.sprite.position.set(0, boss ? 2.12 : 1.86, 0);
+      groupNode.add(hpBar.sprite);
+      /* 피격 번쩍임 — 몸을 감싸는 하얀 구(맞은 순간만 보입니다) */
+      const flashOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.74, 12, 10),
+        new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false }),
+      );
+      flashOrb.position.y = 0.92;
+      flashOrb.visible = false;
+      (groupNode.userData.body as THREE.Group).add(flashOrb);
+      (groupNode.userData.body as THREE.Group).userData.flashOrb = flashOrb;
+      /* 보스는 몸집이 커도 왕관·게이지가 화면에서 같은 크기로 보이게 나눠 둡니다. */
+      if (scaleBase !== 1) {
+        for (const adornment of [hpBar.sprite, crown].filter(Boolean) as THREE.Sprite[]) {
+          adornment.scale.multiplyScalar(1 / scaleBase);
+          adornment.position.multiplyScalar(1 / scaleBase);
+        }
+      }
       monsters.push({
         spec,
         group: groupNode,
         body: groupNode.userData.body as THREE.Group,
         shadow: groupNode.children[groupNode.children.length - 1] as THREE.Object3D,
-        hp: Math.max(1, spec.hp),
+        hp: maxHp,
+        maxHp,
+        boss,
+        scaleBase,
+        hpBar,
+        knock: 0,
+        hitCool: 1.2 + Math.random() * 0.8,
         x: laneX,
         z: spawnZ,
         laneX,
@@ -1080,27 +1157,50 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
   }
 
   /* ---------------- 피해 ---------------- */
-  function damage(entry: MonsterEntry, amount: number, by: "player" | "defense" | "hero"): boolean {
+  function damage(
+    entry: MonsterEntry,
+    amount: number,
+    by: "player" | "defense" | "hero",
+    crit = false,
+  ): boolean {
     if (entry.dead) return false;
-    entry.hp -= amount;
+    entry.hp = Math.max(0, entry.hp - Math.max(1, amount));
     entry.flash = 0.24;
     entry.hop = 0.28;
+    // 맞은 쪽으로 살짝 밀립니다(넉백) — 습격은 +z 로 걸어오므로 뒤(-z)로.
+    entry.knock = by === "player" ? 0.42 : 0.2;
+    entry.hpBar?.set(hpRatio(entry.hp, entry.maxHp), entry.boss);
+    emit({
+      kind: "damage",
+      by,
+      name: entry.spec.name,
+      damage: Math.max(1, amount),
+      crit,
+      hp: entry.hp,
+      maxHp: entry.maxHp,
+      boss: entry.boss,
+      x: entry.x,
+      z: entry.z,
+    });
     if (entry.hp > 0) {
       burstSparks(entry.x, 0.9, entry.z, by === "player" ? "#ffe066" : "#9ef0ff", 3);
       return false;
     }
     entry.dead = true;
     entry.dying = 0.001;
-    if (by === "player") playerKills += 1;
-    else defenseKills += 1; // 히어로가 잡은 것도 '마을이 막은 수'에 들어갑니다.
-    emit({ kind: "kill", by, name: entry.spec.name, x: entry.x, z: entry.z });
+    // 👑 보스는 일반보다 무겁게 셉니다 — 웨이브 보상(킬 수)이 넉넉해집니다.
+    const weight = entry.boss ? BOSS_KILL_WEIGHT : 1;
+    if (by === "player") playerKills += weight;
+    else defenseKills += weight; // 히어로가 잡은 것도 '마을이 막은 수'에 들어갑니다.
+    emit({ kind: "kill", by, name: entry.spec.name, x: entry.x, z: entry.z, boss: entry.boss });
     ringAt(entry.x, entry.z);
-    burstSparks(entry.x, 0.9, entry.z, "#b98bff", 6);
+    burstSparks(entry.x, 0.9, entry.z, entry.boss ? "#ffd166" : "#b98bff", entry.boss ? 12 : 6);
     spawnLoot(entry.x, entry.z);
+    if (entry.boss) spawnLoot(entry.x + 0.4, entry.z + 0.2);
     return true;
   }
 
-  function hitFromPlayer(x: number, z: number, heading: number, atk: number): number {
+  function hitFromPlayer(x: number, z: number, heading: number, atk: number, crit = false): number {
     if (!waveActive) return 0;
     const fx = Math.sin(heading);
     const fz = Math.cos(heading);
@@ -1110,9 +1210,9 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
       const dx = entry.x - x;
       const dz = entry.z - z;
       const distance = Math.hypot(dx, dz);
-      if (distance > PLAYER_REACH) continue;
+      if (distance > PLAYER_REACH + (entry.boss ? 0.6 : 0)) continue;
       if (distance > 0.001 && (dx * fx + dz * fz) / distance < -0.1) continue;
-      if (damage(entry, atk, "player")) killed += 1;
+      if (damage(entry, atk, "player", crit)) killed += 1;
     }
     return killed;
   }
@@ -1150,8 +1250,9 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
       if (entry.dead) {
         entry.dying = Math.min(1, entry.dying + dt * 2.6);
         entry.body.rotation.z = -1.25 * entry.dying;
-        entry.group.scale.setScalar(Math.max(0.05, 1 - entry.dying));
+        entry.group.scale.setScalar(Math.max(0.05, (1 - entry.dying) * entry.scaleBase));
         entry.group.position.y = -0.2 * entry.dying;
+        if (entry.hpBar) entry.hpBar.sprite.visible = false;
         if (entry.dying >= 1) {
           entry.group.visible = false;
         }
@@ -1166,11 +1267,11 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
       if (entry.emerge < 1) {
         entry.emerge = Math.min(1, entry.emerge + dt * 2.2);
         const scale = 0.15 + 0.85 * entry.emerge;
-        entry.group.scale.setScalar(scale);
+        entry.group.scale.setScalar(scale * entry.scaleBase);
         entry.group.position.y = -0.5 * (1 - entry.emerge);
       } else {
-        // 마을 안쪽(+z)으로 걸어옵니다 — 살짝 흔들리며
-        const speed = entry.spec.speed * 1.15;
+        // 마을 안쪽(+z)으로 걸어옵니다 — 살짝 흔들리며 (보스는 조금 느긋하게)
+        const speed = entry.spec.speed * (entry.boss ? 0.95 : 1.15);
         entry.z += speed * dt;
         // 외곽에서 걸어 들어올 때는 **길(가운데)로 모입니다** — 건물을 뚫고 지나가지 않게.
         if (entry.z < -9) {
@@ -1187,14 +1288,24 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
         entry.group.position.y = Math.abs(Math.sin(elapsed * 6 + entry.phase)) * 0.08 + (entry.hop > 0 ? 0.2 : 0);
       }
       entry.flash = Math.max(0, entry.flash - dt);
+      entry.knock = Math.max(0, entry.knock - dt * 2.6);
+      entry.hitCool = Math.max(0, entry.hitCool - dt);
       entry.phase += dt;
       entry.group.position.x = entry.x;
-      entry.group.position.z = entry.z;
+      // 맞은 순간 뒤로 밀렸다가(넉백) 제자리로 돌아옵니다 — 타격감.
+      entry.group.position.z = entry.z - entry.knock;
       entry.group.rotation.y = Math.PI; // +z 쪽을 봅니다
       const core = entry.body.userData.core as THREE.Mesh | undefined;
       if (core) {
         core.rotation.y += dt * 2.4;
         core.position.y = 1.1 + Math.sin(elapsed * 3 + entry.phase) * 0.1;
+      }
+      // 피격 번쩍임 — 몸이 하얗게 번쩍입니다(맞은 손맛).
+      const orb = entry.body.userData.flashOrb as THREE.Mesh | undefined;
+      if (orb) {
+        const material = orb.material as THREE.MeshBasicMaterial;
+        material.opacity = entry.flash > 0 ? Math.min(0.42, entry.flash * 1.9) : 0;
+        orb.visible = entry.flash > 0;
       }
       if (entry.flash > 0) {
         entry.group.position.x += Math.sin(elapsed * 70) * 0.03;
@@ -1203,6 +1314,21 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
       const distance = Math.hypot(entry.x - player.x, entry.z - player.z);
       if (distance < 1.5) {
         entry.z -= dt * 1.1;
+      }
+      /* 💔 몬스터의 반격 — 코앞에 있으면 나를 때립니다(기절·무적 중에는 안 맞음).
+       * 갑옷으로 줄어드는 계산은 화면(내 HP)이 합니다. */
+      if (vulnerable && hurtCool <= 0 && entry.emerge >= 0.9 && distance <= COMBAT.monsterReach && entry.hitCool <= 0) {
+        entry.hitCool = entry.boss ? COMBAT.bossHitGap : COMBAT.monsterHitGap;
+        hurtCool = 0.9;
+        entry.hop = 0.26;
+        emit({
+          kind: "hurt",
+          name: entry.spec.name,
+          amount: monsterRawDamage(entry.spec.hp, entry.boss),
+          boss: entry.boss,
+          x: entry.x,
+          z: entry.z,
+        });
       }
       // 플레이어를 뚫고 카메라 쪽으로 지나가지 않습니다 — 앞에서 덤벼듭니다.
       if (entry.z > player.z - 1.4 && Math.abs(entry.x - player.x) < 2.8) {
@@ -1428,6 +1554,7 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
 
   function frame(dt: number, player: { x: number; z: number }): void {
     elapsed += dt;
+    hurtCool = Math.max(0, hurtCool - dt);
     updateMonsters(dt, player);
     updateDefenders(dt);
     updateProjectiles(dt);
@@ -1465,12 +1592,22 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     alive: () => monsters.filter((entry) => !entry.dead).length,
     total: () => totalSpawned,
     hitFromPlayer,
+    setVulnerable: (on: boolean) => {
+      vulnerable = on;
+    },
     strikeArea,
     frame,
     spots: () =>
       monsters
         .filter((entry) => !entry.dead)
-        .map((entry) => ({ x: entry.x, z: entry.z, hp: entry.hp, name: entry.spec.name })),
+        .map((entry) => ({
+          x: entry.x,
+          z: entry.z,
+          hp: entry.hp,
+          maxHp: entry.maxHp,
+          boss: entry.boss,
+          name: entry.spec.name,
+        })),
     defenders: () =>
       defenders
         .filter((entry) => entry.level > 0)

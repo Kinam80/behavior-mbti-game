@@ -210,14 +210,28 @@ describe("공통 나가기 · 상단 겹침 · 내 집 순서 (v3.5.0)", () => {
     expect(floating).toContain("left: 10px");
   });
 
-  it("습격 배지(62px)·날씨(96px)·변신(128px)은 위아래로 갈라져 겹치지 않는다", () => {
-    // v3.5.1: 위쪽 바가 두 줄이 되면(--tw-top-shift) 셋 다 같은 만큼 내려가 서로의 간격은 그대로.
-    const badge = css.slice(css.indexOf(".taerin-world-defense {"), css.indexOf(".taerin-world-defense {") + 500);
-    expect(badge).toContain("top: calc(var(--tw-top-shift, 0px) + 62px + env(safe-area-inset-top))");
-    const weather = css.slice(css.indexOf(".taerin-weather {"), css.indexOf(".taerin-weather {") + 400);
-    expect(weather).toContain("top: calc(var(--tw-top-shift, 0px) + 96px + env(safe-area-inset-top))");
-    const transform = css.slice(css.indexOf(".taerin-world-transform {"), css.indexOf(".taerin-world-transform {") + 200);
-    expect(transform).toContain("top: calc(var(--tw-top-shift, 0px) + 128px + env(safe-area-inset-top))");
+  it("습격 배지·날씨·변신·긴급 속보·토스트는 위아래 칸으로 갈라져 겹치지 않는다", () => {
+    // v3.5.2: 칸은 `.taerin-world` 의 `--tw-hud-*` **한 곳**에서만 정합니다.
+    // (사진 6664 — `⚔️ 습격 중!` 배지 위에 처치 토스트가 겹쳐 글자가 가려짐)
+    const root = css.slice(css.indexOf(".taerin-world {"), css.indexOf(".taerin-world {") + 2600);
+    for (const name of ["--tw-hud-badge", "--tw-hud-weather", "--tw-hud-room", "--tw-hud-transform", "--tw-hud-news", "--tw-hud-toast"]) {
+      expect(root).toContain(`${name}:`);
+    }
+    const slot = (selector: string, name: string) => {
+      const block = css.slice(css.indexOf(selector), css.indexOf(selector) + 700);
+      expect(block).toContain(`var(${name}`);
+      expect(block).toContain("env(safe-area-inset-top)");
+    };
+    slot(".taerin-world-defense {", "--tw-hud-badge");
+    slot(".taerin-weather {", "--tw-hud-weather");
+    slot(".taerin-world-transform {", "--tw-hud-transform");
+    slot(".taerin-breaking {", "--tw-hud-news");
+    slot(".taerin-world-toast {", "--tw-hud-toast");
+    // 토스트는 배지(62)보다 **아래** 칸이어야 합니다 — 같은 줄로 돌아가면 실패.
+    const num = (name: string) => Number((root.split(`${name}: `)[1] ?? "").split("px")[0] ?? 0) || 0;
+    expect(num("--tw-hud-toast")).toBeGreaterThan(num("--tw-hud-badge"));
+    expect(num("--tw-hud-news")).toBeGreaterThan(num("--tw-hud-transform"));
+    expect(num("--tw-hud-toast")).toBeGreaterThan(num("--tw-hud-news"));
   });
 
   it("390px 에서 위쪽 바가 모자라면 오른쪽 알약이 아랫줄로 내려간다(v3.5.1)", () => {
@@ -239,5 +253,52 @@ describe("공통 나가기 · 상단 겹침 · 내 집 순서 (v3.5.0)", () => {
     const room = css.slice(css.indexOf(".taerin-home-page > .taerin-home-3d-area {"));
     expect(room.slice(0, 120)).toContain("order: 1");
     expect(css).toContain(".taerin-home-page > .taerin-home-top {");
+  });
+});
+
+/**
+ * ⚔️ 조이스틱 전역 위치 원칙 (v3.5.2, 사용자 확정)
+ * 1) 이동만 하는 상태(오른쪽 액션 없음 — 평화 마을·내 집): **가로 가운데 아래**
+ * 2) 공격/채집 버튼이 있는 상태(필드·마을 습격·소굴): **왼쪽 아래 + 오른쪽 아래**
+ * 화면마다 조건이 흩어져 하나가 빠지는 일을 막으려고 루트의 `data-hud` 로 한꺼번에 겁니다.
+ */
+describe("⚔️ 조이스틱·전투 HUD 전역 원칙 (v3.5.2)", () => {
+  it("공격이 있는 화면은 data-hud=\"battle\", 이동만 하는 화면은 data-hud=\"move\"", () => {
+    expect(field).toContain('data-hud="battle"');
+    expect(world3d).toContain('waveRunning ? " is-battle" : ""');
+    expect(world3d).toContain('data-hud={waveRunning ? "battle" : "move"}');
+    const home = css; // 내 집은 CSS 로 가운데를 지킵니다(아래 검사)
+    expect(home).toContain(".taerin-home-3d-joy {");
+  });
+
+  it("습격 중 조이스틱은 왼쪽 아래 — 가운데 transform 을 쓰지 않는다", () => {
+    const block = css.slice(css.indexOf('[data-hud="battle"] .taerin-world-stick'), css.indexOf('[data-hud="battle"] .taerin-world-stick') + 260);
+    expect(block).toContain("left: max(10px, calc(50% - 210px))");
+    expect(block).toContain("transform: none");
+    expect(block).not.toContain("translateX");
+    // 휘두르기 버튼은 오른쪽 아래(낮게) — top 으로 띄우지 않습니다.
+    const attack = css.slice(css.indexOf(".taerin-world.is-battle .taerin-world-attack {"), css.indexOf(".taerin-world.is-battle .taerin-world-attack {") + 260);
+    expect(attack).toContain("right: max(10px, calc(50% - 210px))");
+    expect(attack).toContain("bottom: calc(var(--tw-stick-bottom) + 2px)");
+    expect(attack).toContain("top: auto");
+  });
+
+  it("평화 마을·내 집 조이스틱은 가로 가운데(transform 아님)", () => {
+    const stick = css.slice(css.indexOf(".taerin-world-stick {"), css.indexOf(".taerin-world-stick {") + 400);
+    expect(stick).toContain("left: 50%");
+    const joy = css.slice(css.indexOf(".taerin-home-3d-joy {"), css.indexOf(".taerin-home-3d-joy {") + 400);
+    expect(joy).toContain("margin: 0 auto");
+  });
+
+  it("내 HP 게이지·데미지 숫자·기절 안내가 마을과 필드에 모두 있다", () => {
+    expect(world3d).toContain("<TaerinVitals");
+    expect(world3d).toContain("<TaerinDamagePops");
+    expect(world3d).toContain("<TaerinFaint");
+    expect(field).toContain("<TaerinVitals");
+    expect(field).toContain("<TaerinDamagePops");
+    expect(field).toContain("<TaerinFaint");
+    expect(css).toContain(".taerin-vitals.is-world");
+    expect(css).toContain(".taerin-vitals.is-field");
+    expect(css).toContain("@keyframes taerinPopFloat");
   });
 });

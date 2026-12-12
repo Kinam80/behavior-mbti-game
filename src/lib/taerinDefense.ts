@@ -41,6 +41,8 @@ export interface WaveMonster {
   count?: number;
   slot?: number;
   desc?: string;
+  /** 👑 보스 — 일반보다 크고 단단하며 아프게 때립니다(v3.5.2, 서버 응답에는 없을 수 있음) */
+  boss?: boolean;
 }
 
 export interface DefenseCostItem {

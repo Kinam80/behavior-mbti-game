@@ -15,6 +15,8 @@ import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
 import { TOOL_ROLL, TOOL_TILT, buildFieldTool } from "./taerinFieldTools";
 import { buildGearWeapon } from "./taerinDefense3D";
+import { COMBAT, hpRatio, monsterMaxHp, monsterRawDamage } from "./taerinCombat";
+import { createHpBarSprite, type HpBar } from "./taerinCombat3D";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
 import {
   blobShadow,
@@ -44,6 +46,36 @@ export interface NearInfo {
   emoji: string;
   distance: number;
   readyIn: number;
+  /** 몬스터일 때 — 지금 HP / 최대 HP (오른쪽 배지에 보여 줍니다) */
+  hp?: number;
+  maxHp?: number;
+  /** 👑 보스인가 */
+  boss?: boolean;
+}
+
+/** ⚔️ 한 대 맞은 순간 — 화면이 데미지 숫자·HP 바·보상 흐름을 이어받습니다 */
+export interface FieldHitInfo {
+  id: string;
+  name: string;
+  damage: number;
+  crit: boolean;
+  killed: boolean;
+  boss: boolean;
+  hp: number;
+  maxHp: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** 💔 몬스터가 나를 때린 순간 — 갑옷 감소는 화면(내 HP)이 계산합니다 */
+export interface FieldHurtInfo {
+  name: string;
+  amount: number;
+  boss: boolean;
+  x: number;
+  y: number;
+  z: number;
 }
 
 export interface ActionTarget {
@@ -74,6 +106,18 @@ export interface TaerinField {
   action: (id: FieldActionId, target?: ActionTarget | null) => void;
   /** 동작이 아직 재생 중인지 */
   acting: () => boolean;
+  /** ⚔️ 무기에 따른 한 방 피해 — 장비를 바꾸면 화면이 다시 알려 줍니다 */
+  setAttack: (attack: number) => void;
+  /** 💔 기절·무적 중에는 몬스터가 때리지 않습니다 */
+  setVulnerable: (on: boolean) => void;
+  /** 3D 자리 → 화면 px — 맞은 자리에 데미지 숫자를 띄울 때 */
+  screenOf: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean };
+  /** 서버가 사냥을 거절했을 때 — 쓰러진 몬스터를 조금 살려 둡니다 */
+  reviveMonster: (id: string) => void;
+  /** 👑 지금 이 구역의 보스 id (없으면 null) */
+  bossId: () => string | null;
+  /** 몬스터 한 마리의 지금 HP */
+  monsterState: (id: string) => { hp: number; maxHp: number; boss: boolean } | null;
   /**
    * 채집·사냥 성공 — 대상이 쓰러지거나 쏙 사라지고(나무는 그루터기만),
    * 드롭 아이템이 바닥에 톡 떨어진 뒤 아바타 몸으로 빨려 들어옵니다.
@@ -81,6 +125,8 @@ export interface TaerinField {
   harvest: (kind: "node" | "monster", id: string, drops?: LootDrop[]) => void;
   /** 마을 문에 닿았는지 — 화면이 마을로 돌려보냅니다 */
   atGate: () => boolean;
+  /** 💔 기절했을 때 — 문 앞 안전지대로 순간이동 */
+  teleport: (x: number, z: number) => void;
   dispose: () => void;
 }
 
@@ -105,6 +151,12 @@ export interface FieldOptions {
    * `sword` 면 기본 칼, `greatsword`·`thunder` 면 교환소 무기.
    */
   weapon?: "sword" | "greatsword" | "thunder";
+  /** ⚔️ 무기에 따른 한 방 피해(없으면 기본검) */
+  attack?: number;
+  /** ⚔️ 몬스터를 한 대 맞혔을 때 — 화면이 데미지 숫자·처치 보상을 이어받습니다 */
+  onMonsterHit?: (info: FieldHitInfo) => void;
+  /** 💔 몬스터가 나를 때렸을 때 — 화면이 내 HP를 깎습니다 */
+  onPlayerHurt?: (info: FieldHurtInfo) => void;
 }
 
 const ORBIT_DEFAULT_PITCH = 0.37;
@@ -123,6 +175,10 @@ const WALK_SPEED = 4.6;
 const NEAR_NODE = 2.6;
 // 몬스터는 반경 1.6m 를 어슬렁거리므로, 3.4 로 두면 곁에 서 있어도 버튼이 깜빡였습니다.
 const NEAR_MONSTER = 4.4;
+/** 🎯 몬스터가 나를 알아채고 다가오는 거리 */
+const AGGRO_RADIUS = 4.2;
+/** 몬스터가 제자리에서 따라올 수 있는 최대 거리(필드를 벗어나지 않게) */
+const LEASH_MONSTER = 3.4;
 
 function clampField(x: number, z: number): { x: number; z: number } {
   return {
@@ -398,10 +454,20 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const { canvas, zone, avatar, reducedMotion = false } = options;
   const weaponLook = options.weapon ?? "sword";
   const onLoot = options.onLoot;
+  const onMonsterHit = options.onMonsterHit;
+  const onPlayerHurt = options.onPlayerHurt;
+  /** ⚔️ 무기에 따른 한 방 피해 — 화면이 `setAttack` 으로 바꿉니다 */
+  let attackPower = Math.max(1, options.attack ?? COMBAT.baseAttack);
+  /** 💔 기절·무적 중에는 몬스터가 때리지 않습니다 */
+  let vulnerable = true;
+  /** 여러 몬스터가 한꺼번에 때려 HP가 순식간에 녹지 않도록 — 한 대 맞은 뒤 이만큼 쉽니다 */
+  let hurtCool = 0;
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: ratio < 1.5, alpha: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(ratio);
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 844, false);
+  let viewWidth = canvas.clientWidth || 390;
+  let viewHeight = canvas.clientHeight || 844;
 
   /**
    * 넓어진 필드(v3.5.0) — 장식 좌표·호수 크기를 이 배율로 늘립니다.
@@ -915,31 +981,95 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     goneAt: number;
     /** 다시 나타나기 시작한 때(초) */
     popAt: number;
+    /** ⚔️ 지금 HP / 최대 HP — 여러 번 때려야 쓰러집니다 */
+    hp: number;
+    maxHp: number;
+    /** 👑 보스(구역에서 가장 단단한 몬스터 한 마리) */
+    boss: boolean;
+    /** 보스 몸집 배율 */
+    scaleBase: number;
+    /** 머리 위 HP 게이지 */
+    hpBar: HpBar | null;
+    /** 맞은 뒤 뒤로 밀린 거리 */
+    knock: number;
+    /** 피격 번쩍임 남은 시간 */
+    flash: number;
+    /** 다음에 나를 때릴 수 있는 시각까지(초) */
+    hitCool: number;
+    /** 서버 확인을 기다리며 주저앉은 상태(공격·이동 멈춤) */
+    beaten: boolean;
   }
   const monsterEntries: MonsterEntry[] = [];
-  for (const monster of zone.monsters) {
-    const group = buildMonster(monster.look);
-    // 2026-12-13: "몬스터가 아바타보다 너무 크다" — 생김새별로 아바타(약 1.7m)에 맞춰 줄입니다.
-    const baseScale = FIELD_MONSTER_SCALE[monster.look] ?? 0.9;
-    group.scale.setScalar(baseScale);
-    group.position.set(monster.x, 0, monster.z);
-    group.userData.hit = { kind: "monster", monster } satisfies FieldHit;
-    group.userData.baseScale = baseScale;
-    const label = makeEmojiSprite(monster.emoji, 0.6);
-    label.position.y = 2.15;
-    group.add(label);
-    scene.add(group);
-    monsterEntries.push({
-      monster,
-      group,
-      readyIn: 0,
-      home: { x: monster.x, z: monster.z },
-      phase: Math.random() * Math.PI * 2,
-      hitAt: -10,
-      harvested: false,
-      goneAt: 0,
-      popAt: 0,
-    });
+  /* 👑 보스 — 구역에서 가장 단단한 몬스터 한 마리를 승격합니다(서버 id 그대로). */
+  let bossEntry: MonsterEntry | null = null;
+  {
+    let best: FieldMonster | null = null;
+    for (const monster of zone.monsters) {
+      if (!best || monster.hp > best.hp) best = monster;
+    }
+    for (const monster of zone.monsters) {
+      const isBoss = Boolean(best && monster.id === best.id);
+      const group = buildMonster(monster.look);
+      // 2026-12-13: "몬스터가 아바타보다 너무 크다" — 생김새별로 아바타(약 1.7m)에 맞춰 줄입니다.
+      const baseScale = (FIELD_MONSTER_SCALE[monster.look] ?? 0.9) * (isBoss ? 1.55 : 1);
+      group.scale.setScalar(baseScale);
+      group.position.set(monster.x, 0, monster.z);
+      group.userData.hit = { kind: "monster", monster } satisfies FieldHit;
+      group.userData.baseScale = baseScale;
+      const label = makeEmojiSprite(monster.emoji, isBoss ? 0.85 : 0.6);
+      label.position.y = isBoss ? 2.9 : 2.15;
+      group.add(label);
+      let crown: THREE.Sprite | null = null;
+      if (isBoss) {
+        crown = makeEmojiSprite("👑", 0.85);
+        crown.position.y = 3.5;
+        group.add(crown);
+      }
+      const hpBar = createHpBarSprite(isBoss);
+      hpBar.sprite.position.set(0, isBoss ? 2.45 : 1.86, 0);
+      group.add(hpBar.sprite);
+      /* 피격 번쩍임 — 몸을 감싸는 하얀 구 */
+      const flashOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.72, 12, 10),
+        new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false }),
+      );
+      flashOrb.position.y = 0.92;
+      flashOrb.visible = false;
+      group.add(flashOrb);
+      group.userData.flashOrb = flashOrb;
+      /* 보스는 몸집이 커도 왕관·게이지가 화면에서 같은 크기로 보이게 나눠 둡니다. */
+      if (baseScale !== (FIELD_MONSTER_SCALE[monster.look] ?? 0.9)) {
+        for (const adornment of [hpBar.sprite, crown, label].filter(Boolean) as THREE.Sprite[]) {
+          const shrink = (FIELD_MONSTER_SCALE[monster.look] ?? 0.9) / baseScale;
+          adornment.scale.multiplyScalar(shrink);
+          adornment.position.multiplyScalar(shrink);
+        }
+      }
+      scene.add(group);
+      const maxHp = monsterMaxHp(monster.hp, isBoss);
+      const entry: MonsterEntry = {
+        monster,
+        group,
+        readyIn: 0,
+        home: { x: monster.x, z: monster.z },
+        phase: Math.random() * Math.PI * 2,
+        hitAt: -10,
+        harvested: false,
+        goneAt: 0,
+        popAt: 0,
+        hp: maxHp,
+        maxHp,
+        boss: isBoss,
+        scaleBase: baseScale,
+        hpBar,
+        knock: 0,
+        flash: 0,
+        hitCool: 1.5 + Math.random(),
+        beaten: false,
+      };
+      monsterEntries.push(entry);
+      if (isBoss) bossEntry = entry;
+    }
   }
 
   /* ---------------- 내 캐릭터 ---------------- */
@@ -1372,6 +1502,33 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     }
   }
 
+  /** ⚔️ 한 대 맞혔을 때 — HP를 깎고 번쩍임·넉백·게이지를 갱신하고 화면에 알립니다. */
+  function damageMonster(entry: MonsterEntry, amount: number, crit: boolean): boolean {
+    if (entry.harvested || entry.beaten) return false;
+    const damage = Math.max(1, Math.round(amount));
+    entry.hp = Math.max(0, entry.hp - damage);
+    entry.hitAt = elapsed;
+    entry.flash = 0.26;
+    entry.knock = 0.42;
+    entry.hpBar?.set(hpRatio(entry.hp, entry.maxHp), entry.boss);
+    const killed = entry.hp <= 0;
+    if (killed) entry.beaten = true;
+    onMonsterHit?.({
+      id: entry.monster.id,
+      name: entry.boss ? `👑 ${entry.monster.name}` : entry.monster.name,
+      damage,
+      crit,
+      killed,
+      boss: entry.boss,
+      hp: entry.hp,
+      maxHp: entry.maxHp,
+      x: entry.group.position.x,
+      y: 1.4,
+      z: entry.group.position.z,
+    });
+    return killed;
+  }
+
   /** 내려치는 순간의 한 방 — 파티클·링·흔들림 */
   function strike(): void {
     const at = impactPoint(swipe.target);
@@ -1387,6 +1544,18 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     if (swipe.id === "mine" || swipe.id === "chop") spawnBurst("spark", at, 3);
     flashRing(at, kind === "water" ? "#bfe7ff" : kind === "leaf" ? "#a8d47a" : kind === "dust" ? "#e2d6bd" : "#fff0b8");
     if (swipe.target) shakeTarget(swipe.target);
+    /* ⚔️ 몬스터를 베었다면 — 이 순간에 실제로 HP가 깎입니다(무기 한 방 + 치명타). */
+    if (swipe.target?.kind === "monster" && (swipe.id === "attack" || swipe.id === "swing")) {
+      const entry = monsterEntries.find((candidate) => candidate.monster.id === swipe.target!.id);
+      if (entry && !entry.harvested && !entry.beaten) {
+        const swingScale = 0.88 + Math.random() * 0.24;
+        const crit = Math.random() < COMBAT.critChance;
+        const damage = Math.round(attackPower * swingScale * (crit ? COMBAT.critMul : 1));
+        damageMonster(entry, damage, crit);
+        spawnBurst("spark", { x: at.x, y: 1.1, z: at.z }, crit ? 16 : 10);
+        flashRing({ x: at.x, y: 1.0, z: at.z }, crit ? "#ffd166" : "#fff0b8");
+      }
+    }
     flushHarvest();
   }
 
@@ -1618,6 +1787,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       const group = entry.group;
       // 몬스터마다 정해 둔 기본 몸집(v3.5.0) — 연출 배율은 여기에 곱합니다.
       const base = (group.userData.baseScale as number | undefined) ?? 1;
+      const hpBar = entry.hpBar;
       if (entry.harvested) {
         // 쓰러져 쏙 사라집니다(리스폰 대기)
         const since = Math.max(0, elapsed - entry.goneAt);
@@ -1630,18 +1800,70 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           base * (1 - 0.85 * eased),
         );
         group.rotation.z = 1.4 * eased;
+        if (hpBar) hpBar.sprite.visible = false;
         continue;
       }
       group.visible = true;
       entry.phase += dt * 0.9;
-      const radius = 1.6;
-      const x = entry.home.x + Math.cos(entry.phase) * radius;
-      const z = entry.home.z + Math.sin(entry.phase * 0.8) * radius;
-      group.position.set(x, Math.abs(Math.sin(entry.phase * 2.2)) * (entry.monster.look === "bat" ? 0.35 : 0.12), z);
-      group.rotation.y = Math.atan2(entry.home.x - x, entry.home.z - z);
+      entry.flash = Math.max(0, entry.flash - dt);
+      entry.knock = Math.max(0, entry.knock - dt * 2.4);
+      entry.hitCool = Math.max(0, entry.hitCool - dt);
+      /* 🎯 가까이 오면 **나를 향해 다가옵니다**(맞으면 반격) — 제자리 배회만 하지 않습니다. */
+      const gapNow = Math.hypot(entry.group.position.x - player.x, entry.group.position.z - player.z);
+      const aggro = !entry.beaten && gapNow < AGGRO_RADIUS;
+      let x = entry.home.x + Math.cos(entry.phase) * 1.6;
+      let z = entry.home.z + Math.sin(entry.phase * 0.8) * 1.6;
+      if (aggro) {
+        // 집(제자리)에서 LEASH_MONSTER 안까지만 따라옵니다.
+        const dx = player.x - entry.home.x;
+        const dz = player.z - entry.home.z;
+        const away = Math.hypot(dx, dz);
+        const room = Math.min(1, LEASH_MONSTER / Math.max(0.001, away));
+        const target = { x: entry.home.x + dx * room, z: entry.home.z + dz * room };
+        const toward = Math.hypot(target.x - entry.group.position.x, target.z - entry.group.position.z);
+        const step = Math.min(toward, (entry.boss ? 1.5 : 2.1) * dt);
+        if (toward > 0.001) {
+          x = entry.group.position.x + ((target.x - entry.group.position.x) / toward) * step;
+          z = entry.group.position.z + ((target.z - entry.group.position.z) / toward) * step;
+        }
+      }
+      /* 💔 코앞이면 나를 때립니다 — 갑옷으로 줄어드는 계산은 화면이 합니다. */
+      const nextGap = Math.hypot(x - player.x, z - player.z);
+      if (vulnerable && hurtCool <= 0 && !entry.beaten && entry.readyIn <= 0 && nextGap <= COMBAT.monsterReach && entry.hitCool <= 0) {
+        entry.hitCool = entry.boss ? COMBAT.bossHitGap : COMBAT.monsterHitGap;
+        hurtCool = 0.9;
+        onPlayerHurt?.({
+          name: entry.boss ? `👑 ${entry.monster.name}` : entry.monster.name,
+          amount: monsterRawDamage(entry.monster.hp, entry.boss),
+          boss: entry.boss,
+          x,
+          y: 1.3,
+          z,
+        });
+      }
+      // 맞은 쪽(나) 반대 방향으로 살짝 밀립니다 — 넉백
+      const push = entry.knock;
+      const awayX = entry.group.position.x - player.x;
+      const awayZ = entry.group.position.z - player.z;
+      const awayLen = Math.max(0.001, Math.hypot(awayX, awayZ));
+      group.position.set(
+        x + (awayX / awayLen) * push,
+        Math.abs(Math.sin(entry.phase * 2.2)) * (entry.monster.look === "bat" ? 0.35 : 0.12),
+        z + (awayZ / awayLen) * push,
+      );
+      group.rotation.y = aggro
+        ? Math.atan2(player.x - x, player.z - z)
+        : Math.atan2(entry.home.x - x, entry.home.z - z);
       const core = group.userData.core as THREE.Mesh | undefined;
       if (core) core.rotation.y += dt * 2.4;
       group.rotation.z = 0;
+      // 서버 확인을 기다리는 동안(beaten) — 주저앉아 공격을 멈춥니다.
+      if (entry.beaten) {
+        group.rotation.x = 0.42;
+        group.position.y = 0;
+      } else {
+        group.rotation.x = 0;
+      }
       // 리스폰 뒤 다시 나타날 때 쑥
       if (entry.popAt > 0) {
         const k = Math.min(1, (elapsed - entry.popAt) / 0.45);
@@ -1659,6 +1881,17 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           base * (1 + Math.sin(sinceHit * 44) * 0.14 * decay),
         );
         group.rotation.z = Math.sin(sinceHit * 52) * 0.16 * decay;
+      }
+      /* 피격 번쩍임 — 하얀 구가 번쩍 */
+      const orb = group.userData.flashOrb as THREE.Mesh | undefined;
+      if (orb) {
+        const material = orb.material as THREE.MeshBasicMaterial;
+        material.opacity = entry.flash > 0 ? Math.min(0.42, entry.flash * 1.9) : 0;
+        orb.visible = entry.flash > 0;
+      }
+      if (hpBar) {
+        hpBar.sprite.visible = entry.hp > 0;
+        if (entry.flash > 0 || entry.beaten) hpBar.set(entry.hp / entry.maxHp, entry.boss);
       }
     }
   }
@@ -1685,10 +1918,13 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         best = {
           kind: "monster",
           id: entry.monster.id,
-          name: entry.monster.name,
+          name: entry.boss ? `👑 ${entry.monster.name}` : entry.monster.name,
           emoji: entry.monster.emoji,
           distance,
           readyIn: entry.readyIn,
+          hp: entry.hp,
+          maxHp: entry.maxHp,
+          boss: entry.boss,
         };
       }
     }
@@ -1701,6 +1937,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   return {
     frame(dt) {
       elapsed += dt;
+      hurtCool = Math.max(0, hurtCool - dt);
       updatePlayer(dt);
       updateAction(dt);
       updateCamera(dt);
@@ -1719,11 +1956,41 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     },
     resize(width, height) {
       if (!width || !height) return;
+      viewWidth = width;
+      viewHeight = height;
       camera.aspect = width / height;
       camera.fov = fovFor(camera.aspect);
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
       orbitDistTarget = baseDist() * zoomFactor;
+    },
+    setAttack(attack: number) {
+      attackPower = Math.max(1, Math.round(attack));
+    },
+    setVulnerable(on: boolean) {
+      vulnerable = on;
+    },
+    screenOf(x: number, y: number, z: number) {
+      const point = new THREE.Vector3(x, y, z).project(camera);
+      return {
+        x: (point.x * 0.5 + 0.5) * viewWidth,
+        y: (-point.y * 0.5 + 0.5) * viewHeight,
+        visible: point.z < 1 && Math.abs(point.x) < 1.2 && Math.abs(point.y) < 1.2,
+      };
+    },
+    reviveMonster(id: string) {
+      const entry = monsterEntries.find((candidate) => candidate.monster.id === id);
+      if (!entry) return;
+      entry.beaten = false;
+      entry.hp = Math.max(1, Math.round(entry.maxHp * 0.25));
+      entry.hpBar?.set(hpRatio(entry.hp, entry.maxHp), entry.boss);
+      entry.hitCool = 1.2;
+    },
+    bossId: () => bossEntry?.monster.id ?? null,
+    monsterState: (id: string) => {
+      const entry = monsterEntries.find((candidate) => candidate.monster.id === id);
+      if (!entry) return null;
+      return { hp: entry.hp, maxHp: entry.maxHp, boss: entry.boss };
     },
     setMoveIntent(right, forward) {
       player.intent.set(right, forward);
@@ -1790,6 +2057,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         if (entry.harvested && next === 0) {
           entry.harvested = false;
           entry.popAt = elapsed;
+          // 다시 나오면 HP가 가득 찬 새 몬스터입니다(보통 몬스터·보스 모두).
+          entry.hp = entry.maxHp;
+          entry.beaten = false;
+          entry.flash = 0;
+          entry.knock = 0;
+          entry.hpBar?.set(1, entry.boss);
         }
         entry.readyIn = next;
       }
@@ -1824,6 +2097,15 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     harvest,
     atGate() {
       return Math.hypot(player.x - FIELD_GATE.x, player.z - FIELD_GATE.z) < 1.6;
+    },
+    teleport(x: number, z: number) {
+      const spot = clampField(x, z);
+      player.x = spot.x;
+      player.z = spot.z;
+      player.target = null;
+      player.vx = 0;
+      player.vz = 0;
+      figure.root.position.set(player.x, 0, player.z);
     },
     dispose() {
       guide.dispose();

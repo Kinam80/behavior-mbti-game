@@ -361,7 +361,7 @@ export function TaerinHome3D({
   }
 
   return (
-    <div className="taerin-home-3d" ref={wrapRef}>
+    <div className="taerin-home-3d" ref={wrapRef} data-hud="move">
       <canvas
         ref={canvasRef}
         className="taerin-home-3d-canvas"

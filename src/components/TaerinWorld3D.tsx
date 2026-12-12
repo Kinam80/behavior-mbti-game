@@ -33,6 +33,14 @@ import {
 } from "../lib/taerinDefense";
 import type { DefenseEvent } from "../lib/taerinDefense3D";
 import {
+  COMBAT,
+  combatProfile,
+  damageText,
+  reduceDamage,
+  withWaveBoss,
+} from "../lib/taerinCombat";
+import { TaerinDamagePops, TaerinFaint, TaerinVitals, type DamagePop } from "./TaerinCombatHud";
+import {
   cooldownText,
   emptyHeroesState,
   loadHeroes,
@@ -449,9 +457,14 @@ export function TaerinWorld3D({
     const next = await loadDefenseState(identity);
     setDefense(next);
     scheduleFromClock(next.live ? next.clock : localWaveClock());
-    rememberEquipment(next.equipment);
+    /*
+     * 서버가 닿지 않으면 `next.equipment` 가 **빈 장비**입니다 — 그걸로 덮어쓰면
+     * 기억해 둔 무기·갑옷(그리고 v3.5.2 부터는 내 최대 HP)이 사라집니다.
+     * 그래서 서버에서 실제로 받았을 때만 기억합니다.
+     */
+    if (next.live) rememberEquipment(next.equipment);
     worldRef.current?.defense.setLevels(next.levels);
-    worldRef.current?.setEquipment(next.equipment);
+    worldRef.current?.setEquipment(next.live ? next.equipment : recallEquipment());
     worldRef.current?.setTransform(next.transform.form ?? null);
   }, [scheduleFromClock]);
 
@@ -605,6 +618,7 @@ export function TaerinWorld3D({
             hp: 16,
             speed: 0.9,
             dark: 0,
+            boss: true,
           },
         ],
         -1,
@@ -908,6 +922,99 @@ export function TaerinWorld3D({
     [hideHint, showToast, openCraft],
   );
 
+  /* ---------------- ⚔️ 내 HP · 타격감 · 보스 (v3.5.2) ---------------- */
+  /** 무기·갑옷을 반영한 내 전투 값 */
+  const combatNow = useMemo(
+    () => combatProfile(defense.live ? defense.equipment : recallEquipment()),
+    [defense.live, defense.equipment],
+  );
+  const [battleHp, setBattleHp] = useState(() => combatNow.maxHp);
+  const battleHpRef = useRef(combatNow.maxHp);
+  const [battleFaint, setBattleFaint] = useState(false);
+  const battleFaintRef = useRef(false);
+  const hurtAtRef = useRef(0);
+  const popIdRef = useRef(0);
+  const [pops, setPops] = useState<DamagePop[]>([]);
+  const combatRef = useRef(combatNow);
+  combatRef.current = combatNow;
+
+  const addPop = useCallback(
+    (x: number, y: number, text: string, crit: boolean, tone: "hit" | "hurt", big = false) => {
+      const id = (popIdRef.current += 1);
+      setPops((previous) => [...previous.slice(-6), { id, x, y, text, crit, tone, big }]);
+      window.setTimeout(() => setPops((previous) => previous.filter((pop) => pop.id !== id)), 1050);
+    },
+    [],
+  );
+
+  /** 💫 습격 중 HP 0 — 잠시 기절하고 입구(아치문 밖)에서 HP를 채워 일어납니다. */
+  const faintNow = useCallback(() => {
+    if (battleFaintRef.current) return;
+    battleFaintRef.current = true;
+    setBattleFaint(true);
+    const world = worldRef.current;
+    world?.defense.setVulnerable(false);
+    world?.setMoveIntent(0, 0);
+    // 몬스터는 z 11.5 에서 멈추므로, 아치문 밖(입구)이 안전지대입니다.
+    world?.teleport(0, 19.2);
+    window.setTimeout(() => {
+      const target = Math.round(combatRef.current.maxHp * COMBAT.reviveRatio);
+      battleFaintRef.current = false;
+      setBattleFaint(false);
+      battleHpRef.current = target;
+      setBattleHp(target);
+      hurtAtRef.current = performance.now();
+      worldRef.current?.defense.setVulnerable(true);
+      showToast("💫 정신을 차렸어요 — 입구에서 HP가 회복됐습니다");
+    }, COMBAT.faintSeconds * 1000);
+  }, [showToast]);
+
+  /**
+   * 습격 이벤트 → 데미지 숫자·내 HP.
+   * 3D 장면 effect 는 한 번만 만들어지므로 **ref** 로 최신 함수를 넘깁니다.
+   */
+  const defenseFxRef = useRef<(event: DefenseEvent, screenOf: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean }) => void>(
+    () => undefined,
+  );
+  defenseFxRef.current = (event, screenOf) => {
+    if (event.kind === "damage" && event.by === "player") {
+      const screen = screenOf(event.x, 1.7, event.z);
+      if (screen.visible) addPop(screen.x, screen.y, damageText(event.damage, event.crit), event.crit, "hit", event.boss);
+    }
+    if (event.kind === "hurt") {
+      if (battleFaintRef.current) return;
+      const damage = reduceDamage(event.amount, combatRef.current.guard);
+      const next = Math.max(0, battleHpRef.current - damage);
+      battleHpRef.current = next;
+      setBattleHp(next);
+      hurtAtRef.current = performance.now();
+      const screen = screenOf(event.x, 1.5, event.z);
+      if (screen.visible) addPop(screen.x, screen.y, `💔 -${damage}`, false, "hurt");
+      if (next <= 0) faintNow();
+    }
+  };
+
+  /* 장비를 바꾸면 최대 HP가 바뀝니다 — 평화일 때는 가득, 습격 중에는 지금 HP를 넘지 않게. */
+  useEffect(() => {
+    const max = combatNow.maxHp;
+    const next = waveRunning ? Math.min(battleHpRef.current, max) : max;
+    battleHpRef.current = next;
+    setBattleHp(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [combatNow.maxHp]);
+
+  /* 마지막 피격 뒤 5초가 지나면 HP가 저절로 참니다 */
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (battleFaintRef.current) return;
+      if (performance.now() - hurtAtRef.current < COMBAT.regenDelay * 1000) return;
+      if (battleHpRef.current >= combatRef.current.maxHp) return;
+      battleHpRef.current = Math.min(combatRef.current.maxHp, battleHpRef.current + COMBAT.regenPerSec);
+      setBattleHp(battleHpRef.current);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   /* ---------------- 장면 만들기 ---------------- */
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -941,8 +1048,15 @@ export function TaerinWorld3D({
           }
         },
         onDefenseEvent: (event: DefenseEvent) => {
+          // ⚔️ 타격감·내 HP — 맞은 자리에 데미지 숫자, HP 0 이면 기절
+          defenseFxRef.current(event, (x, y, z) => world.screenOf(x, y, z));
           if (event.kind === "kill" && event.by === "player") {
-            showToast(`⚔️ ${event.name}을(를) 쓰러뜨렸어요!`);
+            showToast(
+              event.boss
+                ? `👑 ${event.name}을(를) 쓰러뜨렸어요! 보스 처치 — 보상이 더 커요!`
+                : `⚔️ ${event.name}을(를) 쓰러뜨렸어요!`,
+            );
+            if (event.boss) showNews("danger", `👑 ${event.name} 처치! 마을이 한숨 돌렸어요`);
           }
           if (event.kind === "breach") {
             const wave = scheduleRef.current?.waveNumber ?? -1;
@@ -991,7 +1105,14 @@ export function TaerinWorld3D({
         alive: world.defense.alive(),
         total: world.defense.total(),
         nearest: Math.round(nearest * 10) / 10,
-        spots: spots.map((spot) => ({ x: Math.round(spot.x * 10) / 10, z: Math.round(spot.z * 10) / 10 })),
+        spots: spots.map((spot) => ({
+          x: Math.round(spot.x * 10) / 10,
+          z: Math.round(spot.z * 10) / 10,
+          hp: spot.hp,
+          maxHp: spot.maxHp,
+          boss: spot.boss,
+          name: spot.name,
+        })),
         defenders: world.defense.defenders(),
       };
     };
@@ -1084,10 +1205,11 @@ export function TaerinWorld3D({
             !postedWaves.current.has(sched.waveNumber) &&
             !lairBattleRef.current
           ) {
-            const monsters =
+            const monsters = withWaveBoss(
               sched.waveNumber === guard.clock.wave_number && guard.wave_monsters.length > 0
                 ? guard.wave_monsters
-                : fallbackComposition(sched.waveNumber);
+                : fallbackComposition(sched.waveNumber),
+            );
             world.defense.startWave(monsters, sched.waveNumber);
             waveActiveRef.current = true;
             setWaveRunning(true);
@@ -1803,7 +1925,8 @@ export function TaerinWorld3D({
     <div
       className={`taerin-world${ready ? " is-ready" : ""}${typing ? " is-typing" : ""}${
         kbInset ? " is-keyboard" : ""
-      }`}
+      }${waveRunning ? " is-battle" : ""}`}
+      data-hud={waveRunning ? "battle" : "move"}
       ref={wrapRef}
       style={{ "--tw-kb": `${kbInset}px`, "--tw-top-shift": `${topShift}px` } as React.CSSProperties}
     >
@@ -2042,20 +2165,33 @@ export function TaerinWorld3D({
 
       {/* ⚔️ 습격 중에만 — 누르면 아바타가 검을 휘두릅니다 */}
       {waveRunning ? (
-        <button
-          type="button"
-          className="taerin-world-attack"
-          onClick={() => {
-            worldRef.current?.defense.attack();
-            hideHint();
-          }}
-          aria-label="몬스터에게 검을 휘두르기"
-          title="검 휘두르기"
-        >
-          <span aria-hidden="true">⚔️</span>
-          휘두르기
-        </button>
+        <>
+          <button
+            type="button"
+            className="taerin-world-attack"
+            onClick={() => {
+              worldRef.current?.defense.attack();
+              hideHint();
+            }}
+            aria-label="몬스터에게 검을 휘두르기"
+            title="검 휘두르기"
+          >
+            <span aria-hidden="true">⚔️</span>
+            휘두르기
+          </button>
+          {/* ❤️ 내 HP — 왼쪽 아래(조이스틱 위). HP 0 이면 기절하고 입구에서 회복 */}
+          <TaerinVitals
+            hp={battleHp}
+            maxHp={combatNow.maxHp}
+            profile={combatNow}
+            faint={battleFaint}
+            className="is-world"
+          />
+        </>
       ) : null}
+
+      <TaerinDamagePops pops={pops} className="is-world" />
+      <TaerinFaint show={battleFaint} where="마을 입구" />
 
       {/* 🦸 습격 중 — 준비된 히어로를 바로 각성시키는 작은 버튼들 */}
       {waveRunning && heroes.heroes.some((entry) => entry.unlocked) ? (

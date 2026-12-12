@@ -28,8 +28,23 @@ import {
   type GuideTarget,
 } from "../lib/taerinCraft";
 import { FIELD_GATE } from "../lib/taerinCraftData";
-import { createTaerinField, type FieldHit, type NearInfo, type TaerinField } from "../lib/taerinField3D";
+import {
+  createTaerinField,
+  type FieldHit,
+  type FieldHitInfo,
+  type FieldHurtInfo,
+  type NearInfo,
+  type TaerinField,
+} from "../lib/taerinField3D";
 import { recallEquipment, weaponLook } from "../lib/taerinDefense";
+import {
+  COMBAT,
+  combatProfile,
+  damageText,
+  monsterMaxHp,
+  reduceDamage,
+} from "../lib/taerinCombat";
+import { TaerinDamagePops, TaerinFaint, TaerinVitals, type DamagePop } from "./TaerinCombatHud";
 import {
   actionCaption,
   actionIdForNodeTool,
@@ -69,6 +84,22 @@ export function TaerinField() {
   const [atGate, setAtGate] = useState(false);
   /** 드롭이 몸에 빨려 들어올 때마다 +1 — 가방 아이콘이 반짝입니다 */
   const [lootPoke, setLootPoke] = useState(0);
+
+  /* ---------------- ⚔️ 내 HP · 타격감 (v3.5.2) ---------------- */
+  /** 장비(무기·갑옷)를 반영한 내 전투 값 — 무기가 세면 한 방이 커지고, 갑옷이 좋으면 덜 아픕니다 */
+  const profile = useMemo(() => combatProfile(recallEquipment()), []);
+  const [hp, setHp] = useState(() => profile.maxHp);
+  const hpRef = useRef(profile.maxHp);
+  const [faint, setFaint] = useState(false);
+  const faintRef = useRef(false);
+  const lastHurtRef = useRef(0);
+  const popIdRef = useRef(0);
+  const [pops, setPops] = useState<DamagePop[]>([]);
+  const huntingRef = useRef(new Set<string>());
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -135,6 +166,117 @@ export function TaerinField() {
     void refreshState(identity);
   }, [identity, refreshState]);
 
+  /* ---------------- ⚔️ 타격감·내 HP — 3D 보다 먼저 자리를 잡아 둡니다 ---------------- */
+  const addPop = useCallback(
+    (x: number, y: number, text: string, crit: boolean, tone: "hit" | "hurt", big = false) => {
+      const id = (popIdRef.current += 1);
+      setPops((previous) => [...previous.slice(-6), { id, x, y, text, crit, tone, big }]);
+      window.setTimeout(() => setPops((previous) => previous.filter((pop) => pop.id !== id)), 1050);
+    },
+    [],
+  );
+
+  /** 💫 HP 0 — 잠시 기절하고 입구(안전지대)에서 HP를 채워 일어납니다(게임 오버로 갇히지 않게). */
+  const faintNow = useCallback(() => {
+    if (faintRef.current) return;
+    faintRef.current = true;
+    setFaint(true);
+    const world = worldRef.current;
+    world?.setMoveIntent(0, 0);
+    world?.setVulnerable(false);
+    world?.teleport(FIELD_GATE.x, FIELD_GATE.z - 0.9);
+    window.setTimeout(() => {
+      const target = Math.round(profileRef.current.maxHp * COMBAT.reviveRatio);
+      faintRef.current = false;
+      setFaint(false);
+      hpRef.current = target;
+      setHp(target);
+      lastHurtRef.current = performance.now();
+      worldRef.current?.setVulnerable(true);
+      showToast("💫 정신을 차렸어요 — HP가 회복됐습니다");
+    }, COMBAT.faintSeconds * 1000);
+  }, [showToast]);
+
+  /** 💔 몬스터에게 맞았다 — 갑옷 등급만큼 덜 아픕니다. */
+  const hurtMe = useCallback(
+    (info: FieldHurtInfo) => {
+      if (faintRef.current) return;
+      const damage = reduceDamage(info.amount, profileRef.current.guard);
+      const next = Math.max(0, hpRef.current - damage);
+      hpRef.current = next;
+      setHp(next);
+      lastHurtRef.current = performance.now();
+      const screen = worldRef.current?.screenOf(info.x, info.y, info.z);
+      if (screen?.visible) addPop(screen.x, screen.y, `💔 -${damage}`, false, "hurt");
+      if (next <= 0) faintNow();
+    },
+    [addPop, faintNow],
+  );
+
+  const finishHuntRef = useRef<(info: FieldHitInfo) => Promise<void>>(async () => undefined);
+
+  /** ⚔️ 몬스터를 때렸다 — 데미지 숫자를 띄우고, HP가 0이면 서버에 사냥을 알립니다. */
+  const onMonsterHit = useCallback(
+    (info: FieldHitInfo) => {
+      const screen = worldRef.current?.screenOf(info.x, info.y, info.z);
+      if (screen?.visible) addPop(screen.x, screen.y, damageText(info.damage, info.crit), info.crit, "hit", info.boss);
+      if (info.killed) void finishHuntRef.current(info);
+    },
+    [addPop],
+  );
+
+  finishHuntRef.current = async (info: FieldHitInfo) => {
+    const who = identityRef.current;
+    const world = worldRef.current;
+    if (!who || huntingRef.current.has(info.id)) return;
+    huntingRef.current.add(info.id);
+    try {
+      // 👑 보스 — 서버가 보스 보너스를 줄 수 있게 함께 알립니다(모르는 서버는 무시).
+      const result = await huntMonster(who, zoneId, info.id, { boss: info.boss });
+      setDrops(result.granted);
+      const extra = result.stars_awarded > 0 ? ` · ⭐+${result.stars_awarded}` : "";
+      const bossTag = info.boss ? "👑 보스 처치! " : "";
+      showToast(
+        result.granted.length
+          ? `${bossTag}${info.name} 처치! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${extra}`
+          : `${bossTag}${info.name} 처치! 이번엔 아무것도 떨어지지 않았어요${extra}`,
+      );
+      cooldownsRef.current[`monster:${info.id}`] = result.cooldown;
+      world?.setCooldowns(cooldownsRef.current);
+      world?.harvest(
+        "monster",
+        info.id,
+        result.granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
+      );
+      await refreshState(who);
+      void syncWallet(who);
+    } catch (error) {
+      // 서버가 거절하면(쿨타임 등) 몬스터를 조금 살려 둡니다 — 공짜 처치가 되지 않게.
+      world?.reviveMonster(info.id);
+      showToast(error instanceof EconomyError ? error.message : "사냥하지 못했어요");
+      await refreshState(who);
+    } finally {
+      huntingRef.current.delete(info.id);
+    }
+  };
+
+  const hitRef = useRef<(info: FieldHitInfo) => void>(onMonsterHit);
+  const hurtRef = useRef<(info: FieldHurtInfo) => void>(hurtMe);
+  hitRef.current = onMonsterHit;
+  hurtRef.current = hurtMe;
+
+  /* HP는 마지막 피격 뒤 5초가 지나면 저절로 찹니다 */
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (faintRef.current) return;
+      if (performance.now() - lastHurtRef.current < COMBAT.regenDelay * 1000) return;
+      if (hpRef.current >= profile.maxHp) return;
+      hpRef.current = Math.min(profile.maxHp, hpRef.current + COMBAT.regenPerSec);
+      setHp(hpRef.current);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [profile.maxHp]);
+
   /* ---------------- 3D 필드 ---------------- */
   useEffect(() => {
     if (!zone) return;
@@ -153,6 +295,10 @@ export function TaerinField() {
         onContextLost: () => setFlat(true),
         onLoot: () => setLootPoke((count) => count + 1),
         weapon: weaponLook(recallEquipment()),
+        // ⚔️ 전투(v3.5.2) — 무기 한 방·몬스터 반격·타격감
+        attack: profile.attack,
+        onMonsterHit: (info) => hitRef.current(info),
+        onPlayerHurt: (info) => hurtRef.current(info),
       });
     } catch {
       setFlat(true);
@@ -160,6 +306,26 @@ export function TaerinField() {
     }
     worldRef.current = world;
     world.setCooldowns(cooldownsRef.current);
+    /*
+     * 검사(E2E) 스크립트가 읽는 작은 손잡이 — 화면 동작에는 영향이 없습니다.
+     * "몬스터 HP 가 남았는지 · 보스가 어디 있는지 · 데미지가 들어갔는지"를 실제 크롬에서 재기 위해 둡니다.
+     */
+    (window as unknown as { __taerinField?: () => unknown }).__taerinField = () => {
+      const pose = world.playerPose();
+      const monsters = (zone?.monsters ?? []).map((monster) => {
+        const state = world.monsterState(monster.id);
+        return {
+          id: monster.id,
+          name: monster.name,
+          x: monster.x,
+          z: monster.z,
+          hp: state?.hp ?? 0,
+          maxHp: state?.maxHp ?? 0,
+          boss: state?.boss ?? false,
+        };
+      });
+      return { pose, near: world.near(), bossId: world.bossId(), monsters };
+    };
 
     const resize = () => world.resize(wrap.clientWidth, wrap.clientHeight);
     resize();
@@ -201,7 +367,10 @@ export function TaerinField() {
           found &&
           previous.kind === found.kind &&
           previous.id === found.id &&
-          previous.readyIn === found.readyIn
+          previous.readyIn === found.readyIn &&
+          // ⚔️ 몬스터 HP 가 바뀌면 배지도 다시 그립니다(맞은 직후 숫자가 멈추지 않게)
+          previous.hp === found.hp &&
+          previous.maxHp === found.maxHp
         ) {
           return previous;
         }
@@ -423,13 +592,38 @@ export function TaerinField() {
     }
   };
 
-  const doHunt = async (monster: FieldMonster) => {
+  const doHunt = (monster: FieldMonster) => {
     if (!identity) {
       showToast("먼저 내 아바타를 만들어 주세요 — 마을에서 만들 수 있어요");
       return;
     }
-    if (busy) return;
-    setBusy(true);
+    if (huntingRef.current.has(monster.id)) return;
+    if ((cooldownsRef.current[`monster:${monster.id}`] ?? 0) > 0) {
+      showToast(`${monster.emoji} ${monster.name} — ${cooldownsRef.current[`monster:${monster.id}`]}초 뒤에 다시 나와요`);
+      return;
+    }
+    const state = worldRef.current?.monsterState(monster.id);
+    // 이미 쓰러져 서버 확인을 기다리는 중이면 더 때리지 않습니다.
+    if (state && state.hp <= 0) return;
+    // 3D 를 못 켜는 기기(2D 목록) — 한 번에 처치하고 서버 보상을 받습니다.
+    if (flat || !worldRef.current) {
+      void finishHuntRef.current({
+        id: monster.id,
+        name: monster.name,
+        damage: 0,
+        crit: false,
+        killed: true,
+        boss: false,
+        hp: 0,
+        maxHp: monsterMaxHp(monster.hp, false),
+        x: monster.x,
+        y: 1.4,
+        z: monster.z,
+      });
+      return;
+    }
+    // 칼을 휘두르는 3D 동작 — 내려치는 순간 HP가 깎이고 데미지 숫자가 뜨고,
+    // HP가 0 이 되면 `onMonsterHit` 이 서버 사냥(보상)을 부릅니다.
     worldRef.current?.action("attack", {
       x: monster.x,
       z: monster.z,
@@ -437,31 +631,6 @@ export function TaerinField() {
       id: monster.id,
     });
     playTownSound("sparkle");
-    try {
-      const result = await huntMonster(identity, zoneId, monster.id);
-      setDrops(result.granted);
-      const extra = result.stars_awarded > 0 ? ` · ⭐+${result.stars_awarded}` : "";
-      showToast(
-        result.granted.length
-          ? `${monster.emoji} ${monster.name} 처치! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${extra}`
-          : `${monster.emoji} ${monster.name} 처치! 이번엔 아무것도 떨어지지 않았어요${extra}`,
-      );
-      cooldownsRef.current[`monster:${monster.id}`] = result.cooldown;
-      worldRef.current?.setCooldowns(cooldownsRef.current);
-      // 몬스터가 쓰러져 사라지고, 부품이 바닥에 떨어졌다가 몸으로 빨려 들어옵니다
-      worldRef.current?.harvest(
-        "monster",
-        monster.id,
-        result.granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
-      );
-      await refreshState(identity);
-      void syncWallet(identity);
-    } catch (error) {
-      showToast(error instanceof EconomyError ? error.message : "사냥하지 못했어요");
-      await refreshState(identity);
-    } finally {
-      setBusy(false);
-    }
   };
 
   /** 오른쪽 액션 버튼과 스페이스바가 함께 쓰는 한 번의 동작 */
@@ -484,7 +653,7 @@ export function TaerinField() {
     }
     if (found && found.kind === "monster") {
       const monster = zone?.monsters.find((entry) => entry.id === found.id);
-      if (monster) void doHunt(monster);
+      if (monster) doHunt(monster);
       return;
     }
     // 빈 곳 — 허공에 한 번 휘두릅니다(아무것도 잃지 않습니다)
@@ -574,7 +743,7 @@ export function TaerinField() {
   }
 
   return (
-    <div className="taerin-field" data-zone={zoneId}>
+    <div className="taerin-field" data-zone={zoneId} data-hud="battle">
       <div className="taerin-field-stage" ref={wrapRef}>
         {flat ? (
           <div className="taerin-field-flat">
@@ -693,6 +862,11 @@ export function TaerinField() {
           </p>
         ) : null}
 
+        {/* ⚔️ 내 HP · 무기/갑옷 — 왼쪽 위(top bar 아래), 몬스터 HP는 3D 머리 위 게이지 */}
+        <TaerinVitals hp={hp} maxHp={profile.maxHp} profile={profile} faint={faint} className="is-field" />
+        <TaerinDamagePops pops={pops} className="is-field" />
+        <TaerinFaint show={faint} where="마을 문 앞" />
+
         {atGate && !near ? (
           <button type="button" className="taerin-field-return" onClick={goVillage}>
             🏘️ 마을로 돌아가기
@@ -737,12 +911,18 @@ export function TaerinField() {
             </div>
 
             <div className="taerin-field-actions">
-              <span className={`taerin-field-target is-${near ? near.kind : "empty"}`} role="status">
+              <span className={`taerin-field-target is-${near ? near.kind : "empty"}${near?.boss ? " is-boss" : ""}`} role="status">
                 {near ? (
                   <>
                     <span aria-hidden="true">{near.emoji}</span>
                     <b>{near.name}</b>
-                    {near.readyIn > 0 ? <em>{near.readyIn}초</em> : null}
+                    {near.kind === "monster" && near.maxHp ? (
+                      <em>
+                        HP {near.hp ?? near.maxHp}/{near.maxHp}
+                      </em>
+                    ) : near.readyIn > 0 ? (
+                      <em>{near.readyIn}초</em>
+                    ) : null}
                   </>
                 ) : (
                   <b>{action.hint}</b>

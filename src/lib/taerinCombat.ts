@@ -1,0 +1,206 @@
+/**
+ * ⚔️ 태린이 마을 전투 규칙 (v3.5.2) — **내 HP · 몬스터 HP · 타격감 · 보스**
+ *
+ * 2026-12-13 사용자 요청: *"몬스터를 잡으러 갔을 때 재미가 없다. 타격감도 있어야 하고,
+ * 칼·갑옷을 강화하려는 목적이 생기도록 자기도 HP가 있고 몬스터도 HP가 있어야 하며,
+ * 중간중간 강한 보스 몬스터도 한 마리씩 나와야 한다."*
+ *
+ * 이 파일은 **숫자만** 정합니다(3D·화면 코드는 이 값을 그대로 씁니다).
+ * - 무기(검은별 교환소)를 끼면 **한 방 피해**가 커지고, 갑옷을 끼면 **내 HP·피해 감소**가 커집니다.
+ * - 몬스터는 서버가 준 `hp`(1~6)를 화면용 HP로 늘려 씁니다(여러 번 때려야 쓰러짐).
+ * - 보스는 같은 몬스터를 **관왕(👑)으로 승격**한 것이라 서버 id·드롭·리스폰이 그대로입니다.
+ *   (그래서 보상을 서버 API와 충돌 없이 받습니다 — `bonus` 는 서버가 주면 화면이 더 보여 줍니다.)
+ *
+ * HP·피해는 **클라이언트 연출 값**입니다. 별·재료 같은 보상은 지금처럼 서버가 정합니다.
+ */
+
+import type { Equipment } from "./taerinDefense";
+
+export interface CombatProfile {
+  /** 한 번 벨 때의 기본 피해(무기 반영) */
+  attack: number;
+  /** 받는 피해 감소 계수(0~) — 갑옷 등급 */
+  guard: number;
+  /** 최대 HP */
+  maxHp: number;
+  weaponName: string;
+  armorName: string;
+}
+
+export const COMBAT = {
+  /** 아무 장비 없이 시작하는 HP */
+  baseHp: 60,
+  /** 갑옷 guard 1당 늘어나는 HP */
+  hpPerGuard: 20,
+  /** 장비 없는 기본 검의 한 방 */
+  baseAttack: 4,
+  /** 무기 atk 1당 늘어나는 한 방 */
+  attackPerGear: 3.2,
+  /** 치명타 확률·배율 */
+  critChance: 0.2,
+  critMul: 2,
+  /** 갑옷 guard 1당 피해 감소(18%) — 3이면 46%만 받습니다 */
+  guardCut: 0.18,
+  /** 서버 몬스터 hp(1~6) → 화면 HP 배율 */
+  monsterHpScale: 3,
+  /** 보스 HP 배율(같은 몬스터의 일반 HP에 곱함) */
+  bossHpMul: 2.6,
+  /** 보스가 주는 피해 배율 */
+  bossHitMul: 2.1,
+  /** 몬스터가 나를 때리는 거리 */
+  monsterReach: 2.3,
+  /** 몬스터 한 마리의 공격 간격(초) */
+  monsterHitGap: 2.2,
+  /** 보스 공격 간격(초) */
+  bossHitGap: 1.9,
+  /** 마지막 피격 뒤 이만큼 지나면 HP가 저절로 찹니다 */
+  regenDelay: 5,
+  regenPerSec: 7,
+  /** 기절 지속(초) — 이 동안은 맞지 않습니다 */
+  faintSeconds: 2.4,
+  /** 기절에서 일어날 때 채워지는 HP 비율 */
+  reviveRatio: 0.6,
+  /** 기절 직후 무적(초) */
+  invulnSeconds: 3,
+  /** 필드 보스가 죽고 다시 나오기까지(초) */
+  bossRespawn: 60,
+} as const;
+
+/** 장비 → 내 전투 값. 서버가 닿지 않아도 기억해 둔 장비로 같은 값을 냅니다. */
+export function combatProfile(equipment?: Equipment | null): CombatProfile {
+  const weaponAtk = Math.max(0, equipment?.bonus?.atk ?? 0);
+  const guard = Math.max(0, equipment?.bonus?.guard ?? 0);
+  return {
+    attack: Math.round(COMBAT.baseAttack + weaponAtk * COMBAT.attackPerGear),
+    guard,
+    maxHp: Math.round(COMBAT.baseHp + guard * COMBAT.hpPerGuard),
+    weaponName: equipment?.weapon ? gearLabel(equipment.weapon) : "기본 검",
+    armorName: equipment?.armor ? gearLabel(equipment.armor) : "맨몸",
+  };
+}
+
+function gearLabel(id: string): string {
+  const table: Record<string, string> = {
+    "weapon-steel-greatsword": "강철 대검",
+    "weapon-thunder-blade": "번개 검",
+    "armor-guardian-plate": "수호자 갑옷",
+    "armor-starlight-cape": "별빛 망토",
+  };
+  return table[id] ?? id;
+}
+
+/** 한 번 벨 때의 피해 — 0.85~1.15 흔들림 + 치명타(×2). `roll` 은 테스트가 넣습니다. */
+export function playerStrike(
+  profile: CombatProfile,
+  roll: () => number = Math.random,
+): { damage: number; crit: boolean } {
+  const swing = 0.85 + roll() * 0.3;
+  const crit = roll() < COMBAT.critChance;
+  const damage = Math.max(1, Math.round(profile.attack * swing * (crit ? COMBAT.critMul : 1)));
+  return { damage, crit };
+}
+
+/** 갑옷을 뚫고 들어오는 실제 피해 */
+export function reduceDamage(raw: number, guard: number): number {
+  const cut = Math.min(0.7, Math.max(0, guard) * COMBAT.guardCut);
+  return Math.max(1, Math.round(raw * (1 - cut)));
+}
+
+/** 몬스터 한 마리가 주는 피해(갑옷 반영 전) — 서버 hp 가 높을수록 아픕니다. */
+export function monsterRawDamage(monsterHp: number, boss = false): number {
+  const base = 3 + Math.max(1, monsterHp) * 1.1;
+  return Math.max(2, Math.round(base * (boss ? COMBAT.bossHitMul : 1)));
+}
+
+/** 화면에 쓸 몬스터 최대 HP — 보스는 몇 배 더 단단합니다. */
+export function monsterMaxHp(serverHp: number, boss = false): number {
+  const normal = Math.max(6, Math.round(Math.max(1, serverHp) * COMBAT.monsterHpScale));
+  return boss ? Math.round(normal * COMBAT.bossHpMul) + 8 : normal;
+}
+
+/** 보스가 되면 몇 번 더 때려야 쓰러지는지(화면 안내용) */
+export function hitsToKill(attack: number, maxHp: number): number {
+  return Math.max(1, Math.ceil(maxHp / Math.max(1, attack)));
+}
+
+/** 떠오르는 데미지 숫자 — `-28`, 치명타면 `💥 -42` */
+export function damageText(damage: number, crit = false): string {
+  return crit ? `💥 -${damage}` : `-${damage}`;
+}
+
+/** HP 비율(0~1) — 게이지 폭 */
+export function hpRatio(hp: number, maxHp: number): number {
+  if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return 0;
+  return Math.min(1, Math.max(0, hp / maxHp));
+}
+
+/* ------------------------------------------------------------------ *
+ * 보스 승격 — 같은 몬스터를 👑 로
+ * ------------------------------------------------------------------ */
+
+export interface BossTag {
+  name: string;
+  boss: true;
+}
+
+/** 이름 앞에 👑 를 붙입니다(이미 붙어 있으면 그대로). */
+export function bossName(name: string): string {
+  return name.startsWith("👑") ? name : `👑 ${name} 대장`;
+}
+
+/**
+ * 구역(필드)의 보스 — 그 구역에서 **가장 단단한 몬스터 한 마리**를 승격합니다.
+ * 서버 id 를 그대로 쓰므로 사냥 보상·리스폰이 기존 규칙과 똑같이 동작합니다.
+ */
+export function fieldBossId(monsters: { id: string; hp: number }[]): string | null {
+  let best: { id: string; hp: number } | null = null;
+  for (const monster of monsters) {
+    if (!best || monster.hp > best.hp) best = monster;
+  }
+  return best ? best.id : null;
+}
+
+export interface WaveBossInsertable {
+  id: string;
+  name: string;
+  emoji: string;
+  look: string;
+  hp: number;
+  speed: number;
+  dark: number;
+  count?: number;
+  slot?: number;
+  desc?: string;
+  boss?: boolean;
+}
+
+/**
+ * 웨이브 한 판에 **보스 한 마리**를 끼워 넣습니다 — 가장 단단한 몬스터를 승격해
+ * 무리 가운데에 둡니다(앞 무리가 들어온 뒤라야 만나게 됩니다).
+ */
+export function withWaveBoss<T extends WaveBossInsertable>(monsters: T[]): T[] {
+  // 한 마리짜리(소굴 우두머리 전투)에는 보스를 더 넣지 않습니다 — 그 자체가 보스입니다.
+  if (monsters.length < 2) return monsters;
+  if (monsters.some((monster) => monster.boss)) return monsters;
+  let bestIndex = 0;
+  monsters.forEach((monster, index) => {
+    if (monster.hp > monsters[bestIndex]!.hp) bestIndex = index;
+  });
+  const source = monsters[bestIndex]!;
+  const boss: T = {
+    ...source,
+    id: `${source.id}-boss`,
+    name: bossName(source.name),
+    hp: source.hp,
+    speed: source.speed * 0.82,
+    dark: source.dark + 2,
+    boss: true,
+    desc: `${source.name} 무리의 우두머리 — 일반보다 크고 단단해요`,
+  };
+  const out = [...monsters];
+  out.splice(Math.min(out.length, Math.floor(out.length / 2) + 1), 0, boss);
+  return out;
+}
+
+/** 보스가 쓰러졌을 때 웨이브 보상에 세는 마릿수(일반 1 → 보스 3) */
+export const BOSS_KILL_WEIGHT = 3;
