@@ -1,4 +1,5 @@
 import cssRaw from "./styles.css?raw";
+import fieldRaw from "./components/TaerinField.tsx?raw";
 import world3dRaw from "./components/TaerinWorld3D.tsx?raw";
 import { describe, expect, it } from "vitest";
 // 원본 글자를 그대로 읽습니다 (Vite `?raw`)
@@ -16,6 +17,7 @@ import { describe, expect, it } from "vitest";
  * (실제 픽셀 확인은 scripts/check_predeploy_world.py — 390·1280 두 화면)
  */
 const css: string = cssRaw;
+const field: string = fieldRaw;
 const world3d: string = world3dRaw;
 /** `@media (min-width: 720px)` 블록 중 대상 선택자가 들어 있는 것 하나를 꺼냅니다 */
 function wideBlock(selector: string): string {
@@ -81,16 +83,26 @@ describe("태린이 마을 — 아래 바·입장 카드 정렬 규칙", () => {
   });
 });
 
-describe("태린이 외곽 필드 — 양손 조작 배치 규칙(v3.5.0: 오른쪽 이동 · 왼쪽 액션)", () => {
-  it("오른쪽 아래 이동 · 왼쪽 아래 액션 — 가운데 transform 을 쓰지 않는다", () => {
+describe("태린이 외곽 필드 — 양손 조작 배치 규칙(v3.5.1: 왼쪽 이동 · 오른쪽 액션)", () => {
+  it("왼쪽 아래 이동 · 오른쪽 아래 액션 — 가운데 transform 을 쓰지 않는다", () => {
     const hud = css.slice(css.indexOf(".taerin-field-hud {"), css.indexOf(".taerin-field-stick {"));
     expect(hud).toContain("justify-content: space-between");
-    // 2026-12-13 사용자 지시: "조이스틱은 우측으로, 공격 버튼은 조금 아래로".
-    expect(hud).toContain("flex-direction: row-reverse");
+    // 2026-12-13 실기 피드백: "조이스틱이 오른쪽에 있으니 손과 반대다" → 왼쪽 이동 · 오른쪽 액션.
+    expect(hud).toContain("flex-direction: row");
+    expect(hud).not.toContain("row-reverse");
     // 예전처럼 position:absolute 로 화면 가운데에 붙이지 않습니다
     expect(hud).not.toContain("translateX(-50%)");
     expect(css).not.toContain(".taerin-field-act {");
     expect(css).not.toContain(".taerin-field-act-go");
+  });
+
+  it("조이스틱이 먼저, 액션 버튼이 뒤 — 왼쪽에 조이스틱 · 오른쪽 끝에 액션", () => {
+    const stickFirst = field.indexOf("taerin-field-stick");
+    const actionLater = field.indexOf("className=\"taerin-field-actions\"");
+    expect(stickFirst).toBeGreaterThan(0);
+    expect(actionLater).toBeGreaterThan(stickFirst);
+    const actions = css.slice(css.indexOf(".taerin-field-actions {"), css.indexOf(".taerin-field-actions > *"));
+    expect(actions).toContain("align-items: flex-end");
   });
 
   it("조이스틱은 크고(104px) 액션 버튼은 원형(88px) — 손가락이 모자라지 않게", () => {
@@ -199,12 +211,24 @@ describe("공통 나가기 · 상단 겹침 · 내 집 순서 (v3.5.0)", () => {
   });
 
   it("습격 배지(62px)·날씨(96px)·변신(128px)은 위아래로 갈라져 겹치지 않는다", () => {
+    // v3.5.1: 위쪽 바가 두 줄이 되면(--tw-top-shift) 셋 다 같은 만큼 내려가 서로의 간격은 그대로.
     const badge = css.slice(css.indexOf(".taerin-world-defense {"), css.indexOf(".taerin-world-defense {") + 500);
-    expect(badge).toContain("top: calc(62px + env(safe-area-inset-top))");
+    expect(badge).toContain("top: calc(var(--tw-top-shift, 0px) + 62px + env(safe-area-inset-top))");
     const weather = css.slice(css.indexOf(".taerin-weather {"), css.indexOf(".taerin-weather {") + 400);
-    expect(weather).toContain("top: calc(96px + env(safe-area-inset-top))");
+    expect(weather).toContain("top: calc(var(--tw-top-shift, 0px) + 96px + env(safe-area-inset-top))");
     const transform = css.slice(css.indexOf(".taerin-world-transform {"), css.indexOf(".taerin-world-transform {") + 200);
-    expect(transform).toContain("top: calc(128px + env(safe-area-inset-top))");
+    expect(transform).toContain("top: calc(var(--tw-top-shift, 0px) + 128px + env(safe-area-inset-top))");
+  });
+
+  it("390px 에서 위쪽 바가 모자라면 오른쪽 알약이 아랫줄로 내려간다(v3.5.1)", () => {
+    const top = css.slice(css.indexOf(".taerin-world-top {"), css.indexOf(".taerin-world-top {") + 600);
+    expect(top).toContain("flex-wrap: wrap");
+    expect(css).toContain(".taerin-world-top > .taerin-world-bar:last-child");
+    expect(css).toContain("margin-left: auto");
+    // 아랫줄 높이만큼 아래 배지들이 내려가도록 컴포넌트가 실제 높이를 잽니다.
+    expect(css).toContain("--tw-top-shift: 0px");
+    expect(world3d).toContain('"--tw-top-shift"');
+    expect(world3d).toContain("ResizeObserver");
   });
 
   it("내 집은 머리글(나가기) → 3D 방 → 나머지 순서로 놓인다", () => {

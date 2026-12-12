@@ -377,6 +377,9 @@ export function TaerinWorld3D({
   /* 입력에 포커스가 오면(폰 키보드가 올라오면) 조이스틱·문 앞 카드가 비켜섭니다 */
   const [typing, setTyping] = useState(false);
   const [kbInset, setKbInset] = useState(0);
+  /* 위쪽 바가 두 줄이 됐을 때 아래 배지들이 내려갈 거리(v3.5.1) */
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  const [topShift, setTopShift] = useState(0);
 
   /* 문 앞 안내 */
   const nearRef = useRef<string | null>(null);
@@ -1295,6 +1298,27 @@ export function TaerinWorld3D({
     };
   }, []);
 
+  /* 위쪽 유리 바가 좁은 폭에서 두 줄로 접히면(v3.5.1) 그만큼 아래 배지들이 내려가도록
+     실제 높이 차이를 --tw-top-shift 로 알려 줍니다 — 겹침 없이 모든 아이콘이 화면 안에. */
+  useEffect(() => {
+    const top = topBarRef.current;
+    if (!top) return;
+    const sync = () => {
+      const firstRow = top.querySelector<HTMLElement>(".taerin-world-bar");
+      const rowHeight = firstRow?.offsetHeight ?? 0;
+      const extra = Math.max(0, Math.round(top.offsetHeight - rowHeight));
+      setTopShift((previous) => (previous === extra ? previous : extra));
+    };
+    sync();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
+    observer?.observe(top);
+    window.addEventListener("resize", sync);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
   const closeAll = useCallback(() => {
     setSheetOpen(false);
     setCraftOpen(false);
@@ -1781,7 +1805,7 @@ export function TaerinWorld3D({
         kbInset ? " is-keyboard" : ""
       }`}
       ref={wrapRef}
-      style={{ "--tw-kb": `${kbInset}px` } as React.CSSProperties}
+      style={{ "--tw-kb": `${kbInset}px`, "--tw-top-shift": `${topShift}px` } as React.CSSProperties}
     >
       <canvas
         ref={canvasRef}
@@ -1884,7 +1908,7 @@ export function TaerinWorld3D({
       </div>
 
       {/* 위쪽 유리 바 */}
-      <div className="taerin-world-top">
+      <div className="taerin-world-top" ref={topBarRef}>
         <div className="taerin-world-bar">
           {/* 🚪 공통 나가기(v3.5.0) — 마을에서는 '테스트 홈'(2D 목록)으로 나갑니다. */}
           <TaerinExit

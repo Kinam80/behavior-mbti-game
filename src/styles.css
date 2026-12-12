@@ -9971,6 +9971,9 @@ body.is-taerin-world {
   --tw-door-h: 54px;
   --tw-stick-h: 92px;
   --tw-dock-bottom: calc(var(--tw-edge) + var(--tw-safe));
+  /* 위쪽 유리 바가 좁은 폭에서 두 줄로 접혔을 때의 추가 높이 — 컴포넌트가 실제 높이로 잽니다.
+     (v3.5.1: 390px 에서 오른쪽 알약이 화면 밖으로 잘리지 않게 아랫줄로 내리면서 생김) */
+  --tw-top-shift: 0px;
   --tw-chat-bottom: calc(var(--tw-edge) + var(--tw-dock-h) + var(--tw-gap) + var(--tw-safe));
   --tw-stick-bottom: calc(
     var(--tw-edge) + var(--tw-dock-h) + var(--tw-gap) + var(--tw-chat-h) + var(--tw-gap) + var(--tw-safe)
@@ -10106,17 +10109,29 @@ body.is-taerin-world {
   border-radius: 2px;
 }
 
-/* --- 위쪽 유리 바 --- */
+/* --- 위쪽 유리 바 ---
+   2026-12-13 (v3.5.1) 390px 실기: 왼쪽 알약(271px) + 오른쪽 알약(200px) 이 390px 을 넘어
+   오른쪽 알약의 👑·⭐·📮 가 화면 밖으로 잘렸습니다. → 자리가 모자라면 오른쪽 알약이
+   아랫줄로 내려가되 오른쪽 모서리에 붙게 합니다(flex-wrap). 그만큼 아래 배지들은
+   --tw-top-shift 만큼 내려 겹치지 않습니다. */
 .taerin-world-top {
   position: absolute;
   left: 0;
   right: 0;
   top: calc(8px + env(safe-area-inset-top));
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  align-items: flex-start;
   gap: 6px;
+  row-gap: 6px;
   padding: 0 8px;
   pointer-events: none;
+}
+
+/* 아랫줄로 내려가도 오른쪽 모서리에 — 겹치지 않고 화면 안에 */
+.taerin-world-top > .taerin-world-bar:last-child {
+  margin-left: auto;
 }
 
 .taerin-world-bar {
@@ -10265,7 +10280,7 @@ body.is-taerin-world {
 .taerin-world-minimap {
   position: absolute;
   right: 10px;
-  top: calc(56px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 56px + env(safe-area-inset-top));
   display: flex;
   flex-direction: column;
   width: 78px;
@@ -10694,7 +10709,7 @@ body.is-taerin-world {
 .taerin-world-toast {
   position: absolute;
   left: 50%;
-  top: calc(66px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 66px + env(safe-area-inset-top));
   transform: translateX(-50%);
   padding: 9px 16px;
   font-size: 12.5px;
@@ -10775,7 +10790,7 @@ body.is-taerin-world {
 .taerin-world-speed {
   position: absolute;
   left: max(10px, calc(50% - 522px));
-  top: calc(56px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 56px + env(safe-area-inset-top));
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -11632,7 +11647,7 @@ body.is-taerin-world {
 .taerin-world-view {
   position: absolute;
   left: max(10px, calc(50% - 522px));
-  top: calc(94px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 94px + env(safe-area-inset-top));
   display: grid;
   place-items: center;
   width: 32px;
@@ -11658,7 +11673,7 @@ body.is-taerin-world {
 .taerin-world-room-chip {
   position: absolute;
   left: 50%;
-  top: calc(102px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 102px + env(safe-area-inset-top));
   transform: translateX(-50%);
   z-index: 4;
   display: inline-flex;
@@ -11859,7 +11874,7 @@ body.is-taerin-world {
   }
 
   .taerin-world-room-chip {
-    top: calc(98px + env(safe-area-inset-top));
+    top: calc(var(--tw-top-shift, 0px) + 98px + env(safe-area-inset-top));
     font-size: 10.5px;
   }
 }
@@ -14345,7 +14360,7 @@ body.is-taerin-world {
   position: absolute;
   left: 50%;
   /* 🛡️ 웨이브 배지(62px) 아래로 내립니다 — 2026-12-13 두 알약이 겹쳐 보이던 문제. */
-  top: calc(96px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 96px + env(safe-area-inset-top));
   transform: translateX(-50%);
   z-index: 9;
   display: flex;
@@ -14409,7 +14424,7 @@ body.is-taerin-world {
 .taerin-weather-panel {
   position: absolute;
   left: 50%;
-  top: calc(84px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 84px + env(safe-area-inset-top));
   transform: translateX(-50%);
   z-index: 10;
   width: min(302px, calc(100vw - 22px));
@@ -14430,7 +14445,7 @@ body.is-taerin-world {
 
 .taerin-volume-panel {
   left: 50%;
-  top: calc(92px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 92px + env(safe-area-inset-top));
   transform: translateX(-50%);
 }
 
@@ -14544,7 +14559,7 @@ body.is-taerin-world {
 @media (max-width: 390px) {
   .taerin-weather {
     /* 좁은 화면에서도 습격 배지(62px)와 겹치지 않게 아래로 — 2026-12-13 */
-    top: calc(96px + env(safe-area-inset-top));
+    top: calc(var(--tw-top-shift, 0px) + 96px + env(safe-area-inset-top));
   }
 
   .taerin-weather-badge {
@@ -14947,10 +14962,14 @@ body.is-taerin-world {
 .taerin-home-3d-joy {
   position: absolute;
   z-index: 3;
-  left: 14px;
-  bottom: 14px;
+  /* 가운데 아래 — 2026-12-13 실기 피드백: "내 집 조이스틱을 가로 중앙으로".
+     transform 이 아니라 left/right + margin auto 로 가운데를 잡습니다(집 규칙). */
+  left: 0;
+  right: 0;
+  bottom: calc(14px + env(safe-area-inset-bottom));
   width: 84px;
   height: 84px;
+  margin: 0 auto;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -14972,11 +14991,9 @@ body.is-taerin-world {
 }
 
 .taerin-home-3d-act {
-  position: absolute;
+  position: relative;
   z-index: 4;
-  left: 50%;
-  bottom: 58px;
-  transform: translateX(-50%);
+  /* 두 단추가 서로 덮지 않게 flex 흐름에 그대로 놓습니다(v3.5.1) */
   padding: 9px 16px;
   font-size: 12.5px;
   font-weight: 900;
@@ -14985,6 +15002,7 @@ body.is-taerin-world {
   background: linear-gradient(180deg, #fff4d2, #ffd98a);
   border: 1px solid #e3bd6a;
   box-shadow: 0 12px 22px -14px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
   cursor: pointer;
   animation: taerin-act-pop 220ms ease-out;
 }
@@ -14992,11 +15010,11 @@ body.is-taerin-world {
 @keyframes taerin-act-pop {
   from {
     opacity: 0;
-    transform: translate(-50%, 6px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 
@@ -15021,14 +15039,17 @@ body.is-taerin-world {
 .taerin-home-3d-hint {
   position: absolute;
   z-index: 2;
-  right: 12px;
-  bottom: 14px;
-  max-width: 62%;
-  margin: 0;
+  /* 조이스틱이 가운데 아래로 오면서 그 위로 올립니다(겹치지 않게) */
+  left: 0;
+  right: 0;
+  bottom: calc(108px + env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: 88%;
+  margin: 0 auto;
   font-size: 9.5px;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.6);
-  text-align: right;
+  text-align: center;
   pointer-events: none;
 }
 
@@ -15779,16 +15800,17 @@ body.is-taerin-world {
   background: rgba(255, 255, 255, 0.72);
 }
 
-/* --- 양손 조작 — **오른쪽 아래는 이동**, 왼쪽 아래는 상황별 액션 (v3.5.0)
-   2026-12-13 사용자 지시: "조이스틱은 우측으로 이동하고, 공격 버튼은 조금 아래로 내려서".
-   row-reverse 로 순서만 뒤집습니다 — 가운데 transform 은 여전히 쓰지 않습니다. */
+/* --- 양손 조작 — **왼쪽 아래는 이동**, 오른쪽 아래는 상황별 액션 (v3.5.1)
+   2026-12-13 실기 피드백: v3.5.0 에서 조이스틱을 오른쪽으로 옮겼더니 "손과 반대라 어색하다".
+   → 왼쪽 엄지 = 조이스틱, 오른쪽 엄지 = 공격·채집으로 되돌립니다. 공격 버튼만 조금 아래로.
+   가운데 transform 은 쓰지 않습니다(왼쪽/오른쪽 + space-between). */
 .taerin-field-hud {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(12px + env(safe-area-inset-bottom));
   display: flex;
-  flex-direction: row-reverse;
+  flex-direction: row;
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
@@ -15843,9 +15865,9 @@ body.is-taerin-world {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 6px;
-  /* 좌측 아래 모서리로 바짝 — 3D 가운데 시야를 가리지 않게 조금 더 내립니다. */
+  /* 오른쪽 아래 모서리로 바짝 — 3D 가운데 시야를 가리지 않게 조금 더 내립니다. */
   margin-bottom: -8px;
   pointer-events: none;
 }
@@ -16669,21 +16691,26 @@ body.is-taerin-world {
 .taerin-field-guide.is-village {
   position: absolute;
   z-index: 26;
-  top: calc(56px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 56px + env(safe-area-inset-top));
 }
 
 .taerin-world-map-pick-actions .btn {
   min-width: 0;
 }
 
-/* 🏠 내 집 — 가구 다가갔을 때 버튼 두 개(상호작용 · 획득 경로) */
+/* 🏠 내 집 — 가구 다가갔을 때 버튼 두 개(상호작용 · 획득 경로)
+   조이스틱이 가운데 아래로 오므로(v3.5.1) 그 바로 위에 나란히 놓습니다. */
 .taerin-home-3d-acts {
   position: absolute;
-  left: 50%;
-  bottom: calc(96px + env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  bottom: calc(132px + env(safe-area-inset-bottom));
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
-  transform: translateX(-50%);
+  margin: 0 auto;
+  padding: 0 10px;
   z-index: 5;
 }
 
@@ -16775,7 +16802,7 @@ body.is-taerin-world {
   right: 0;
   width: max-content;
   margin: 0 auto;
-  top: calc(62px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 62px + env(safe-area-inset-top));
   z-index: 18;
   display: inline-flex;
   align-items: center;
@@ -17215,7 +17242,7 @@ body.is-taerin-world {
 
 /* ✨ 변신 남은 시간 — 웨이브 배지 아래에 작게 */
 .taerin-world-transform {
-  top: calc(128px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 128px + env(safe-area-inset-top));
   color: #4b3a7a;
   background: rgba(244, 236, 255, 0.86);
   border-color: rgba(190, 170, 240, 0.9);
@@ -17536,7 +17563,7 @@ body.is-taerin-world {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(126px + env(safe-area-inset-top));
+  top: calc(var(--tw-top-shift, 0px) + 126px + env(safe-area-inset-top));
   width: min(420px, calc(100% - 24px));
   margin: 0 auto;
   z-index: 30;
@@ -17718,7 +17745,7 @@ body.is-taerin-world {
   }
 
   .taerin-breaking {
-    top: calc(122px + env(safe-area-inset-top));
+    top: calc(var(--tw-top-shift, 0px) + 122px + env(safe-area-inset-top));
     font-size: 10.5px;
     padding: 6px 10px;
   }
