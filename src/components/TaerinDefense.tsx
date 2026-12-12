@@ -2,10 +2,12 @@
  * 🛡️ 마을 방어 창 — `v3.2.0` 3단계.
  *
  * 탭 세 개
+ * 탭 네 개 (`v3.3.0`)
  * 1. `방어선` — 🚓 경찰 초소 · 🥷 특공대 · 🔫 방어 포탑을 0→3단계로 강화(별⭐ + 2단계 재료).
  * 2. `소굴 토벌` — 하루 한 번. **혼자 가기(경찰 AI 동행, 12시간 보호막)** 또는
  *    **친구·접속자와 함께(24시간 보호막)**. 끝나면 고르지 않고 **자동으로 보호막 발동**.
- * 3. `★ 교환소 & 변신` — 검은별(★)로 10분 변신 물약·무기·갑옷·희귀 가구를 바꾸고,
+ * 3. `🦸 히어로` — 동네 주민 5명을 영입하고, 습격 중에 **각성**시킵니다(쿨타임·공헌).
+ * 4. `★ 교환소 & 변신` — 검은별(★)로 10분 변신 물약·무기·갑옷·희귀 가구를 바꾸고,
  *    산 무기·갑옷을 **바로 장착/해제**(3D 아바타 손·몸통에 즉시 반영).
  *
  * 규칙: 화면은 "무엇을 할지"만 보냅니다. 보상·잔액은 서버가 정합니다.
@@ -33,8 +35,17 @@ import {
   type TransformForm,
 } from "../lib/taerinDefense";
 import { EconomyError, type Identity } from "../lib/taerinEconomy";
+import {
+  cooldownText,
+  heroById,
+  requirementText,
+  summonBlockText,
+  type Hero,
+  type HeroEntry,
+  type HeroesState,
+} from "../lib/taerinHeroes";
 
-export type DefenseTab = "line" | "lair" | "shop";
+export type DefenseTab = "line" | "lair" | "hero" | "shop";
 
 export interface TaerinDefensePanelProps {
   open: boolean;
@@ -52,12 +63,24 @@ export interface TaerinDefensePanelProps {
    * 끝난 뒤 화면 쪽이 `lair-clear` 를 보냅니다. 없으면 예전처럼 바로 정리합니다.
    */
   onLairBattle?: (mode: "party" | "solo") => void;
+  /** 🦸 히어로 도감·영입·각성 상태 (서버 `/api/taerin/heroes`) */
+  heroes?: HeroesState | null;
+  /** 지금 습격 중인지 — 각성 버튼을 열지 정합니다 */
+  waveActive?: boolean;
+  /** 히어로 영입 — 서버가 값·조건을 확인합니다 */
+  onHeroUnlock?: (hero: Hero) => Promise<void>;
+  /** 히어로 각성 — 서버가 쿨타임·중복을 확인합니다 */
+  onHeroSummon?: (hero: Hero) => Promise<void>;
+  /** 위기 자동 각성 설정 */
+  autoAwaken?: boolean;
+  onToggleAutoAwaken?: (on: boolean) => void;
   initialTab?: DefenseTab;
 }
 
 const TABS: { id: DefenseTab; label: string; emoji: string }[] = [
   { id: "line", label: "방어선", emoji: "🛡️" },
   { id: "lair", label: "소굴 토벌", emoji: "🕳️" },
+  { id: "hero", label: "히어로", emoji: "🦸" },
   { id: "shop", label: "★ 교환소", emoji: "⭐" },
 ];
 
@@ -113,6 +136,12 @@ export function TaerinDefensePanel({
   onEquipped,
   onTransform,
   onLairBattle,
+  heroes = null,
+  waveActive = false,
+  onHeroUnlock,
+  onHeroSummon,
+  autoAwaken = true,
+  onToggleAutoAwaken,
   initialTab = "line",
 }: TaerinDefensePanelProps) {
   const [tab, setTab] = useState<DefenseTab>(initialTab);
@@ -190,6 +219,18 @@ export function TaerinDefensePanel({
       onToast(result.message);
       onTransform?.(result.transform.form ?? null);
       onRefresh();
+    });
+
+  const unlockHeroCard = (hero: Hero) =>
+    run(`hero-unlock:${hero.id}`, async () => {
+      if (!onHeroUnlock) return;
+      await onHeroUnlock(hero);
+    });
+
+  const summonHeroCard = (hero: Hero) =>
+    run(`hero-summon:${hero.id}`, async () => {
+      if (!onHeroSummon) return;
+      await onHeroSummon(hero);
     });
 
   const ownedGear = (slot: "weapon" | "armor"): Gear[] =>
@@ -344,6 +385,126 @@ export function TaerinDefensePanel({
                     </button>
                   </li>
                 ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {tab === "hero" ? (
+            <section aria-label="동네 주민 히어로">
+              <p className="taerin-craft-note">
+                🦸 마을 이웃 5명이 습격 때 달려 나와 저마다 다른 필살기를 펼쳐요.{" "}
+                <b>별(⭐)·검은별(★)</b>로 영입하고, 습격 중에 <b>각성</b>시키면 그 웨이브 보상에 공헌이 더해져요.
+              </p>
+              <p className="taerin-hero-balance">
+                ⭐ 별 <b>{heroes?.stars ?? 0}</b> · ★ 검은별 <b>{heroes?.dark_stars ?? 0}</b> · 🛡️ 방어선{" "}
+                <b>{heroes?.defense_levels ?? 0}단계</b> · 🦸 영입{" "}
+                <b>
+                  {heroes?.unlocked ?? 0}/{heroes?.total ?? 5}
+                </b>
+              </p>
+              <div className="taerin-hero-wave-row">
+                {waveActive ? (
+                  <p className="taerin-hero-wave">⚔️ 지금 습격 중 — 준비된 히어로를 각성시켜요!</p>
+                ) : (
+                  <p className="taerin-hero-wave is-calm">🛡️ 다음 습격에 각성할 수 있어요</p>
+                )}
+                {onToggleAutoAwaken ? (
+                  <button
+                    type="button"
+                    className={`taerin-hero-auto${autoAwaken ? " is-on" : ""}`}
+                    aria-pressed={autoAwaken}
+                    onClick={() => onToggleAutoAwaken(!autoAwaken)}
+                    title="몬스터가 코앞까지 오면 준비된 히어로를 자동으로 각성시킵니다"
+                  >
+                    <span aria-hidden="true">{autoAwaken ? "⚡" : "○"}</span> 위기 자동 각성 {autoAwaken ? "켜짐" : "꺼짐"}
+                  </button>
+                ) : null}
+              </div>
+              <ul className="taerin-hero-list">
+                {(heroes?.heroes ?? []).map((entry: HeroEntry) => {
+                  const base = heroById(entry.id);
+                  const skill = entry.skill ?? base?.skill;
+                  const canSummon = entry.capable && waveActive;
+                  return (
+                    <li
+                      key={entry.id}
+                      className={`taerin-hero-card${entry.unlocked ? " is-unlocked" : ""}${canSummon ? " is-ready" : ""}`}
+                      style={{ ["--hero-accent" as string]: base?.accent ?? "#ffd166", ["--hero-color" as string]: base?.color ?? "#4a5a8c" }}
+                    >
+                      <div className="taerin-hero-card-head">
+                        <span className="taerin-hero-face" aria-hidden="true">
+                          {entry.emoji}
+                        </span>
+                        <div className="taerin-hero-title">
+                          <b>{entry.name}</b>
+                          <em>
+                            {entry.building_emoji} {entry.building} · {entry.title}
+                          </em>
+                        </div>
+                        {entry.unlocked ? (
+                          <span className="taerin-hero-badge">영입 완료</span>
+                        ) : entry.can_unlock ? (
+                          <span className="taerin-hero-badge is-can">영입 가능</span>
+                        ) : (
+                          <span className="taerin-hero-badge is-locked">조건 필요</span>
+                        )}
+                      </div>
+                      <p className="taerin-hero-desc">{entry.desc}</p>
+                      {skill ? (
+                        <p className="taerin-hero-skill">
+                          <span aria-hidden="true">{skill.emoji}</span> <b>{skill.name}</b> · 피해 {skill.damage} · 반경{" "}
+                          {skill.radius}m · 공헌 +{skill.contribution}
+                        </p>
+                      ) : null}
+                      <p className="taerin-hero-quote">“{entry.quote}”</p>
+                      {!entry.unlocked ? (
+                        <ul className="taerin-hero-req" aria-label="영입 조건">
+                          {entry.progress.map((row) => (
+                            <li key={row.key} className={row.met ? "is-met" : ""}>
+                              {requirementText(row)}
+                              <em>
+                                {row.have}/{row.need}
+                              </em>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="taerin-hero-stat">
+                          각성 <b>{entry.summons}</b>회
+                          {entry.cooldown_sec > 0 ? ` · 준비 중 ${cooldownText(entry.cooldown_sec)}` : " · 준비 완료"}
+                          {entry.wave_used ? " · 이번 습격 나감" : ""}
+                        </p>
+                      )}
+                      {!entry.unlocked ? (
+                        <button
+                          type="button"
+                          className="taerin-defense-action is-hero"
+                          disabled={!entry.can_unlock || busy === `hero-unlock:${entry.id}`}
+                          onClick={() => void unlockHeroCard(entry)}
+                        >
+                          {busy === `hero-unlock:${entry.id}`
+                            ? "영입 중…"
+                            : entry.can_unlock
+                              ? "🦸 영입하기"
+                              : "조건을 채워 주세요"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="taerin-defense-action is-hero"
+                          disabled={!canSummon || busy === `hero-summon:${entry.id}`}
+                          onClick={() => void summonHeroCard(entry)}
+                        >
+                          {busy === `hero-summon:${entry.id}`
+                            ? "각성 중…"
+                            : canSummon
+                              ? `⚡ 각성! (${skill?.emoji ?? "✨"} ${skill?.name ?? "필살기"})`
+                              : summonBlockText(entry, waveActive)}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}

@@ -338,8 +338,9 @@ def run() -> int:
             shot("2-panel-lines")
             if panel["lines"][:3] != ["경찰 초소", "특공대", "방어 포탑"]:
                 problems.append(f"{label}: 방어선 3종이 아님 — {panel['lines']}")
-            if panel["tabs"] != ["🛡️방어선", "🕳️소굴 토벌", "⭐★ 교환소"] and len(panel["tabs"]) != 3:
-                problems.append(f"{label}: 탭이 3개가 아님 — {panel['tabs']}")
+            # v3.3.0 — `🦸 히어로` 탭이 더해져 4개입니다.
+            if len(panel["tabs"]) != 4 or "🦸히어로" not in panel["tabs"]:
+                problems.append(f"{label}: 탭이 4개(히어로 포함)가 아님 — {panel['tabs']}")
             if "강화하기" not in panel["panelText"]:
                 problems.append(f"{label}: 강화 버튼 글자가 없음")
 
@@ -354,8 +355,8 @@ def run() -> int:
             if "24시간" not in lair["panelText"]:
                 problems.append(f"{label}: 소굴 탭에 24시간 보호막이 없음")
 
-            # ---------- 4) ★ 교환소 (무기·갑옷) ----------
-            page.locator(".taerin-craft-tab").nth(2).click()
+            # ---------- 4) ★ 교환소 (무기·갑옷) — v3.3.0 부터 4번째 탭 ----------
+            page.locator(".taerin-craft-tab").nth(3).click()
             page.wait_for_timeout(350)
             shop = page.evaluate(SNAP)
             results[f"{label}:panel-shop"] = shop

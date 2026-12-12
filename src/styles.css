@@ -17205,3 +17205,501 @@ body.is-taerin-world {
   border: 1px solid rgba(190, 170, 240, 0.85);
   white-space: nowrap;
 }
+
+/* ================================================================
+ * 🦸 4단계(v3.3.0) — 동네 주민 히어로 5종 · 각성 컷인 · 긴급 속보
+ * ================================================================ */
+
+/* 마을 방어 창은 탭이 4개 — 한 줄에 고르게 */
+.taerin-defense-sheet .taerin-craft-tabs {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* ---------- 🦸 히어로 탭 ---------- */
+.taerin-hero-balance {
+  margin: 0 0 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #4b5674;
+}
+
+.taerin-hero-balance b {
+  color: #24304a;
+}
+
+.taerin-hero-wave-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.taerin-hero-wave {
+  margin: 0;
+  padding: 4px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7a2233;
+  border-radius: 999px;
+  background: rgba(255, 226, 232, 0.9);
+}
+
+.taerin-hero-wave.is-calm {
+  color: #2c5b46;
+  background: rgba(226, 250, 238, 0.9);
+}
+
+.taerin-hero-auto {
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #6a7390;
+  border: 1px solid rgba(150, 165, 195, 0.5);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+}
+
+.taerin-hero-auto.is-on {
+  color: #4b3a7a;
+  border-color: rgba(160, 140, 230, 0.75);
+  background: rgba(244, 236, 255, 0.95);
+}
+
+.taerin-hero-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-hero-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px 9px 12px;
+  border: 1px solid rgba(150, 165, 195, 0.4);
+  border-left: 4px solid var(--hero-color, #4a5a8c);
+  border-radius: 14px;
+  background: rgba(248, 251, 255, 0.96);
+}
+
+.taerin-hero-card.is-unlocked {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(240, 248, 255, 0.96));
+  border-color: color-mix(in srgb, var(--hero-color, #4a5a8c) 40%, #ffffff);
+}
+
+.taerin-hero-card.is-ready {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--hero-accent, #ffd166) 45%, transparent);
+}
+
+.taerin-hero-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.taerin-hero-face {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  font-size: 19px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--hero-color, #4a5a8c) 18%, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--hero-color, #4a5a8c) 35%, #ffffff);
+}
+
+.taerin-hero-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.taerin-hero-title b {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #24304a;
+}
+
+.taerin-hero-title em {
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: #6a7390;
+}
+
+.taerin-hero-badge {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #ffffff;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #6fbf97, #3f9a72);
+}
+
+.taerin-hero-badge.is-can {
+  color: #5a4410;
+  background: linear-gradient(180deg, #ffe9a8, #ffd166);
+}
+
+.taerin-hero-badge.is-locked {
+  color: #6a7390;
+  background: rgba(226, 232, 244, 0.95);
+}
+
+.taerin-hero-desc,
+.taerin-hero-quote {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.42;
+  color: #4b5674;
+}
+
+.taerin-hero-quote {
+  color: #6a7390;
+  font-style: italic;
+}
+
+.taerin-hero-skill {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #3b4463;
+}
+
+.taerin-hero-stat {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: #5b6684;
+}
+
+.taerin-hero-req {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-hero-req li {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #8a4a5a;
+  border-radius: 999px;
+  background: rgba(255, 236, 240, 0.95);
+}
+
+.taerin-hero-req li.is-met {
+  color: #2c5b46;
+  background: rgba(226, 250, 238, 0.95);
+}
+
+.taerin-hero-req li em {
+  font-style: normal;
+  opacity: 0.75;
+}
+
+.taerin-defense-action.is-hero {
+  margin-top: 3px;
+  color: #ffffff;
+  border-color: transparent;
+  background: linear-gradient(180deg, #8d7fd6, #6a5acd);
+}
+
+.taerin-defense-action.is-hero:disabled {
+  color: #7a8296;
+  border-color: rgba(150, 165, 195, 0.45);
+  background: rgba(228, 234, 246, 0.9);
+}
+
+/* ---------- 🦸 습격 중 빠른 각성 — 왼쪽 아래 세로 줄 ---------- */
+.taerin-hero-quick {
+  position: absolute;
+  left: 12px;
+  bottom: 34%;
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.taerin-hero-quick-label {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 24px;
+  font-size: 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 18px -16px rgba(20, 40, 80, 0.9);
+}
+
+.taerin-hero-quick-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  font-size: 20px;
+  border: 2px solid color-mix(in srgb, var(--hero-color, #4a5a8c) 55%, #ffffff);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 10px 22px -16px rgba(20, 40, 80, 0.9);
+  cursor: pointer;
+  touch-action: manipulation;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.taerin-hero-quick-btn.is-ready {
+  animation: taerinHeroReady 1.4s ease-in-out infinite;
+}
+
+.taerin-hero-quick-btn:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.taerin-hero-quick-btn em {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 1px 4px;
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 900;
+  color: #3b4463;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(150, 165, 195, 0.5);
+}
+
+@keyframes taerinHeroReady {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--hero-accent, #ffd166) 0%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--hero-accent, #ffd166) 30%, transparent); }
+}
+
+/* ---------- 🚨 긴급 속보 ---------- */
+.taerin-breaking {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(126px + env(safe-area-inset-top));
+  width: min(420px, calc(100% - 24px));
+  margin: 0 auto;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffffff;
+  border-radius: 10px;
+  background: linear-gradient(100deg, #c8283f, #e04b5f 55%, #a81f33);
+  box-shadow: 0 14px 30px -18px rgba(160, 30, 55, 0.9);
+  pointer-events: none;
+  animation: taerinBreakingIn 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.taerin-breaking.is-hero {
+  background: linear-gradient(100deg, #4b3a8c, #6a5acd 55%, #3d2f74);
+  box-shadow: 0 14px 30px -18px rgba(70, 55, 140, 0.9);
+}
+
+.taerin-breaking.is-danger {
+  background: linear-gradient(100deg, #8a2b12, #d1542a 55%, #7a2410);
+}
+
+.taerin-breaking.is-peace {
+  background: linear-gradient(100deg, #2c6b4f, #46a27a 55%, #245a42);
+}
+
+.taerin-breaking-tag {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.taerin-breaking-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes taerinBreakingIn {
+  from { opacity: 0; transform: translateY(-14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- 🦸 각성 컷인 ---------- */
+.taerin-cutin {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(circle at 50% 45%, rgba(18, 16, 34, 0.38), rgba(10, 10, 20, 0.72));
+  cursor: pointer;
+  animation: taerinCutInFade 0.18s ease-out both;
+}
+
+.taerin-cutin-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: min(330px, calc(100% - 24px));
+  padding: 18px 18px 14px;
+  overflow: hidden;
+  color: #ffffff;
+  text-align: center;
+  border: 2px solid var(--hero-accent, #ffd166);
+  border-radius: 20px;
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--hero-color, #4a5a8c) 92%, #000000), #1b1730 78%);
+  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.85), inset 0 0 30px -12px var(--hero-accent, #ffd166);
+  animation: taerinCutInPop 0.32s cubic-bezier(0.18, 1.25, 0.4, 1) both;
+}
+
+.taerin-cutin-rays {
+  position: absolute;
+  inset: -30%;
+  z-index: 0;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--hero-accent, #ffd166) 30%, transparent) 0deg 8deg,
+    transparent 8deg 22deg
+  );
+  opacity: 0.55;
+  animation: taerinCutInRays 3.2s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes taerinCutInRays {
+  to { transform: rotate(360deg); }
+}
+
+.taerin-cutin-tag,
+.taerin-cutin-face,
+.taerin-cutin-name,
+.taerin-cutin-skill,
+.taerin-cutin-quote,
+.taerin-cutin-skip {
+  position: relative;
+  z-index: 1;
+}
+
+.taerin-cutin-tag {
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #2a2150;
+  border-radius: 999px;
+  background: var(--hero-accent, #ffd166);
+}
+
+.taerin-cutin-face {
+  font-size: 58px;
+  line-height: 1.05;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4));
+}
+
+.taerin-cutin-name {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.taerin-cutin-skill {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 900;
+  color: var(--hero-accent, #ffd166);
+}
+
+.taerin-cutin-quote {
+  margin: 3px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.taerin-cutin-skip {
+  margin-top: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+@keyframes taerinCutInFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes taerinCutInPop {
+  from { opacity: 0; transform: scale(0.82); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (max-width: 420px) {
+  .taerin-hero-quick {
+    left: 8px;
+    bottom: 33%;
+    gap: 5px;
+  }
+
+  .taerin-hero-quick-btn {
+    width: 42px;
+    height: 42px;
+    font-size: 18px;
+  }
+
+  .taerin-breaking {
+    top: calc(122px + env(safe-area-inset-top));
+    font-size: 10.5px;
+    padding: 6px 10px;
+  }
+
+  .taerin-cutin-name {
+    font-size: 20px;
+  }
+
+  .taerin-cutin-face {
+    font-size: 52px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taerin-hero-quick-btn.is-ready,
+  .taerin-cutin-rays {
+    animation: none;
+  }
+}

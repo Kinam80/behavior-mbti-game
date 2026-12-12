@@ -121,3 +121,32 @@ describe("태린이 마을 — WASD 키가 눌린 채 굳지 않는 규칙", () 
     expect(world3d).toContain("if (anyWindowOpen) clearKeysRef.current();");
   });
 });
+
+describe("🦸 4단계 — 각성 컷인·긴급 속보 정렬 규칙 (v3.3.0)", () => {
+  it("긴급 속보·각성 컷인은 transform 이 아니라 left/right·grid 로 가운데를 잡는다", () => {
+    const breaking = css.slice(css.indexOf(".taerin-breaking {"), css.indexOf(".taerin-breaking.is-hero {"));
+    expect(breaking).toContain("left: 0");
+    expect(breaking).toContain("right: 0");
+    expect(breaking).toContain("margin: 0 auto");
+    expect(breaking).not.toContain("translateX(-50%)");
+    const cutin = css.slice(css.indexOf(".taerin-cutin {"), css.indexOf(".taerin-cutin-card {"));
+    expect(cutin).toContain("display: grid");
+    expect(cutin).toContain("place-items: center");
+    expect(cutin).not.toContain("translateX(-50%)");
+  });
+
+  it("히어로 빠른 각성 버튼은 왼쪽 아래 · 공격 버튼(오른쪽)과 겹치지 않는 자리다", () => {
+    const quick = css.slice(css.indexOf(".taerin-hero-quick {"), css.indexOf(".taerin-hero-quick-label {"));
+    expect(quick).toContain("left:");
+    expect(quick).toContain("position: absolute");
+    expect(quick).not.toContain("right: 14px");
+    const attack = css.slice(css.indexOf(".taerin-world-attack {"), css.indexOf(".taerin-world-attack span {"));
+    expect(attack).toContain("right: 14px");
+  });
+
+  it("마을 방어 창은 탭 4개를 한 줄에 고르게 놓는다", () => {
+    expect(css).toContain(".taerin-defense-sheet .taerin-craft-tabs");
+    const block = css.slice(css.indexOf(".taerin-defense-sheet .taerin-craft-tabs"), css.indexOf(".taerin-hero-balance {"));
+    expect(block).toContain("grid-template-columns: repeat(4, 1fr)");
+  });
+});

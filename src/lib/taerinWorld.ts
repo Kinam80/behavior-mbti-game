@@ -56,6 +56,7 @@ import {
   type DefenseEvent,
 } from "./taerinDefense3D";
 import type { DefenseLevels, Equipment, TransformForm, WaveMonster } from "./taerinDefense";
+import { createHeroLayer, type HeroEvent } from "./taerinHeroes3D";
 import {
   buildAvatarFigure,
   buildArchGate,
@@ -231,6 +232,15 @@ export interface TaerinWorld {
   setEquipment: (equipment: Equipment) => void;
   /** ✨ 10분 변신 — 오라·날개·왕관 */
   setTransform: (form: TransformForm | null) => void;
+  /** 🦸 동네 주민 히어로 5종 — 영입한 사람만 서고, 각성하면 길로 달려 나갑니다 */
+  heroes: {
+    setUnlocked: (ids: string[]) => void;
+    summon: (heroId: string) => boolean;
+    active: () => boolean;
+    spots: () => { id: string; name: string; x: number; z: number; state: string }[];
+    stateOf: (heroId: string) => string;
+    effects: () => number;
+  };
   dispose: () => void;
 }
 
@@ -255,6 +265,10 @@ export interface WorldOptions {
   equipment?: Equipment;
   /** 처음부터 변신 중이면 그 모습 */
   transform?: TransformForm | null;
+  /** 🦸 처음부터 영입해 둔 히어로 id */
+  heroes?: string[];
+  /** 🦸 히어로 각성·필살기·복귀 (화면이 각성 컷인·긴급 속보를 띄웁니다) */
+  onHeroEvent?: (event: HeroEvent) => void;
   onContextLost?: () => void;
 }
 
@@ -506,6 +520,15 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     reducedMotion,
     onEvent: (event) => options.onDefenseEvent?.(event),
   });
+
+  /* ---------------- 🦸 동네 주민 히어로 5종 ---------------- */
+  const heroLayer = createHeroLayer({
+    scene,
+    reducedMotion,
+    onEvent: (event) => options.onHeroEvent?.(event),
+    damage: (x, z, radius, amount) => defenseLayer.strikeArea(x, z, radius, amount),
+  });
+  if (options.heroes?.length) heroLayer.setUnlocked(options.heroes);
 
   /* ---------------- 🗡️ 검은별 교환소 무기·갑옷 · ✨ 변신 ---------------- */
   let weaponMesh: THREE.Group | null = null;
@@ -1280,6 +1303,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     applyEmote();
     updateSwing(step);
     defenseLayer.frame(step, { x: player.x, z: player.z });
+    heroLayer.frame(step, { x: player.x, z: player.z });
     if (transformGroup) {
       transformPower = Math.min(1, transformPower + step * 2);
       transformGroup.rotation.y += step * 0.8;
@@ -1485,6 +1509,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   }
 
   function dispose(): void {
+    heroLayer.dispose();
     defenseLayer.dispose();
     canvas.removeEventListener("webglcontextlost", contextLost as EventListener);
     scene.traverse((node) => {
@@ -1549,6 +1574,14 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     teleport,
     setEquipment: applyEquipment,
     setTransform: applyTransform,
+    heroes: {
+      setUnlocked: (ids: string[]) => heroLayer.setUnlocked(ids),
+      summon: (heroId: string) => heroLayer.summon(heroId),
+      active: () => heroLayer.active(),
+      spots: () => heroLayer.spots(),
+      stateOf: (heroId: string) => heroLayer.stateOf(heroId),
+      effects: () => heroLayer.effects(),
+    },
     syncLabels,
     dispose,
   };

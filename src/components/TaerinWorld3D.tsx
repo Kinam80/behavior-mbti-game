@@ -30,6 +30,20 @@ import {
   type DefenseState,
 } from "../lib/taerinDefense";
 import type { DefenseEvent } from "../lib/taerinDefense3D";
+import {
+  cooldownText,
+  emptyHeroesState,
+  loadHeroes,
+  readAutoAwaken,
+  saveAutoAwaken,
+  summonBlockText,
+  summonHero,
+  unlockHero,
+  type Hero,
+  type HeroEntry,
+  type HeroesState,
+} from "../lib/taerinHeroes";
+import type { HeroEvent } from "../lib/taerinHeroes3D";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
@@ -319,6 +333,24 @@ export function TaerinWorld3D({
   const defenseBadgeRef = useRef<HTMLButtonElement | null>(null);
   const transformPillRef = useRef<HTMLSpanElement | null>(null);
   const postWaveRef = useRef<(waveNumber: number, kills: number) => void>(() => undefined);
+  /* 🦸 동네 주민 히어로 5종 (v3.3.0) — 영입·각성·쿨타임 · 각성 컷인 · 긴급 속보 */
+  const [heroes, setHeroes] = useState<HeroesState>(() => emptyHeroesState());
+  const heroesRef = useRef<HeroesState>(heroes);
+  heroesRef.current = heroes;
+  const [heroCutIn, setHeroCutIn] = useState<{ hero: Hero; stamp: number } | null>(null);
+  const cutInTimer = useRef<number | null>(null);
+  const [news, setNews] = useState<{ stamp: number; kind: "wave" | "danger" | "hero" | "peace"; text: string } | null>(null);
+  const newsTimer = useRef<number | null>(null);
+  /** 이번 습격에 이미 자동 각성을 썼는지(웨이브 번호) */
+  const autoAwakenFor = useRef<number | null>(null);
+  /** 돌파 속보를 이미 띄운 습격 번호(같은 습격에 계속 띄우지 않게) */
+  const breachNewsFor = useRef<number | null>(null);
+  const [autoAwaken, setAutoAwaken] = useState<boolean>(() => readAutoAwaken());
+  const autoAwakenRef = useRef<boolean>(autoAwaken);
+  autoAwakenRef.current = autoAwaken;
+  const summonRef = useRef<(hero: HeroEntry, auto?: boolean) => void>(() => undefined);
+  /** 검사·화면이 읽는 각성 기록 — 자동 각성·필살기 횟수 */
+  const heroStatsRef = useRef({ summons: 0, autoSummons: 0, strikes: 0, kills: 0 });
   const [mapPick, setMapPick] = useState<WorldPlace | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -413,6 +445,88 @@ export function TaerinWorld3D({
     worldRef.current?.setTransform(next.transform.form ?? null);
   }, []);
 
+  /* ---------------- 🦸 히어로 5종 — 불러오기·각성·컷인·긴급 속보 ---------------- */
+  const applyHeroes = useCallback((next: HeroesState) => {
+    setHeroes(next);
+    worldRef.current?.heroes.setUnlocked(
+      next.heroes.filter((entry) => entry.unlocked).map((entry) => entry.id),
+    );
+  }, []);
+
+  const refreshHeroes = useCallback(async () => {
+    const identity = myIdentity();
+    applyHeroes(await loadHeroes(identity));
+  }, [applyHeroes]);
+
+  /** 🚨 상단 긴급 속보 — 웨이브·돌파·각성 때 뉴스 속보처럼 올라옵니다 */
+  const showNews = useCallback((kind: "wave" | "danger" | "hero" | "peace", text: string) => {
+    setNews({ stamp: Date.now(), kind, text });
+    if (newsTimer.current !== null) window.clearTimeout(newsTimer.current);
+    newsTimer.current = window.setTimeout(() => setNews(null), 5200);
+  }, []);
+
+  /** 🦸 각성 컷인 — 1.4초, 누르면 바로 닫힙니다 */
+  const showCutIn = useCallback((hero: Hero) => {
+    setHeroCutIn({ hero, stamp: Date.now() });
+    if (cutInTimer.current !== null) window.clearTimeout(cutInTimer.current);
+    cutInTimer.current = window.setTimeout(() => setHeroCutIn(null), 1500);
+  }, []);
+
+  const dismissCutIn = useCallback(() => {
+    if (cutInTimer.current !== null) window.clearTimeout(cutInTimer.current);
+    setHeroCutIn(null);
+  }, []);
+
+  const summonHeroNow = useCallback(
+    async (hero: Hero, auto = false) => {
+      const identity = myIdentity();
+      if (!identity) {
+        if (!auto) showToast("먼저 내 아바타를 만들어 주세요");
+        return;
+      }
+      const waveNumber = scheduleRef.current?.waveNumber ?? heroesRef.current.wave_number ?? 0;
+      try {
+        const result = await summonHero(identity, hero.id, waveNumber);
+        heroStatsRef.current.summons += 1;
+        if (auto) heroStatsRef.current.autoSummons += 1;
+        const world = worldRef.current;
+        world?.heroes.setUnlocked(
+          heroesRef.current.heroes.filter((entry) => entry.unlocked).map((entry) => entry.id),
+        );
+        world?.heroes.summon(hero.id);
+        showCutIn(hero);
+        showNews(
+          "hero",
+          `${auto ? "위기 자동 각성! " : ""}${hero.name} — ${hero.skill.emoji} ${hero.skill.name}`,
+        );
+        showToast(result.message);
+        void refreshHeroes();
+      } catch (error) {
+        if (auto) return; // 자동 각성은 조용히 넘어갑니다
+        showToast(error instanceof Error ? error.message : "각성하지 못했어요");
+      }
+    },
+    [refreshHeroes, showCutIn, showNews, showToast],
+  );
+  summonRef.current = (hero, auto) => {
+    void summonHeroNow(hero, auto);
+  };
+
+  const unlockHeroNow = useCallback(
+    async (hero: Hero) => {
+      const identity = myIdentity();
+      if (!identity) {
+        showToast("먼저 내 아바타를 만들어 주세요");
+        return;
+      }
+      const result = await unlockHero(identity, hero.id);
+      showToast(result.message);
+      await refreshHeroes();
+      showNews("hero", `${hero.emoji} ${hero.name} 영입 완료!`);
+    },
+    [refreshHeroes, showNews, showToast],
+  );
+
   /** 웨이브 결과를 서버에 보내 보상을 받습니다 — 같은 웨이브는 한 번만. */
   postWaveRef.current = (waveNumber: number, kills: number) => {
     const identity = myIdentity();
@@ -488,6 +602,7 @@ export function TaerinWorld3D({
       );
       setWaveRunning(true);
       showToast("🕳️ 소굴 우두머리가 나타났어요! 경찰 AI와 함께 잡아요");
+      showNews("danger", "소굴 우두머리 등장! 경찰 AI와 함께 잡아요");
       // 잡지 못해도 18초 뒤에는 소굴을 정리한 것으로 마무리합니다(멈춤 방지).
       window.setTimeout(() => {
         if (lairBattleRef.current) void finishLairBattle();
@@ -681,7 +796,7 @@ export function TaerinWorld3D({
     let timer = 0;
     let cancelled = false;
     const tick = async () => {
-      await refreshDefense();
+      await Promise.all([refreshDefense(), refreshHeroes()]);
       if (cancelled) return;
       timer = window.setTimeout(tick, 30000);
     };
@@ -690,12 +805,12 @@ export function TaerinWorld3D({
       cancelled = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [refreshDefense]);
+  }, [refreshDefense, refreshHeroes]);
 
   useEffect(() => {
     if (!defenseOpen) return;
-    void refreshDefense();
-  }, [defenseOpen, refreshDefense]);
+    void Promise.all([refreshDefense(), refreshHeroes()]);
+  }, [defenseOpen, refreshDefense, refreshHeroes]);
 
   /* ---------------- 🔨 공동 작업실 ---------------- */
   const refreshCraftState = useCallback(async () => {
@@ -804,9 +919,27 @@ export function TaerinWorld3D({
         hidePlayer: !hasAvatar,
         equipment: defenseRef.current.live ? defenseRef.current.equipment : recallEquipment(),
         transform: defenseRef.current.transform.form ?? null,
+        heroes: heroesRef.current.heroes.filter((entry) => entry.unlocked).map((entry) => entry.id),
+        onHeroEvent: (event: HeroEvent) => {
+          if (event.kind === "strike") {
+            heroStatsRef.current.strikes += 1;
+            heroStatsRef.current.kills += event.kills;
+            showNews(
+              "hero",
+              `${event.name} ${event.skill} — ${event.kills > 0 ? `${event.kills}마리 처치!` : "몬스터를 밀어냈어요!"}`,
+            );
+          }
+        },
         onDefenseEvent: (event: DefenseEvent) => {
           if (event.kind === "kill" && event.by === "player") {
             showToast(`⚔️ ${event.name}을(를) 쓰러뜨렸어요!`);
+          }
+          if (event.kind === "breach") {
+            const wave = scheduleRef.current?.waveNumber ?? -1;
+            if (breachNewsFor.current !== wave) {
+              breachNewsFor.current = wave;
+              showNews("danger", `${event.name}이(가) 방어선을 돌파했어요 — 히어로를 각성시켜요!`);
+            }
           }
           if (event.kind === "wave-end" && lairBattleRef.current) {
             restoreWaveZoom();
@@ -850,6 +983,14 @@ export function TaerinWorld3D({
         nearest: Math.round(nearest * 10) / 10,
       };
     };
+    (window as unknown as { __taerinHeroes?: () => unknown }).__taerinHeroes = () => ({
+      active: world.heroes.active(),
+      spots: world.heroes.spots(),
+      effects: world.heroes.effects(),
+    });
+    (window as unknown as { __taerinHeroStats?: () => unknown }).__taerinHeroStats = () => ({
+      ...heroStatsRef.current,
+    });
     // 🧭 `#/taerin?guide=craft` 로 들어오면 그 건물까지 핀·화살표로 안내합니다.
     const requested = parseVillageGuide(window.location.hash);
     if (requested) {
@@ -963,6 +1104,7 @@ export function TaerinWorld3D({
               }),
             );
             showToast("⚔️ 습격이 시작됐어요! 오른쪽 아래 검으로 함께 막아요");
+            showNews("wave", `몬스터 ${monsters.length}마리가 마을로 몰려옵니다!`);
             void refreshDefense();
           }
           if (waveActiveRef.current && nowMs >= sched.endsAt) {
@@ -972,6 +1114,21 @@ export function TaerinWorld3D({
             setWaveRunning(false);
             restoreWaveZoom();
             postWaveRef.current(sched.waveNumber, kills);
+          }
+          /* 🦸 위기 자동 각성 — 몬스터가 코앞(3.4m)까지 오면 준비된 히어로가 나갑니다(습격당 한 번). */
+          if (waveActiveRef.current && autoAwakenRef.current && autoAwakenFor.current !== sched.waveNumber) {
+            const ready = heroesRef.current.heroes.find((entry) => entry.unlocked && entry.capable);
+            if (ready) {
+              const pose = world.playerPose();
+              const spots = world.defense.spots();
+              const nearest = spots.length
+                ? Math.min(...spots.map((spot) => Math.hypot(spot.x - pose.x, spot.z - pose.z)))
+                : Number.POSITIVE_INFINITY;
+              if (nearest <= 3.4) {
+                autoAwakenFor.current = sched.waveNumber;
+                summonRef.current(ready, true);
+              }
+            }
           }
         } else if (waveActiveRef.current) {
           // 보호막이 켜지면 진행 중인 습격도 물러갑니다(보상 없음).
@@ -1094,6 +1251,8 @@ export function TaerinWorld3D({
     return () => {
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
       if (sayTimer.current !== null) window.clearTimeout(sayTimer.current);
+      if (cutInTimer.current !== null) window.clearTimeout(cutInTimer.current);
+      if (newsTimer.current !== null) window.clearTimeout(newsTimer.current);
     };
   }, []);
 
@@ -1858,6 +2017,74 @@ export function TaerinWorld3D({
           <span aria-hidden="true">⚔️</span>
           휘두르기
         </button>
+      ) : null}
+
+      {/* 🦸 습격 중 — 준비된 히어로를 바로 각성시키는 작은 버튼들 */}
+      {waveRunning && heroes.heroes.some((entry) => entry.unlocked) ? (
+        <div className="taerin-hero-quick" role="group" aria-label="히어로 빠른 각성">
+          <span className="taerin-hero-quick-label" aria-hidden="true">🦸</span>
+          {heroes.heroes
+            .filter((entry) => entry.unlocked)
+            .map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                className={`taerin-hero-quick-btn${entry.capable ? " is-ready" : ""}`}
+                style={{ ["--hero-accent" as string]: entry.accent, ["--hero-color" as string]: entry.color }}
+                disabled={!entry.capable}
+                onClick={() => void summonHeroNow(entry)}
+                aria-label={`${entry.name} ${entry.skill.name} — ${summonBlockText(entry, true)}`}
+                title={`${entry.name} · ${summonBlockText(entry, true)}`}
+              >
+                <span aria-hidden="true">{entry.emoji}</span>
+                {entry.cooldown_sec > 0 ? <em>{cooldownText(entry.cooldown_sec)}</em> : entry.wave_used ? <em>✓</em> : null}
+              </button>
+            ))}
+        </div>
+      ) : null}
+
+      {/* 🚨 긴급 속보 — 웨이브·돌파·히어로 각성 때 상단에 뉴스 속보처럼 */}
+      {news ? (
+        <div className={`taerin-breaking is-${news.kind}`} role="status" aria-live="polite" data-stamp={news.stamp}>
+          <span className="taerin-breaking-tag">
+            <span aria-hidden="true">🚨</span> [긴급 속보]
+          </span>
+          <span className="taerin-breaking-text">{news.text}</span>
+        </div>
+      ) : null}
+
+      {/* 🦸 각성 컷인 — 1.4초 만화풍. 누르면 바로 건너뜁니다 */}
+      {heroCutIn ? (
+        <div
+          className="taerin-cutin"
+          role="button"
+          tabIndex={0}
+          aria-label={`${heroCutIn.hero.name} 각성 컷인 — 눌러서 건너뛰기`}
+          onClick={dismissCutIn}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " " || event.key === "Escape") dismissCutIn();
+          }}
+        >
+          <div
+            className="taerin-cutin-card"
+            style={{
+              ["--hero-color" as string]: heroCutIn.hero.color,
+              ["--hero-accent" as string]: heroCutIn.hero.accent,
+            }}
+          >
+            <span className="taerin-cutin-rays" aria-hidden="true" />
+            <span className="taerin-cutin-tag">🦸 각성!</span>
+            <span className="taerin-cutin-face" aria-hidden="true">
+              {heroCutIn.hero.emoji}
+            </span>
+            <b className="taerin-cutin-name">{heroCutIn.hero.name}</b>
+            <em className="taerin-cutin-skill">
+              {heroCutIn.hero.skill.emoji} {heroCutIn.hero.skill.name}
+            </em>
+            <p className="taerin-cutin-quote">“{heroCutIn.hero.quote}”</p>
+            <span className="taerin-cutin-skip">눌러서 건너뛰기</span>
+          </div>
+        </div>
       ) : null}
 
       {/* 🕕 지금 시각 · 날씨 배지 — 누르면 맑음·바람·비, 새벽·낮·노을·밤을 미리 봅니다 */}
@@ -2635,6 +2862,16 @@ export function TaerinWorld3D({
         }}
         onTransform={(form) => worldRef.current?.setTransform(form)}
         onLairBattle={(mode) => startLairBattle(mode)}
+        heroes={heroes}
+        waveActive={waveRunning}
+        autoAwaken={autoAwaken}
+        onToggleAutoAwaken={(on) => {
+          setAutoAwaken(on);
+          saveAutoAwaken(on);
+          showToast(on ? "🦸 위기 자동 각성 켜짐" : "🦸 위기 자동 각성 꺼짐");
+        }}
+        onHeroUnlock={(hero) => unlockHeroNow(hero)}
+        onHeroSummon={(hero) => summonHeroNow(hero)}
         initialTab={defenseTab}
       />
 

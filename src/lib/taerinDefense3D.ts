@@ -34,7 +34,7 @@ export const WAVE_BREACH_Z = 11.5;
 export const PLAYER_REACH = 3.6;
 
 export type DefenseEvent =
-  | { kind: "kill"; by: "player" | "defense"; name: string; x: number; z: number }
+  | { kind: "kill"; by: "player" | "defense" | "hero"; name: string; x: number; z: number }
   | { kind: "loot"; x: number; z: number }
   | { kind: "breach"; name: string }
   | { kind: "wave-end"; kills: number; defenseKills: number; leaked: number; total: number };
@@ -50,6 +50,11 @@ export interface DefenseLayer {
   total: () => number;
   /** 아바타가 칼을 휘두를 때 — 벤 마릿수(쓰러진 수)를 돌려줍니다. */
   hitFromPlayer: (x: number, z: number, heading: number, atk: number) => number;
+  /**
+   * 🦸 히어로 필살기 — (x, z) 반경 안의 몬스터를 모두 때립니다.
+   * 방어선·칼과 구분해 `by: "hero"` 로 알리고, 쓰러뜨린 수를 돌려줍니다.
+   */
+  strikeArea: (x: number, z: number, radius: number, amount: number) => number;
   frame: (dt: number, player: { x: number; z: number }) => void;
   /** 지금 살아 있는 몬스터 자리 — 화면(미니맵)·테스트가 씁니다 */
   spots: () => { x: number; z: number; hp: number; name: string }[];
@@ -1032,7 +1037,7 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
   }
 
   /* ---------------- 피해 ---------------- */
-  function damage(entry: MonsterEntry, amount: number, by: "player" | "defense"): boolean {
+  function damage(entry: MonsterEntry, amount: number, by: "player" | "defense" | "hero"): boolean {
     if (entry.dead) return false;
     entry.hp -= amount;
     entry.flash = 0.24;
@@ -1044,7 +1049,7 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     entry.dead = true;
     entry.dying = 0.001;
     if (by === "player") playerKills += 1;
-    else defenseKills += 1;
+    else defenseKills += 1; // 히어로가 잡은 것도 '마을이 막은 수'에 들어갑니다.
     emit({ kind: "kill", by, name: entry.spec.name, x: entry.x, z: entry.z });
     ringAt(entry.x, entry.z);
     burstSparks(entry.x, 0.9, entry.z, "#b98bff", 6);
@@ -1065,6 +1070,19 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
       if (distance > PLAYER_REACH) continue;
       if (distance > 0.001 && (dx * fx + dz * fz) / distance < -0.1) continue;
       if (damage(entry, atk, "player")) killed += 1;
+    }
+    return killed;
+  }
+
+  /** 🦸 히어로 필살기 — 반경 안 몬스터를 한 번에 때립니다. */
+  function strikeArea(x: number, z: number, radius: number, amount: number): number {
+    if (!waveActive) return 0;
+    const reach = Math.max(0.5, radius);
+    let killed = 0;
+    for (const entry of monsters) {
+      if (entry.dead || entry.emerge < 0.4) continue;
+      if (Math.hypot(entry.x - x, entry.z - z) > reach) continue;
+      if (damage(entry, Math.max(1, amount), "hero")) killed += 1;
     }
     return killed;
   }
@@ -1350,6 +1368,7 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     alive: () => monsters.filter((entry) => !entry.dead).length,
     total: () => totalSpawned,
     hitFromPlayer,
+    strikeArea,
     frame,
     spots: () =>
       monsters
