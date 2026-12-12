@@ -1184,6 +1184,62 @@ function buildAvatarShop(): THREE.Group {
   return group;
 }
 
+/**
+ * 🔨 공동 작업실(공방) — 마을 길가에서 채집 재료로 가구·전자제품을 만들 건물.
+ *
+ * 집 안은 '쉬는 곳'으로 두고, 만드는 일은 이 건물에서 하도록 2026-12-12 에 옮겼습니다.
+ * 지금은 외형·간판만 서 있고, 안쪽 제작 UI 는 2단계 채집과 함께 열립니다.
+ */
+function buildWorkshop(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  // 나무 기둥·벽
+  parts.push(box(2.9, 2.1, 2.0, "#d9ac7c", { y: 1.05 }));
+  parts.push(box(3.0, 0.22, 2.1, "#b98d63", { y: 0.11 }));
+  // 박공지붕(기와 대신 나무 널)
+  parts.push(part(gableRoof(3.2, 2.3, 0.85), "#8f6b4c", { y: 2.1 }));
+  // 벽 기둥 네 개
+  for (const x of [-1.4, 1.4]) {
+    for (const z of [-0.92, 0.92]) {
+      parts.push(box(0.16, 2.1, 0.16, "#a87b52", { x, y: 1.05, z }));
+    }
+  }
+  // 큰 창 — 안이 환하게 보이게
+  glow.push(box(1.0, 0.7, 0.06, "#ffeec2", { x: -0.7, y: 1.35, z: 1.02 }));
+  parts.push(box(1.14, 0.84, 0.05, "#fdf3e2", { x: -0.7, y: 1.35, z: 0.99 }));
+  parts.push(box(0.06, 0.84, 0.08, "#a87b52", { x: -0.7, y: 1.35, z: 1.04 }));
+  // 문 — 열린 작업실
+  parts.push(box(0.78, 1.2, 0.1, "#7a573a", { x: 0.72, y: 0.62, z: 1.01 }));
+  glow.push(box(0.62, 0.9, 0.05, "#ffd9a0", { x: 0.72, y: 0.72, z: 1.05 }));
+  // 간판 — 망치와 톱
+  parts.push(box(1.3, 0.5, 0.08, "#fdf3e2", { y: 2.32, z: 1.08 }));
+  parts.push(box(1.2, 0.1, 0.04, "#a87b52", { y: 2.32, z: 1.12 }));
+  parts.push(box(0.09, 0.55, 0.06, "#8a6a4f", { x: -0.28, y: 2.3, z: 1.14, rz: 0.7 }));
+  parts.push(box(0.22, 0.16, 0.08, "#6c7b8a", { x: -0.44, y: 2.48, z: 1.14, rz: 0.7 }));
+  parts.push(box(0.5, 0.12, 0.05, "#c7a06f", { x: 0.24, y: 2.28, z: 1.14, rz: -0.2 }));
+  // 야외 작업대 — 널과 망치
+  parts.push(box(1.5, 0.12, 0.6, "#c99a6b", { x: -1.6, y: 0.62, z: 1.5 }));
+  for (const x of [-2.25, -0.95]) {
+    parts.push(box(0.1, 0.6, 0.1, "#a87b52", { x, y: 0.3, z: 1.5 }));
+  }
+  parts.push(box(0.9, 0.08, 0.2, "#e0c39b", { x: -1.65, y: 0.72, z: 1.5, ry: 0.3 }));
+  parts.push(box(0.06, 0.34, 0.06, "#8a6a4f", { x: -1.1, y: 0.84, z: 1.42, rz: 0.5 }));
+  // 굴뚝과 연기
+  parts.push(box(0.28, 0.7, 0.28, "#b98d63", { x: 0.95, y: 2.6, z: -0.5 }));
+  parts.push(ball(0.16, "#f3f3f3", { x: 1.0, y: 3.08, z: -0.5 }, 8));
+  parts.push(ball(0.2, "#f8f8f8", { x: 1.2, y: 3.4, z: -0.5 }, 8));
+  // 나무 판자 더미
+  for (let i = 0; i < 3; i += 1) {
+    parts.push(box(0.7, 0.08, 0.3, i % 2 ? "#d8b184" : "#c7a06f", { x: 1.75, y: 0.08 + i * 0.09, z: 1.2, ry: 0.15 * i }));
+  }
+
+  group.add(mergeParts(parts, { flat: true }));
+  if (glow.length) group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
 function buildHill(): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
@@ -1581,6 +1637,10 @@ export function buildPlace(
     case "home":
       group = buildHome();
       anchorY = 4.4;
+      break;
+    case "craft":
+      group = buildWorkshop();
+      anchorY = 3.4;
       break;
     default:
       group = buildConstruction();

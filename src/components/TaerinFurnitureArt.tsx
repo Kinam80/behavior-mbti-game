@@ -25,7 +25,13 @@ export type FurnitureKind =
   | "arcade"
   | "balloons"
   | "paints"
-  | "rug";
+  | "rug"
+  | "sofa"
+  | "fishtank"
+  | "fridge"
+  | "plant"
+  | "partition"
+  | "trophy";
 
 const KINDS: Record<string, FurnitureKind> = {
   "bed-basic": "bed",
@@ -46,6 +52,12 @@ const KINDS: Record<string, FurnitureKind> = {
   "color-paints": "paints",
   "color-canvas": "frame",
   "color-rug": "rug",
+  "home-sofa": "sofa",
+  "home-fishtank": "fishtank",
+  "home-fridge": "fridge",
+  "home-plant": "plant",
+  "home-partition": "partition",
+  "home-trophy": "trophy",
 };
 
 export function furnitureKind(itemId: string): FurnitureKind {
@@ -70,6 +82,12 @@ const VIEW: Record<FurnitureKind, string> = {
   balloons: "0 0 26 42",
   paints: "0 0 40 26",
   rug: "0 0 100 40",
+  sofa: "0 0 62 40",
+  fishtank: "0 0 62 46",
+  fridge: "0 0 40 56",
+  plant: "0 0 26 46",
+  partition: "0 0 26 56",
+  trophy: "0 0 24 44",
 };
 
 const SHADOW = <ellipse cx="50" cy="96" rx="46" ry="4" fill="rgba(86, 60, 30, 0.16)" />;
@@ -352,6 +370,108 @@ function Rug() {
   );
 }
 
+function Sofa() {
+  return (
+    <g>
+      {SHADOW}
+      {/* 등받이 */}
+      <rect x="6" y="12" width="50" height="12" rx="6" fill="#6d97cc" />
+      <rect x="6" y="12" width="50" height="5" rx="2.5" fill="#8fb6e2" />
+      {/* 팔걸이 */}
+      <rect x="2" y="20" width="9" height="14" rx="4.5" fill="#6d97cc" />
+      <rect x="51" y="20" width="9" height="14" rx="4.5" fill="#6d97cc" />
+      {/* 방석 */}
+      <rect x="9" y="24" width="42" height="11" rx="5" fill="#a9c8ea" />
+      <rect x="9" y="24" width="20" height="11" rx="5" fill="#bcd7f2" />
+      <rect x="30" y="24" width="21" height="11" rx="5" fill="#bcd7f2" />
+      {/* 다리 */}
+      <rect x="8" y="34" width="4" height="5" rx="1.6" fill="#8a5c3b" />
+      <rect x="50" y="34" width="4" height="5" rx="1.6" fill="#8a5c3b" />
+    </g>
+  );
+}
+
+function FishTank() {
+  return (
+    <g>
+      {SHADOW}
+      {/* 받침 */}
+      <rect x="8" y="34" width="46" height="10" rx="3" fill="#8a5c3b" />
+      <rect x="8" y="34" width="46" height="3" rx="1.5" fill="#a9754c" />
+      {/* 물 */}
+      <rect x="9" y="8" width="44" height="26" rx="4" fill="#bfe8ff" opacity="0.85" />
+      <rect x="9" y="20" width="44" height="14" rx="4" fill="#7fc7e8" opacity="0.85" />
+      {/* 물고기 */}
+      <ellipse cx="24" cy="17" rx="6" ry="3.4" fill="#ff9f43" />
+      <path d="M18 17l-4-3v6z" fill="#ff9f43" />
+      <circle cx="27" cy="16" r="1" fill="#3a3550" />
+      <ellipse cx="38" cy="26" rx="4.4" ry="2.6" fill="#ffd166" />
+      {/* 유리 테두리 */}
+      <rect x="9" y="8" width="44" height="26" rx="4" fill="none" stroke="#8fc8e6" strokeWidth="2" />
+      <path d="M9 12h44" stroke="rgba(255,255,255,0.7)" strokeWidth="2" />
+      {/* 기포 */}
+      <circle cx="34" cy="14" r="1.4" fill="#ffffff" opacity="0.8" />
+      <circle cx="36" cy="10" r="1" fill="#ffffff" opacity="0.7" />
+    </g>
+  );
+}
+
+function Fridge() {
+  return (
+    <g>
+      {SHADOW}
+      <rect x="6" y="3" width="28" height="48" rx="5" fill="#eef4f8" />
+      <rect x="6" y="3" width="12" height="48" rx="5" fill="#f8fbfe" />
+      <path d="M6 22h28" stroke="#cfdbe6" strokeWidth="2" />
+      <rect x="28" y="10" width="3" height="9" rx="1.5" fill="#9fb3c8" />
+      <rect x="28" y="26" width="3" height="9" rx="1.5" fill="#9fb3c8" />
+      {/* 자석·메모 */}
+      <rect x="10" y="7" width="9" height="7" rx="1.6" fill="#ffd166" />
+      <circle cx="24" cy="7" r="1.8" fill="#ff9ec4" />
+    </g>
+  );
+}
+
+function Plant() {
+  return (
+    <g>
+      <ellipse cx="13" cy="42" rx="9" ry="2.4" fill="rgba(86, 60, 30, 0.16)" />
+      <path d="M4 30h18l-2.6 12H6.6z" fill="#d98f7a" />
+      <rect x="4" y="28" width="18" height="4" rx="2" fill="#e8a891" />
+      <path d="M13 28c-4-4-6-9-5-14 4 2 6 7 5 14z" fill="#6fbf82" />
+      <path d="M13 28c4-5 7-8 11-8-1 5-5 8-11 8z" fill="#79c48a" />
+      <path d="M13 28c-5-1-9-4-10-8 4 0 8 3 10 8z" fill="#5fae72" />
+      <path d="M13 16v12" stroke="#4d9b60" strokeWidth="1.4" strokeLinecap="round" />
+    </g>
+  );
+}
+
+function Partition() {
+  return (
+    <g>
+      <ellipse cx="13" cy="48" rx="10" ry="2.6" fill="rgba(86, 60, 30, 0.16)" />
+      <rect x="3" y="47" width="20" height="4" rx="2" fill="#8a5c3b" />
+      <rect x="4" y="5" width="18" height="42" rx="2" fill="#c99a6b" />
+      <path d="M8 5v42M13 5v42M18 5v42" stroke="#a9754c" strokeWidth="1.6" />
+      <rect x="4" y="5" width="18" height="3" rx="1.5" fill="#d8b184" />
+    </g>
+  );
+}
+
+function Trophy() {
+  return (
+    <g>
+      <ellipse cx="12" cy="40" rx="9" ry="2.4" fill="rgba(86, 60, 30, 0.16)" />
+      <rect x="5" y="34" width="14" height="5" rx="2" fill="#8a5c3b" />
+      <rect x="9" y="28" width="6" height="7" rx="1.6" fill="#c9a227" />
+      <path d="M5 12h14v8a7 7 0 0 1-14 0z" fill="#ffd166" />
+      <path d="M5 14c-3 0-4 3-4 5s2 4 4 4M19 14c3 0 4 3 4 5s-2 4-4 4" stroke="#e0a94a" strokeWidth="2" fill="none" />
+      <path d="M5 12h6v13a7 7 0 0 1-6-6z" fill="#ffe9a8" />
+      <circle cx="12" cy="20" r="2.4" fill="#fff6dd" />
+    </g>
+  );
+}
+
 const DRAWINGS: Record<FurnitureKind, () => ReactElement> = {
   bed: Bed,
   desk: Desk,
@@ -369,6 +489,12 @@ const DRAWINGS: Record<FurnitureKind, () => ReactElement> = {
   balloons: Balloons,
   paints: Paints,
   rug: Rug,
+  sofa: Sofa,
+  fishtank: FishTank,
+  fridge: Fridge,
+  plant: Plant,
+  partition: Partition,
+  trophy: Trophy,
 };
 
 export function FurnitureArt({ item, className = "" }: { item: string; className?: string }) {

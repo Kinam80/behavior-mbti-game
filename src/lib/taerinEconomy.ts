@@ -68,16 +68,26 @@ export interface PlacedFurniture {
   rot?: number;
 }
 
+export interface RoomInfo {
+  level: number;
+  name: string;
+  desc: string;
+  terrace: boolean;
+}
+
 export interface HomeState {
   nickname: string;
   wallpaper: string;
   floor: string;
   bgm: string;
   furniture: PlacedFurniture[];
+  /** 방 단계 — 1: 8×8 원룸, 2: 12×12 + 테라스 */
+  room_level?: number;
+  room?: RoomInfo;
   /** 손님을 받는 집인지(주인만 바꿀 수 있어요) */
   allow_visit?: boolean;
   inventory?: EconomyItem[];
-  grid?: { cols: number; rows: number };
+  grid?: { cols: number; rows: number; max_furniture?: number; level?: number; terrace?: boolean };
   updated_at?: string;
 }
 
@@ -345,6 +355,59 @@ export async function setVisitAllowed(
 /** 🌊 파도타기 — 방문을 열어 둔 남의 집 하나. 열린 집이 없으면 404 오류입니다. */
 export async function fetchRandomHome(exclude: string): Promise<HomeState> {
   return request<HomeState>("/home/random/visit", { query: { exclude } });
+}
+
+/** 🏠 방 넓히기 — 별(⭐)을 내고 1단계(8×8) → 2단계(12×12 + 테라스). */
+export async function upgradeRoom(
+  identity: Identity,
+  level = 2,
+): Promise<{ ok: boolean; upgraded: boolean; room_level: number; grid: HomeState["grid"]; wallet: Wallet }> {
+  const result = await request<{
+    ok: boolean;
+    upgraded: boolean;
+    room_level: number;
+    grid: HomeState["grid"];
+    wallet: Wallet;
+  }>(`/home/${encodeURIComponent(identity.nickname)}/upgrade`, {
+    method: "POST",
+    body: { key: identity.key, level },
+  });
+  if (result.wallet) setCachedWallet(result.wallet);
+  return result;
+}
+
+/* ------------------------------------------------------------------ 🚨 신고 */
+export async function sendReport(
+  identity: Identity,
+  report: { kind: "guestbook" | "mail"; home?: string; refId: number; reason: string; note?: string },
+): Promise<{ ok: boolean; id: number; duplicate: boolean; message: string }> {
+  return request("/report", {
+    method: "POST",
+    body: {
+      nickname: identity.nickname,
+      key: identity.key,
+      kind: report.kind,
+      home: report.home ?? "",
+      ref_id: report.refId,
+      reason: report.reason,
+      note: report.note ?? "",
+    },
+  });
+}
+
+export interface ReportState {
+  ok: boolean;
+  nickname: string;
+  muted_until: string;
+  muted_left: number;
+  banned: boolean;
+}
+
+/** 내 제재 상태 — 24시간 침묵·차단이면 화면에 안내를 띄웁니다. */
+export async function fetchReportState(identity: Identity): Promise<ReportState> {
+  return request<ReportState>("/report/state", {
+    query: { nickname: identity.nickname, key: identity.key },
+  });
 }
 
 /* ------------------------------------------------------------------ 📝 방명록 */

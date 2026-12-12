@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense } from "react";
 import {
   EconomyError,
   deleteGuestbook,
@@ -21,8 +22,10 @@ import {
   fetchRandomHome,
   getCachedWallet,
   saveHome,
+  sendReport,
   setCachedWallet,
   setVisitAllowed,
+  upgradeRoom,
   writeGuestbook,
   myIdentity,
   type GuestbookEntry,
@@ -32,14 +35,39 @@ import {
 } from "../lib/taerinEconomy";
 import { useWallet } from "../lib/useWallet";
 import { floorSkin, wallpaperSkin } from "../lib/taerinHomeData";
+import {
+  ROOM_UPGRADE_COST,
+  interactionOf,
+  roomLevel,
+  type PlacedFurniture,
+} from "../lib/taerinHome3DData";
+import type { Home3D } from "../lib/taerinHome3D";
 import { useBgm } from "../lib/taerinBgm";
 import { playTownSound } from "../lib/taerinTownAudio";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
 import { FurnitureArt } from "./TaerinFurnitureArt";
-import { loadStoredAvatar } from "../lib/taerinAvatar";
+import { isAdminUnlocked, loadStoredAvatar, recallAdminPass } from "../lib/taerinAvatar";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinShop } from "./TaerinShop";
+import { TaerinAdminPanel } from "./TaerinAdminPanel";
+import { TaerinVersionBadge } from "./TaerinVersionBadge";
+
+const TaerinHome3D = lazy(() =>
+  import("./TaerinHome3D").then((module) => ({ default: module.TaerinHome3D })),
+);
+
+/** 3D 를 쓸 수 있는 기기인지 — 못 쓰면 예전 2D 방으로 조용히 내려갑니다. */
+function supportsWebGL(): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  if (typeof WebGLRenderingContext === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
 
 const COLS_FALLBACK = 12;
 const ROWS_FALLBACK = 6;
@@ -122,6 +150,31 @@ export function TaerinHome() {
   const [guestError, setGuestError] = useState<string | null>(null);
   const [guestNotice, setGuestNotice] = useState<string | null>(null);
   const alive = useRef(true);
+
+  /* 🏡 3D 방 · 🛋️ 배치 모드 · ↩ 실행 취소 · 🧱 앞벽 · 🛡️ 관리실 · 🚨 신고 */
+  const [flat3d, setFlat3d] = useState(() => !supportsWebGL());
+  const [placeMode, setPlaceMode] = useState(false);
+  const [frontWall, setFrontWall] = useState<"hidden" | "ghost">("hidden");
+  const [nearItem, setNearItem] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [history, setHistory] = useState<PlacedFurniture[][]>([]);
+  const [roomBusy, setRoomBusy] = useState(false);
+  const [roomConfirm, setRoomConfirm] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminPass, setAdminPass] = useState(() => recallAdminPass());
+  const [reportEntry, setReportEntry] = useState<GuestbookEntry | null>(null);
+  const [reportReason, setReportReason] = useState("욕설·비속어");
+  const [reportNote, setReportNote] = useState("");
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
+  const api3d = useRef<Home3D | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = useCallback((text: string) => {
+    setToast(text);
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
 
   const owner = who || identity?.nickname || "";
   const isMine = Boolean(identity && owner && identity.nickname === owner);
@@ -263,6 +316,9 @@ export function TaerinHome() {
   const currentTrack = tracks.find((item) => item.id === home?.bgm) ?? tracks[0];
   const gridCols = home?.grid?.cols ?? COLS_FALLBACK;
   const gridRows = home?.grid?.rows ?? ROWS_FALLBACK;
+  /** 방 단계 — 1: 8×8 원룸, 2: 12×12 + 테라스 */
+  const roomNow = roomLevel(home?.room_level ?? home?.grid?.level ?? 1);
+  const canUpgrade = isMine && roomNow.level < 2;
 
   /** 가구가 차지하는 칸 — 돌리면(90·270) 가로·세로가 바뀝니다. */
   const footprintOf = (itemId: string, rot = 0): [number, number] => {
@@ -325,12 +381,33 @@ export function TaerinHome() {
     playTownSound("sparkle");
   };
 
+  /** ↩ 실행 취소 — 방금 배치/회전/치우기를 되돌립니다. */
+  const rememberFurniture = () => {
+    if (!home) return;
+    const snapshot = home.furniture.map((entry) => ({ ...entry }));
+    setHistory((past) => [...past.slice(-19), snapshot]);
+  };
+
+  const undo = () => {
+    if (!home || history.length === 0) return;
+    const last = history[history.length - 1];
+    setHistory((past) => past.slice(0, -1));
+    setHome({ ...home, furniture: last });
+    setCarry(null);
+    setSelected(null);
+    setPlaceMsg(null);
+    setDirty(true);
+    playTownSound("sparkle");
+    showToast("↩ 방금 배치를 되돌렸어요");
+  };
+
   const placeAt = (x: number, y: number) => {
     if (!home || !carry || !isMine) return;
     if (!canPlace(carry.item, carry.rot, x, y, carry.item)) {
       setPlaceMsg("🔴 여긴 놓을 수 없어요 — 초록 칸을 눌러 주세요");
       return;
     }
+    rememberFurniture();
     const next = home.furniture.filter((entry) => entry.item !== carry.item);
     next.push({ item: carry.item, x, y, rot: carry.rot });
     setHome({ ...home, furniture: next });
@@ -368,6 +445,7 @@ export function TaerinHome() {
       setPlaceMsg("🔴 돌리면 자리가 모자라요 — 옮긴 뒤에 돌려 주세요");
       return;
     }
+    rememberFurniture();
     update({
       furniture: home.furniture.map((row) =>
         row.item === selected ? { ...row, rot } : row,
@@ -384,6 +462,7 @@ export function TaerinHome() {
       setError("기본 가구는 치울 수 없어요. 자리만 옮길 수 있어요");
       return;
     }
+    rememberFurniture();
     update({ furniture: home.furniture.filter((entry) => entry.item !== selected) });
     setSelected(null);
     setPlaceMsg(null);
@@ -394,6 +473,114 @@ export function TaerinHome() {
     setCarry(null);
     setSelected(null);
     setPlaceMsg(null);
+  };
+
+  /** 🛋️ 가구 하나를 다뤄요 — 눕기·앉기·음악 바꾸기 같은 작은 상호작용. */
+  const runInteraction = (item: string) => {
+    const act = interactionOf(item);
+    if (!act) return;
+    if (act.kind === "music") {
+      setTab("music");
+      const track = tracks.find((entry) => entry.id === home?.bgm) ?? tracks[0];
+      if (track?.file) void bgm.play(track.file);
+      playTownSound("sparkle");
+      showToast("🎵 아래 음악 탭에서 곡을 바꿔 보세요");
+      return;
+    }
+    api3d.current?.sayBubble(act.line);
+    showToast(`${act.emoji} ${act.line}`);
+    playTownSound("sparkle");
+  };
+
+  /** 3D 방에서 가구를 눌렀을 때 — 내 집이면 고르고, 남의 집이면 구경만. */
+  const tapFurniture = (item: string) => {
+    if (!isMine) {
+      runInteraction(item);
+      return;
+    }
+    if (placeMode) {
+      selectPlaced(item);
+      return;
+    }
+    selectPlaced(item);
+  };
+
+  /** 3D 방의 칸을 눌렀을 때 — 손에 든 가구를 그 자리에 놓습니다. */
+  const tapCell = (cx: number, cy: number) => {
+    if (!isMine) return;
+    if (!carry) {
+      showToast("아래 가방에서 가구를 골라 주세요");
+      return;
+    }
+    placeAt(cx, cy);
+  };
+
+  /** 🏠 방 넓히기 — 별을 내고 12×12 + 테라스로. 한 번 더 눌러 확인합니다. */
+  const askUpgrade = () => {
+    if (!identity || !isMine || roomBusy) return;
+    if (!roomConfirm) {
+      setRoomConfirm(true);
+      return;
+    }
+    void (async () => {
+      setRoomBusy(true);
+      setRoomConfirm(false);
+      try {
+        const result = await upgradeRoom(identity, 2);
+        if (!alive.current) return;
+        setHome((current) =>
+          current
+            ? {
+                ...current,
+                room_level: result.room_level,
+                grid: result.grid ?? current.grid,
+                room: {
+                  level: result.room_level,
+                  name: "통창 대형 룸 + 테라스",
+                  desc: "탁 트인 12×12 방과 야외 테라스",
+                  terrace: true,
+                },
+              }
+            : current,
+        );
+        setError(null);
+        showToast("🏠 방을 넓혔어요! 이제 12×12 + 테라스예요");
+        playTownSound("sparkle");
+        void refresh();
+      } catch (caught) {
+        if (!alive.current) return;
+        setError(caught instanceof EconomyError ? caught.message : "방을 넓히지 못했어요");
+      } finally {
+        if (alive.current) setRoomBusy(false);
+      }
+    })();
+  };
+
+  /** 🚨 방명록 신고 — 사유를 고르고 관리실에 접수합니다. */
+  const submitReport = async () => {
+    if (!identity || !reportEntry || reportBusy) return;
+    setReportBusy(true);
+    setReportNotice(null);
+    try {
+      const result = await sendReport(identity, {
+        kind: "guestbook",
+        home: owner,
+        refId: reportEntry.id,
+        reason: reportReason,
+        note: reportNote.trim(),
+      });
+      if (!alive.current) return;
+      setReportNotice(result.message);
+      setGuestNotice(result.message);
+      setReportEntry(null);
+      setReportNote("");
+      showToast(result.message);
+    } catch (caught) {
+      if (!alive.current) return;
+      setReportNotice(caught instanceof EconomyError ? caught.message : "신고를 접수하지 못했어요");
+    } finally {
+      if (alive.current) setReportBusy(false);
+    }
   };
 
   /** 90·270도는 그림을 돌리고, 180도는 좌우로 뒤집습니다. */
@@ -587,6 +774,18 @@ export function TaerinHome() {
           🏠 {isMine ? "내 집" : `${owner}의 집`}
         </h1>
         <div className="taerin-home-top-right">
+          <TaerinVersionBadge />
+          {isAdminUnlocked() ? (
+            <button
+              type="button"
+              className="taerin-home-admin"
+              onClick={() => setAdminOpen(true)}
+              aria-label="마을 관리실 열기"
+              title="마을 관리실"
+            >
+              🛡️
+            </button>
+          ) : null}
           {starChip}
           <button
             type="button"
@@ -738,6 +937,131 @@ export function TaerinHome() {
         </div>
       ) : home ? (
         <>
+          {isMine ? (
+            <div className="taerin-home-room">
+              <span className="taerin-home-room-name">🏠 {roomNow.name}</span>
+              <span className="taerin-home-room-desc">{roomNow.desc}</span>
+              {canUpgrade ? (
+                <span className="taerin-home-room-actions">
+                  <button
+                    type="button"
+                    className={`taerin-home-upgrade${roomConfirm ? " is-ask" : ""}`}
+                    onClick={askUpgrade}
+                    disabled={roomBusy}
+                  >
+                    {roomBusy
+                      ? "넓히는 중…"
+                      : roomConfirm
+                        ? `⭐ ${ROOM_UPGRADE_COST}개를 써서 넓힐까요?`
+                        : `🏠 방 넓히기 (12×12 + 테라스) ⭐${ROOM_UPGRADE_COST}`}
+                  </button>
+                  {roomConfirm ? (
+                    <button
+                      type="button"
+                      className="taerin-home-upgrade-cancel"
+                      onClick={() => setRoomConfirm(false)}
+                    >
+                      취소
+                    </button>
+                  ) : null}
+                </span>
+              ) : (
+                <span className="taerin-home-room-max">✨ 가장 넓은 방</span>
+              )}
+            </div>
+          ) : null}
+
+          {!flat3d ? (
+            <div className="taerin-home-3d-area">
+              <div className="taerin-home-3d-bar" role="group" aria-label="3D 방 도구">
+                <button
+                  type="button"
+                  className={placeMode ? "is-on" : ""}
+                  aria-pressed={placeMode}
+                  onClick={() => {
+                    setPlaceMode((on) => !on);
+                    cancelEdit();
+                  }}
+                >
+                  🛋️ {placeMode ? "배치 끝내기" : "가구 배치"}
+                </button>
+                {isMine ? (
+                  <button type="button" onClick={undo} disabled={history.length === 0}>
+                    ↩ 실행 취소
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setFrontWall((mode) => (mode === "hidden" ? "ghost" : "hidden"))}
+                  aria-pressed={frontWall === "ghost"}
+                >
+                  🧱 앞벽 {frontWall === "ghost" ? "비침" : "숨김"}
+                </button>
+                <button type="button" onClick={() => api3d.current?.resetView()}>
+                  🎥 시점
+                </button>
+                <button
+                  type="button"
+                  aria-label="확대"
+                  onClick={() => api3d.current?.zoomBy(0.88)}
+                >
+                  🔍＋
+                </button>
+                <button
+                  type="button"
+                  aria-label="축소"
+                  onClick={() => api3d.current?.zoomBy(1.14)}
+                >
+                  🔍－
+                </button>
+              </div>
+              <Suspense
+                fallback={
+                  <div className="taerin-home-3d is-loading">
+                    <span>🏠</span>
+                    <p>방을 그리는 중…</p>
+                  </div>
+                }
+              >
+                <TaerinHome3D
+                  level={roomNow.level}
+                  wallpaper={home.wallpaper}
+                  floor={home.floor}
+                  furniture={home.furniture}
+                  avatarParts={avatar.parts}
+                  placing={carry}
+                  placeMode={placeMode}
+                  selected={selected}
+                  frontWall={frontWall}
+                  apiRef={api3d}
+                  onFail={() => setFlat3d(true)}
+                  onTapFurniture={tapFurniture}
+                  onTapFloor={() => undefined}
+                  onTapCell={tapCell}
+                  onNearChange={setNearItem}
+                />
+              </Suspense>
+              {nearItem && interactionOf(nearItem) ? (
+                <button
+                  type="button"
+                  className="taerin-home-3d-act"
+                  onClick={() => runInteraction(nearItem)}
+                >
+                  {interactionOf(nearItem)!.emoji} {interactionOf(nearItem)!.label}
+                </button>
+              ) : null}
+              {toast ? (
+                <p className="taerin-home-3d-toast" role="status">
+                  {toast}
+                </p>
+              ) : null}
+              <p className="taerin-home-3d-hint">
+                끌어서 돌리기 · 두 손가락/휠로 줌 · 바닥을 눌러 걸어가기
+              </p>
+            </div>
+          ) : null}
+
+          {flat3d ? (
           <div
             className={`taerin-home-stage${carry ? " is-carrying" : ""}`}
             data-wallpaper={wallpaperSkin(home.wallpaper).id}
@@ -834,6 +1158,7 @@ export function TaerinHome() {
               </p>
             ) : null}
           </div>
+          ) : null}
 
           {isMine && (carry || selected) ? (
             <div className="taerin-home-edit" role="group" aria-label="가구 다루기">
@@ -976,6 +1301,21 @@ export function TaerinHome() {
                             aria-label={`${entry.author}의 방명록 지우기`}
                           >
                             🗑
+                          </button>
+                        ) : null}
+                        {identity && entry.author !== identity.nickname ? (
+                          <button
+                            type="button"
+                            className="taerin-home-guest-report"
+                            onClick={() => {
+                              setReportEntry(entry);
+                              setReportNotice(null);
+                              setReportNote("");
+                            }}
+                            aria-label={`${entry.author}의 방명록 신고`}
+                            title="신고하기"
+                          >
+                            🚨
                           </button>
                         ) : null}
                       </div>
@@ -1197,6 +1537,67 @@ export function TaerinHome() {
         onWallet={setCachedWallet}
         onUnread={setUnread}
         onNeedAvatar={needAvatar}
+      />
+
+      {reportEntry ? (
+        <div className="taerin-home-report-sheet" role="dialog" aria-modal="true" aria-label="방명록 신고">
+          <header className="taerin-home-report-head">
+            <b>🚨 신고하기</b>
+            <button type="button" onClick={() => setReportEntry(null)} aria-label="신고 닫기">
+              ✕
+            </button>
+          </header>
+          <p className="taerin-home-report-author">🐾 {reportEntry.author}의 글</p>
+          <p className="taerin-home-report-text">{reportEntry.message}</p>
+          <div className="taerin-home-report-reasons" role="group" aria-label="신고 사유">
+            {["욕설·비속어", "광고·홍보", "도배·반복", "기타"].map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                className={reportReason === reason ? "is-on" : ""}
+                aria-pressed={reportReason === reason}
+                onClick={() => setReportReason(reason)}
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+          <input
+            value={reportNote}
+            onChange={(event) => setReportNote(event.target.value)}
+            maxLength={100}
+            placeholder="관리자에게 덧붙일 말 (선택)"
+            aria-label="신고 덧붙임"
+          />
+          {reportNotice ? (
+            <p className="taerin-home-report-notice" role="status">
+              {reportNotice}
+            </p>
+          ) : null}
+          <div className="taerin-home-report-actions">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => void submitReport()}
+              disabled={reportBusy}
+            >
+              {reportBusy ? "접수 중…" : "신고 접수"}
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => setReportEntry(null)}>
+              취소
+            </button>
+          </div>
+          <p className="taerin-home-report-hint">
+            신고한 글은 관리실에서 확인해요. 거짓 신고는 하지 말아 주세요.
+          </p>
+        </div>
+      ) : null}
+
+      <TaerinAdminPanel
+        open={adminOpen}
+        pass={adminPass}
+        onClose={() => setAdminOpen(false)}
+        onPassChanged={setAdminPass}
       />
     </div>
   );

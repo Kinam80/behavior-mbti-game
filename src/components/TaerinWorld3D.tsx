@@ -12,6 +12,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TaerinLeagueBoard } from "./TaerinLeague";
 import { TaerinStatsPanel } from "./TaerinStatsPanel";
+import { TaerinAdminPanel } from "./TaerinAdminPanel";
+import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
@@ -25,6 +27,7 @@ import {
   hasStoredAvatarIdentity,
   isAdminUnlocked,
   loadStoredAvatar,
+  recallAdminPass,
   recallAvatarName,
 } from "../lib/taerinAvatar";
 import {
@@ -261,8 +264,9 @@ export function TaerinWorld3D({
   const [toast, setToast] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [leagueOpen, setLeagueOpen] = useState(false);
-  /* 📊 방문자 통계 — 관리자에게만 단추가 보입니다 */
+  /* 📊 방문자 통계 · 🛡️ 마을 관리실 — 관리자에게만 단추가 보입니다 */
   const [statsOpen, setStatsOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [mapPick, setMapPick] = useState<WorldPlace | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -521,7 +525,8 @@ export function TaerinWorld3D({
       const action = place.action;
       if (action.kind === "soon") {
         playTownSound("sparkle");
-        showToast(SOON_MESSAGE);
+        // 건물마다 안내가 다를 수 있습니다(🔨 공동 작업실 → "곧 채집 재료로 …").
+        showToast(action.message || SOON_MESSAGE);
         return;
       }
       if (action.kind === "map") {
@@ -1292,6 +1297,7 @@ export function TaerinWorld3D({
           <button type="button" className="taerin-glass-btn is-compact" onClick={onShowFlat}>
             <span aria-hidden="true">🗺️</span> 2D
           </button>
+          <TaerinVersionBadge className="is-world" />
           <button
             type="button"
             className={`taerin-glass-btn is-icon${panel === "sound" ? " is-live" : ""}`}
@@ -1346,6 +1352,18 @@ export function TaerinWorld3D({
               title="방문자 통계"
             >
               📊
+            </button>
+          ) : null}
+          {adminUnlocked ? (
+            <button
+              type="button"
+              className="taerin-glass-btn is-icon"
+              onClick={() => setAdminOpen(true)}
+              aria-label="마을 관리실 열기 (관리자)"
+              aria-haspopup="dialog"
+              title="마을 관리실"
+            >
+              🛡️
             </button>
           ) : null}
           <button
@@ -1701,6 +1719,11 @@ export function TaerinWorld3D({
       ) : null}
 
       {statsOpen ? <TaerinStatsPanel onClose={() => setStatsOpen(false)} /> : null}
+      <TaerinAdminPanel
+        open={adminOpen}
+        pass={recallAdminPass()}
+        onClose={() => setAdminOpen(false)}
+      />
 
       {mapOpen ? (
         <div

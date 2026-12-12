@@ -32,8 +32,8 @@ export type PlaceAction =
   | { kind: "survival" }
   /** 마을 안내판 — 전체 구역 목록 열기 */
   | { kind: "map" }
-  /** 아직 길이 나지 않은 자리 */
-  | { kind: "soon" };
+  /** 아직 길이 나지 않은 자리 — `message` 를 주면 그 건물만의 안내를 띄웁니다 */
+  | { kind: "soon"; message?: string };
 
 export interface WorldPlace {
   id: string;
@@ -313,16 +313,24 @@ export const WORLD_PLACES: WorldPlace[] = [
     blocker: { ox: 0.04, oz: 0, hw: 1.25, hd: 1.7 },
   },
   {
-    id: "works",
-    name: "공사 중",
-    emoji: "🚧",
-    desc: "새 놀이를 짓고 있어요",
+    /*
+     * 2026-12-12: 집 안을 '쉬는 곳'으로 두기로 해서, 가구·전자제품을 만드는 **제작대는
+     * 마을 길가의 공동 작업실(공방)** 로 옮겻습니다. 지금은 건물·간판만 세우고,
+     * 실제 제작 UI 는 2단계(채집 재료)와 함께 열립니다.
+     */
+    id: "craft",
+    name: "공동 작업실",
+    emoji: "🔨",
+    desc: "곧 채집 재료로 멋진 가구를 만드는 공방이 열려요!",
     side: "right",
     x: 10.8,
     z: -38.0,
-    labelY: 3.0,
-    action: { kind: "soon" },
-    blocker: { ox: 0, oz: -0.03, hw: 1.9, hd: 1.9 },
+    labelY: 3.4,
+    action: {
+      kind: "soon",
+      message: "곧 채집 재료로 멋진 가구를 만드는 공방이 열려요! 🔨",
+    },
+    blocker: { ox: 0, oz: -0.03, hw: 2.1, hd: 2.0 },
   },
 ];
 
@@ -364,9 +372,9 @@ export const ZONE_GROUPS: ZoneGroup[] = [
     ids: ["color", "lounge", "school", "study", "avatar", "home"],
   },
   {
-    title: "🚧 짓는 중",
-    note: "곧 새 놀이가 열려요",
-    ids: ["works"],
+    title: "🔨 만드는 곳",
+    note: "채집 재료로 가구를 만드는 공방",
+    ids: ["craft"],
   },
 ];
 

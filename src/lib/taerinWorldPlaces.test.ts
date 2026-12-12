@@ -82,7 +82,10 @@ describe("태린이 3D 마을 배치", () => {
     expect(placeById("study")?.action).toEqual({ kind: "route", route: "#/taerin-study" });
     expect(placeById("avatar")?.action).toEqual({ kind: "route", route: "#/taerin-avatar" });
     expect(placeById("sign")?.action).toEqual({ kind: "map" });
-    expect(placeById("works")?.action).toEqual({ kind: "soon" });
+    // 🔨 공동 작업실 — 건물만 서 있고 제작 UI 는 2단계에서 열립니다(안내 카드).
+    const craft = placeById("craft");
+    expect(craft?.action.kind).toBe("soon");
+    expect((craft?.action as { message?: string }).message).toContain("공방");
   });
 
   it("전체 목록은 실제 구역만 가리키고, 빠진 구역이 없다", () => {

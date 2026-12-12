@@ -166,6 +166,34 @@ beforeEach(() => {
           json: async () => ({ detail: "집 주인이 방문을 잠가 두었어요" }),
         } as unknown as Response;
       }
+      // 🏠 방 넓히기 — 별 8개를 내고 12×12 + 테라스
+      if (path.endsWith("/upgrade") && method === "POST") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            upgraded: true,
+            cost: 8,
+            room_level: 2,
+            grid: { cols: 12, rows: 12, max_furniture: 24, level: 2, terrace: true },
+            wallet: { ...WALLET, stars: 0 },
+          }),
+        } as unknown as Response;
+      }
+      // 🚨 신고 접수
+      if (path.includes("/api/taerin/report") && method === "POST") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            id: 1,
+            duplicate: false,
+            message: "신고를 접수했어요. 관리실에서 확인할게요.",
+          }),
+        } as unknown as Response;
+      }
       // 방문 열림/잠금 토글
       if (path.endsWith("/visit") && method === "POST") {
         return {
@@ -342,6 +370,67 @@ describe("📮 우체통", () => {
     });
     expect(calls.some((url) => url.includes("/mail/claim"))).toBe(true);
     expect(container.textContent).toContain("선물을 받았어요");
+  });
+});
+
+describe("🏡 3D 내 집 · 🏷️ 버전 · 🏠 방 넓히기 · 🚨 신고", () => {
+  it("화면에 버전 배지가 보인다", async () => {
+    await renderAt("#/taerin-home");
+    const badge = container.querySelector(".taerin-version-badge");
+    expect(badge).toBeTruthy();
+    expect(badge?.textContent).toMatch(/^v\d+\.\d+\.\d+$/);
+  });
+
+  it("WebGL 이 없는 테스트 환경에서는 2D 방으로 보여 준다", async () => {
+    await renderAt("#/taerin-home");
+    expect(container.querySelector(".taerin-home-stage")).toBeTruthy();
+    // 3D 도구 막대는 뜨지 않습니다.
+    expect(container.querySelector(".taerin-home-3d-bar")).toBeFalsy();
+  });
+
+  it("방 넓히기는 한 번 더 눌러 확인하고 별을 쓴다", async () => {
+    await renderAt("#/taerin-home");
+    expect(container.textContent).toContain("아담한 원룸");
+    click("방 넓히기");
+    // 바로 사지 않고, 얼마를 쓰는지 다시 물어봅니다.
+    expect(container.textContent).toContain("⭐ 8개를 써서 넓힐까요?");
+    await act(async () => {
+      findButton("써서 넓힐까요").click();
+    });
+    await settle();
+    expect(
+      calls.some((url) => url.startsWith("POST") && decodeURIComponent(url).includes("/home/태린/upgrade")),
+    ).toBe(true);
+    expect(container.textContent).toContain("통창 대형 룸");
+  });
+
+  it("친구 집에서는 방 넓히기 버튼이 없다", async () => {
+    await renderAt("#/taerin-home?who=관리자");
+    expect(container.querySelector(".taerin-home-upgrade")).toBeFalsy();
+  });
+
+  it("남의 글은 🚨로 신고할 수 있다", async () => {
+    guestbook = [
+      {
+        id: 77,
+        home: "태린",
+        author: "관리자",
+        message: "광고 광고 광고",
+        created_at: "2026-12-10T18:04:00+09:00",
+      },
+    ];
+    await renderAt("#/taerin-home");
+    const report = container.querySelector<HTMLButtonElement>(".taerin-home-guest-report");
+    expect(report).toBeTruthy();
+    act(() => report!.click());
+    expect(container.textContent).toContain("신고하기");
+    expect(container.textContent).toContain("광고 광고 광고");
+    await act(async () => {
+      findButton("신고 접수").click();
+    });
+    await settle();
+    expect(calls.some((url) => url.startsWith("POST") && url.includes("/api/taerin/report"))).toBe(true);
+    expect(container.textContent).toContain("신고를 접수했어요");
   });
 });
 

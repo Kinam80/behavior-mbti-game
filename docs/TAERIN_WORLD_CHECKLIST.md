@@ -13,6 +13,15 @@
 
 ## 0. 5분 요약 (배포 전 필수)
 
+### 🏷️ 버전 표시 — 기능/배포를 바꾸면 **화면 버전 번호를 올리고 UI에 노출**
+
+- 버전은 `src/lib/taerinVersion.ts` 의 `TAERIN_VERSION` **한 곳**에서만 고칩니다(예: `v3.0.0` → `v3.0.1`).
+- 그 값이 3D 마을(`TaerinWorld3D`, 상단 바)과 3D 내 집(`TaerinHome`, 제목 옆)에
+  작은 알약 배지(`.taerin-version-badge`)로 보여야 합니다 — 다른 버튼과 겹치지 않게.
+- 버전을 올리지 않고 배포하면, 사용자는 새 화면이 떴는지 확인할 방법이 없어
+  "안 바뀌었는데요"라고 하게 됩니다. **배포 커밋에는 버전 올림을 함께 넣습니다.**
+- `index.html` 의 캐시 방지 메타(`Cache-Control: no-cache`)와 함께 봅니다.
+
 ```bash
 cd behavior-mbti-game
 npx tsc --noEmit                 # 타입 오류 0
@@ -41,6 +50,8 @@ npm run deploy:gh-pages
   - 1280px: 넷 다 `x=640` (가운데 420px)
 - [ ] 요소끼리 **겹침 0** — `doorDock / doorChat / doorStick / chatDock / stickChat / stickDock` 전부 0.
 - [ ] 가로 넘침 0 — `documentElement.scrollWidth === clientWidth`.
+- [ ] 화면에 **버전 배지**(`vX.Y.Z`)가 보이고, 이번 배포에서 올린 값과 같다.
+- [ ] `index.html` 에 캐시 방지 메타가 그대로 있다(`Cache-Control: no-cache`).
 - [ ] 입장 카드가 뜰 때 조이스틱이 카드 위로 비켜선다(`.taerin-world-stick.is-lifted`).
 - [ ] 카드·채팅창·독은 **같은 폭(420px)** 이고, 넓은 화면에서는 `margin: 0 auto` 로 가운데.
 - [ ] 세로 쌓기 간격은 `--tw-dock-h / --tw-chat-h / --tw-door-h / --tw-stick-h` **한 곳**에서만 고친다.
