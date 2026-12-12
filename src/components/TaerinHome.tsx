@@ -997,6 +997,12 @@ export function TaerinHome() {
                 >
                   🧱 앞벽 {frontWall === "ghost" ? "비침" : "숨김"}
                 </button>
+                <button type="button" aria-label="왼쪽으로 돌리기" onClick={() => api3d.current?.orbit(0.32, 0)}>
+                  ⟲
+                </button>
+                <button type="button" aria-label="오른쪽으로 돌리기" onClick={() => api3d.current?.orbit(-0.32, 0)}>
+                  ⟳
+                </button>
                 <button type="button" onClick={() => api3d.current?.resetView()}>
                   🎥 시점
                 </button>
@@ -1041,7 +1047,7 @@ export function TaerinHome() {
                   onNearChange={setNearItem}
                 />
               </Suspense>
-              {nearItem && interactionOf(nearItem) ? (
+              {nearItem && !placeMode && interactionOf(nearItem) ? (
                 <button
                   type="button"
                   className="taerin-home-3d-act"

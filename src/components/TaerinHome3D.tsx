@@ -164,8 +164,9 @@ export function TaerinHome3D({
   }, [placing]);
 
   useEffect(() => {
-    localApi.current?.setGridVisible(placeMode);
-  }, [placeMode]);
+    // 배치 모드이거나 손에 가구를 들었을 때만 격자가 보입니다.
+    localApi.current?.setGridVisible(placeMode || Boolean(placing));
+  }, [placeMode, placing]);
 
   useEffect(() => {
     localApi.current?.setSelected(selected);

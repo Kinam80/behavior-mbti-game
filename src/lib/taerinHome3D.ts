@@ -1062,14 +1062,15 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       const material = mesh.material as THREE.Material | undefined;
       material?.dispose();
     }
-    if (!placing || !gridVisible) return;
+    if (!gridVisible) return;
     const grid = roomLevel(level);
     const okParts: Part[] = [];
     const badParts: Part[] = [];
     for (let cy = 0; cy < grid.rows; cy += 1) {
       for (let cx = 0; cx < grid.cols; cx += 1) {
         const center = cellCenter(cx, cy, 1, 1, level);
-        const ok = cellIsOk(cx, cy);
+        // 손에 든 가구가 없으면 '놓을 수 있는 칸'만 밝게 보여 줍니다.
+        const ok = placing ? cellIsOk(cx, cy) : true;
         const target = ok ? okParts : badParts;
         target.push(
           box(0.9, 0.02, 0.9, ok ? "#7ee0a8" : "#ff8d8d", {
