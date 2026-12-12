@@ -56,7 +56,8 @@ SNAP = """
     version: document.querySelector(".taerin-version-badge")?.textContent ?? null,
     canvas: box(".taerin-field-canvas"),
     top: box(".taerin-field-top"),
-    act: box(".taerin-field-act"),
+    act: box(".taerin-field-target"),
+    action: box(".taerin-field-action"),
     stick: box(".taerin-field-stick-base"),
     guide: box(".taerin-field-guide"),
     drops: box(".taerin-field-drops"),
@@ -122,20 +123,20 @@ def run() -> int:
                 problems.append(f"{label}: 채집 카드 없음 — {found['text'][:200]}")
             if found["overflowX"] != 0:
                 problems.append(f"{label}: 가로 넘침 {found['overflowX']}")
-            if overlap(found["act"], found["stick"]):
-                problems.append(f"{label}: 할 일 카드가 조이스틱을 덮음")
+            if overlap(found["action"], found["stick"]):
+                problems.append(f"{label}: 액션 버튼이 조이스틱을 덮음")
 
             # 채집 눌러 보기(서버가 살아 있으면 실제 지급). 같은 이름은 서버 쿨타임(75초)이 공유되니
             # 화면 크기마다 다른 테스트 아바타를 쓰고, 이미 쿨타임이면 그 화면을 그대로 남깁니다.
             try:
-                page.get_by_role("button", name="채집", exact=True).click(timeout=4000)
+                page.locator(".taerin-field-action").click(timeout=4000)
                 page.wait_for_timeout(2200)
                 shots["gather"] = snap("2-gather")
                 if "채집!" not in shots["gather"]["text"] and "원목" not in shots["gather"]["text"]:
                     problems.append(f"{label}: 채집 결과가 화면에 없음 — {shots['gather']['text'][:160]}")
             except Exception as exc:  # noqa: BLE001 - 버튼이 없으면 화면만 남깁니다
                 shots["gather"] = snap("2-gather-wait")
-                if "다시" not in shots["gather"]["text"]:
+                if "초" not in shots["gather"]["text"]:
                     problems.append(f"{label}: 채집 단추도 쿨타임 표시도 없음 ({exc.__class__.__name__})")
 
             # 2) 돌산 — 몬스터 앞 공격 카드
