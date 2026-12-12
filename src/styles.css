@@ -15449,3 +15449,1210 @@ body.is-taerin-world {
   font-size: 9.5px;
   color: var(--muted);
 }
+
+/* ==================================================================== *
+ * 🌲 태린이 마을 2단계 — 마을 외곽 3D 필드 · 🔨 공동 작업실 · 획득 경로
+ *   (390px 먼저, 1280px 에서는 가운데 420px 로 모입니다)
+ * ==================================================================== */
+
+.taerin-field {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: #cfe9ff;
+  color: #2f3852;
+  touch-action: none;
+}
+
+.taerin-field.is-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #47536f;
+  background: linear-gradient(160deg, #e8f6ff 0%, #d7efd4 100%);
+}
+
+.taerin-field-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.taerin-field-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.taerin-field-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(8px + env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0 8px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.taerin-field-top > * {
+  pointer-events: auto;
+}
+
+.taerin-field-top .taerin-glass-btn {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 10px 22px -18px rgba(24, 46, 80, 0.9);
+}
+
+.taerin-field-zone {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #2f3852;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 10px 22px -18px rgba(24, 46, 80, 0.9);
+  cursor: pointer;
+}
+
+.taerin-field-zone b {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.taerin-field-zone em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  color: #6b7a97;
+}
+
+.taerin-field-zone span {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.taerin-field-tools {
+  display: none;
+}
+
+.taerin-version-badge.is-field {
+  position: absolute;
+  right: 8px;
+  top: calc(52px + env(safe-area-inset-top));
+  opacity: 0.9;
+}
+
+/* --- 길 안내 배너 --- */
+.taerin-field-guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(52px + env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 80px);
+  margin: 0 auto;
+  padding: 6px 10px 6px 12px;
+  font-size: 11.5px;
+  color: #5b3d00;
+  border-radius: 999px;
+  background: rgba(255, 238, 197, 0.95);
+  border: 1px solid rgba(226, 190, 120, 0.8);
+  box-shadow: 0 10px 22px -18px rgba(90, 60, 0, 0.8);
+}
+
+.taerin-field-guide b {
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taerin-field-guide em {
+  font-style: normal;
+  font-weight: 800;
+  color: #a06a00;
+}
+
+.taerin-field-guide button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 10px;
+  color: #6b4a00;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+}
+
+/* --- 얻은 것 목록 --- */
+.taerin-field-drops {
+  position: absolute;
+  right: 8px;
+  top: calc(88px + env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 62%;
+}
+
+.taerin-field-drops span {
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #274018;
+  border-radius: 999px;
+  background: rgba(226, 250, 210, 0.94);
+  border: 1px solid rgba(160, 210, 130, 0.8);
+}
+
+.taerin-field-drops span.is-rare {
+  color: #5a2d7a;
+  background: rgba(244, 226, 255, 0.96);
+  border-color: rgba(190, 150, 230, 0.9);
+}
+
+.taerin-field-drops button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 9px;
+  color: #4a5a3a;
+  background: rgba(255, 255, 255, 0.8);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+/* --- 알림 --- */
+.taerin-field-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: calc(100% - 28px);
+  padding: 8px 14px;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  text-align: center;
+  color: #2f3852;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 26px -20px rgba(20, 40, 80, 0.9);
+}
+
+/* --- 마을로 돌아가기 --- */
+.taerin-field-return {
+  position: absolute;
+  left: 50%;
+  bottom: calc(210px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #2f3852;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 12px 24px -18px rgba(20, 40, 80, 0.9);
+  cursor: pointer;
+}
+
+/* --- 다가갔을 때 할 일 카드 (조이스틱 위) --- */
+.taerin-field-act {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(124px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: 0 16px 30px -24px rgba(20, 40, 80, 0.9);
+}
+
+.taerin-field-act-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.taerin-field-act-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.taerin-field-act-name b {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.taerin-field-act-name em {
+  font-size: 10.5px;
+  font-style: normal;
+  color: #64708c;
+}
+
+.taerin-field-act-go {
+  flex: 0 0 auto;
+  padding: 9px 16px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffffff;
+  border: 0;
+  border-radius: 12px;
+  background: #4f8f3f;
+  cursor: pointer;
+}
+
+.taerin-field-act.is-monster .taerin-field-act-go {
+  background: #c2543f;
+}
+
+.taerin-field-act-go:disabled {
+  background: #b9c0cc;
+  cursor: default;
+}
+
+.taerin-field-act-wait {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #6b7280;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* --- 조이스틱 --- */
+.taerin-field-stick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.taerin-field-stick-base {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.taerin-field-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+  color: #ffffff;
+  border-radius: 50%;
+  background: rgba(80, 110, 160, 0.65);
+  transform: translate(-50%, -50%);
+}
+
+/* --- 손님이 아직 아바타가 없을 때 --- */
+.taerin-field-guest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  text-align: center;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 14px 28px -22px rgba(0, 0, 0, 0.7);
+}
+
+.taerin-field-guest b {
+  font-size: 12.5px;
+}
+
+.taerin-field-guest p {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  color: #5b6684;
+}
+
+.taerin-field-guest button {
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  border: 0;
+  border-radius: 999px;
+  background: #4f7fd4;
+  cursor: pointer;
+}
+
+/* --- 2D 대체 화면 --- */
+.taerin-field-flat {
+  height: 100%;
+  overflow-y: auto;
+  padding: 72px 16px calc(120px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #e9f6ff 0%, #dff0dc 100%);
+}
+
+.taerin-field-flat h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.taerin-field-flat p,
+.taerin-field-flat em {
+  font-size: 11.5px;
+  font-style: normal;
+  color: #5b6684;
+}
+
+.taerin-field-flat h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.taerin-field-flat ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-field-flat li button {
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2f3852;
+  border: 1px solid rgba(120, 140, 180, 0.4);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+
+/* --- 구역 고르기 --- */
+.taerin-zone-picker {
+  width: min(420px, calc(100% - 24px));
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 16px;
+  box-sizing: border-box;
+  border-radius: 22px;
+  background: #fdfbf6;
+  box-shadow: 0 26px 60px -30px rgba(20, 30, 60, 0.8);
+}
+
+.taerin-zone-picker h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+
+.taerin-zone-picker > p {
+  margin: 0 0 12px;
+  font-size: 11.5px;
+  color: #5b6684;
+}
+
+.taerin-zone-picker ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-zone-picker li button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid rgba(140, 160, 200, 0.35);
+  border-radius: 14px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.taerin-zone-picker li button.is-on {
+  border-color: #4f8f3f;
+  background: #f0fbe9;
+}
+
+.taerin-zone-emoji {
+  font-size: 22px;
+}
+
+.taerin-zone-picker li span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.taerin-zone-picker li b {
+  font-size: 13px;
+}
+
+.taerin-zone-picker li em {
+  font-size: 10.5px;
+  font-style: normal;
+  color: #64708c;
+}
+
+/* ==================================================================== *
+ * 🔨 공동 작업실 · 🔎 아이템 상세
+ * ==================================================================== */
+
+.taerin-craft-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(18, 26, 44, 0.42);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.taerin-craft-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  max-height: 88vh;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  border-radius: 22px 22px 0 0;
+  background: #fdfbf6;
+  box-shadow: 0 -20px 50px -30px rgba(20, 30, 60, 0.9);
+  overflow: hidden;
+}
+
+.taerin-craft-sheet.is-detail {
+  max-height: 84vh;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow-y: auto;
+}
+
+.taerin-craft-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.taerin-craft-head h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.taerin-craft-head p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #64708c;
+}
+
+.taerin-craft-head .taerin-sheet-close {
+  margin-left: auto;
+}
+
+.taerin-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #4b5568;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  cursor: pointer;
+}
+
+.taerin-craft-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  margin: 10px 0 8px;
+  padding: 3px;
+  border-radius: 14px;
+  background: rgba(120, 140, 180, 0.14);
+}
+
+.taerin-craft-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #5b6684;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.taerin-craft-tab span {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.taerin-craft-tab.is-on {
+  color: #2f3852;
+  background: #ffffff;
+  box-shadow: 0 6px 14px -12px rgba(20, 40, 80, 0.9);
+}
+
+.taerin-craft-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.taerin-craft-note {
+  margin: 2px 0 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #5b6684;
+}
+
+.taerin-craft-empty {
+  padding: 22px 10px;
+  font-size: 12px;
+  text-align: center;
+  color: #64708c;
+}
+
+.taerin-recipe-list,
+.taerin-bag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-recipe,
+.taerin-bag-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border: 1px solid rgba(150, 168, 200, 0.32);
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.taerin-recipe.is-short {
+  background: #faf7f2;
+}
+
+.taerin-recipe-main,
+.taerin-bag-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.taerin-recipe-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.taerin-recipe-name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.taerin-recipe-name b {
+  font-size: 12.5px;
+  letter-spacing: -0.02em;
+}
+
+.taerin-recipe-cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-recipe-cost li {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 6px;
+  font-size: 10px;
+  border-radius: 999px;
+  background: rgba(120, 200, 120, 0.16);
+  color: #2f5d23;
+}
+
+.taerin-recipe-cost li.is-short {
+  background: rgba(230, 120, 100, 0.15);
+  color: #9c3c2c;
+}
+
+.taerin-recipe-cost b {
+  font-weight: 800;
+}
+
+.taerin-recipe-cost em {
+  font-style: normal;
+  opacity: 0.8;
+}
+
+.taerin-recipe-go {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffffff;
+  border: 0;
+  border-radius: 11px;
+  background: #4f8f3f;
+  cursor: pointer;
+}
+
+.taerin-recipe-go:disabled {
+  color: #7c8496;
+  background: #e6e9ef;
+  cursor: default;
+}
+
+.taerin-bag-main span {
+  font-size: 20px;
+}
+
+.taerin-bag-main b {
+  flex: 1 1 auto;
+  font-size: 12.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-bag-main em {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #5b6684;
+}
+
+.taerin-bag-eat {
+  flex: 0 0 auto;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7a4a1a;
+  border: 0;
+  border-radius: 10px;
+  background: #ffe9c2;
+  cursor: pointer;
+}
+
+.taerin-book-group {
+  margin-bottom: 12px;
+}
+
+.taerin-book-group h4 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: #5b6684;
+}
+
+.taerin-book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-book-grid button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  font-size: 10px;
+  color: #2f3852;
+  border: 1px solid rgba(150, 168, 200, 0.3);
+  border-radius: 12px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.taerin-book-grid button span {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.taerin-book-grid button b {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.taerin-book-grid button em {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #4f8f3f;
+}
+
+/* --- 아이템 상세 --- */
+.taerin-craft-detail-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.taerin-detail {
+  padding: 12px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid rgba(150, 168, 200, 0.3);
+}
+
+.taerin-craft-sheet.is-detail .taerin-detail {
+  border-radius: 22px;
+  background: #fdfbf6;
+}
+
+.taerin-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.taerin-detail-emoji {
+  font-size: 30px;
+  line-height: 1;
+}
+
+.taerin-detail-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.taerin-detail-head p {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  color: #64708c;
+}
+
+.taerin-detail-head .taerin-sheet-close {
+  margin-left: auto;
+}
+
+.taerin-detail-desc {
+  margin: 8px 0 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #4b5568;
+}
+
+.taerin-detail-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(140, 160, 200, 0.4);
+}
+
+.taerin-detail-block h4 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: #4b5568;
+}
+
+.taerin-detail-tag {
+  margin-left: 4px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #7a5a24;
+  border-radius: 999px;
+  background: #ffefcd;
+}
+
+.taerin-path-list,
+.taerin-trace-paths,
+.taerin-trace-children,
+.taerin-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-path-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  background: rgba(120, 150, 200, 0.09);
+}
+
+.taerin-path-emoji {
+  font-size: 15px;
+}
+
+.taerin-path-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.taerin-path-text b {
+  font-size: 10px;
+  color: #4f8f3f;
+}
+
+.taerin-path-row.is-hunt .taerin-path-text b {
+  color: #c2543f;
+}
+
+.taerin-path-row.is-craft .taerin-path-text b {
+  color: #7a5a24;
+}
+
+.taerin-path-row.is-shop .taerin-path-text b {
+  color: #4f6fb8;
+}
+
+.taerin-path-text em {
+  font-style: normal;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #3d475e;
+}
+
+.taerin-path-go {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffffff;
+  border: 0;
+  border-radius: 9px;
+  background: #d98f2b;
+  cursor: pointer;
+}
+
+.taerin-cost-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-cost-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  border-radius: 999px;
+}
+
+.taerin-cost-list li.is-ok {
+  color: #2f5d23;
+  background: rgba(120, 200, 120, 0.18);
+}
+
+.taerin-cost-list li.is-short {
+  color: #9c3c2c;
+  background: rgba(230, 120, 100, 0.16);
+}
+
+.taerin-cost-list em {
+  font-style: normal;
+  font-weight: 800;
+}
+
+.taerin-detail-hint {
+  margin: 8px 0 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #9c3c2c;
+}
+
+.taerin-detail-build {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffffff;
+  border: 0;
+  border-radius: 12px;
+  background: #4f8f3f;
+  cursor: pointer;
+}
+
+.taerin-detail-build:disabled {
+  color: #7c8496;
+  background: #e6e9ef;
+  cursor: default;
+}
+
+.taerin-detail-toggle {
+  width: 100%;
+  padding: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4b5568;
+  border: 1px dashed rgba(140, 160, 200, 0.5);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+}
+
+.taerin-trace {
+  margin-top: 8px;
+}
+
+.taerin-trace-node {
+  padding-left: calc(var(--depth, 0) * 10px);
+}
+
+.taerin-trace-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  font-size: 10.5px;
+  border-radius: 9px;
+  background: rgba(120, 150, 200, 0.08);
+}
+
+.taerin-trace-node.is-short > .taerin-trace-line {
+  background: rgba(230, 120, 100, 0.13);
+}
+
+.taerin-trace-line b {
+  font-size: 11px;
+}
+
+.taerin-trace-need {
+  margin-left: auto;
+  font-size: 9.5px;
+  color: #64708c;
+}
+
+.taerin-trace-children,
+.taerin-trace-paths {
+  margin-top: 4px;
+}
+
+@media (min-width: 720px) {
+  .taerin-craft-backdrop {
+    align-items: center;
+  }
+
+  .taerin-craft-sheet {
+    border-radius: 22px;
+    max-height: 84vh;
+    padding-bottom: 14px;
+  }
+
+  .taerin-field-act,
+  .taerin-field-top {
+    max-width: 420px;
+  }
+}
+
+/* 마을 안 길 안내 배너 — 화면 위쪽 가운데, 상단 유리 바 아래 */
+.taerin-field-guide.is-village {
+  position: absolute;
+  z-index: 26;
+  top: calc(56px + env(safe-area-inset-top));
+}
+
+.taerin-world-map-pick-actions .btn {
+  min-width: 0;
+}
+
+/* 🏠 내 집 — 가구 다가갔을 때 버튼 두 개(상호작용 · 획득 경로) */
+.taerin-home-3d-acts {
+  position: absolute;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 6px;
+  transform: translateX(-50%);
+  z-index: 5;
+}
+
+.taerin-home-3d-act.is-info {
+  color: #5b3d00;
+  background: rgba(255, 238, 197, 0.96);
+  border-color: rgba(226, 190, 120, 0.85);
+}
+
+.taerin-detail-loading {
+  padding: 22px;
+  font-size: 12px;
+  text-align: center;
+  color: #64708c;
+}
+
+/* 🔨 공방·아이템 상세 — 글자색을 또렷하게(밝은 배경 위 어두운 글씨) */
+.taerin-craft-sheet,
+.taerin-zone-picker,
+.taerin-detail {
+  color: #24304a;
+}
+
+.taerin-craft-sheet h2,
+.taerin-craft-sheet h3,
+.taerin-craft-sheet h4,
+.taerin-craft-sheet b,
+.taerin-detail h3,
+.taerin-detail h4,
+.taerin-detail b {
+  color: #1f2a40;
+}
+
+.taerin-craft-sheet p,
+.taerin-craft-sheet em,
+.taerin-detail p,
+.taerin-detail em {
+  color: #56617a;
+}
+
+.taerin-recipe-name b,
+.taerin-bag-main b,
+.taerin-trace-line b,
+.taerin-trace-line em,
+.taerin-book-grid button b {
+  color: #24304a;
+}
+
+.taerin-recipe-name em,
+.taerin-bag-main em {
+  color: #56617a;
+}
+
+.taerin-trace-need {
+  color: #4c5872;
+}
+
+.taerin-path-text em {
+  color: #33405c;
+}
+
+.taerin-detail-head h3 {
+  color: #1f2a40;
+}
+
+.taerin-book-grid button {
+  color: #24304a;
+}
+
+/* 필드 버전 배지 — 배경 위에서도 또렷하게 */
+.taerin-version-badge.is-field {
+  opacity: 1;
+  color: #3a4762;
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 6px 14px -12px rgba(20, 40, 80, 0.9);
+  z-index: 24;
+}

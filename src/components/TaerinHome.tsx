@@ -52,6 +52,8 @@ import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinShop } from "./TaerinShop";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
+import { TaerinItemDetail } from "./TaerinItemDetail";
+import { loadCraftMaster, type CraftMaster } from "../lib/taerinCraft";
 
 const TaerinHome3D = lazy(() =>
   import("./TaerinHome3D").then((module) => ({ default: module.TaerinHome3D })),
@@ -489,6 +491,16 @@ export function TaerinHome() {
     }
     api3d.current?.sayBubble(act.line);
     showToast(`${act.emoji} ${act.line}`);
+    playTownSound("sparkle");
+  };
+
+  /* 🔎 획득 경로 — 가구를 눌러 이 아이템이 어디서 나오는지 봅니다 */
+  const [infoItem, setInfoItem] = useState<string | null>(null);
+  const [craftMaster, setCraftMaster] = useState<CraftMaster | null>(null);
+
+  const openInfo = (itemId: string) => {
+    setInfoItem(itemId);
+    if (!craftMaster) void loadCraftMaster().then(setCraftMaster);
     playTownSound("sparkle");
   };
 
@@ -1047,14 +1059,25 @@ export function TaerinHome() {
                   onNearChange={setNearItem}
                 />
               </Suspense>
-              {nearItem && !placeMode && interactionOf(nearItem) ? (
-                <button
-                  type="button"
-                  className="taerin-home-3d-act"
-                  onClick={() => runInteraction(nearItem)}
-                >
-                  {interactionOf(nearItem)!.emoji} {interactionOf(nearItem)!.label}
-                </button>
+              {nearItem && !placeMode ? (
+                <div className="taerin-home-3d-acts">
+                  {interactionOf(nearItem) ? (
+                    <button
+                      type="button"
+                      className="taerin-home-3d-act"
+                      onClick={() => runInteraction(nearItem)}
+                    >
+                      {interactionOf(nearItem)!.emoji} {interactionOf(nearItem)!.label}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="taerin-home-3d-act is-info"
+                    onClick={() => openInfo(nearItem)}
+                  >
+                    🔎 획득 경로
+                  </button>
+                </div>
               ) : null}
               {toast ? (
                 <p className="taerin-home-3d-toast" role="status">
@@ -1605,6 +1628,44 @@ export function TaerinHome() {
         onClose={() => setAdminOpen(false)}
         onPassChanged={setAdminPass}
       />
+
+      {infoItem ? (
+        <div className="taerin-craft-backdrop" role="presentation" onClick={() => setInfoItem(null)}>
+          <div
+            className="taerin-craft-sheet is-detail"
+            role="dialog"
+            aria-modal="true"
+            aria-label="가구 정보"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {craftMaster ? (
+              <TaerinItemDetail
+                itemId={infoItem}
+                master={craftMaster}
+                counts={inventory.reduce<Record<string, number>>((all, item) => {
+                  all[item.id] = item.qty ?? 1;
+                  return all;
+                }, {})}
+                onClose={() => setInfoItem(null)}
+                onGuide={(target) => {
+                  setInfoItem(null);
+                  window.location.hash = target.place
+                    ? `#/taerin?guide=${target.place}`
+                    : `#/taerin-field?zone=${target.zone ?? "forest"}${
+                        target.node
+                          ? `&target=node:${target.node}`
+                          : target.monster
+                            ? `&target=monster:${target.monster}`
+                            : ""
+                      }`;
+                }}
+              />
+            ) : (
+              <p className="taerin-detail-loading">획득 경로를 불러오는 중…</p>
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

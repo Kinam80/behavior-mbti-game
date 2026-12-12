@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
  *  - `#/taerin-study` → 📚 독서실 (1인용 계단식 난이도 연습)
  *  - `#/taerin-avatar` → 🧑‍🎨 내 아바타 꾸미기 (접속 키 저장)
  *  - `#/taerin-home` → 🏠 마이홈 (내 집 꾸미기 · BGM · 상점)
+ *  - `#/taerin-field?zone=forest|mountain|ruins` → 🌲 마을 외곽 3D 필드 (채집·낚시·사냥)
  *  - `#/about` → 사이트 소개 / 이용안내
  *  - `#/privacy` → 개인정보처리방침
  *  - `#/contact` → 문의 안내
@@ -33,6 +34,7 @@ export const ROUTES = [
   "taerin-study",
   "taerin-avatar",
   "taerin-home",
+  "taerin-field",
   "about",
   "privacy",
   "contact",
@@ -77,6 +79,10 @@ const ALIASES: Record<string, Route> = {
   "taerin-home": "taerin-home",
   myhome: "taerin-home",
   house: "taerin-home",
+  "taerin/field": "taerin-field",
+  "taerin-field": "taerin-field",
+  field: "taerin-field",
+  forest: "taerin-field",
   color: "taerin-color",
   about: "about",
   guide: "about",
@@ -134,6 +140,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   "taerin-study": "📚 독서실 · 태린이 지도 | Behavior Code",
   "taerin-avatar": "🧑‍🎨 내 아바타 꾸미기 · 태린이 지도 | Behavior Code",
   "taerin-home": "🏠 마이홈 — 내 집 꾸미기 · 태린이 지도 | Behavior Code",
+  "taerin-field": "🌲 마을 외곽 — 채집·낚시·사냥 · 태린이 지도 | Behavior Code",
   about: "사이트 소개 · 이용안내 | Behavior Code",
   privacy: "개인정보처리방침 | Behavior Code",
   contact: "문의 안내 | Behavior Code",
@@ -159,6 +166,8 @@ export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
     "태린이 지도 내 아바타 꾸미기 — 헤어·눈·옷·소품·배경을 골라 나만의 캐릭터를 만들고, 닉네임과 자기만의 접속 키로 저장해 어느 기기에서든 불러오는 무료 놀이. 로그인 없음.",
   "taerin-home":
     "태린이 지도 마이홈 — 길 위의 내 집에서 벽지·바닥·가구를 바꾸고, 출석·공부·게임으로 모은 별로 산 가구와 무저작권 오리지널 BGM을 내 집에 놓아 두는 무료 꾸미기 놀이. 로그인 없음.",
+  "taerin-field":
+    "태린이 지도 마을 외곽 3D 필드 — 속삭임의 숲과 호수에서 나무·풀·물고기를, 거친 돌산과 광산에서 철·구리·수정을, 고대 유적 외곽에서 금광석·고철·마력 수정을 모아요. 사냥한 부품으로 🔨 공동 작업실에서 벽걸이 TV·별빛 소파 같은 가구를 만들어 내 집에 놓는 무료 놀이. 로그인 없음.",
   about:
     "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
   privacy:

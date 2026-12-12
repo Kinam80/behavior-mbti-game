@@ -54,19 +54,38 @@ describe("3D 내 집 방 단계", () => {
     expect(footprintOf("bed-basic", 90)).toEqual([2, 3]);
     expect(footprintOf("home-sofa", 180)).toEqual([2, 1]);
     expect(footprintOf("color-rug", 90)).toEqual([1, 2]);
-    // 서버 `taerin_economy.ITEMS` 의 가구 24종과 같은 칸 수
-    expect(Object.keys(FURNITURE_3D)).toHaveLength(24);
+    // 서버 `taerin_economy.ITEMS` 의 가구 33종(기본·상점 24 + 🔨 공방 제작 9)과 같은 칸 수
+    expect(Object.keys(FURNITURE_3D)).toHaveLength(33);
   });
 
-  it("집 안에는 제작대·작업대가 없다 — 만드는 일은 마을 공방에서", () => {
+  it("집 안에는 제작대가 없다 — 만드는 일은 마을 공방에서", () => {
+    // 2026-12-12(2단계): `craft-*` 는 **공방에서 만들어 집에 놓는 가구**입니다(제작대가 아님).
+    // 집 안에 제작·작업대(kind workbench)를 두지 않는다는 규칙만 지킵니다.
     for (const id of Object.keys(FURNITURE_3D)) {
-      expect(id).not.toMatch(/craft|workbench|work-table/i);
+      expect(id).not.toMatch(/workbench|work-table|작업대/i);
       expect(FURNITURE_3D[id].kind).not.toBe("workbench");
     }
     // 힐링·생활 가구는 있다.
     for (const id of ["bed-basic", "home-sofa", "home-fishtank", "home-fridge", "home-plant"]) {
       expect(FURNITURE_3D[id]).toBeTruthy();
     }
+    // 공방에서 만든 가구 9종도 집에 놓을 수 있다(칸은 서버와 같은 값).
+    for (const id of [
+      "craft-tv-wall",
+      "craft-console",
+      "craft-lamp-moon",
+      "craft-sofa-star",
+      "craft-aquarium",
+      "craft-shelf-wall",
+      "craft-clock-gear",
+      "craft-plant-glow",
+      "craft-washer",
+    ]) {
+      expect(FURNITURE_3D[id], id).toBeTruthy();
+      expect(footprintOf(id)[0]).toBeGreaterThanOrEqual(1);
+    }
+    expect(footprintOf("craft-tv-wall")).toEqual([2, 1]);
+    expect(footprintOf("craft-washer")).toEqual([1, 2]);
   });
 
   it("방 밖·겹침은 놓을 수 없다", () => {

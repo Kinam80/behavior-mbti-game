@@ -1,0 +1,796 @@
+/**
+ * 🌲 태린이 마을 외곽 — 3D 필드 화면(숲·호수 · 돌산·광산 · 고대 유적).
+ *
+ * - 마을의 외곽 문(🌲·⛰️·🏛️)이나 지도, [📍 길 안내] 로 들어옵니다.
+ *   주소: `#/taerin-field?zone=forest&target=node:forest-oak`
+ * - 노드에 다가가면 도구가 바뀌고(🪓·⛏️·🎣) [채집] 단추가 뜹니다. 리스폰 타이머는 서버가 기준입니다.
+ * - 몬스터는 근처를 어슬렁거리고, 다가가 [공격] 하면 부품·전리품을 받습니다(쓰러져도 잃는 것 없음).
+ * - WebGL 을 못 쓰는 기기에서는 같은 일을 하는 **2D 목록**으로 조용히 내려갑니다.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { recallAvatarName } from "../lib/taerinAvatar";
+import { loadStoredAvatar } from "../lib/taerinAvatar";
+import { fetchWallet, myIdentity, setCachedWallet, EconomyError, type Identity } from "../lib/taerinEconomy";
+import {
+  fetchCraftState,
+  gatherNode,
+  huntMonster,
+  loadCraftMaster,
+  parseFieldQuery,
+  villageGuideHref,
+  type CraftMaster,
+  type CraftState,
+  type CraftZone,
+  type FieldMonster,
+  type FieldNode,
+  type GrantEntry,
+  type GuideTarget,
+} from "../lib/taerinCraft";
+import { FIELD_GATE } from "../lib/taerinCraftData";
+import { createTaerinField, type FieldHit, type NearInfo, type TaerinField } from "../lib/taerinField3D";
+import { playTownSound } from "../lib/taerinTownAudio";
+import { TaerinCraftSheet } from "./TaerinCraftSheet";
+import { TaerinItemDetail } from "./TaerinItemDetail";
+import { TaerinVersionBadge } from "./TaerinVersionBadge";
+
+const ZONE_KEY = "taerin:field:zone";
+const POS_KEY = "taerin:field:pos";
+
+export function TaerinField() {
+  /* 주소(#/taerin-field?zone=…)가 바뀌면 화면도 따라갑니다 — 같은 화면에서 구역만 옮겨갈 때 */
+  const [hash, setHash] = useState(() => window.location.hash);
+  const query = useMemo(() => parseFieldQuery(hash), [hash]);
+  const [master, setMaster] = useState<CraftMaster | null>(null);
+  const [zoneId, setZoneId] = useState<string>(query.zone);
+  const [state, setState] = useState<CraftState | null>(null);
+  const [identity] = useState<Identity | null>(() => myIdentity());
+  const [toast, setToast] = useState<string | null>(null);
+  const [drops, setDrops] = useState<GrantEntry[]>([]);
+  const [near, setNear] = useState<NearInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [flat, setFlat] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetTab, setSheetTab] = useState<"process" | "build" | "snack" | "bag" | "book">("bag");
+  const [detail, setDetail] = useState<string | null>(null);
+  const [zonePickerOpen, setZonePickerOpen] = useState(false);
+  const [guide, setGuide] = useState<{ x: number; z: number; label: string; distance: number } | null>(
+    query.target ? { x: 0, z: 0, label: query.label, distance: 0 } : null,
+  );
+  const guideId = useRef(query.target);
+  const [atGate, setAtGate] = useState(false);
+
+  useEffect(() => {
+    const onHash = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    if (query.zone && query.zone !== zoneId) setZoneId(query.zone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.zone]);
+
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const worldRef = useRef<TaerinField | null>(null);
+  const cooldownsRef = useRef<Record<string, number>>({});
+  const toastTimer = useRef<number | null>(null);
+
+  const zone: CraftZone | null = useMemo(
+    () => master?.zones.find((entry) => entry.id === zoneId) ?? master?.zones[0] ?? null,
+    [master, zoneId],
+  );
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  /* ---------------- 마스터·가방 ---------------- */
+  useEffect(() => {
+    let alive = true;
+    void loadCraftMaster().then((loaded) => {
+      if (alive) setMaster(loaded);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const refreshState = useCallback(async (who: Identity | null) => {
+    if (!who) return;
+    try {
+      const next = await fetchCraftState(who);
+      setState(next);
+      cooldownsRef.current = { ...next.cooldowns };
+      worldRef.current?.setCooldowns(next.cooldowns);
+    } catch {
+      /* 서버가 잠시 쉬어도 화면은 그대로 둡니다 */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshState(identity);
+  }, [identity, refreshState]);
+
+  /* ---------------- 3D 필드 ---------------- */
+  useEffect(() => {
+    if (!zone) return;
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
+
+    let world: TaerinField;
+    try {
+      world = createTaerinField({
+        canvas,
+        zone,
+        avatar: loadStoredAvatar().parts,
+        reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false,
+        startAt: readSavedPosition(zone.id),
+        onContextLost: () => setFlat(true),
+      });
+    } catch {
+      setFlat(true);
+      return;
+    }
+    worldRef.current = world;
+    world.setCooldowns(cooldownsRef.current);
+
+    const resize = () => world.resize(wrap.clientWidth, wrap.clientHeight);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(wrap);
+
+    /* 길 안내 — 주소로 받은 목표(노드/몬스터) */
+    const target = guideId.current;
+    if (target) {
+      if (target.kind === "node") {
+        const node = zone.nodes.find((entry) => entry.id === target.id);
+        if (node) {
+          world.setGuide({ x: node.x, z: node.z });
+          setGuide({ x: node.x, z: node.z, label: query.label || node.name, distance: 0 });
+        }
+      } else {
+        const monster = zone.monsters.find((entry) => entry.id === target.id);
+        if (monster) {
+          world.setGuide({ x: monster.x, z: monster.z });
+          setGuide({ x: monster.x, z: monster.z, label: query.label || monster.name, distance: 0 });
+        }
+      }
+    }
+
+    let raf = 0;
+    let last = performance.now();
+    let alive = true;
+    const loop = (time: number) => {
+      if (!alive) return;
+      const dt = Math.min(0.05, (time - last) / 1000);
+      last = time;
+      world.frame(dt);
+      const pose = world.playerPose();
+      const found = world.near();
+      setNear((previous) => {
+        if (!previous && !found) return previous;
+        if (
+          previous &&
+          found &&
+          previous.kind === found.kind &&
+          previous.id === found.id &&
+          previous.readyIn === found.readyIn
+        ) {
+          return previous;
+        }
+        return found;
+      });
+      setAtGate(world.atGate());
+      const guideNow = world.guideDistance();
+      setGuide((previous) => {
+        if (!previous) return previous;
+        const distance = Number.isFinite(guideNow) ? guideNow : 0;
+        return Math.abs(previous.distance - distance) < 0.4 ? previous : { ...previous, distance };
+      });
+      savePosition(zone.id, pose);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+
+    /* ---------------- 입력 ---------------- */
+    const pointer = { id: -1, x: 0, y: 0, moved: false, startX: 0, startY: 0 };
+    const toNdc = (event: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        y: -(((event.clientY - rect.top) / rect.height) * 2 - 1),
+      };
+    };
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      pointer.id = event.pointerId;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      pointer.startX = event.clientX;
+      pointer.startY = event.clientY;
+      pointer.moved = false;
+      canvas.setPointerCapture(event.pointerId);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (pointer.id !== event.pointerId) return;
+      const dx = event.clientX - pointer.x;
+      const dy = event.clientY - pointer.y;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      if (Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY) > 6) pointer.moved = true;
+      if (pointer.moved) world.orbit(dx, dy);
+    };
+    const onUp = (event: PointerEvent) => {
+      if (pointer.id !== event.pointerId) return;
+      pointer.id = -1;
+      if (pointer.moved) return;
+      const ndc = toNdc(event);
+      const hit: FieldHit | null = world.hitTest(ndc.x, ndc.y);
+      if (hit?.kind === "node") {
+        world.walkTo(hit.node.x, hit.node.z + 1.6);
+        guideId.current = null;
+        world.setGuide(null);
+        setGuide(null);
+      } else if (hit?.kind === "monster") {
+        world.walkTo(hit.monster.x, hit.monster.z + 1.8);
+      } else if (hit?.kind === "gate") {
+        world.walkTo(FIELD_GATE.x, FIELD_GATE.z - 0.6);
+      }
+    };
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      world.zoomBy(event.deltaY > 0 ? 1.08 : 0.94);
+    };
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onUp);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+
+    /* 키보드 — WASD·방향키. 입력창에 포커스가 있으면 무시합니다. */
+    const pressed = new Set<string>();
+    const isTyping = () => {
+      const element = document.activeElement;
+      return (
+        element instanceof HTMLInputElement ||
+        element instanceof HTMLTextAreaElement ||
+        (element instanceof HTMLElement && element.isContentEditable)
+      );
+    };
+    const keys = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+    const applyKeys = () => {
+      let right = 0;
+      let forward = 0;
+      if (pressed.has("KeyD") || pressed.has("ArrowRight")) right += 1;
+      if (pressed.has("KeyA") || pressed.has("ArrowLeft")) right -= 1;
+      if (pressed.has("KeyW") || pressed.has("ArrowUp")) forward += 1;
+      if (pressed.has("KeyS") || pressed.has("ArrowDown")) forward -= 1;
+      world.setMoveIntent(right, forward);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!keys.has(event.code) || isTyping()) return;
+      pressed.add(event.code);
+      applyKeys();
+      event.preventDefault();
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (!keys.has(event.code)) return;
+      pressed.delete(event.code);
+      applyKeys();
+    };
+    const clearKeys = () => {
+      pressed.clear();
+      world.setMoveIntent(0, 0);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", clearKeys);
+    document.addEventListener("visibilitychange", clearKeys);
+
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onUp);
+      canvas.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", clearKeys);
+      document.removeEventListener("visibilitychange", clearKeys);
+      world.dispose();
+      worldRef.current = null;
+    };
+  }, [zone, query.label]);
+
+  /* ---------------- 주소로 받은 목표 — 바뀔 때마다 길 안내를 다시 겁니다 ---------------- */
+  useEffect(() => {
+    guideId.current = query.target;
+    const world = worldRef.current;
+    if (!query.target) {
+      world?.setGuide(null);
+      setGuide(null);
+      return;
+    }
+    if (!zone) return;
+    const node = query.target.kind === "node" ? zone.nodes.find((entry) => entry.id === query.target!.id) : undefined;
+    const monster =
+      query.target.kind === "monster" ? zone.monsters.find((entry) => entry.id === query.target!.id) : undefined;
+    const spot = node ?? monster;
+    if (!spot) return;
+    world?.setGuide({ x: spot.x, z: spot.z });
+    setGuide({ x: spot.x, z: spot.z, label: query.label || spot.name, distance: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.target?.kind, query.target?.id, query.label, zone, flat]);
+
+  /* ---------------- 리스폰 타이머(1초) ---------------- */
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const map = cooldownsRef.current;
+      let changed = false;
+      for (const key of Object.keys(map)) {
+        if (map[key] > 0) {
+          map[key] = Math.max(0, map[key] - 1);
+          changed = true;
+        }
+      }
+      if (changed) {
+        worldRef.current?.setCooldowns(map);
+        setNear((previous) => (previous ? { ...previous } : previous));
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  /* ---------------- 채집·사냥 ---------------- */
+  const doGather = async (node: FieldNode) => {
+    if (!identity) {
+      showToast("먼저 내 아바타를 만들어 주세요 — 마을에서 만들 수 있어요");
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    playTownSound("sparkle");
+    try {
+      const result = await gatherNode(identity, zoneId, node.id);
+      setDrops(result.granted);
+      showToast(`${node.emoji} ${node.name} 채집! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}`);
+      cooldownsRef.current[`node:${node.id}`] = result.cooldown;
+      worldRef.current?.setCooldowns(cooldownsRef.current);
+      await refreshState(identity);
+      void syncWallet(identity);
+    } catch (error) {
+      const message = error instanceof EconomyError ? error.message : "채집하지 못했어요";
+      showToast(message);
+      await refreshState(identity);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doHunt = async (monster: FieldMonster) => {
+    if (!identity) {
+      showToast("먼저 내 아바타를 만들어 주세요 — 마을에서 만들 수 있어요");
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    worldRef.current?.attack(monster.id);
+    playTownSound("sparkle");
+    try {
+      const result = await huntMonster(identity, zoneId, monster.id);
+      setDrops(result.granted);
+      const extra = result.stars_awarded > 0 ? ` · ⭐+${result.stars_awarded}` : "";
+      showToast(
+        result.granted.length
+          ? `${monster.emoji} ${monster.name} 처치! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${extra}`
+          : `${monster.emoji} ${monster.name} 처치! 이번엔 아무것도 떨어지지 않았어요${extra}`,
+      );
+      cooldownsRef.current[`monster:${monster.id}`] = result.cooldown;
+      worldRef.current?.setCooldowns(cooldownsRef.current);
+      await refreshState(identity);
+      void syncWallet(identity);
+    } catch (error) {
+      showToast(error instanceof EconomyError ? error.message : "사냥하지 못했어요");
+      await refreshState(identity);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const goZone = (nextZone: string) => {
+    setZonePickerOpen(false);
+    setZoneId(nextZone);
+    guideId.current = null;
+    setGuide(null);
+    saveZone(nextZone);
+    window.history.replaceState(null, "", `#/taerin-field?zone=${nextZone}`);
+  };
+
+  const goVillage = () => {
+    window.location.hash = "#/";
+  };
+
+  const onGuideTarget = (target: GuideTarget) => {
+    if (target.place) {
+      setDetail(null);
+      window.location.hash = villageGuideHref(target.place);
+      return;
+    }
+    if (!target.zone || target.zone === zoneId) {
+      const node = target.node ? zone?.nodes.find((entry) => entry.id === target.node) : undefined;
+      const monster = target.monster ? zone?.monsters.find((entry) => entry.id === target.monster) : undefined;
+      if (node) {
+        worldRef.current?.setGuide({ x: node.x, z: node.z });
+        setGuide({ x: node.x, z: node.z, label: target.label, distance: 0 });
+        setDetail(null);
+        return;
+      }
+      if (monster) {
+        worldRef.current?.setGuide({ x: monster.x, z: monster.z });
+        setGuide({ x: monster.x, z: monster.z, label: target.label, distance: 0 });
+        setDetail(null);
+        return;
+      }
+    }
+    const params = new URLSearchParams();
+    if (target.zone) params.set("zone", target.zone);
+    if (target.node) params.set("target", `node:${target.node}`);
+    else if (target.monster) params.set("target", `monster:${target.monster}`);
+    if (target.label) params.set("label", target.label);
+    window.location.hash = `#/taerin-field?${params.toString()}`;
+    setDetail(null);
+  };
+
+  /* 조이스틱 */
+  const joystick = useRef<{ id: number | null }>({ id: null });
+  const knobRef = useRef<HTMLSpanElement | null>(null);
+  const stickBaseRef = useRef<HTMLDivElement | null>(null);
+  const moveStick = (event: React.PointerEvent<HTMLDivElement>) => {
+    const base = stickBaseRef.current;
+    if (!base) return;
+    const rect = base.getBoundingClientRect();
+    const radius = Math.max(18, rect.width * 0.34);
+    let dx = event.clientX - (rect.left + rect.width / 2);
+    let dy = event.clientY - (rect.top + rect.height / 2);
+    const length = Math.hypot(dx, dy);
+    if (length > radius) {
+      dx = (dx / length) * radius;
+      dy = (dy / length) * radius;
+    }
+    if (knobRef.current) knobRef.current.style.transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px)`;
+    worldRef.current?.setMoveIntent(dx / radius, -dy / radius);
+  };
+  const releaseStick = () => {
+    joystick.current.id = null;
+    if (knobRef.current) knobRef.current.style.transform = "translate(-50%, -50%)";
+    worldRef.current?.setMoveIntent(0, 0);
+  };
+
+  const zoneName = zone?.name ?? master?.zones.find((entry) => entry.id === zoneId)?.name ?? "마을 외곽";
+  const counts = state?.counts ?? {};
+  const hasAvatar = Boolean(recallAvatarName().trim());
+
+  if (!master) {
+    return (
+      <div className="taerin-field is-loading">
+        <p>🌲 마을 외곽으로 가는 길을 준비하는 중…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="taerin-field" data-zone={zoneId}>
+      <div className="taerin-field-stage" ref={wrapRef}>
+        {flat ? (
+          <div className="taerin-field-flat">
+            <h2>
+              {zone?.emoji} {zoneName}
+            </h2>
+            <p>이 기기에서는 3D 를 켤 수 없어 목록으로 보여 드려요. 채집·사냥은 그대로 됩니다.</p>
+            <h3>채집</h3>
+            <ul>
+              {zone?.nodes.map((node) => (
+                <li key={node.id}>
+                  <button type="button" onClick={() => void doGather(node)} disabled={!hasAvatar || busy}>
+                    {node.emoji} {node.name}
+                    <em>
+                      {cooldownsRef.current[`node:${node.id}`] > 0
+                        ? ` · ${cooldownsRef.current[`node:${node.id}`]}초`
+                        : ""}
+                    </em>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <h3>사냥</h3>
+            <ul>
+              {zone?.monsters.map((monster) => (
+                <li key={monster.id}>
+                  <button type="button" onClick={() => void doHunt(monster)} disabled={!hasAvatar || busy}>
+                    {monster.emoji} {monster.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <canvas ref={canvasRef} className="taerin-field-canvas" aria-label={`${zoneName} 3D 필드`} />
+        )}
+
+        <div className="taerin-field-top">
+          <button type="button" className="taerin-glass-btn is-icon" onClick={goVillage} aria-label="마을로 돌아가기">
+            ←
+          </button>
+          <button type="button" className="taerin-field-zone" onClick={() => setZonePickerOpen(true)}>
+            <span aria-hidden="true">{zone?.emoji}</span>
+            <b>{zone?.short ?? "외곽"}</b>
+            <em>{zone?.difficulty ?? ""}</em>
+          </button>
+          <span className="taerin-field-tools" aria-hidden="true">
+            {[...new Set(zone?.nodes.map((node) => node.tool) ?? [])]
+              .map((tool) => ({ axe: "🪓", pickaxe: "⛏️", rod: "🎣", hand: "✋" })[tool] ?? "")
+              .join(" ")}
+          </span>
+          <button
+            type="button"
+            className="taerin-glass-btn is-icon"
+            onClick={() => {
+              setSheetTab("bag");
+              setSheetOpen(true);
+            }}
+            aria-label="가방 열기"
+          >
+            🎒
+          </button>
+          <button
+            type="button"
+            className="taerin-glass-btn is-icon"
+            onClick={() => {
+              setSheetTab("book");
+              setSheetOpen(true);
+            }}
+            aria-label="도감 열기"
+          >
+            📖
+          </button>
+          <TaerinVersionBadge className="is-field" />
+        </div>
+
+        {guide ? (
+          <div className="taerin-field-guide" role="status">
+            <span aria-hidden="true">🧭</span>
+            <b>{guide.label || "목표"}</b>
+            <em>{guide.distance > 0 ? `${Math.round(guide.distance)}m` : "도착!"}</em>
+            <button
+              type="button"
+              onClick={() => {
+                guideId.current = null;
+                worldRef.current?.setGuide(null);
+                setGuide(null);
+              }}
+              aria-label="길 안내 끄기"
+            >
+              ✕
+            </button>
+          </div>
+        ) : null}
+
+        {drops.length > 0 ? (
+          <div className="taerin-field-drops" role="status">
+            {drops.map((entry) => (
+              <span key={entry.item} className={entry.rare ? "is-rare" : ""}>
+                {entry.emoji} {entry.name} ×{entry.qty}
+              </span>
+            ))}
+            <button type="button" onClick={() => setDrops([])} aria-label="획득 목록 닫기">
+              ✕
+            </button>
+          </div>
+        ) : null}
+
+        {toast ? (
+          <p className="taerin-field-toast" role="status">
+            {toast}
+          </p>
+        ) : null}
+
+        {atGate && !near ? (
+          <button type="button" className="taerin-field-return" onClick={goVillage}>
+            🏘️ 마을로 돌아가기
+          </button>
+        ) : null}
+
+        {near ? (
+          <div className={`taerin-field-act is-${near.kind}`} role="group" aria-label={`${near.name} 할 일`}>
+            <span className="taerin-field-act-emoji" aria-hidden="true">
+              {near.emoji}
+            </span>
+            <span className="taerin-field-act-name">
+              <b>{near.name}</b>
+              <em>{near.kind === "node" ? describeTool(near, zone) : "몬스터 · 다가가 공격!"}</em>
+            </span>
+            {near.readyIn > 0 ? (
+              <span className="taerin-field-act-wait">다시 {near.readyIn}초</span>
+            ) : (
+              <button
+                type="button"
+                className="taerin-field-act-go"
+                disabled={busy || !hasAvatar}
+                onClick={() => {
+                  if (near.kind === "node") {
+                    const node = zone?.nodes.find((entry) => entry.id === near.id);
+                    if (node) void doGather(node);
+                  } else {
+                    const monster = zone?.monsters.find((entry) => entry.id === near.id);
+                    if (monster) void doHunt(monster);
+                  }
+                }}
+              >
+                {near.kind === "node" ? "채집" : "공격"}
+              </button>
+            )}
+          </div>
+        ) : null}
+
+        {!hasAvatar ? (
+          <div className="taerin-field-guest">
+            <b>아직 내 아바타가 없어요</b>
+            <p>아바타를 만들면 채집·사냥한 재료가 내 가방에 쌓입니다.</p>
+            <button type="button" onClick={() => (window.location.hash = "#/taerin-avatar")}>
+              🧑‍🎨 아바타 만들기
+            </button>
+          </div>
+        ) : null}
+
+        {!flat ? (
+          <div className="taerin-field-stick" aria-hidden={false}>
+            <div
+              ref={stickBaseRef}
+              className="taerin-field-stick-base"
+              role="application"
+              aria-label="이동 조이스틱"
+              onPointerDown={(event) => {
+                joystick.current.id = event.pointerId;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                moveStick(event);
+              }}
+              onPointerMove={(event) => {
+                if (joystick.current.id !== event.pointerId) return;
+                moveStick(event);
+              }}
+              onPointerUp={releaseStick}
+              onPointerCancel={releaseStick}
+            >
+              <span ref={knobRef} className="taerin-field-stick-knob" aria-hidden="true">
+                ✥
+              </span>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {zonePickerOpen ? (
+        <div className="taerin-craft-backdrop" role="presentation" onClick={() => setZonePickerOpen(false)}>
+          <div
+            className="taerin-zone-picker"
+            role="dialog"
+            aria-modal="true"
+            aria-label="마을 외곽 구역 고르기"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2>🌲 마을 외곽</h2>
+            <p>구역마다 나오는 재료가 달라요. 입문 → 중급 → 상급 순서로 넓어집니다.</p>
+            <ul>
+              {master.zones.map((entry) => (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    className={entry.id === zoneId ? "is-on" : ""}
+                    onClick={() => goZone(entry.id)}
+                  >
+                    <span className="taerin-zone-emoji" aria-hidden="true">
+                      {entry.emoji}
+                    </span>
+                    <span>
+                      <b>{entry.name}</b>
+                      <em>
+                        {entry.difficulty} · 채집 {entry.nodes.length}곳 · 몬스터 {entry.monsters.length}종
+                      </em>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="taerin-sheet-close" onClick={() => setZonePickerOpen(false)}>
+              닫기
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <TaerinCraftSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        master={master}
+        state={state}
+        identity={identity}
+        onRefresh={() => void refreshState(identity)}
+        onToast={showToast}
+        onGuide={onGuideTarget}
+        initialTab={sheetTab}
+        initialItem={detail}
+      />
+
+      {detail ? (
+        <div className="taerin-craft-backdrop" role="presentation" onClick={() => setDetail(null)}>
+          <div className="taerin-craft-sheet is-detail" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+            <TaerinItemDetail
+              itemId={detail}
+              master={master}
+              counts={counts}
+              qty={state?.inventory.find((entry) => entry.id === detail)?.qty}
+              onClose={() => setDetail(null)}
+              onGuide={onGuideTarget}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+async function syncWallet(identity: Identity) {
+  try {
+    const wallet = await fetchWallet(identity);
+    setCachedWallet(wallet);
+  } catch {
+    /* 별 지갑은 다음 화면에서 다시 받습니다 */
+  }
+}
+
+function describeTool(near: NearInfo, zone: CraftZone | null): string {
+  const node = zone?.nodes.find((entry) => entry.id === near.id);
+  if (!node) return "채집";
+  const tool = { axe: "🪓 도끼", pickaxe: "⛏️ 곡괭이", rod: "🎣 낚싯대", hand: "✋ 맨손" }[node.tool] ?? "채집";
+  return `${tool} · 채집`;
+}
+
+function saveZone(zone: string) {
+  try {
+    window.sessionStorage.setItem(ZONE_KEY, zone);
+  } catch {
+    /* 저장하지 못해도 이번 화면은 그대로 */
+  }
+}
+
+function readSavedPosition(zone: string): { x: number; z: number } | null {
+  try {
+    const raw = window.sessionStorage.getItem(`${POS_KEY}:${zone}`);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && typeof (parsed as { x: number }).x === "number") {
+      return { x: (parsed as { x: number }).x, z: (parsed as { z: number }).z };
+    }
+  } catch {
+    /* 무시 */
+  }
+  return null;
+}
+
+function savePosition(zone: string, pose: { x: number; z: number }) {
+  try {
+    window.sessionStorage.setItem(`${POS_KEY}:${zone}`, JSON.stringify({ x: pose.x, z: pose.z }));
+  } catch {
+    /* 무시 */
+  }
+}
+
+export default TaerinField;

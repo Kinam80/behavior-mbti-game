@@ -239,6 +239,16 @@ export const FURNITURE_3D: Record<string, FurnitureInfo> = {
   "home-plant": { w: 1, h: 1, height: 1.2, kind: "plant", solid: true },
   "home-partition": { w: 1, h: 2, height: 1.85, kind: "partition", solid: true },
   "home-trophy": { w: 1, h: 1, height: 1.15, kind: "trophy", solid: true },
+  /* 🔨 공동 작업실(2단계)에서 만드는 가구·전자제품 — 서버 `taerin_economy.ITEMS` 와 같은 칸 */
+  "craft-tv-wall": { w: 2, h: 1, height: 1.2, kind: "tv", solid: true, wallish: true },
+  "craft-console": { w: 1, h: 1, height: 1.35, kind: "arcade", solid: true },
+  "craft-lamp-moon": { w: 1, h: 1, height: 1.6, kind: "lamp", solid: true },
+  "craft-sofa-star": { w: 2, h: 1, height: 0.82, kind: "sofa", solid: true },
+  "craft-aquarium": { w: 2, h: 1, height: 1.45, kind: "fishtank", solid: true },
+  "craft-shelf-wall": { w: 2, h: 2, height: 2.15, kind: "shelf", solid: true },
+  "craft-clock-gear": { w: 1, h: 1, height: 1.8, kind: "clock", solid: true },
+  "craft-plant-glow": { w: 1, h: 1, height: 1.2, kind: "plant", solid: true },
+  "craft-washer": { w: 1, h: 2, height: 1.8, kind: "fridge", solid: true },
 };
 
 export function furnitureInfo(itemId: string): FurnitureInfo {
@@ -363,6 +373,16 @@ export const INTERACTIONS: Record<string, Interaction> = {
   "home-plant": { emoji: "🪴", label: "물 주기", kind: "water", line: "화분에 물을 주니 잎이 반짝여요 💧" },
   "home-partition": { emoji: "🪵", label: "살펴보기", kind: "look", line: "나무 파티션 너머로 방이 살짝 나뉘어 보여요" },
   "home-trophy": { emoji: "🏆", label: "자랑하기", kind: "cheer", line: "트로피를 닦아 반짝이게 했어요 🏆" },
+  /* 🔨 공동 작업실에서 만든 가구·전자제품 */
+  "craft-tv-wall": { emoji: "📺", label: "켜 보기", kind: "tv", line: "벽걸이 TV 에 마을 소식이 흘러요 📺" },
+  "craft-console": { emoji: "🎮", label: "한 판", kind: "game", line: "게임 콘솔을 켰어요 — 오늘은 내가 1등!" },
+  "craft-lamp-moon": { emoji: "🌙", label: "불 켜기", kind: "look", line: "달빛 무드등이 방을 은은하게 비춰요" },
+  "craft-sofa-star": { emoji: "🛋️", label: "앉기", kind: "sit", line: "별빛 소파에 앉으니 별가루가 반짝여요 ✨" },
+  "craft-aquarium": { emoji: "🐠", label: "밥 주기", kind: "fish", line: "대형 수족관 물고기들이 인사해요 🐠" },
+  "craft-shelf-wall": { emoji: "📚", label: "책 꺼내기", kind: "look", line: "진열장에서 오늘 읽을 책을 골랐어요" },
+  "craft-clock-gear": { emoji: "🕰️", label: "시각 보기", kind: "look", line: "톱니가 돌아가며 똑딱똑딱, 쉬는 시간이에요" },
+  "craft-plant-glow": { emoji: "🪴", label: "물 주기", kind: "water", line: "빛나는 화분에 물을 주니 더 환해졌어요 💧" },
+  "craft-washer": { emoji: "🧺", label: "빨래하기", kind: "look", line: "미니 세탁기가 부르르 — 빨래가 깨끗해졌어요" },
 };
 
 export function interactionOf(itemId: string): Interaction | null {

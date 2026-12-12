@@ -7,7 +7,7 @@
  */
 
 /** 화면에 보이는 버전 — 배포할 때마다 마지막 숫자를 올립니다. */
-export const TAERIN_VERSION = "v3.0.3";
+export const TAERIN_VERSION = "v3.1.0";
 
 /** 버전 옆에 마우스를 올리면 보이는 설명 */
-export const TAERIN_VERSION_NOTE = "태린이의 비밀 놀이터 — 3D 내 집(10×10 원룸) · 가구 절반 크기";
+export const TAERIN_VERSION_NOTE = "태린이의 비밀 놀이터 — 마을 외곽 채집·낚시·사냥 · 🔨 공동 작업실 제작 · 획득 경로 길 안내";

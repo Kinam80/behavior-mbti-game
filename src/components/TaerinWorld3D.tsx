@@ -14,6 +14,7 @@ import { TaerinLeagueBoard } from "./TaerinLeague";
 import { TaerinStatsPanel } from "./TaerinStatsPanel";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
+import { TaerinCraftSheet, type CraftTab } from "./TaerinCraftSheet";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
@@ -48,7 +49,17 @@ import {
   GATE_TITLE_MAX,
   type GateSign,
 } from "../lib/taerinGateSign";
-import { fetchMailCount, setCachedWallet } from "../lib/taerinEconomy";
+import { fetchMailCount, myIdentity, setCachedWallet, type Identity } from "../lib/taerinEconomy";
+import {
+  FALLBACK_MASTER,
+  fieldHref,
+  parseVillageGuide,
+  loadCraftMaster as loadCraftMasterData,
+  fetchCraftState,
+  type CraftMaster,
+  type CraftState,
+  type GuideTarget,
+} from "../lib/taerinCraft";
 import { useWallet } from "../lib/useWallet";
 import { shareWorld } from "../lib/taerinShare";
 import {
@@ -268,6 +279,14 @@ export function TaerinWorld3D({
   const [statsOpen, setStatsOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  /** 🧭 마을 안 길 안내 — 공방·상점까지 핀과 화살표 */
+  const [villageGuide, setVillageGuide] = useState<{ label: string; distance: number } | null>(null);
+  /* 🔨 공동 작업실 — 채집 재료로 가구·전자제품을 만드는 창 (2026-12-12 2단계) */
+  const [craftOpen, setCraftOpen] = useState(false);
+  const [craftTab, setCraftTab] = useState<CraftTab>("process");
+  const [craftMaster, setCraftMaster] = useState<CraftMaster | null>(null);
+  const [craftState, setCraftState] = useState<CraftState | null>(null);
+  const craftIdentity = useMemo<Identity | null>(() => myIdentity(), []);
   const [mapPick, setMapPick] = useState<WorldPlace | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -519,6 +538,44 @@ export function TaerinWorld3D({
 
   const hideHint = useCallback(() => setHintVisible(false), []);
 
+  /* ---------------- 🔨 공동 작업실 ---------------- */
+  const refreshCraftState = useCallback(async () => {
+    if (!craftIdentity) return;
+    try {
+      setCraftState(await fetchCraftState(craftIdentity));
+    } catch {
+      /* 서버가 잠시 쉬어도 창은 열어 둡니다 */
+    }
+  }, [craftIdentity]);
+
+  const openCraft = useCallback(
+    (tab: CraftTab = "process") => {
+      hideHint();
+      setCraftTab(tab);
+      setCraftOpen(true);
+      void loadCraftMasterData().then(setCraftMaster);
+      void refreshCraftState();
+    },
+    [hideHint, refreshCraftState],
+  );
+
+  /** [📍 길 안내] — 마을 안 건물(공방·상점)은 화살표로, 채집터는 3D 필드로 데려갑니다. */
+  const goGuide = useCallback((target: GuideTarget) => {
+    setCraftOpen(false);
+    if (target.place) {
+      const place = placeById(target.place);
+      if (place) {
+        const step = doorStepFor(place);
+        worldRef.current?.setGuide({ x: step.x, z: step.z });
+        worldRef.current?.walkTo(step.x, step.z);
+        setVillageGuide({ label: target.label || place.name, distance: 0 });
+        return;
+      }
+    }
+    navigatingRef.current = true;
+    window.location.hash = fieldHref(target);
+  }, []);
+
   /* ---------------- 건물·안내판 누르기 ---------------- */
   const goToPlace = useCallback(
     (place: WorldPlace) => {
@@ -532,6 +589,18 @@ export function TaerinWorld3D({
       if (action.kind === "map") {
         hideHint();
         setSheetOpen(true);
+        return;
+      }
+      if (action.kind === "craft") {
+        openCraft("process");
+        return;
+      }
+      if (action.kind === "field") {
+        navigatingRef.current = true;
+        const step = doorStepFor(place);
+        savePosition({ x: step.x, z: step.z });
+        playTownSound("sparkle");
+        window.location.hash = `#/taerin-field?zone=${action.zone}`;
         return;
       }
 
@@ -552,7 +621,7 @@ export function TaerinWorld3D({
       }
       handlers.current.onStartSurvival();
     },
-    [hideHint, showToast],
+    [hideHint, showToast, openCraft],
   );
 
   /* ---------------- 장면 만들기 ---------------- */
@@ -581,6 +650,18 @@ export function TaerinWorld3D({
       return;
     }
     worldRef.current = world;
+    // 🧭 `#/taerin?guide=craft` 로 들어오면 그 건물까지 핀·화살표로 안내합니다.
+    const requested = parseVillageGuide(window.location.hash);
+    if (requested) {
+      const place = placeById(requested);
+      if (place) {
+        const step = doorStepFor(place);
+        world.setGuide({ x: step.x, z: step.z });
+        world.walkTo(step.x, step.z);
+        setVillageGuide({ label: `${place.emoji} ${place.name}`, distance: 0 });
+        window.history.replaceState(null, "", "#/taerin");
+      }
+    }
     setReady(true);
     // 배지가 미리 계산해 둔 지금 시각·날씨를 첫 화면부터 입힙니다.
     if (skyRef.current) {
@@ -638,6 +719,20 @@ export function TaerinWorld3D({
         dot.style.setProperty("--heading", `${(pose.heading * 180) / Math.PI}deg`);
       }
 
+      // 🧭 길 안내 — 목표에 가까워지면 스스로 사라집니다
+      const guideLeft = world.guideDistance();
+      setVillageGuide((previous) => {
+        if (!previous) return previous;
+        if (!Number.isFinite(guideLeft)) return null;
+        if (guideLeft < 2.4) {
+          world.setGuide(null);
+          return null;
+        }
+        return Math.abs(previous.distance - guideLeft) < 0.5
+          ? previous
+          : { ...previous, distance: guideLeft };
+      });
+
       // 문 앞에 다가가면 "들어가기" 안내 (바뀔 때만 다시 그립니다)
       const doorId = world.doorNear();
       if (doorId !== nearRef.current) {
@@ -656,6 +751,25 @@ export function TaerinWorld3D({
       worldRef.current = null;
     };
     // 한 번만 만듭니다. 아바타·이름은 화면에 들어올 때 정해집니다.
+  }, []);
+
+  /* 🧭 주소가 `#/taerin?guide=craft` 로 바뀌면 그 건물까지 핀·화살표로 안내합니다. */
+  useEffect(() => {
+    const applyGuide = () => {
+      const requested = parseVillageGuide(window.location.hash);
+      if (!requested) return;
+      const place = placeById(requested);
+      const world = worldRef.current;
+      if (!place || !world) return;
+      const step = doorStepFor(place);
+      world.setGuide({ x: step.x, z: step.z });
+      world.walkTo(step.x, step.z);
+      setVillageGuide({ label: `${place.emoji} ${place.name}`, distance: 0 });
+      window.history.replaceState(null, "", "#/taerin");
+    };
+    window.addEventListener("hashchange", applyGuide);
+    applyGuide();
+    return () => window.removeEventListener("hashchange", applyGuide);
   }, []);
 
   /* 3D 가 준비된 뒤에 들어온 방 상태도 반영합니다(친구가 나보다 먼저 들어와 있을 때). */
@@ -703,6 +817,7 @@ export function TaerinWorld3D({
 
   const closeAll = useCallback(() => {
     setSheetOpen(false);
+    setCraftOpen(false);
     setLeagueOpen(false);
     setMapOpen(false);
     setMapPick(null);
@@ -2141,6 +2256,36 @@ export function TaerinWorld3D({
           </div>
         </div>
       ) : null}
+
+      {villageGuide ? (
+        <div className="taerin-field-guide is-village" role="status">
+          <span aria-hidden="true">🧭</span>
+          <b>{villageGuide.label}</b>
+          <em>{villageGuide.distance > 0 ? `${Math.round(villageGuide.distance)}m` : "가까워지는 중"}</em>
+          <button
+            type="button"
+            onClick={() => {
+              worldRef.current?.setGuide(null);
+              setVillageGuide(null);
+            }}
+            aria-label="길 안내 끄기"
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
+
+      <TaerinCraftSheet
+        open={craftOpen && Boolean(craftMaster)}
+        onClose={() => setCraftOpen(false)}
+        master={craftMaster ?? FALLBACK_MASTER}
+        state={craftState}
+        identity={craftIdentity}
+        onRefresh={() => void refreshCraftState()}
+        onToast={showToast}
+        onGuide={goGuide}
+        initialTab={craftTab}
+      />
 
       {toast ? (
         <div className="taerin-world-toast" role="status">

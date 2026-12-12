@@ -4,6 +4,7 @@ import {
   BUILDING_X,
   CLOUD_SPOTS,
   DOOR_NEAR_RADIUS,
+  EXIT_PLACE_IDS,
   PATH_WIDTH,
   PLACE_BLOCKERS,
   ROAD_FAR_EDGE,
@@ -34,12 +35,17 @@ describe("태린이 3D 마을 배치", () => {
     const ids = WORLD_PLACES.map((place) => place.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const place of WORLD_PLACES) {
-      expect(place.side === "left" ? place.x < 0 : place.x > 0).toBe(true);
+      if (EXIT_PLACE_IDS.includes(place.id)) {
+        // 🌲 외곽 출구는 마을 끝에만 섭니다(길 끝 문).
+        expect(place.z).toBeLessThan(-44);
+      } else {
+        expect(place.side === "left" ? place.x < 0 : place.x > 0).toBe(true);
+      }
       expect(place.name.length).toBeGreaterThan(0);
     }
     // 길을 따라 위로 올라가며 놓입니다 — 같은 편 건물끼리 겹치지 않게 z 간격을 둡니다.
     for (const side of ["left", "right"] as const) {
-      const zs = WORLD_PLACES.filter((place) => place.side === side)
+      const zs = WORLD_PLACES.filter((place) => place.side === side && !EXIT_PLACE_IDS.includes(place.id))
         .map((place) => place.z)
         .sort((a, b) => b - a);
       for (let index = 1; index < zs.length; index += 1) {
@@ -57,11 +63,13 @@ describe("태린이 3D 마을 배치", () => {
     expect(VILLAGE_NEAR_Z - VILLAGE_FAR_Z).toBeGreaterThan(60);
     // 건물은 길에서 충분히 떨어져 있고, 같은 편끼리 앞뒤로 넉넉히 떨어져 있습니다.
     for (const place of WORLD_PLACES) {
-      if (place.id === "sign") continue;
+      if (place.id === "sign" || EXIT_PLACE_IDS.includes(place.id)) continue;
       expect(Math.abs(place.x)).toBeGreaterThanOrEqual(BUILDING_X - 2);
     }
     for (const side of ["left", "right"] as const) {
-      const zs = WORLD_PLACES.filter((place) => place.side === side && place.id !== "sign")
+      const zs = WORLD_PLACES.filter(
+        (place) => place.side === side && place.id !== "sign" && !EXIT_PLACE_IDS.includes(place.id),
+      )
         .map((place) => place.z)
         .sort((a, b) => b - a);
       for (let index = 1; index < zs.length; index += 1) {
@@ -82,10 +90,13 @@ describe("태린이 3D 마을 배치", () => {
     expect(placeById("study")?.action).toEqual({ kind: "route", route: "#/taerin-study" });
     expect(placeById("avatar")?.action).toEqual({ kind: "route", route: "#/taerin-avatar" });
     expect(placeById("sign")?.action).toEqual({ kind: "map" });
-    // 🔨 공동 작업실 — 건물만 서 있고 제작 UI 는 2단계에서 열립니다(안내 카드).
+    // 🔨 공동 작업실 — 2026-12-12(2단계)에 문을 열었습니다(제작 창).
     const craft = placeById("craft");
-    expect(craft?.action.kind).toBe("soon");
-    expect((craft?.action as { message?: string }).message).toContain("공방");
+    expect(craft?.action.kind).toBe("craft");
+    // 🌲 마을 외곽 출구 3개 — 숲·돌산·유적 3D 필드로 이어집니다.
+    expect(placeById("field-forest")?.action).toEqual({ kind: "field", zone: "forest" });
+    expect(placeById("field-mountain")?.action).toEqual({ kind: "field", zone: "mountain" });
+    expect(placeById("field-ruins")?.action).toEqual({ kind: "field", zone: "ruins" });
   });
 
   it("전체 목록은 실제 구역만 가리키고, 빠진 구역이 없다", () => {
@@ -131,7 +142,8 @@ describe("태린이 3D 마을 배치", () => {
     for (const place of WORLD_PLACES) {
       if (!place.side) continue;
       // 내 집은 입구 쪽에서 아바타 공방과 마주 봅니다 — 짝을 그대로 확인합니다.
-      if (place.id === "sign") continue;
+      // 🌲 외곽 출구 3개는 길 끝에 나란히 서므로 짝 규칙에서 뺍니다.
+      if (place.id === "sign" || EXIT_PLACE_IDS.includes(place.id)) continue;
       rows.set(place.z, [...(rows.get(place.z) ?? []), place.side]);
     }
     for (const [, sides] of rows) {
@@ -191,7 +203,9 @@ describe("태린이 3D 마을 배치", () => {
 
   it("돌길에서 각 건물 문 앞으로 오솔길이 이어진다", () => {
     const paths = doorPaths();
-    expect(paths.length).toBe(WORLD_PLACES.filter((place) => place.blocker).length);
+    expect(paths.length).toBe(
+      WORLD_PLACES.filter((place) => place.blocker && !EXIT_PLACE_IDS.includes(place.id)).length,
+    );
     for (const path of paths) {
       const place = placeById(path.id)!;
       expect(path.end).toEqual(doorPointFor(place));

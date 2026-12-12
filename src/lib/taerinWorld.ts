@@ -85,6 +85,7 @@ import {
 } from "./taerinWorldArt";
 import type { SkyLook } from "./taerinSky";
 import type { AvatarParts } from "./taerinAvatar";
+import { createGuide, type Guide3D } from "./taerinGuide3D";
 
 export type WorldHitData =
   | { kind: "place"; place: WorldPlace }
@@ -198,6 +199,10 @@ export interface TaerinWorld {
   /** 지금 걷는 속도(초당 거리) — 발자국 소리 빠르기에 씁니다 */
   speedNow: () => number;
   syncLabels: (width: number, height: number, emit: (beat: WorldBeat) => void) => void;
+  /** 🧭 목표 핀 + 바닥 화살표 — 아이템 [획득 경로] 의 길 안내 */
+  setGuide: (target: { x: number; z: number } | null) => void;
+  /** 목표까지 남은 거리(없으면 Infinity) */
+  guideDistance: () => number;
   dispose: () => void;
 }
 
@@ -757,6 +762,10 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     }
   }
 
+  /* ---------------- 🧭 길 안내 (핀 + 바닥 화살표) ---------------- */
+  const guide: Guide3D = createGuide();
+  scene.add(guide.group);
+
   /* ---------------- 움직임 ---------------- */
   let elapsed = 0;
 
@@ -1113,6 +1122,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     updateWalkers();
     updateCars(step);
     if (!reducedMotion) updateBirds();
+    guide.update(step, { x: player.x, z: player.z });
 
     for (const critter of critters) {
       critter.update(elapsed);
@@ -1327,6 +1337,10 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     setWeather,
     trafficNear,
     speedNow: () => Math.hypot(player.vx, player.vz),
+    setGuide(target) {
+      guide.set(target ? { x: target.x, z: target.z } : null);
+    },
+    guideDistance: () => guide.distance({ x: player.x, z: player.z }),
     syncLabels,
     dispose,
   };

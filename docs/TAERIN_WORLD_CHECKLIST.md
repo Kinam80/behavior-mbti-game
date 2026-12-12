@@ -25,19 +25,22 @@
 ```bash
 cd behavior-mbti-game
 npx tsc --noEmit                 # 타입 오류 0
-npm test                         # 전체 통과 (2026-12-11: 49파일 472건)
-npm run build                    # 타입 + 빌드 + 안내 페이지
-# ── 아래 두 화면 실측(겹침·밀림 0) ──
+npm test                         # 전체 통과 (2026-12-12: 53파일 518건)
+npm run build                    # 타입 + 빌드 + 안내 페이지(14개, taerin-field 포함)
+# ── 아래 세 화면 실측(겹침·밀림 0) ──
 python3 -m http.server 8321 --bind 127.0.0.1 --directory dist &
 LD_LIBRARY_PATH=/workspace/.chromium-libs/usr/lib/x86_64-linux-gnu:/workspace/.chromium-libs/lib/x86_64-linux-gnu \
   python3 scripts/check_predeploy_world.py http://127.0.0.1:8321
 # → pc(1280×800) · mobile(390×844) 모두
 #    centers.dock == centers.chat == centers.door == centers.stick
 #    overlaps.* 전부 0, overflowX 0, errors []
+python3 scripts/check_stage2_field.py http://127.0.0.1:8321
+# → 외곽 필드(숲·돌산) · 채집/공격 카드 · 공방 제작 창 · 획득 경로/역추적 · 마을 길 안내
 npm run deploy:gh-pages
 ```
 
-스크린샷은 `downloads/taerin-pc-fix/` 에 남깁니다(로컬 `local/`, 라이브 `live-*`).
+스크린샷은 `downloads/taerin-stage2-v310/` 에 남깁니다 — 390·1280 각각
+`1-forest` · `2-gather` · `3-mountain` · `4-craft-process` · `5-craft-build` · `6-item-detail` · `7-village-guide`.
 
 ---
 
@@ -83,6 +86,26 @@ npm run deploy:gh-pages
 `taerinWorldDecor.test.ts`(장식 ↔ 오솔길/문 앞 겹침 0).
 
 ---
+
+## 2-1. 외곽 3D 필드(v3.1.0) — 노드·몬스터·길 안내
+
+- [ ] 필드의 **노드·몬스터 자리**는 서버 `taerin_craft.py`(x, z)와 프론트 `taerinCraftData.ts` **폴백 마스터**가 같은 값입니다.
+  한쪽만 옮기면 3D 노드와 실제 채집 위치가 어긋납니다(테스트: `taerinCraft.test.ts` — 범위·시작점·문 거리).
+- [ ] **울타리(±12, -10.5~10) 안**에 노드·몬스터·소품이 모두 들어오고, 가운데 흙길(|x|<2.7)은 비워 둡니다.
+- [ ] 노드는 60~120초 리스폰입니다. `[채집]`을 누른 뒤 **"다시 N초"** 로 바뀌고, 새로고침해도 서버 쿨타임이 이어집니다.
+- [ ] 몬스터는 제자리 근처(반경 1.6m)만 어슬렁거리고, 쓰러져도 **잃는 것이 없습니다**(리스폰 뒤 다시 나옴).
+- [ ] 길 안내 화살표(`taerinGuide3D`)는 **바닥 위 0.14m · depthTest 끔** — 돌길·잔디 어디서나 보여야 합니다.
+  목표 2.2m 안에서 스스로 꺼집니다.
+- [ ] 마을 안내(`#/taerin?guide=craft`)는 마을 입구에서 시작해도 화살표가 보여야 합니다.
+  (집 문 앞에서 시작하면 이미 도착이라 안내가 바로 꺼지는 것이 정상)
+
+## 2-2. 🔨 공동 작업실 창 · 아이템 상세
+
+- [ ] 공방 창은 390px에서 **5탭이 한 줄**에 서고, 가로 넘침이 없습니다.
+- [ ] 밝은 시트 위 글자가 **어두운 색**(`#24304a`)으로 또렷합니다 — 다크 테마의 밝은 글자색이 새지 않게.
+- [ ] `[📍 길 안내]`는 채집·사냥이면 필드로, 공방·상점이면 마을 화살표로 이어집니다.
+- [ ] 역추적 트리에서 **모자란 재료**만 붉게 표시되고, 잎(채집·사냥)마다 길 안내가 있습니다.
+- [ ] 만든 가구는 `내 집 가방`에 즉시 보이고, 3D 내 집에서 놓을 수 있습니다(서버 `has_item` 확인).
 
 ## 3. 캐릭터·UI 시인성 — 가리지 않게
 

@@ -32,6 +32,10 @@ export type PlaceAction =
   | { kind: "survival" }
   /** 마을 안내판 — 전체 구역 목록 열기 */
   | { kind: "map" }
+  /** 🔨 공동 작업실 — 가구·전자제품 제작 창을 엽니다 */
+  | { kind: "craft" }
+  /** 마을 외곽 3D 필드로 들어가기 (숲·돌산·유적) */
+  | { kind: "field"; zone: "forest" | "mountain" | "ruins" }
   /** 아직 길이 나지 않은 자리 — `message` 를 주면 그 건물만의 안내를 띄웁니다 */
   | { kind: "soon"; message?: string };
 
@@ -315,24 +319,66 @@ export const WORLD_PLACES: WorldPlace[] = [
   {
     /*
      * 2026-12-12: 집 안을 '쉬는 곳'으로 두기로 해서, 가구·전자제품을 만드는 **제작대는
-     * 마을 길가의 공동 작업실(공방)** 로 옮겻습니다. 지금은 건물·간판만 세우고,
-     * 실제 제작 UI 는 2단계(채집 재료)와 함께 열립니다.
+     * 마을 길가의 공동 작업실(공방)** 로 옮겼습니다.
+     * 2026-12-12(2단계): 채집 재료가 열리면서 문을 열었습니다 — 문 앞에서 [들어가기] 를 누르면
+     * 제작 창(1차 가공 · 가구·전자제품 · 간식 · 가방 · 도감)이 뜹니다.
      */
     id: "craft",
     name: "공동 작업실",
     emoji: "🔨",
-    desc: "곧 채집 재료로 멋진 가구를 만드는 공방이 열려요!",
+    desc: "채집한 재료로 가구·전자제품을 만들어요",
     side: "right",
     x: 10.8,
     z: -38.0,
     labelY: 3.4,
-    action: {
-      kind: "soon",
-      message: "곧 채집 재료로 멋진 가구를 만드는 공방이 열려요! 🔨",
-    },
+    action: { kind: "craft" },
     blocker: { ox: 0, oz: -0.03, hw: 2.1, hd: 2.0 },
   },
+  /* ---------------- 🌲 마을 외곽 — 길 끝의 세 문 (2026-12-12 2단계) ---------------- */
+  {
+    id: "field-forest",
+    name: "속삭임의 숲",
+    emoji: "🌲",
+    desc: "나무·들풀·호수 낚시 (입문)",
+    side: "left",
+    x: -11.4,
+    z: -46.0,
+    labelY: 3.6,
+    action: { kind: "field", zone: "forest" },
+    blocker: { ox: 0, oz: 0, hw: 1.7, hd: 1.5 },
+  },
+  {
+    id: "field-mountain",
+    name: "거친 돌산",
+    emoji: "⛰️",
+    desc: "돌·철·구리·수정 캐기 (중급)",
+    side: "right",
+    x: 11.4,
+    z: -46.0,
+    labelY: 3.6,
+    action: { kind: "field", zone: "mountain" },
+    blocker: { ox: 0, oz: 0, hw: 1.7, hd: 1.5 },
+  },
+  {
+    id: "field-ruins",
+    name: "고대 유적 외곽",
+    emoji: "🏛️",
+    desc: "금광석·마력 수정·수호자 (상급)",
+    side: "left",
+    x: 0,
+    z: -46.5,
+    labelY: 3.8,
+    action: { kind: "field", zone: "ruins" },
+    blocker: { ox: 0, oz: 0, hw: 1.8, hd: 1.5 },
+  },
 ];
+
+/**
+ * 🌲 마을 외곽 출구 3개(2026-12-12 2단계) — 마을 **맨 끝**에서 숲·돌산·유적으로 나가는 문입니다.
+ * 일반 건물과 달리 길 끝에 나란히 서므로, 좌우 짝·10m 간격 규칙에서는 빼고
+ * "마을 끝(z ≤ -44)에만 선다"는 규칙으로 확인합니다.
+ */
+export const EXIT_PLACE_IDS: readonly string[] = ["field-forest", "field-mountain", "field-ruins"];
 
 /** 건물 본체가 차지하는 자리(월드 좌표) — 차도 위에 올라타지 않는지 테스트가 확인합니다. */
 export function placeFootprint(
@@ -375,6 +421,11 @@ export const ZONE_GROUPS: ZoneGroup[] = [
     title: "🔨 만드는 곳",
     note: "채집 재료로 가구를 만드는 공방",
     ids: ["craft"],
+  },
+  {
+    title: "🌲 마을 외곽",
+    note: "걸어서 나가 채집·낚시·사냥하는 3D 필드",
+    ids: ["field-forest", "field-mountain", "field-ruins"],
   },
 ];
 
@@ -435,7 +486,8 @@ export interface DoorPath {
 }
 
 export function doorPaths(): DoorPath[] {
-  return WORLD_PLACES.filter((place) => place.blocker).map((place) => {
+  // 출구 3개는 길 끝에 서 있어 오솔길을 따로 그리지 않습니다(길이 곧 문 앞까지 이어짐).
+  return WORLD_PLACES.filter((place) => place.blocker && !EXIT_PLACE_IDS.includes(place.id)).map((place) => {
     const door = doorPointFor(place);
     return {
       id: place.id,

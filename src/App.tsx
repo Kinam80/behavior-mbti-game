@@ -9,6 +9,7 @@ import { ModeGameScreen } from "./components/ModeGameScreen";
 import { ModeResultScreen } from "./components/ModeResultScreen";
 import { SurvivalFlow } from "./components/SurvivalFlow";
 import { TaerinAvatarScreen } from "./components/TaerinAvatar";
+import { TaerinField } from "./components/TaerinField";
 import { TaerinHome } from "./components/TaerinHome";
 import { TaerinStarToast } from "./components/TaerinStarToast";
 import { TaerinLounge } from "./components/TaerinLounge";
@@ -250,6 +251,9 @@ export default function App() {
 
     /** 🏠 마이홈 — 내 집 꾸미기 · BGM · 별 상점 */
     if (route === "taerin-home") return <TaerinHome />;
+
+    /** 🌲 마을 외곽 — 숲·호수 / 돌산·광산 / 고대 유적 (채집·낚시·사냥) */
+    if (route === "taerin-field") return <TaerinField />;
 
     /** 🗺️ 첫 화면 · 태린이 마을 — 퀴즈·서바이벌 중이 아니면 3D 마을이 펼쳐집니다.
      *  (WebGL 을 못 쓰는 기기에서는 기존 2D 지도/카드 목록으로 조용히 내려갑니다) */
