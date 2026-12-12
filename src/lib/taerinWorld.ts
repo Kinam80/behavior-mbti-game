@@ -214,7 +214,7 @@ export interface TaerinWorld {
   /** 🛡️ 10분 웨이브 방어 — 방어선·몬스터·발사·드롭 */
   defense: {
     setLevels: (levels: DefenseLevels) => void;
-    startWave: (monsters: WaveMonster[], waveNumber: number) => void;
+    startWave: (monsters: WaveMonster[], waveNumber: number, allyPoliceLevel?: number) => void;
     stopWave: () => void;
     active: () => boolean;
     kills: () => number;
@@ -1536,7 +1536,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     guideDistance: () => guide.distance({ x: player.x, z: player.z }),
     defense: {
       setLevels: (levels: DefenseLevels) => defenseLayer.setLevels(levels),
-      startWave: (monsters: WaveMonster[], waveNumber: number) => defenseLayer.startWave(monsters, waveNumber),
+      startWave: (monsters: WaveMonster[], waveNumber: number, allyPoliceLevel?: number) =>
+        defenseLayer.startWave(monsters, waveNumber, allyPoliceLevel),
       stopWave: () => defenseLayer.stopWave(),
       active: () => defenseLayer.active(),
       kills: () => defenseLayer.kills(),

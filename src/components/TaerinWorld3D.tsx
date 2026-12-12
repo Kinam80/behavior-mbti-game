@@ -17,6 +17,7 @@ import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { TaerinCraftSheet, type CraftTab } from "./TaerinCraftSheet";
 import { TaerinDefensePanel, type DefenseTab } from "./TaerinDefense";
 import {
+  clearLair,
   completeWave,
   emptyDefenseState,
   fallbackComposition,
@@ -313,6 +314,8 @@ export function TaerinWorld3D({
   const postedWaves = useRef(new Set<number>());
   /** 습격 동안 가까이 당겨 보여 주기 위해 기억해 둔 줌 배율 */
   const waveZoomRef = useRef<number | null>(null);
+  /** 🕳️ 소굴 전투가 진행 중인지(일반 웨이브와 구분) */
+  const lairBattleRef = useRef<{ mode: "party" | "solo" } | null>(null);
   const defenseBadgeRef = useRef<HTMLButtonElement | null>(null);
   const transformPillRef = useRef<HTMLSpanElement | null>(null);
   const postWaveRef = useRef<(waveNumber: number, kills: number) => void>(() => undefined);
@@ -430,6 +433,68 @@ export function TaerinWorld3D({
         showToast(error instanceof Error ? error.message : "웨이브 보상을 받지 못했어요");
       });
   };
+
+  /** 소굴 전투를 정리하고 보호막·보상을 확정합니다(서버가 보상을 정합니다). */
+  const finishLairBattle = useCallback(async () => {
+    const battle = lairBattleRef.current;
+    if (!battle) return;
+    lairBattleRef.current = null;
+    setWaveRunning(false);
+    worldRef.current?.defense.stopWave();
+    const identity = myIdentity();
+    if (!identity) return;
+    try {
+      const result = await clearLair(identity, battle.mode);
+      showToast(result.message);
+      void refreshDefense();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "소굴 결과를 저장하지 못했어요");
+    }
+  }, [refreshDefense, showToast]);
+
+  /** 🕳️ 소굴 토벌 — 우두머리가 3D로 나타나고 경찰 AI가 함께 쏩니다. */
+  const startLairBattle = useCallback(
+    (mode: "party" | "solo") => {
+      const world = worldRef.current;
+      if (!world || !myIdentity()) {
+        showToast("먼저 내 아바타를 만들어 주세요");
+        return;
+      }
+      if (lairBattleRef.current) return;
+      setDefenseOpen(false);
+      setHintVisible(false);
+      lairBattleRef.current = { mode };
+      const pose = world.playerPose();
+      if (Math.hypot(pose.x, pose.z + 7) > 9) world.teleport(0, -7);
+      if (waveZoomRef.current === null) {
+        const now = world.zoomLevel();
+        waveZoomRef.current = now;
+        world.zoomBy(Math.max(0.4, Math.min(1, 0.62 / Math.max(0.01, now))));
+      }
+      world.defense.startWave(
+        [
+          {
+            id: "lair-boss",
+            name: "소굴 우두머리",
+            emoji: "👹",
+            look: "guardian",
+            hp: 16,
+            speed: 0.9,
+            dark: 0,
+          },
+        ],
+        -1,
+        2,
+      );
+      setWaveRunning(true);
+      showToast("🕳️ 소굴 우두머리가 나타났어요! 경찰 AI와 함께 잡아요");
+      // 잡지 못해도 18초 뒤에는 소굴을 정리한 것으로 마무리합니다(멈춤 방지).
+      window.setTimeout(() => {
+        if (lairBattleRef.current) void finishLairBattle();
+      }, 18000);
+    },
+    [finishLairBattle, showToast],
+  );
 
   const sayTimer = useRef<number | null>(null);
   const showSay = useCallback((text: string) => {
@@ -743,6 +808,11 @@ export function TaerinWorld3D({
           if (event.kind === "kill" && event.by === "player") {
             showToast(`⚔️ ${event.name}을(를) 쓰러뜨렸어요!`);
           }
+          if (event.kind === "wave-end" && lairBattleRef.current) {
+            restoreWaveZoom();
+            void finishLairBattle();
+            return;
+          }
           if (event.kind === "wave-end") {
             restoreWaveZoom();
             const waveNumber = scheduleRef.current?.waveNumber ?? defenseRef.current.clock.wave_number;
@@ -856,7 +926,8 @@ export function TaerinWorld3D({
             !waveActiveRef.current &&
             nowMs >= sched.startAt &&
             nowMs < sched.endsAt &&
-            !postedWaves.current.has(sched.waveNumber)
+            !postedWaves.current.has(sched.waveNumber) &&
+            !lairBattleRef.current
           ) {
             const monsters =
               sched.waveNumber === guard.clock.wave_number && guard.wave_monsters.length > 0
@@ -2563,6 +2634,7 @@ export function TaerinWorld3D({
           worldRef.current?.setEquipment(equipment);
         }}
         onTransform={(form) => worldRef.current?.setTransform(form)}
+        onLairBattle={(mode) => startLairBattle(mode)}
         initialTab={defenseTab}
       />
 

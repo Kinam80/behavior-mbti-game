@@ -47,6 +47,11 @@ export interface TaerinDefensePanelProps {
   onEquipped?: (equipment: Equipment) => void;
   /** 변신이 시작/끝나면 3D 아바타에 바로 반영합니다 */
   onTransform?: (form: TransformForm | null) => void;
+  /**
+   * 소굴 토벌 — 주면 **3D 전투를 먼저** 치르고(경찰 AI·방어선이 함께 공격),
+   * 끝난 뒤 화면 쪽이 `lair-clear` 를 보냅니다. 없으면 예전처럼 바로 정리합니다.
+   */
+  onLairBattle?: (mode: "party" | "solo") => void;
   initialTab?: DefenseTab;
 }
 
@@ -107,6 +112,7 @@ export function TaerinDefensePanel({
   onToast,
   onEquipped,
   onTransform,
+  onLairBattle,
   initialTab = "line",
 }: TaerinDefensePanelProps) {
   const [tab, setTab] = useState<DefenseTab>(initialTab);
@@ -146,12 +152,22 @@ export function TaerinDefensePanel({
       onRefresh();
     });
 
-  const lair = (mode: "party" | "solo") =>
-    run(`lair:${mode}`, async () => {
+  const lair = (mode: "party" | "solo") => {
+    if (onLairBattle) {
+      // 3D 소굴 전투 → 끝나면 화면 쪽이 보호막·보상을 확정합니다.
+      if (!identity) {
+        onToast("먼저 내 아바타를 만들어 주세요");
+        return;
+      }
+      onLairBattle(mode);
+      return;
+    }
+    return run(`lair:${mode}`, async () => {
       const result = await clearLair(identity!, mode);
       onToast(result.message);
       onRefresh();
     });
+  };
 
   const exchange = (entry: ShopEntry) =>
     run(`exchange:${entry.id}`, async () => {

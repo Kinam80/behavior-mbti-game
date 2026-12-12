@@ -42,7 +42,7 @@ export type DefenseEvent =
 export interface DefenseLayer {
   group: THREE.Group;
   setLevels: (levels: DefenseLevels) => void;
-  startWave: (monsters: WaveMonster[], waveNumber: number) => void;
+  startWave: (monsters: WaveMonster[], waveNumber: number, allyPoliceLevel?: number) => void;
   stopWave: () => void;
   active: () => boolean;
   kills: () => number;
@@ -753,6 +753,8 @@ interface DefenderEntry {
   muzzle: THREE.Object3D | null;
   head: THREE.Object3D | null;
   recoil: number;
+  /** 소굴 전투에 잠깐 함께 오는 경찰 AI — 끝나면 치웁니다 */
+  temp?: boolean;
 }
 
 interface Projectile {
@@ -946,10 +948,29 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     monsters.length = 0;
   }
 
-  function startWave(specs: WaveMonster[], number: number): void {
+  function startWave(specs: WaveMonster[], number: number, allyPoliceLevel = 0): void {
     clearMonsters();
+    removeTempDefenders();
     waveActive = true;
     void number;
+    if (allyPoliceLevel > 0) {
+      // 🚓 소굴 전투 — 경찰 AI 가 함께 와서 우두머리를 쏩니다.
+      const ally = buildDefender("police", Math.min(3, Math.max(1, allyPoliceLevel)));
+      ally.position.set(DEFENDER_SPOTS.police.x + 2.2, 0, DEFENDER_SPOTS.police.z - 2.0);
+      ally.rotation.y = Math.PI;
+      group.add(ally);
+      defenders.push({
+        kind: "police",
+        level: Math.min(3, Math.max(1, allyPoliceLevel)),
+        group: ally,
+        cool: 0,
+        arm: (ally.userData.arm as THREE.Object3D | null) ?? null,
+        muzzle: (ally.userData.muzzle as THREE.Object3D | null) ?? null,
+        head: (ally.userData.head as THREE.Object3D | null) ?? null,
+        recoil: 0,
+        temp: true,
+      });
+    }
     playerKills = 0;
     defenseKills = 0;
     leaked = 0;
@@ -984,6 +1005,17 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     waveActive = false;
     for (const entry of monsters) {
       if (!entry.dead) entry.dying = 0.001;
+    }
+    removeTempDefenders();
+  }
+
+  function removeTempDefenders(): void {
+    for (let index = defenders.length - 1; index >= 0; index -= 1) {
+      const entry = defenders[index];
+      if (!entry || !entry.temp) continue;
+      group.remove(entry.group);
+      disposeTree(entry.group);
+      defenders.splice(index, 1);
     }
   }
 

@@ -262,6 +262,33 @@ def run() -> int:
                 )
                 # 웨이브 보상 요청도 흉내 냅니다 — 실제 서버에는 없는 번호라 400 이 나 콘솔이 지저분해집니다.
                 page.route(
+                    "**/api/taerin/defense/lair-clear*",
+                    lambda route: route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps(
+                            {
+                                "ok": True,
+                                "mode": "solo",
+                                "dark_awarded": 4,
+                                "dark_stars": 15,
+                                "shield": {
+                                    "active": True,
+                                    "mode": "solo",
+                                    "mode_name": "혼자 가기 (경찰 AI 동행)",
+                                    "emoji": "🚓",
+                                    "until": 0,
+                                    "remaining_sec": 12 * 3600,
+                                    "hours": 12,
+                                },
+                                "items": [{"item": "shadow-fang", "qty": 1, "name": "그림자 송곳니", "emoji": "🦷"}],
+                                "message": "소굴을 정리했어요! 🕊️ 평화 보호막 12시간",
+                            },
+                            ensure_ascii=False,
+                        ),
+                    ),
+                )
+                page.route(
                     "**/api/taerin/defense/wave-complete*",
                     lambda route: route.fulfill(
                         status=200,
@@ -336,8 +363,20 @@ def run() -> int:
             for word in ("내 장비", "강철 대검", "번개 검", "수호자 갑옷", "별빛 망토", "별빛 요정 물약", "수호의 깃발"):
                 if word not in shop["panelText"]:
                     problems.append(f"{label}: 교환소에 '{word}' 가 없음")
-            page.locator(".taerin-sheet-close").click()
+            # ---------- 4b) 소굴 전투 — 우두머리 등장 · 경찰 AI 동행 ----------
+            page.locator(".taerin-craft-tab").nth(1).click()
             page.wait_for_timeout(300)
+            page.locator(".taerin-defense-lair-card.is-solo .taerin-defense-action").click()
+            page.wait_for_timeout(1600)
+            shot("4b-lair-battle-1")
+            page.wait_for_timeout(2000)
+            shot("4c-lair-battle-2")
+            lair_live = page.evaluate("() => window.__taerinDefense ? window.__taerinDefense() : null")
+            results[f"{label}:lair-battle"] = lair_live
+            if not lair_live or not lair_live["active"]:
+                problems.append(f"{label}: 소굴 버튼을 눌렀는데 3D 전투가 열리지 않음 — {lair_live}")
+            page.wait_for_timeout(1200)
+            shot("4d-lair-battle-3")
 
             # ---------- 5) 습격 — 몬스터 진격 · 방어선 발사 · 검 휘두르기 ----------
             # 웨이브 — 방어선은 약하게(경찰 1단계) 두어 아바타의 칼이 실제로 몬스터를 벨 수 있게 합니다.
@@ -352,12 +391,7 @@ def run() -> int:
             if attack.count() == 0:
                 problems.append(f"{label}: 습격 중인데 공격 버튼이 없음")
             else:
-                # 검을 든 손이 보이도록 살짝 당겨 봅니다(마을과 같은 휠 줌).
-                box = page.locator(".taerin-world-canvas").bounding_box()
-                if box:
-                    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.5)
-                    for _ in range(6):
-                        page.mouse.wheel(0, -120)
+                # 습격이 시작되면 화면이 스스로 조금 당겨집니다(검과 몬스터가 보이게).
                 page.wait_for_timeout(600)
                 # 몬스터가 아바타 앞(3.4m 안)까지 오기를 기다립니다 — 칼이 닿는 거리.
                 for _ in range(24):
@@ -370,7 +404,14 @@ def run() -> int:
                     if attack.count() == 0:
                         problems.append(f"{label}: 휘두르는 중에 습격이 끝나 버림")
                         break
-                    attack.first.click()
+                    try:
+                        attack.first.click(timeout=4000)
+                    except Exception as error:  # noqa: BLE001 - 버튼이 사라졌으면 상태를 남깁니다
+                        problems.append(
+                            f"{label}: 공격 버튼 클릭 실패 — {str(error)[:80]} / "
+                            f"{json.dumps(page.evaluate('() => window.__taerinDefense?.() ?? null'), ensure_ascii=True)}"
+                        )
+                        break
                     page.wait_for_timeout(120)
                     shot(f"8-swing-{index + 1}")
                     page.wait_for_timeout(180)
