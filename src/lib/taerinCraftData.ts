@@ -8,7 +8,7 @@
  * 에 쓰입니다. 그래서 필드 좌표(`x`,`z`)도 여기가 기준입니다.
  */
 
-export type CraftKind = "material" | "part" | "processed" | "furniture" | "snack" | "decor";
+export type CraftKind = "material" | "part" | "processed" | "furniture" | "snack" | "tool" | "decor";
 
 export interface FallbackDrop {
   item: string;
@@ -384,6 +384,10 @@ export const FALLBACK_ITEMS: FallbackItem[] = [
   { id: "gold-ore", name: "금광석", emoji: "✨", kind: "material", desc: "유적의 금빛 광맥에서만 캔 광석" },
   { id: "scrap", name: "고철", emoji: "🔧", kind: "material", desc: "무너진 기계에서 주운 고철 조각" },
   { id: "magic-crystal", name: "마력 수정", emoji: "🔮", kind: "material", desc: "유적 수정탑에 맺힌 보랏빛 수정" },
+  { id: "tool-axe", name: "도끼", emoji: "🪓", kind: "tool", desc: "나무를 베는 도구 — 큰 참나무 앞에서 자동으로 들어요" },
+  { id: "tool-pickaxe", name: "곡괭이", emoji: "⛏️", kind: "tool", desc: "광맥을 캐는 도구 — 돌·광맥 앞에서 자동으로 들어요" },
+  { id: "tool-rod", name: "낚싯대", emoji: "🎣", kind: "tool", desc: "물고기를 낚는 도구 — 호수 앞에서 자동으로 들어요" },
+  { id: "tool-hands", name: "맨손", emoji: "✋", kind: "tool", desc: "덤불·상자를 뒤지는 손" },
   { id: "cog", name: "정밀 톱니", emoji: "⚙️", kind: "part", desc: "광산 박쥐와 기계에서 나온 작은 톱니" },
   { id: "circuit", name: "회로 기판", emoji: "🧩", kind: "part", desc: "유적 수호자의 몸에서 나온 회로" },
   { id: "glow-core", name: "발광 코어", emoji: "💡", kind: "part", desc: "번개 정령의 반짝이는 핵" },
@@ -446,6 +450,7 @@ export const TOOL_LABEL: Record<string, { name: string; emoji: string }> = {
 
 export const KIND_LABEL: Record<string, string> = {
   material: "원재료",
+  tool: "도구",
   part: "사냥 부품",
   processed: "가공품",
   furniture: "가구·전자제품",

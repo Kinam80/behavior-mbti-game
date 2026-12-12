@@ -177,6 +177,7 @@ export function TaerinCraftSheet({
   };
 
   const bookGroups: { kind: string; label: string; items: typeof master.items }[] = [
+    { kind: "tool", label: "🧰 도구", items: master.items.filter((item) => item.kind === "tool") },
     { kind: "material", label: "🌿 원재료", items: master.items.filter((item) => item.kind === "material") },
     { kind: "part", label: "⚔️ 사냥 부품", items: master.items.filter((item) => item.kind === "part") },
     { kind: "processed", label: "⚙️ 가공품", items: master.items.filter((item) => item.kind === "processed") },

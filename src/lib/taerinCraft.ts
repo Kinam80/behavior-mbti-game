@@ -189,6 +189,9 @@ function buildFallbackMaster(): CraftMaster {
       }
     }
   }
+  for (const toolId of ["tool-axe", "tool-pickaxe", "tool-rod", "tool-hands"]) {
+    push(toolId, { kind: "basic", counter_name: "처음부터 가진 도구", emoji: "🧰", qty: 1 });
+  }
   for (const recipe of FALLBACK_RECIPES) {
     push(recipe.out, { kind: "craft", recipe: recipe.id, station: recipe.station, qty: recipe.out_qty });
   }

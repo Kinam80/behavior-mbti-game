@@ -34,6 +34,15 @@ describe("기본 마스터", () => {
     }
   });
 
+  it("도구(장비)는 처음부터 가지는 것으로 표시된다", () => {
+    for (const id of ["tool-axe", "tool-pickaxe", "tool-rod", "tool-hands"]) {
+      const item = itemById(FALLBACK_MASTER, id);
+      expect(item, id).toBeDefined();
+      expect(item?.kind).toBe("tool");
+      expect(item?.paths[0]?.kind).toBe("basic");
+    }
+  });
+
   it("모든 레시피의 재료·결과가 아이템 목록에 있다", () => {
     for (const recipe of FALLBACK_MASTER.recipes) {
       expect(itemById(FALLBACK_MASTER, recipe.out), recipe.id).toBeDefined();
