@@ -46,7 +46,7 @@ import { useBgm } from "../lib/taerinBgm";
 import { playTownSound } from "../lib/taerinTownAudio";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
 import { FurnitureArt } from "./TaerinFurnitureArt";
-import { isAdminUnlocked, loadStoredAvatar, recallAdminPass } from "../lib/taerinAvatar";
+import { canManageVillage, loadStoredAvatar, recallAdminPass } from "../lib/taerinAvatar";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinShop } from "./TaerinShop";
@@ -54,6 +54,7 @@ import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { TaerinItemDetail } from "./TaerinItemDetail";
 import { loadCraftMaster, type CraftMaster } from "../lib/taerinCraft";
+import { formatCountdown, pauseTransform, resumeTransform } from "../lib/taerinDefense";
 
 const TaerinHome3D = lazy(() =>
   import("./TaerinHome3D").then((module) => ({ default: module.TaerinHome3D })),
@@ -240,6 +241,35 @@ export function TaerinHome() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /**
+   * ✨ 10분 변신은 **집에 있는 동안 멈춥니다**(v3.2.0).
+   * - 들어올 때 서버에 남은 시간을 얼리고(`transform-pause`),
+   * - 나갈 때 이어서 다시 흐르게 합니다(`transform-resume`).
+   * 집은 쉬는 곳이라, 꾸미는 동안 변신 시간이 녹아 없어지면 아깝습니다.
+   */
+  const [transformLeft, setTransformLeft] = useState(0);
+  useEffect(() => {
+    if (!identity) return;
+    let alive = true;
+    pauseTransform(identity)
+      .then((result) => {
+        if (alive && result.transform.active) setTransformLeft(result.transform.remaining_sec);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      void resumeTransform(identity).catch(() => undefined);
+    };
+  }, [identity]);
+
+  useEffect(() => {
+    if (transformLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      setTransformLeft((left) => Math.max(0, left - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [transformLeft]);
 
   /* 집에서도 📮 새 편지 배지가 보이도록 한 번 받아 둡니다(편지를 닫을 때 다시). */
   useEffect(() => {
@@ -786,8 +816,13 @@ export function TaerinHome() {
           🏠 {isMine ? "내 집" : `${owner}의 집`}
         </h1>
         <div className="taerin-home-top-right">
+          {transformLeft > 0 ? (
+            <span className="taerin-home-transform" title="집에 있는 동안 변신 시간이 멈춰 있어요">
+              ✨ {formatCountdown(transformLeft)} 멈춤
+            </span>
+          ) : null}
           <TaerinVersionBadge />
-          {isAdminUnlocked() ? (
+          {canManageVillage() ? (
             <button
               type="button"
               className="taerin-home-admin"

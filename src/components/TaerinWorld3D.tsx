@@ -15,6 +15,20 @@ import { TaerinStatsPanel } from "./TaerinStatsPanel";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { TaerinCraftSheet, type CraftTab } from "./TaerinCraftSheet";
+import { TaerinDefensePanel, type DefenseTab } from "./TaerinDefense";
+import {
+  completeWave,
+  emptyDefenseState,
+  fallbackComposition,
+  formatCountdown,
+  formatDuration,
+  loadDefenseState,
+  recallEquipment,
+  rememberEquipment,
+  timelineFromClock,
+  type DefenseState,
+} from "../lib/taerinDefense";
+import type { DefenseEvent } from "../lib/taerinDefense3D";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
@@ -26,7 +40,7 @@ import {
   AVATAR_OPTIONS,
   describeAvatarParts,
   hasStoredAvatarIdentity,
-  isAdminUnlocked,
+  canManageVillage,
   loadStoredAvatar,
   recallAdminPass,
   recallAvatarName,
@@ -287,6 +301,21 @@ export function TaerinWorld3D({
   const [craftMaster, setCraftMaster] = useState<CraftMaster | null>(null);
   const [craftState, setCraftState] = useState<CraftState | null>(null);
   const craftIdentity = useMemo<Identity | null>(() => myIdentity(), []);
+  /* 🛡️ 마을 방어 (v3.2.0) — 10분 웨이브 · 방어선 · 소굴 · 검은별 교환소 */
+  const [defenseOpen, setDefenseOpen] = useState(false);
+  const [defenseTab] = useState<DefenseTab>("line");
+  const [defense, setDefense] = useState<DefenseState>(() => emptyDefenseState());
+  const defenseRef = useRef<DefenseState>(defense);
+  defenseRef.current = defense;
+  const [waveRunning, setWaveRunning] = useState(false);
+  const waveActiveRef = useRef(false);
+  const scheduleRef = useRef<{ waveNumber: number; startAt: number; endsAt: number } | null>(null);
+  const postedWaves = useRef(new Set<number>());
+  /** 습격 동안 가까이 당겨 보여 주기 위해 기억해 둔 줌 배율 */
+  const waveZoomRef = useRef<number | null>(null);
+  const defenseBadgeRef = useRef<HTMLButtonElement | null>(null);
+  const transformPillRef = useRef<HTMLSpanElement | null>(null);
+  const postWaveRef = useRef<(waveNumber: number, kills: number) => void>(() => undefined);
   const [mapPick, setMapPick] = useState<WorldPlace | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -316,7 +345,7 @@ export function TaerinWorld3D({
   const [nearDoor, setNearDoor] = useState<WorldPlace | null>(null);
 
   /* 입구 현판 — 주인은 글자를 고칠 수 있습니다 */
-  const adminUnlocked = useMemo(() => isAdminUnlocked(), []);
+  const adminUnlocked = useMemo(() => canManageVillage(), []);
   const [gateSign, setGateSign] = useState<GateSign>(() => readGateSign());
   const [gateEditOpen, setGateEditOpen] = useState(false);
   const [gateTitleDraft, setGateTitleDraft] = useState(() => readGateSign().title);
@@ -357,6 +386,50 @@ export function TaerinWorld3D({
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
+
+  /** 서버 시계 → 화면 타이머. 서버가 닿지 않으면(live=false) 웨이브를 돌리지 않습니다. */
+  const refreshDefense = useCallback(async () => {
+    const identity = myIdentity();
+    const next = await loadDefenseState(identity);
+    setDefense(next);
+    if (!next.live) {
+      scheduleRef.current = null;
+      return;
+    }
+    const timeline = timelineFromClock(next.clock);
+    scheduleRef.current = timeline.active
+      ? { waveNumber: timeline.waveNumber, startAt: Date.now() - next.clock.into_sec * 1000, endsAt: timeline.activeUntil }
+      : {
+          waveNumber: timeline.waveNumber + 1,
+          startAt: timeline.nextWaveAt,
+          endsAt: timeline.nextWaveAt + next.clock.duration * 1000,
+        };
+    rememberEquipment(next.equipment);
+    worldRef.current?.defense.setLevels(next.levels);
+    worldRef.current?.setEquipment(next.equipment);
+    worldRef.current?.setTransform(next.transform.form ?? null);
+  }, []);
+
+  /** 웨이브 결과를 서버에 보내 보상을 받습니다 — 같은 웨이브는 한 번만. */
+  postWaveRef.current = (waveNumber: number, kills: number) => {
+    const identity = myIdentity();
+    if (!identity || postedWaves.current.has(waveNumber)) return;
+    postedWaves.current.add(waveNumber);
+    completeWave(identity, waveNumber, kills)
+      .then((result) => {
+        if (result.dark_awarded > 0) {
+          const drops = result.drops.map((entry) => `${entry.emoji} ${entry.name}`).join(" · ");
+          showToast(`🛡️ ${result.message}${drops ? ` (+${drops})` : ""}`);
+        } else {
+          showToast(`🛡️ ${result.message}`);
+        }
+        void refreshDefense();
+      })
+      .catch((error: unknown) => {
+        postedWaves.current.delete(waveNumber);
+        showToast(error instanceof Error ? error.message : "웨이브 보상을 받지 못했어요");
+      });
+  };
 
   const sayTimer = useRef<number | null>(null);
   const showSay = useCallback((text: string) => {
@@ -538,6 +611,27 @@ export function TaerinWorld3D({
 
   const hideHint = useCallback(() => setHintVisible(false), []);
 
+  /* ---------------- 🛡️ 마을 방어 — 상태 받아 오기 (처음 · 30초마다 · 창을 열 때) ---------------- */
+  useEffect(() => {
+    let timer = 0;
+    let cancelled = false;
+    const tick = async () => {
+      await refreshDefense();
+      if (cancelled) return;
+      timer = window.setTimeout(tick, 30000);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [refreshDefense]);
+
+  useEffect(() => {
+    if (!defenseOpen) return;
+    void refreshDefense();
+  }, [defenseOpen, refreshDefense]);
+
   /* ---------------- 🔨 공동 작업실 ---------------- */
   const refreshCraftState = useCallback(async () => {
     if (!craftIdentity) return;
@@ -643,6 +737,23 @@ export function TaerinWorld3D({
         gateTitle: gateSign.title,
         gateSubtitle: gateSign.subtitle,
         hidePlayer: !hasAvatar,
+        equipment: defenseRef.current.live ? defenseRef.current.equipment : recallEquipment(),
+        transform: defenseRef.current.transform.form ?? null,
+        onDefenseEvent: (event: DefenseEvent) => {
+          if (event.kind === "kill" && event.by === "player") {
+            showToast(`⚔️ ${event.name}을(를) 쓰러뜨렸어요!`);
+          }
+          if (event.kind === "wave-end") {
+            restoreWaveZoom();
+            const waveNumber = scheduleRef.current?.waveNumber ?? defenseRef.current.clock.wave_number;
+            waveActiveRef.current = false;
+            setWaveRunning(false);
+            postWaveRef.current(waveNumber, event.kills);
+            if (event.leaked > 0) {
+              showToast(`🕳️ ${event.leaked}마리가 마을로 지나갔어요 — 방어선을 강화해 보세요`);
+            }
+          }
+        },
         onContextLost: () => handlers.current.onFail(),
       });
     } catch {
@@ -650,6 +761,25 @@ export function TaerinWorld3D({
       return;
     }
     worldRef.current = world;
+    /*
+     * 검사(E2E) 스크립트가 읽는 작은 손잡이 — 화면 동작에는 영향이 없습니다.
+     * 실제 크롬에서 "아바타가 걸어갔는지 · 몬스터가 몇 마리 남았는지"를 재기 위해 둡니다.
+     */
+    (window as unknown as { __taerinPose?: () => unknown }).__taerinPose = () => world.playerPose();
+    (window as unknown as { __taerinDefense?: () => unknown }).__taerinDefense = () => {
+      const pose = world.playerPose();
+      const spots = world.defense.spots();
+      const nearest = spots.length
+        ? Math.min(...spots.map((spot) => Math.hypot(spot.x - pose.x, spot.z - pose.z)))
+        : Number.POSITIVE_INFINITY;
+      return {
+        active: world.defense.active(),
+        kills: world.defense.kills(),
+        alive: world.defense.alive(),
+        total: world.defense.total(),
+        nearest: Math.round(nearest * 10) / 10,
+      };
+    };
     // 🧭 `#/taerin?guide=craft` 로 들어오면 그 건물까지 핀·화살표로 안내합니다.
     const requested = parseVillageGuide(window.location.hash);
     if (requested) {
@@ -683,6 +813,14 @@ export function TaerinWorld3D({
     });
     observer.observe(wrap);
 
+    /** 습격이 끝나면 줌을 원래대로 돌려놓습니다. */
+    const restoreWaveZoom = () => {
+      if (waveZoomRef.current === null) return;
+      const now = world.zoomLevel();
+      world.zoomBy(Math.max(0.3, Math.min(1.6, waveZoomRef.current / Math.max(0.01, now))));
+      waveZoomRef.current = null;
+    };
+
     let raf = 0;
     let last = performance.now();
     const applyBeat = (beat: WorldBeat) => {
@@ -706,6 +844,107 @@ export function TaerinWorld3D({
       last = now;
       if (document.hidden) return;
       world.frame(dt);
+
+      /* 🛡️ 10분 웨이브 — 서버 시계(scheduleRef)에 맞춰 습격을 열고 닫습니다. */
+      const guard = defenseRef.current;
+      const sched = scheduleRef.current;
+      if (sched && guard.live) {
+        const nowMs = Date.now();
+        if (!guard.shield.active) {
+          // 이미 끝낸 웨이브는 같은 번호로 다시 열지 않습니다(30초 새로고침이 같은 창을 다시 볼 때).
+          if (
+            !waveActiveRef.current &&
+            nowMs >= sched.startAt &&
+            nowMs < sched.endsAt &&
+            !postedWaves.current.has(sched.waveNumber)
+          ) {
+            const monsters =
+              sched.waveNumber === guard.clock.wave_number && guard.wave_monsters.length > 0
+                ? guard.wave_monsters
+                : fallbackComposition(sched.waveNumber);
+            world.defense.startWave(monsters, sched.waveNumber);
+            waveActiveRef.current = true;
+            setWaveRunning(true);
+            /*
+             * 습격은 방어선(z 0~8)에서 벌어집니다.
+             * 입구 아치문(z 17.4) 현판이 카메라와 전투 사이를 가리므로, 멀리 있으면
+             * **아치문을 지나 방어선 앞**까지 걸어갑니다(카메라도 함께 넘어와 시야가 트입니다).
+             */
+            const pose = world.playerPose();
+            // 방어선(z -4 ~ 2.5) 앞, 아치문 현판에 가리지 않는 자리로 데려갑니다.
+            const target = { x: Math.max(-2.2, Math.min(2.2, pose.x)), z: -7.0 };
+            const far = Math.hypot(pose.x - target.x, pose.z - target.z) > 9;
+            if (far) {
+              world.teleport(target.x, target.z);
+              showToast("🛡️ 습격! 방어선 앞으로 달려갔어요");
+            }
+            // 검을 든 손과 몬스터가 보이도록 조금 당겨 봅니다(끝나면 원래 배율로).
+            if (waveZoomRef.current === null) {
+              const now = world.zoomLevel();
+              waveZoomRef.current = now;
+              world.zoomBy(Math.max(0.4, Math.min(1, 0.62 / Math.max(0.01, now))));
+            }
+            const walking = far;
+            // 화면·검사 스크립트가 "언제 습격이 열렸고 어디로 걸어가는지" 알 수 있게 알립니다.
+            window.dispatchEvent(
+              new CustomEvent("taerin:wave-start", {
+                detail: { waveNumber: sched.waveNumber, monsters: monsters.length, pose, walking, target },
+              }),
+            );
+            showToast("⚔️ 습격이 시작됐어요! 오른쪽 아래 검으로 함께 막아요");
+            void refreshDefense();
+          }
+          if (waveActiveRef.current && nowMs >= sched.endsAt) {
+            const kills = world.defense.kills();
+            world.defense.stopWave();
+            waveActiveRef.current = false;
+            setWaveRunning(false);
+            restoreWaveZoom();
+            postWaveRef.current(sched.waveNumber, kills);
+          }
+        } else if (waveActiveRef.current) {
+          // 보호막이 켜지면 진행 중인 습격도 물러갑니다(보상 없음).
+          world.defense.stopWave();
+          waveActiveRef.current = false;
+          setWaveRunning(false);
+          restoreWaveZoom();
+        }
+        if (nowMs >= sched.endsAt) {
+          // 다음 10분으로 넘깁니다(서버 시계와 어긋나면 30초 주기 새로고침이 맞춰 줍니다).
+          const period = guard.clock.period || 600;
+          scheduleRef.current = {
+            waveNumber: sched.waveNumber + 1,
+            startAt: sched.startAt + period * 1000,
+            endsAt: sched.endsAt + period * 1000,
+          };
+        }
+        // 상단 배지·변신 남은 시간
+        if (defenseBadgeRef.current) {
+          const left = Math.max(0, Math.round(((waveActiveRef.current ? sched.endsAt : sched.startAt) - nowMs) / 1000));
+          const text = guard.shield.active
+            ? `🕊️ 마을 평화 상태 · ${formatDuration(guard.shield.remaining_sec)}`
+            : waveActiveRef.current
+              ? `⚔️ 습격 중! ${formatCountdown(left)}`
+              : `🛡️ 다음 습격까지 ${formatCountdown(left)}`;
+          if (defenseBadgeRef.current.textContent !== text) defenseBadgeRef.current.textContent = text;
+          const peace = guard.shield.active;
+          defenseBadgeRef.current.classList.toggle("is-peace", peace);
+          defenseBadgeRef.current.classList.toggle("is-wave", waveActiveRef.current);
+        }
+        if (transformPillRef.current) {
+          const transform = guard.transform;
+          if (transform.active) {
+            const left = transform.paused || transform.until <= 0
+              ? transform.remaining_sec
+              : Math.max(0, Math.round((transform.until * 1000 - nowMs) / 1000));
+            transformPillRef.current.textContent = `✨ ${transform.form?.name ?? "변신"} ${formatCountdown(left)}`;
+            transformPillRef.current.hidden = false;
+          } else {
+            transformPillRef.current.hidden = true;
+          }
+        }
+      }
+
       const { width, height } = sizeRef.current;
       if (width > 0 && height > 0) world.syncLabels(width, height, applyBeat);
 
@@ -1513,6 +1752,43 @@ export function TaerinWorld3D({
         </div>
       </div>
 
+      {/* 🛡️ 10분 웨이브 — 보호막이면 평화, 아니면 다음 습격까지. 누르면 마을 방어 창 */}
+      <button
+        type="button"
+        ref={defenseBadgeRef}
+        className={`taerin-world-defense${defense.shield.active ? " is-peace" : ""}`}
+        onClick={() => {
+          hideHint();
+          setDefenseOpen(true);
+        }}
+        aria-label={`${defense.badge} — 마을 방어 창 열기`}
+        title="마을 방어 — 방어선 · 소굴 토벌 · 검은별 교환소"
+      >
+        {defense.badge}
+      </button>
+
+      {/* ✨ 변신 남은 시간 — 10분 변신 중일 때만 */}
+      <span className="taerin-world-defense taerin-world-transform" ref={transformPillRef} hidden aria-live="off">
+        ✨ 변신
+      </span>
+
+      {/* ⚔️ 습격 중에만 — 누르면 아바타가 검을 휘두릅니다 */}
+      {waveRunning ? (
+        <button
+          type="button"
+          className="taerin-world-attack"
+          onClick={() => {
+            worldRef.current?.defense.attack();
+            hideHint();
+          }}
+          aria-label="몬스터에게 검을 휘두르기"
+          title="검 휘두르기"
+        >
+          <span aria-hidden="true">⚔️</span>
+          휘두르기
+        </button>
+      ) : null}
+
       {/* 🕕 지금 시각 · 날씨 배지 — 누르면 맑음·바람·비, 새벽·낮·노을·밤을 미리 봅니다 */}
       <TaerinSkyBadge
         open={panel === "sky"}
@@ -2274,6 +2550,21 @@ export function TaerinWorld3D({
           </button>
         </div>
       ) : null}
+
+      <TaerinDefensePanel
+        open={defenseOpen}
+        onClose={() => setDefenseOpen(false)}
+        state={defense}
+        identity={craftIdentity}
+        onRefresh={() => void refreshDefense()}
+        onToast={showToast}
+        onEquipped={(equipment) => {
+          rememberEquipment(equipment);
+          worldRef.current?.setEquipment(equipment);
+        }}
+        onTransform={(form) => worldRef.current?.setTransform(form)}
+        initialTab={defenseTab}
+      />
 
       <TaerinCraftSheet
         open={craftOpen && Boolean(craftMaster)}

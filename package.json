@@ -1,7 +1,7 @@
 {
   "name": "behavior-mbti-game",
   "private": true,
-  "version": "3.1.1",
+  "version": "3.2.0",
   "type": "module",
   "description": "행동 기반 미니게임 · MBTI & 심층 성향 코드(LG/UT/ST/AN 1~5단계)",
   "scripts": {

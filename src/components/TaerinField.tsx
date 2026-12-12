@@ -29,6 +29,7 @@ import {
 } from "../lib/taerinCraft";
 import { FIELD_GATE } from "../lib/taerinCraftData";
 import { createTaerinField, type FieldHit, type NearInfo, type TaerinField } from "../lib/taerinField3D";
+import { recallEquipment, weaponLook } from "../lib/taerinDefense";
 import {
   actionCaption,
   actionIdForNodeTool,
@@ -150,6 +151,7 @@ export function TaerinField() {
         startAt: readSavedPosition(zone.id),
         onContextLost: () => setFlat(true),
         onLoot: () => setLootPoke((count) => count + 1),
+        weapon: weaponLook(recallEquipment()),
       });
     } catch {
       setFlat(true);

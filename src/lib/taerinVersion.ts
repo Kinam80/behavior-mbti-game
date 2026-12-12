@@ -7,7 +7,7 @@
  */
 
 /** 화면에 보이는 버전 — 배포할 때마다 마지막 숫자를 올립니다. */
-export const TAERIN_VERSION = "v3.1.1";
+export const TAERIN_VERSION = "v3.2.0";
 
 /** 버전 옆에 마우스를 올리면 보이는 설명 */
-export const TAERIN_VERSION_NOTE = "태린이의 비밀 놀이터 — 외곽 필드 양손 조작(왼 조이스틱·오른 액션) · 손에 든 칼·곡괭이·도끼·낚싯대 3D 동작";
+export const TAERIN_VERSION_NOTE = "태린이의 비밀 놀이터 — 10분 몬스터 웨이브 · 경찰·특공대·포탑 3단계 방어선 · 일일 소굴 토벌 & 평화 보호막 · 10분 변신 · 검은별(★) 교환소(무기·갑옷)";

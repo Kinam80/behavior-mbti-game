@@ -41,6 +41,7 @@ import {
   rememberAvatarAccount,
   saveAvatarToServer,
   sanitizeAvatar,
+  setAdminConsole,
   setAdminUnlocked,
   storeAvatar,
   unlockAdminKey,
@@ -102,11 +103,16 @@ export function TaerinAvatarScreen() {
   const adminBadge = useMemo(() => hasAdminPart(config.parts), [config.parts]);
   const previewName = identity || name.trim() || "나";
 
-  /** 전용 옷장 열림 상태를 한 번에 맞춘다(이 기기에도 남김) */
-  const applyAdminState = useCallback((value: boolean) => {
+  /**
+   * 전용 옷장 열림 상태를 한 번에 맞춘다(이 기기에도 남김).
+   * 2026-12-12 — 관리실·통계 열쇠(`canManage`)와 옷장 열쇠(`wardrobe`)를 따로 받습니다.
+   * 그래서 `관리자` 계정이 자기 키로 들어오면 📊·🛡️는 열리지만, 태린 전용 옷장은 그대로 잠깁니다.
+   */
+  const applyAdminState = useCallback((value: boolean, canManage?: boolean) => {
     setUnlocked(value);
     setAdminOwned(value);
     setAdminUnlocked(value);
+    setAdminConsole(Boolean(canManage ?? value) || value);
     if (!value) {
       setAdminKey("");
       rememberAdminKeySession("");
@@ -206,7 +212,7 @@ export function TaerinAvatarScreen() {
       setName(result.nickname);
       setIdentity(result.nickname);
       setSwitching(false);
-      if (result.is_admin) applyAdminState(true);
+      if (result.is_admin) applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
       setStatus({
         tone: "ok",
         text: result.created
@@ -239,7 +245,7 @@ export function TaerinAvatarScreen() {
       setIdentity(result.nickname);
       setSwitching(false);
       // 불러온 아바타에 맞춰 전용 옷장도 함께 — 태린이가 아니면 잠깁니다.
-      applyAdminState(result.is_admin);
+      applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
       setStatus({ tone: "ok", text: `'${result.nickname}' 아바타를 불러왔어요.` });
     } catch (error) {
       const message = error instanceof AvatarError ? error.message : "불러오지 못했어요.";

@@ -14,6 +14,7 @@ import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
 import { TOOL_ROLL, TOOL_TILT, buildFieldTool } from "./taerinFieldTools";
+import { buildGearWeapon } from "./taerinDefense3D";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
 import {
   blobShadow,
@@ -99,6 +100,11 @@ export interface FieldOptions {
   onContextLost?: () => void;
   /** 드롭 하나가 몸으로 빨려 들어올 때마다 — 가방 아이콘을 반짝이게 합니다 */
   onLoot?: (entry: { item: string; qty: number; rare: boolean }) => void;
+  /**
+   * 🗡️ 검은별 교환소에서 바꾼 무기 — 필드에서도 **손에 그 무기**가 보입니다(v3.2.0).
+   * `sword` 면 기본 칼, `greatsword`·`thunder` 면 교환소 무기.
+   */
+  weapon?: "sword" | "greatsword" | "thunder";
 }
 
 const ORBIT_DEFAULT_PITCH = 0.37;
@@ -376,6 +382,7 @@ function buildMonster(look: string): THREE.Group {
 
 export function createTaerinField(options: FieldOptions): TaerinField {
   const { canvas, zone, avatar, reducedMotion = false } = options;
+  const weaponLook = options.weapon ?? "sword";
   const onLoot = options.onLoot;
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: ratio < 1.5, alpha: false, powerPreference: "high-performance" });
@@ -936,7 +943,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   /* ---------------- 오른손 3D 도구 4종 ---------------- */
   const toolMeshes = new Map<FieldToolKind, THREE.Group>();
   for (const kind of ["sword", "pickaxe", "axe", "rod", "hand"] as const) {
-    const tool = buildFieldTool(kind);
+    const tool = kind === "sword" && weaponLook !== "sword" ? buildGearWeapon(weaponLook) : buildFieldTool(kind);
     // 손(팔 로컬 -0.34)에 그대로 쥐여 줍니다 — 팔이 돌면 도구도 같이 휩니다.
     tool.position.set(0, -0.34, 0.03);
     tool.rotation.x = TOOL_TILT[kind];

@@ -49,6 +49,14 @@ import {
 } from "./taerinWalkSpeed";
 import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
 import {
+  buildArmorOverlay,
+  buildGearWeapon,
+  buildTransformAura,
+  createDefenseLayer,
+  type DefenseEvent,
+} from "./taerinDefense3D";
+import type { DefenseLevels, Equipment, TransformForm, WaveMonster } from "./taerinDefense";
+import {
   buildAvatarFigure,
   buildArchGate,
   buildCar,
@@ -203,6 +211,26 @@ export interface TaerinWorld {
   setGuide: (target: { x: number; z: number } | null) => void;
   /** 목표까지 남은 거리(없으면 Infinity) */
   guideDistance: () => number;
+  /** 🛡️ 10분 웨이브 방어 — 방어선·몬스터·발사·드롭 */
+  defense: {
+    setLevels: (levels: DefenseLevels) => void;
+    startWave: (monsters: WaveMonster[], waveNumber: number) => void;
+    stopWave: () => void;
+    active: () => boolean;
+    kills: () => number;
+    alive: () => number;
+    total: () => number;
+    /** 아바타가 검을 휘두른다 — 앞쪽 3.6m 안의 몬스터를 벱니다 */
+    attack: () => void;
+    /** 지금 살아 있는 몬스터 자리(검사·미니맵) */
+    spots: () => { x: number; z: number; hp: number; name: string }[];
+  };
+  /** 🛡️ 습격 때 방어선 앞으로 순간이동(카메라도 함께) — 마을 입구 현판에 가리지 않게 */
+  teleport: (x: number, z: number) => void;
+  /** 🗡️ 검은별 교환소 무기·갑옷 — 아바타 모습에 바로 반영 */
+  setEquipment: (equipment: Equipment) => void;
+  /** ✨ 10분 변신 — 오라·날개·왕관 */
+  setTransform: (form: TransformForm | null) => void;
   dispose: () => void;
 }
 
@@ -221,6 +249,12 @@ export interface WorldOptions {
   gateSubtitle?: string;
   /** 내 아바타가 아직 없는 신규 방문자 — 인형은 세우지 않고 마을만 둘러봄 */
   hidePlayer?: boolean;
+  /** 🛡️ 웨이브 전투 — 몬스터 쓰러짐·돌파·드롭 (화면이 토스트·보상에 씁니다) */
+  onDefenseEvent?: (event: DefenseEvent) => void;
+  /** 처음부터 입고 있는 무기·갑옷 (검은별 교환소에서 바꾼 것) */
+  equipment?: Equipment;
+  /** 처음부터 변신 중이면 그 모습 */
+  transform?: TransformForm | null;
   onContextLost?: () => void;
 }
 
@@ -465,6 +499,133 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     playerSayAnchor = sayAnchor;
     anchors.push({ key: "chat", object: sayAnchor });
   }
+
+  /* ---------------- 🛡️ 방어선·웨이브 (3단계) ---------------- */
+  const defenseLayer = createDefenseLayer({
+    scene,
+    reducedMotion,
+    onEvent: (event) => options.onDefenseEvent?.(event),
+  });
+
+  /* ---------------- 🗡️ 검은별 교환소 무기·갑옷 · ✨ 변신 ---------------- */
+  let weaponMesh: THREE.Group | null = null;
+  let weaponLook: string = "sword";
+  let armorMesh: THREE.Group | null = null;
+  let armorLookNow = "";
+  let transformGroup: THREE.Group | null = null;
+  let transformPower = 0;
+  let attackBonus = 1;
+
+  function buildWeapon(next: "sword" | "greatsword" | "thunder"): void {
+    if (weaponLook === next && weaponMesh) return;
+    weaponLook = next;
+    if (weaponMesh) {
+      figure.arms[1].remove(weaponMesh);
+      weaponMesh.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        mesh.geometry?.dispose();
+      });
+      weaponMesh = null;
+    }
+    const mesh = buildGearWeapon(next);
+    // 손(팔 로컬 -0.34)에 쥐여 줍니다 — 필드 손 도구와 같은 규칙
+    mesh.position.set(0, -0.34, 0.03);
+    mesh.rotation.x = -0.16;
+    mesh.rotation.z = -0.34;
+    mesh.visible = next !== "sword";
+    figure.arms[1].add(mesh);
+    weaponMesh = mesh;
+  }
+
+  function applyEquipment(next: Equipment): void {
+    const weapon = next.weapon === "weapon-thunder-blade" ? "thunder" : next.weapon === "weapon-steel-greatsword" ? "greatsword" : "sword";
+    buildWeapon(weapon);
+    attackBonus = 1 + Math.max(0, next.bonus?.atk ?? 0);
+    const armorLook = next.armor === "armor-starlight-cape" ? "cape" : next.armor === "armor-guardian-plate" ? "plate" : "";
+    if (armorLook !== armorLookNow) {
+      if (armorMesh) {
+        figure.body.remove(armorMesh);
+        armorMesh = null;
+      }
+      armorLookNow = armorLook;
+      if (armorLook) {
+        armorMesh = buildArmorOverlay(armorLook as "plate" | "cape");
+        figure.body.add(armorMesh);
+      }
+    }
+  }
+
+  function applyTransform(form: TransformForm | null): void {
+    if (transformGroup) {
+      figure.root.remove(transformGroup);
+      transformGroup.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        mesh.geometry?.dispose();
+        const material = mesh.material;
+        if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
+        else material?.dispose();
+      });
+      transformGroup = null;
+    }
+    if (!form) {
+      transformPower = 0;
+      return;
+    }
+    transformGroup = buildTransformAura(form.accessory, form.aura, form.accent);
+    figure.root.add(transformGroup);
+    transformPower = 1;
+  }
+
+  /* ---------------- 칼을 휘두르는 동작 ---------------- */
+  const swing = { active: false, t: 0, dur: 0.46, hitAt: 0.22, hitDone: false };
+  function swingNow(): void {
+    swing.active = true;
+    swing.t = 0;
+    swing.hitDone = false;
+    figure.root.rotation.y = player.heading;
+    if (weaponMesh) weaponMesh.visible = true;
+  }
+
+  function updateSwing(dt: number): void {
+    if (!swing.active) {
+      if (defenseLayer.active() && weaponMesh) {
+        // 습격 중에는 검을 계속 들고 있습니다(방어 자세).
+        weaponMesh.visible = true;
+        figure.arms[1].rotation.x = -0.32;
+        figure.arms[1].rotation.z = -0.12;
+      }
+      return;
+    }
+    swing.t += dt;
+    const phase = swing.t / swing.dur;
+    if (!swing.hitDone && phase >= swing.hitAt / swing.dur) {
+      swing.hitDone = true;
+      defenseLayer.hitFromPlayer(player.x, player.z, player.heading, attackBonus);
+    }
+    let armX: number;
+    if (phase < 0.35) {
+      // 팔을 위로 들어 올리기
+      armX = -0.32 - (phase / 0.35) * 1.95;
+    } else if (phase < 0.62) {
+      // 내려찍기
+      const k = (phase - 0.35) / 0.27;
+      armX = -2.27 + k * 3.0;
+    } else {
+      const k = Math.min(1, (phase - 0.62) / 0.38);
+      armX = 0.73 * (1 - k) - 0.32 * k;
+    }
+    figure.arms[1].rotation.x = armX;
+    figure.arms[1].rotation.z = -0.12 - Math.sin(Math.min(1, phase) * Math.PI) * 0.35;
+    figure.body.rotation.y = Math.sin(Math.min(1, phase) * Math.PI) * -0.22;
+    if (phase >= 1) {
+      swing.active = false;
+      figure.body.rotation.y = 0;
+      figure.arms[1].rotation.z = 0;
+    }
+  }
+
+  if (options.equipment) applyEquipment(options.equipment);
+  if (options.transform) applyTransform(options.transform);
 
   const player = {
     x: spawn.x,
@@ -1117,6 +1278,19 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
     updatePlayer(step);
     applyEmote();
+    updateSwing(step);
+    defenseLayer.frame(step, { x: player.x, z: player.z });
+    if (transformGroup) {
+      transformPower = Math.min(1, transformPower + step * 2);
+      transformGroup.rotation.y += step * 0.8;
+      const halo = transformGroup.userData.halo as THREE.Mesh | undefined;
+      if (halo) halo.rotation.z += step * 1.4;
+      const ring = transformGroup.userData.ring as THREE.Mesh | undefined;
+      if (ring) {
+        ring.scale.setScalar(0.9 + Math.sin(elapsed * 2.4) * 0.06);
+        (ring.material as THREE.MeshBasicMaterial).opacity = 0.4 + 0.2 * transformPower;
+      }
+    }
     updateFriends(step);
     updateCamera(step);
     updateWalkers();
@@ -1202,6 +1376,24 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   function walkTo(x: number, z: number): void {
     player.target = clampWalk(x, z);
+  }
+
+  /** 순간이동 — 습격이 시작될 때 방어선 앞으로 데려갑니다(카메라도 바로 따라갑니다). */
+  function teleport(x: number, z: number): void {
+    const spot = clampWalk(x, z);
+    player.x = spot.x;
+    player.z = spot.z;
+    player.vx = 0;
+    player.vz = 0;
+    player.target = null;
+    figure.root.position.set(player.x, 0, player.z);
+    lookTarget.set(player.x, CAMERA_LOOK_HEIGHT, player.z - CAMERA_LEAD);
+    camera.position.set(
+      lookTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+      lookTarget.y + Math.sin(orbit.pitch) * orbitDist,
+      lookTarget.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+    );
+    camera.lookAt(lookTarget);
   }
 
   /* ---------------- 360도 시점 · 조이스틱·키보드 이동 ---------------- */
@@ -1293,6 +1485,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   }
 
   function dispose(): void {
+    defenseLayer.dispose();
     canvas.removeEventListener("webglcontextlost", contextLost as EventListener);
     scene.traverse((node) => {
       const mesh = node as THREE.Mesh;
@@ -1341,6 +1534,20 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       guide.set(target ? { x: target.x, z: target.z } : null);
     },
     guideDistance: () => guide.distance({ x: player.x, z: player.z }),
+    defense: {
+      setLevels: (levels: DefenseLevels) => defenseLayer.setLevels(levels),
+      startWave: (monsters: WaveMonster[], waveNumber: number) => defenseLayer.startWave(monsters, waveNumber),
+      stopWave: () => defenseLayer.stopWave(),
+      active: () => defenseLayer.active(),
+      kills: () => defenseLayer.kills(),
+      alive: () => defenseLayer.alive(),
+      total: () => defenseLayer.total(),
+      attack: swingNow,
+      spots: () => defenseLayer.spots(),
+    },
+    teleport,
+    setEquipment: applyEquipment,
+    setTransform: applyTransform,
     syncLabels,
     dispose,
   };

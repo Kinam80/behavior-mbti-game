@@ -460,6 +460,28 @@ export function setAdminUnlocked(value: boolean): void {
   write(ADMIN_KEY, value ? "1" : "0");
 }
 
+/**
+ * 🛡️ 마을 관리실·📊 방문자 통계 열쇠 — 태린 전용 옷장(`isAdminUnlocked`)과 **따로** 둡니다.
+ *
+ * 2026-12-12 사용자 요청: "`관리자` 닉네임 + 내 비밀번호로 들어가도 바로 📊·🛡️가 열리게."
+ * 서버가 `is_admin: true` 로 알려 준 계정(관리자 계정이 자기 키로 들어온 경우 포함)이면
+ * 이 열쇠를 켭니다. 옷장은 예전처럼 = `태린` 계정·관리자 키에서만 열립니다.
+ */
+const CONSOLE_KEY = "taerin:admin:console";
+
+export function isAdminConsole(): boolean {
+  return read(CONSOLE_KEY) === "1";
+}
+
+export function setAdminConsole(value: boolean): void {
+  write(CONSOLE_KEY, value ? "1" : "0");
+}
+
+/** 📊·🛡️ 단추를 보여 줄지 — 옷장 열쇠 또는 관리실 열쇠 */
+export function canManageVillage(): boolean {
+  return isAdminUnlocked() || isAdminConsole();
+}
+
 export function loadStoredAvatar(): AvatarConfig {
   const raw = read(CONFIG_KEY);
   if (!raw) return defaultAvatar();
@@ -591,9 +613,12 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 
 export interface SaveResult {
   ok: boolean;
+  /** 📊·🛡️ 를 여는 열쇠 — 관리자 계정이 자기 키로 들어와도 참 */
+  is_admin: boolean;
+  /** 태린 전용 옷장(왕관·한복·날개) — 태린 계정·관리자 키에서만 참 */
+  wardrobe?: boolean;
   nickname: string;
   created: boolean;
-  is_admin: boolean;
   updated_at: string;
 }
 
@@ -615,7 +640,10 @@ export interface LoadResult {
   ok: boolean;
   nickname: string;
   avatar: AvatarConfig;
+  /** 📊·🛡️ 를 여는 열쇠 */
   is_admin: boolean;
+  /** 태린 전용 옷장 — 태린 계정·관리자 키에서만 */
+  wardrobe?: boolean;
   updated_at: string;
 }
 
