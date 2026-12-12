@@ -25,6 +25,18 @@ export const TOOL_TILT: Record<FieldToolKind, number> = {
   hand: 0,
 };
 
+/**
+ * 도구를 몸 바깥으로 살짝 벌리는 각도 — 카메라가 등 뒤에 있어도 날이 몸에 가리지 않게.
+ * (2026-12-12: 팔을 내리고 있으면 칼이 몸통 실루엣에 묻혀 안 보였습니다.)
+ */
+export const TOOL_ROLL: Record<FieldToolKind, number> = {
+  sword: -0.34,
+  pickaxe: -0.36,
+  axe: -0.36,
+  rod: -0.2,
+  hand: 0,
+};
+
 const WOOD = "#8a5a34";
 const WOOD_LIGHT = "#c8a97c";
 const STEEL = "#c8d0da";

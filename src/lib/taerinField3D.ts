@@ -13,7 +13,7 @@ import type { AvatarParts } from "./taerinAvatar";
 import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
-import { TOOL_TILT, buildFieldTool } from "./taerinFieldTools";
+import { TOOL_ROLL, TOOL_TILT, buildFieldTool } from "./taerinFieldTools";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
 import {
   blobShadow,
@@ -105,11 +105,18 @@ const ORBIT_DEFAULT_PITCH = 0.37;
 const ORBIT_MIN_PITCH = 0.08;
 const ORBIT_MAX_PITCH = 1.12;
 const ORBIT_DIST = { portrait: 19.0, wide: 17.5 };
+/**
+ * 기본 카메라 배율 — 2026-12-12 사용자 피드백: "아바타가 행동하는 게 안 보인다".
+ * 폰(세로)은 19 → 약 9.1, PC 는 17.5 → 약 9.6 으로 가까이서 본 상태로 시작합니다.
+ * (손에 듬 도구·팔 스윙이 화면에서 보여야 연출이 의미가 있습니다. 0.4~1.6 사이에서 줌 가능)
+ */
+const ORBIT_START_ZOOM = { portrait: 0.48, wide: 0.55 };
 const CAMERA_LOOK_HEIGHT = 1.45;
 const CAMERA_LEAD = 4.2;
 const WALK_SPEED = 4.6;
 const NEAR_NODE = 2.6;
-const NEAR_MONSTER = 3.4;
+// 몬스터는 반경 1.6m 를 어슬렁거리므로, 3.4 로 두면 곁에 서 있어도 버튼이 깜빡였습니다.
+const NEAR_MONSTER = 4.4;
 
 function clampField(x: number, z: number): { x: number; z: number } {
   return {
@@ -386,9 +393,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
 
   const orbit = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
   const baseDist = () => (startAspect < 0.75 ? ORBIT_DIST.portrait : ORBIT_DIST.wide);
-  let orbitDist = baseDist();
+  const startZoom = () => (startAspect < 0.75 ? ORBIT_START_ZOOM.portrait : ORBIT_START_ZOOM.wide);
+  let orbitDist = baseDist() * startZoom();
   let orbitDistTarget = orbitDist;
-  let zoomFactor = 1;
+  let zoomFactor = startZoom();
 
   const spawn = clampField(options.startAt?.x ?? FIELD_SPAWN.x, options.startAt?.z ?? FIELD_SPAWN.z);
   const player = {
@@ -932,6 +940,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     // 손(팔 로컬 -0.34)에 그대로 쥐여 줍니다 — 팔이 돌면 도구도 같이 휩니다.
     tool.position.set(0, -0.34, 0.03);
     tool.rotation.x = TOOL_TILT[kind];
+    tool.rotation.z = TOOL_ROLL[kind];
     tool.visible = false;
     tool.userData.baseScale = tool.scale.x;
     figure.arms[1].add(tool);
@@ -1365,7 +1374,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       if (p < raiseEnd) armX = topArm * easeInOut(p / raiseEnd);
       else if (p < hitEnd) armX = topArm + (-topArm + 0.62) * easeInOut((p - raiseEnd) / (hitEnd - raiseEnd));
       else armX = 0.62 * (1 - easeInOut((p - hitEnd) / (1 - hitEnd)));
-      armZ = (light ? -0.18 : -0.1) * Math.sin(p * Math.PI);
+      // 팔을 몸 바깥으로 벌리며 휘둘러 — 등 뒤에서 봐도 날이 보입니다
+      armZ = (light ? 0.4 : 0.3) * Math.sin(p * Math.PI);
       yaw = 0.4 * Math.sin(p * Math.PI);
       pitch = 0.09 * Math.sin(p * Math.PI);
     }
@@ -1662,8 +1672,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     resetOrbit() {
       orbit.yaw = 0;
       orbit.pitch = ORBIT_DEFAULT_PITCH;
-      zoomFactor = 1;
-      orbitDistTarget = baseDist();
+      zoomFactor = startZoom();
+      orbitDistTarget = baseDist() * zoomFactor;
     },
     zoomBy(factor) {
       zoomFactor = Math.min(1.6, Math.max(0.4, zoomFactor * factor));

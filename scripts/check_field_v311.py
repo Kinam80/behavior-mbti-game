@@ -165,7 +165,7 @@ def run() -> int:
             shot("10-attack-after")
 
             # ---------- 3) 숲 · 빈 곳 — 휘두르기 ----------
-            state = open_field("forest", 0, 8.2, zoom=16, orbit=150)
+            state = open_field("forest", -9.5, 8.5, zoom=16, orbit=150)
             results[f"{label}:swing"] = state
             shot("11-swing-ready")
             if state["label"] != "휘두르기":
