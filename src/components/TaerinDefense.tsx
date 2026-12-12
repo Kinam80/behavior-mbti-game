@@ -459,14 +459,16 @@ export function TaerinDefensePanel({
                       <p className="taerin-hero-quote">“{entry.quote}”</p>
                       {!entry.unlocked ? (
                         <ul className="taerin-hero-req" aria-label="영입 조건">
-                          {entry.progress.map((row) => (
-                            <li key={row.key} className={row.met ? "is-met" : ""}>
-                              {requirementText(row)}
-                              <em>
-                                {row.have}/{row.need}
-                              </em>
-                            </li>
-                          ))}
+                          {entry.progress
+                            .filter((row) => row.need > 0)
+                            .map((row) => (
+                              <li key={row.key} className={row.met ? "is-met" : ""}>
+                                {requirementText(row)}
+                                <em>
+                                  {row.have}/{row.need}
+                                </em>
+                              </li>
+                            ))}
                         </ul>
                       ) : (
                         <p className="taerin-hero-stat">
