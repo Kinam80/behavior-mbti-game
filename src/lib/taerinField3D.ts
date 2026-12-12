@@ -294,6 +294,20 @@ function buildNodeProp(node: FieldNode): THREE.Group {
   return group;
 }
 
+/**
+ * 몬스터 크기 — 아바타(약 1.7m)와 마을 스케일에 맞춥니다(v3.5.0).
+ * 2026-12-13 사용자 피드백: "몬스터가 너무 크고 두 마리뿐이다".
+ * 생김새마다 몸집이 달라서 하나의 배율로 묶으면 큰 것만 도드라집니다.
+ */
+export const FIELD_MONSTER_SCALE: Record<string, number> = {
+  slime: 0.84,
+  squirrel: 0.9,
+  golem: 0.62,
+  bat: 0.92,
+  guardian: 0.66,
+  spark: 0.88,
+};
+
 function buildMonster(look: string): THREE.Group {
   const group = new THREE.Group();
   switch (look) {
@@ -389,9 +403,16 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   renderer.setPixelRatio(ratio);
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 844, false);
 
+  /**
+   * 넓어진 필드(v3.5.0) — 장식 좌표·호수 크기를 이 배율로 늘립니다.
+   * 기존 필드(±12)를 기준으로 잡았으므로, 범위가 커지면 장식도 같이 퍼집니다.
+   */
+  const SPREAD = Math.max(1, FIELD_BOUNDS.maxX / 12);
+  const at = (x: number, z: number): [number, number] => [x * SPREAD, z * SPREAD];
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(zone.sky);
-  scene.fog = new THREE.Fog(zone.sky, 26, 62);
+  scene.fog = new THREE.Fog(zone.sky, 34, 62 * SPREAD);
 
   const aspectOf = (width: number, height: number) => width / Math.max(1, height);
   const fovFor = (aspect: number) => (aspect < 0.75 ? 72 : 60);
@@ -439,18 +460,18 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   scene.add(makeDistantHills());
 
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(24, 48),
+    new THREE.CircleGeometry(26 * SPREAD, 56),
     new THREE.MeshLambertMaterial({ color: zone.ground }),
   );
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
-  // 가운데 흙길 — 걷기 좋은 길
+  // 가운데 흙길 — 걷기 좋은 길(넓어진 필드만큼 길게)
   const path = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.2, 18),
+    new THREE.PlaneGeometry(5.2, Math.abs(FIELD_BOUNDS.maxZ - FIELD_BOUNDS.minZ) * 0.92),
     new THREE.MeshLambertMaterial({ color: zone.id === "mountain" ? "#a08b72" : zone.id === "ruins" ? "#8e7fae" : "#c9b58a" }),
   );
   path.rotation.x = -Math.PI / 2;
-  path.position.set(0, 0.012, 1);
+  path.position.set(0, 0.012, 0);
   scene.add(path);
 
   /* ---------------- 필드 장식 ---------------- */
@@ -460,6 +481,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     [-10.5, -7.5, 1.2], [-9.4, 2.0, 1.0], [-8.6, 6.6, 0.9], [-10.2, -1.5, 1.1],
     [10.6, -6.4, 1.1], [9.8, 1.4, 1.0], [10.4, 5.8, 0.95], [-6.2, 8.6, 0.85],
     [7.4, 8.2, 0.9], [11.2, -10.0, 1.0], [-11.0, -10.4, 1.0],
+    // 넓어진 필드의 바깥쪽 숲(v3.5.0) — 걸어가며 둘러볼 거리를 늘립니다
+    [-17.0, 3.0, 1.15], [16.8, -2.6, 1.1], [-15.6, -12.0, 1.0], [15.2, 12.4, 1.05],
+    [-19.4, 14.0, 0.95], [19.6, 15.2, 1.0], [-21.0, -16.0, 1.1], [21.4, -15.0, 1.05],
+    [-4.0, -18.4, 0.95], [5.2, -19.2, 1.0], [-1.0, 17.0, 0.9], [3.0, -13.0, 0.85],
   ];
   if (zone.id === "forest") {
     for (const [x, z, scale] of treeSpots) {
@@ -471,34 +496,41 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         ],
         { flat: true },
       );
-      tree.position.set(x, 0, z);
+      // 넓어진 좌표는 그대로, 기존 좌표만 배율을 곱합니다(새 숲은 이미 넓은 자리).
+      const outsideOld = Math.abs(x) > 12.5 || Math.abs(z) > 11;
+      const [px, pz] = outsideOld ? [x, z] : at(x, z);
+      tree.position.set(px, 0, pz);
       decor.add(tree);
     }
     // 호수 — 낚시 노드 곁의 넓은 물
     const lake = new THREE.Mesh(
-      new THREE.CircleGeometry(3.0, 40),
+      new THREE.CircleGeometry(3.0 * SPREAD, 48),
       new THREE.MeshLambertMaterial({ color: "#6fc7e8", transparent: true, opacity: 0.92 }),
     );
     lake.rotation.x = -Math.PI / 2;
-    lake.position.set(6.4, 0.02, 6.2);
+    lake.position.set(6.4 * SPREAD, 0.02, 6.2 * SPREAD);
     decor.add(lake);
     const shore = new THREE.Mesh(
-      new THREE.RingGeometry(3.0, 3.45, 40),
+      new THREE.RingGeometry(3.0 * SPREAD, 3.45 * SPREAD, 48),
       new THREE.MeshLambertMaterial({ color: "#d9cda2" }),
     );
     shore.rotation.x = -Math.PI / 2;
-    shore.position.set(6.4, 0.016, 6.2);
+    shore.position.set(6.4 * SPREAD, 0.016, 6.2 * SPREAD);
     decor.add(shore);
-    for (let index = 0; index < 26; index += 1) {
+    for (let index = 0; index < 34; index += 1) {
       const angle = index * 2.399;
-      const radius = 3 + (index % 7) * 1.2;
+      const radius = (3 + (index % 7) * 1.2) * SPREAD;
       const flowers = mergeParts(
         [
           part(new THREE.SphereGeometry(0.1, 6, 5), ["#ff8fa3", "#ffd166", "#ffffff", "#c4a3ff"][index % 4], { y: 0.12 }),
         ],
         { flat: true },
       );
-      flowers.position.set(6.4 + Math.cos(angle) * radius, 0, 6.2 + Math.sin(angle) * radius * 0.8);
+      flowers.position.set(
+        6.4 * SPREAD + Math.cos(angle) * radius,
+        0,
+        6.2 * SPREAD + Math.sin(angle) * radius * 0.8,
+      );
       decor.add(flowers);
     }
   } else if (zone.id === "mountain") {
@@ -514,7 +546,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         ],
         { flat: true },
       );
-      rock.position.set(x, 0, z);
+      const [px, pz] = at(x, z);
+      rock.position.set(px, 0, pz);
       decor.add(rock);
     }
     // 광산 입구
@@ -525,12 +558,16 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       box(3.2, 0.45, 0.7, "#6f5b47", { y: 2.35 }),
       box(2.4, 1.9, 0.2, "#2f2a26", { y: 0.95, z: -0.2 }),
     ], { flat: true }));
-    mine.position.set(4.5, 0, -9.8);
+    mine.position.set(4.5 * SPREAD, 0, -9.8 * SPREAD);
     decor.add(mine);
-    for (let index = 0; index < 16; index += 1) {
+    for (let index = 0; index < 26; index += 1) {
       const angle = index * 2.1;
       const stone = mergeParts([part(new THREE.DodecahedronGeometry(0.18 + (index % 3) * 0.06, 0), "#a8a49a", { y: 0.1 })], { flat: true });
-      stone.position.set(Math.cos(angle) * (4 + (index % 5) * 1.5), 0, Math.sin(angle) * 4 + 1);
+      stone.position.set(
+        Math.cos(angle) * (4 + (index % 5) * 1.5) * SPREAD,
+        0,
+        (Math.sin(angle) * 4 + 1) * SPREAD,
+      );
       decor.add(stone);
     }
   } else {
@@ -548,7 +585,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         ],
         { flat: true },
       );
-      pillar.position.set(x, 0, z);
+      const [px, pz] = at(x, z);
+      pillar.position.set(px, 0, pz);
       pillar.rotation.z = (x > 0 ? -1 : 1) * 0.02;
       decor.add(pillar);
     }
@@ -567,15 +605,19 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       ],
       { flat: true },
     );
-    arch.position.set(0, 0, -9.6);
+    arch.position.set(0, 0, -9.6 * SPREAD);
     decor.add(arch);
-    for (let index = 0; index < 10; index += 1) {
+    for (let index = 0; index < 16; index += 1) {
       const angle = index * 2.6;
       const crystal = mergeParts(
         [part(new THREE.OctahedronGeometry(0.22 + (index % 3) * 0.05), "#b388ff", { y: 0.24 })],
         { glow: true },
       );
-      crystal.position.set(Math.cos(angle) * (4.5 + (index % 4)), 0, Math.sin(angle) * 4.5 + 1);
+      crystal.position.set(
+        Math.cos(angle) * (4.5 + (index % 4)) * SPREAD,
+        0,
+        (Math.sin(angle) * 4.5 + 1) * SPREAD,
+      );
       decor.add(crystal);
     }
   }
@@ -623,10 +665,11 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   };
   const freeSpot = (): { x: number; z: number } | null => {
     for (let tries = 0; tries < 12; tries += 1) {
-      const x = -11 + nextRandom() * 22;
-      const z = -9.6 + nextRandom() * 19;
+      // 넓어진 필드 안쪽(울타리에서 1.6m 안)에 흩뿌립니다 — 바깥 들판은 따로 채웁니다.
+      const x = FIELD_BOUNDS.minX + 1.6 + nextRandom() * (FIELD_BOUNDS.maxX - FIELD_BOUNDS.minX - 3.2);
+      const z = FIELD_BOUNDS.minZ + 1.6 + nextRandom() * (FIELD_BOUNDS.maxZ - FIELD_BOUNDS.minZ - 3.2);
       // 가운데 흙길은 비워 둡니다.
-      if (Math.abs(x) < 2.7 && z > -7 && z < 9) continue;
+      if (Math.abs(x) < 2.7) continue;
       let ok = true;
       for (const spot of occupied) {
         if (Math.hypot(x - spot.x, z - spot.z) < spot.r) {
@@ -649,7 +692,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     }
   };
   if (zone.id === "forest") {
-    scatter(22, () =>
+    scatter(52, () =>
       mergeParts(
         [
           part(new THREE.ConeGeometry(0.12, 0.55, 5), "#5fae55", { y: 0.26, x: -0.08 }),
@@ -658,7 +701,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         { flat: true },
       ),
     );
-    scatter(10, (index) =>
+    scatter(24, (index) =>
       mergeParts(
         [
           part(new THREE.SphereGeometry(0.16, 6, 5), ["#ff8fa3", "#ffd166", "#ffffff", "#c4a3ff"][index % 4], {
@@ -669,7 +712,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         { flat: true },
       ),
     );
-    scatter(7, (index) =>
+    scatter(16, (index) =>
       mergeParts(
         [
           cyl(0.16, 0.18, 0.9, "#8a5a34", { y: 0.18, rz: Math.PI / 2 }, 7),
@@ -683,7 +726,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         { flat: true },
       ),
     );
-    scatter(8, () =>
+    scatter(20, () =>
       mergeParts(
         [
           part(new THREE.SphereGeometry(0.2, 7, 6), "#e05b74", { y: 0.06, sx: 1.3, sy: 0.45 }),
@@ -693,7 +736,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       ),
     );
   } else if (zone.id === "mountain") {
-    scatter(20, (index) =>
+    scatter(48, (index) =>
       mergeParts(
         [
           part(new THREE.DodecahedronGeometry(0.22 + (index % 3) * 0.08, 0), "#8f8b83", { y: 0.14 }),
@@ -702,7 +745,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         { flat: true },
       ),
     );
-    scatter(6, () =>
+    scatter(14, () =>
       mergeParts(
         [
           cyl(0.28, 0.3, 0.7, "#8a5a34", { y: 0.35 }, 8),
@@ -712,7 +755,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         { flat: true },
       ),
     );
-    scatter(5, () =>
+    scatter(12, () =>
       mergeParts(
         [
           box(0.9, 0.34, 0.55, "#7b6a58", { y: 0.28 }),
@@ -734,7 +777,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       ),
     );
   } else {
-    scatter(14, (index) =>
+    scatter(34, (index) =>
       mergeParts(
         [
           box(0.7 + (index % 3) * 0.2, 0.28, 0.4, "#cfc4e2", { y: 0.14, rz: 0.06 }),
@@ -743,13 +786,13 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         { flat: true },
       ),
     );
-    scatter(10, (index) =>
+    scatter(24, (index) =>
       mergeParts(
         [part(new THREE.OctahedronGeometry(0.16 + (index % 3) * 0.04), "#b388ff", { y: 0.18 })],
         { glow: true },
       ),
     );
-    scatter(6, () =>
+    scatter(14, () =>
       mergeParts(
         [
           cyl(0.3, 0.34, 0.9, "#d8cdea", { y: 0.45, rz: 0.5 }, 8),
@@ -762,9 +805,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
 
   /* ------------- 울타리 바깥 — 빈 들판이 아니라 숲/바위/기둥이 이어지게 ------------- */
   const outer = new THREE.Group();
-  for (let index = 0; index < 22; index += 1) {
-    const angle = (index / 22) * Math.PI * 2 + 0.3;
-    const radius = 14.5 + ((index * 37) % 50) / 10;
+  for (let index = 0; index < 34; index += 1) {
+    const angle = (index / 34) * Math.PI * 2 + 0.3;
+    const radius = (14.5 + ((index * 37) % 50) / 10) * SPREAD;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius * 0.8;
     let prop: THREE.Object3D;
@@ -876,8 +919,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const monsterEntries: MonsterEntry[] = [];
   for (const monster of zone.monsters) {
     const group = buildMonster(monster.look);
+    // 2026-12-13: "몬스터가 아바타보다 너무 크다" — 생김새별로 아바타(약 1.7m)에 맞춰 줄입니다.
+    const baseScale = FIELD_MONSTER_SCALE[monster.look] ?? 0.9;
+    group.scale.setScalar(baseScale);
     group.position.set(monster.x, 0, monster.z);
     group.userData.hit = { kind: "monster", monster } satisfies FieldHit;
+    group.userData.baseScale = baseScale;
     const label = makeEmojiSprite(monster.emoji, 0.6);
     label.position.y = 2.15;
     group.add(label);
@@ -1569,13 +1616,19 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     }
     for (const entry of monsterEntries) {
       const group = entry.group;
+      // 몬스터마다 정해 둔 기본 몸집(v3.5.0) — 연출 배율은 여기에 곱합니다.
+      const base = (group.userData.baseScale as number | undefined) ?? 1;
       if (entry.harvested) {
         // 쓰러져 쏙 사라집니다(리스폰 대기)
         const since = Math.max(0, elapsed - entry.goneAt);
         const k = Math.min(1, since / 0.4);
         const eased = easeInOut(k);
         group.visible = since < 0.55;
-        group.scale.set(1 - 0.85 * eased, Math.max(0.08, 1 - 1.05 * eased), 1 - 0.85 * eased);
+        group.scale.set(
+          base * (1 - 0.85 * eased),
+          base * Math.max(0.08, 1 - 1.05 * eased),
+          base * (1 - 0.85 * eased),
+        );
         group.rotation.z = 1.4 * eased;
         continue;
       }
@@ -1592,15 +1645,19 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       // 리스폰 뒤 다시 나타날 때 쑥
       if (entry.popAt > 0) {
         const k = Math.min(1, (elapsed - entry.popAt) / 0.45);
-        group.scale.setScalar(0.2 + 0.8 * easeOutBack(k));
+        group.scale.setScalar(base * (0.2 + 0.8 * easeOutBack(k)));
         if (k >= 1) entry.popAt = 0;
       } else {
-        group.scale.set(1, 1, 1);
+        group.scale.setScalar(base);
       }
       const sinceHit = elapsed - entry.hitAt;
       if (sinceHit >= 0 && sinceHit < 0.42) {
         const decay = 1 - sinceHit / 0.42;
-        group.scale.set(1 + Math.sin(sinceHit * 44) * 0.14 * decay, 1 - 0.32 * decay, 1 + Math.sin(sinceHit * 44) * 0.14 * decay);
+        group.scale.set(
+          base * (1 + Math.sin(sinceHit * 44) * 0.14 * decay),
+          base * (1 - 0.32 * decay),
+          base * (1 + Math.sin(sinceHit * 44) * 0.14 * decay),
+        );
         group.rotation.z = Math.sin(sinceHit * 52) * 0.16 * decay;
       }
     }

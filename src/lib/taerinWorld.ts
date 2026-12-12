@@ -225,6 +225,8 @@ export interface TaerinWorld {
     attack: () => void;
     /** 지금 살아 있는 몬스터 자리(검사·미니맵) */
     spots: () => { x: number; z: number; hp: number; name: string }[];
+    /** 지금 서 있는 방어 유닛(경찰·특공대·포탑) — 교전을 검사합니다 */
+    defenders: () => { x: number; z: number; kind: keyof DefenseLevels; level: number }[];
   };
   /** 🛡️ 습격 때 방어선 앞으로 순간이동(카메라도 함께) — 마을 입구 현판에 가리지 않게 */
   teleport: (x: number, z: number) => void;
@@ -551,10 +553,11 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       weaponMesh = null;
     }
     const mesh = buildGearWeapon(next);
-    // 손(팔 로컬 -0.34)에 쥐여 줍니다 — 필드 손 도구와 같은 규칙
+    // 손(팔 로컬 -0.34)에 쥐여 줍니다 — 필드 손 도구와 같은 규칙.
+    // 2026-12-13: rotation.x 를 90° 가까이 주어 **칼날이 정면(+z)** 을 향하게 합니다(역수 그립 수정).
     mesh.position.set(0, -0.34, 0.03);
-    mesh.rotation.x = -0.16;
-    mesh.rotation.z = -0.34;
+    mesh.rotation.x = 1.42;
+    mesh.rotation.z = -0.3;
     mesh.visible = next !== "sword";
     figure.arms[1].add(mesh);
     weaponMesh = mesh;
@@ -1570,6 +1573,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       total: () => defenseLayer.total(),
       attack: swingNow,
       spots: () => defenseLayer.spots(),
+      defenders: () => defenseLayer.defenders(),
     },
     teleport,
     setEquipment: applyEquipment,

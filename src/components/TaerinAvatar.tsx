@@ -10,6 +10,7 @@
  * - 아바타를 **지우거나 다른 아바타로 바꾸는** 버튼이 맨 위 카드에 있습니다.
  */
 
+import { TaerinExit } from "./TaerinExit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarBackdrop, TaerinAvatarArt } from "./TaerinAvatarArt";
 import {
@@ -367,9 +368,7 @@ export function TaerinAvatarScreen() {
     <div className="app-shell taerin-shell">
       <div className="taerin-inner taerin-avatar-inner">
         <header className="taerin-head">
-          <a className="taerin-home" href="#/taerin">
-            <span aria-hidden="true">←</span> 지도로
-          </a>
+          <TaerinExit />
           <p className="eyebrow">태린이의 비밀 놀이터</p>
           <h1 className="taerin-title">내 아바타</h1>
           <p className="taerin-lede">옷·머리·소품을 골라 나만의 캐릭터를 만들어 보자.</p>

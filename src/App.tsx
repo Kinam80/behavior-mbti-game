@@ -11,6 +11,7 @@ import { SurvivalFlow } from "./components/SurvivalFlow";
 import { TaerinAvatarScreen } from "./components/TaerinAvatar";
 import { TaerinField } from "./components/TaerinField";
 import { TaerinHome } from "./components/TaerinHome";
+import { TaerinExit } from "./components/TaerinExit";
 import { TaerinStarToast } from "./components/TaerinStarToast";
 import { TaerinLounge } from "./components/TaerinLounge";
 import { TaerinSchool } from "./components/TaerinSchool";
@@ -230,6 +231,25 @@ export default function App() {
     setView("quiz");
   }, []);
 
+  /**
+   * 🚪 어디서든 한 번에 마을로 — 진행 중인 테스트·미니게임 상태를 모두 비우고 마을로 돌아갑니다.
+   * 2026-12-13 사용자 피드백: "테스트·mG 를 하다가 나가려면 새로고침을 해야 한다".
+   */
+  const handleExitToVillage = useCallback(() => {
+    setSession(null);
+    setModeSession(null);
+    setSurvivalOpen(false);
+    setMiniRun(null);
+    setView("quiz");
+    setFeedback(null);
+    setPicked(null);
+    setLocked(false);
+    setModePicked(null);
+    setModeLocked(false);
+    setModeFeedback(null);
+    window.location.hash = "#/taerin";
+  }, []);
+
   const renderContent = () => {
     if (route === "about") return <AboutPage />;
     if (route === "privacy") return <PrivacyPage />;
@@ -363,13 +383,28 @@ export default function App() {
     );
   };
 
+  /*
+   * 🧭 화면 크롬(사이트 머리글·바닥글)을 감출지 — 마을 안 화면은 3D·몰입 화면이라
+   * 뒤에 깔린 머리글 링크가 위쪽 단추들과 겹쳐 보이던 문제(2026-12-13)를 이렇게 없앱니다.
+   */
+  const inVillageView =
+    (route === "home" || route === "taerin") && !survivalOpen && !session && !modeSession;
+  const inTestFlow = Boolean(survivalOpen || session || modeSession);
+  const immersive = route.startsWith("taerin") || inVillageView || inTestFlow;
+  /**
+   * 화면마다 자기 '나가기'가 없는 흐름(행동 MBTI·kids·mz·서바이벌·mG)에 앱이 단추를 얹습니다.
+   * 마을·필드·내 집·휴게실·학교·독서실·옷장은 각 화면이 같은 단추를 이미 갖고 있습니다.
+   */
+  const appExit = inTestFlow;
+
   return (
-    <div className="site">
+    <div className={`site${immersive ? " site--taerin" : ""}`}>
       {/* ⭐ 어느 화면에서든 별·선물을 얻으면 같은 축하 팝업이 뜹니다 */}
       <TaerinStarToast />
-      <SiteHeader route={route} />
+      {appExit ? <TaerinExit floating onClick={handleExitToVillage} title="테스트에서 나가 마을로" /> : null}
+      {immersive ? null : <SiteHeader route={route} />}
       <div className="site-main">{renderContent()}</div>
-      <SiteFooter />
+      {immersive ? null : <SiteFooter />}
     </div>
   );
 }

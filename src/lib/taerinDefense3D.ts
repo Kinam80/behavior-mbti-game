@@ -26,8 +26,19 @@ export const DEFENDER_SPOTS: Record<keyof DefenseLevels, { x: number; z: number 
   turret: { x: -6.6, z: 2.5 },
 };
 
-/** 몬스터가 처음 나타나는 z (그림자 문) — 마을 길 위, 카메라에 바로 들어오는 자리 */
-export const WAVE_SPAWN_Z = -15;
+/**
+ * 🌑 **외곽 침공**(v3.5.0) — 몬스터는 마을 밖 세 곳에서 무리를 지어 걸어 들어옵니다.
+ * 2026-12-13 사용자 피드백: "웨이브 때 마을 밖 외곽에서 몬스터가 무리를 지어 걸어 들어오게".
+ * 예전에는 한 줄(z=-15)에서만 나타났습니다.
+ */
+export const WAVE_SPAWN_Z = -24;
+export const WAVE_SPAWN_GROUPS: { x: number; z: number }[] = [
+  { x: -9.5, z: -23 },
+  { x: 0.5, z: -26 },
+  { x: 9.5, z: -22.5 },
+];
+/** 무리 사이 도착 간격(초) — 한꺼번에 뭉치지 않고 줄지어 들어옵니다 */
+export const WAVE_GROUP_GAP = 0.9;
 /** 여기까지 밀고 들어오면 '돌파' — 마을 안으로 지나가 버립니다 */
 export const WAVE_BREACH_Z = 11.5;
 /** 플레이어 칼이 닿는 거리 */
@@ -58,6 +69,8 @@ export interface DefenseLayer {
   frame: (dt: number, player: { x: number; z: number }) => void;
   /** 지금 살아 있는 몬스터 자리 — 화면(미니맵)·테스트가 씁니다 */
   spots: () => { x: number; z: number; hp: number; name: string }[];
+  /** 지금 서 있는 방어 유닛(경찰·특공대·포탑) 자리 — 교전 여부를 검사합니다 */
+  defenders: () => { x: number; z: number; kind: keyof DefenseLevels; level: number }[];
   dispose: () => void;
 }
 
@@ -747,6 +760,8 @@ interface MonsterEntry {
   dead: boolean;
   flash: number;
   hop: number;
+  /** 이 시각(초)이 지나야 모습을 드러냅니다 — 무리가 줄지어 들어오는 연출 */
+  delay: number;
 }
 
 interface DefenderEntry {
@@ -758,6 +773,10 @@ interface DefenderEntry {
   muzzle: THREE.Object3D | null;
   head: THREE.Object3D | null;
   recoil: number;
+  /** 자기 초소 자리 — 추격은 이 자리에서 일정 거리까지만 나갑니다 */
+  home?: { x: number; z: number };
+  /** chasing: 지금 몬스터를 쫓아 걸어가는 중(다리 흔들기) */
+  chasing?: boolean;
   /** 소굴 전투에 잠깐 함께 오는 경찰 AI — 끝나면 치웁니다 */
   temp?: boolean;
 }
@@ -828,22 +847,43 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     }
     defenders.length = 0;
     (Object.keys(levels) as (keyof DefenseLevels)[]).forEach((kind) => {
+      if (levels[kind] <= 0) return;
       const spot = DEFENDER_SPOTS[kind];
-      const node = buildDefender(kind, levels[kind]);
-      node.position.set(spot.x, 0, spot.z);
-      node.rotation.y = Math.PI; // 몬스터가 오는 쪽(-z)을 봅니다
-      group.add(node);
-      defenders.push({
-        kind,
-        level: levels[kind],
-        group: node,
-        cool: 0,
-        arm: (node.userData.arm as THREE.Object3D | null) ?? null,
-        muzzle: (node.userData.muzzle as THREE.Object3D | null) ?? null,
-        head: (node.userData.head as THREE.Object3D | null) ?? null,
-        recoil: 0,
-      });
+      addDefender(kind, levels[kind], spot.x, spot.z);
     });
+  }
+
+  /** 방어 유닛 한 명을 세웁니다(방어선·소굴 동행 경찰·마을 경비대 공통). */
+  function addDefender(
+    kind: keyof DefenseLevels,
+    level: number,
+    x: number,
+    z: number,
+    options: { temp?: boolean; facing?: number } = {},
+  ): DefenderEntry {
+    const node = buildDefender(kind, Math.min(3, Math.max(1, level)));
+    // 화면·검사 스크립트가 '지금 몇 명이 어디서 싸우는지' 읽을 수 있게 이름을 붙입니다.
+    node.name = "taerin-defender";
+    node.userData.defenderKind = kind;
+    node.userData.defenderLevel = Math.min(3, Math.max(1, level));
+    node.position.set(x, 0, z);
+    node.rotation.y = options.facing ?? Math.PI; // 몬스터가 오는 쪽(-z)을 봅니다
+    group.add(node);
+    const entry: DefenderEntry = {
+      kind,
+      level: Math.min(3, Math.max(1, level)),
+      group: node,
+      cool: 0.4 + Math.random() * 0.6,
+      arm: (node.userData.arm as THREE.Object3D | null) ?? null,
+      muzzle: (node.userData.muzzle as THREE.Object3D | null) ?? null,
+      head: (node.userData.head as THREE.Object3D | null) ?? null,
+      recoil: 0,
+      home: { x, z },
+      chasing: false,
+      temp: options.temp,
+    };
+    defenders.push(entry);
+    return entry;
   }
 
   function setLevels(next: DefenseLevels): void {
@@ -960,21 +1000,21 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     void number;
     if (allyPoliceLevel > 0) {
       // 🚓 소굴 전투 — 경찰 AI 가 함께 와서 우두머리를 쏩니다.
-      const ally = buildDefender("police", Math.min(3, Math.max(1, allyPoliceLevel)));
-      ally.position.set(DEFENDER_SPOTS.police.x + 2.2, 0, DEFENDER_SPOTS.police.z - 2.0);
-      ally.rotation.y = Math.PI;
-      group.add(ally);
-      defenders.push({
-        kind: "police",
-        level: Math.min(3, Math.max(1, allyPoliceLevel)),
-        group: ally,
-        cool: 0,
-        arm: (ally.userData.arm as THREE.Object3D | null) ?? null,
-        muzzle: (ally.userData.muzzle as THREE.Object3D | null) ?? null,
-        head: (ally.userData.head as THREE.Object3D | null) ?? null,
-        recoil: 0,
+      addDefender("police", allyPoliceLevel, DEFENDER_SPOTS.police.x + 2.2, DEFENDER_SPOTS.police.z - 2.0, {
         temp: true,
       });
+    }
+    /*
+     * 🚓 마을 경비대(v3.5.0) — 방어선을 아직 한 단계도 안 지었어도, 습격이 시작되면
+     * 경찰 2명과 특공대 1명이 문 쪽에서 나와 **실제로 몬스터를 쫓아가 싸웁니다**.
+     * 2026-12-13 사용자 피드백: "출현한 경찰·특공대가 그냥 배회하거나 멈춰 있지 않고 실제로 싸우게".
+     * (이들이 잡은 수는 내가 잡은 수에 들어가지 않아 보상에도 영향이 없습니다.)
+     */
+    const standingForce = defenders.filter((entry) => !entry.temp && entry.level > 0).length;
+    if (standingForce === 0) {
+      addDefender("police", 1, -3.4, -7.4, { temp: true });
+      addDefender("police", 1, 3.4, -7.4, { temp: true });
+      addDefender("swat", 1, 0, -8.6, { temp: true });
     }
     playerKills = 0;
     defenseKills = 0;
@@ -982,9 +1022,10 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     totalSpawned = specs.length;
     specs.forEach((spec, index) => {
       const groupNode = buildWaveMonster(spec.look);
-      const laneX = ((index % 5) - 2) * 2.5 + (Math.random() - 0.5) * 0.8;
-      const spawnZ = WAVE_SPAWN_Z - index * 1.4;
-      groupNode.position.set(laneX, 0, spawnZ);
+      // 외곽 세 곳에서 무리 지어 — 같은 무리는 조금씩 옆으로 벌어져 걸어옵니다.
+      const groupSpot = WAVE_SPAWN_GROUPS[index % WAVE_SPAWN_GROUPS.length] ?? { x: 0, z: WAVE_SPAWN_Z };
+      const laneX = groupSpot.x + ((index % 3) - 1) * 1.5 + (Math.random() - 0.5) * 0.6;
+      const spawnZ = groupSpot.z + ((index % 4) - 1.5) * 0.9;
       group.add(groupNode);
       monsters.push({
         spec,
@@ -1001,6 +1042,7 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
         dead: false,
         flash: 0,
         hop: 0,
+        delay: index * WAVE_GROUP_GAP,
       });
       ringAt(laneX, spawnZ);
     });
@@ -1027,6 +1069,7 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
   function finishWave(): void {
     if (!waveActive) return;
     waveActive = false;
+    removeTempDefenders();
     emit({
       kind: "wave-end",
       kills: playerKills,
@@ -1114,6 +1157,12 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
         }
         continue;
       }
+      // 무리 사이 간격 — 앞선 무리가 길을 들어선 뒤에 나타납니다.
+      if (elapsed < entry.delay) {
+        entry.group.visible = false;
+        continue;
+      }
+      entry.group.visible = true;
       if (entry.emerge < 1) {
         entry.emerge = Math.min(1, entry.emerge + dt * 2.2);
         const scale = 0.15 + 0.85 * entry.emerge;
@@ -1123,6 +1172,11 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
         // 마을 안쪽(+z)으로 걸어옵니다 — 살짝 흔들리며
         const speed = entry.spec.speed * 1.15;
         entry.z += speed * dt;
+        // 외곽에서 걸어 들어올 때는 **길(가운데)로 모입니다** — 건물을 뚫고 지나가지 않게.
+        if (entry.z < -9) {
+          const middle = Math.max(-2.4, Math.min(2.4, entry.laneX));
+          entry.laneX += (middle - entry.laneX) * Math.min(1, dt * 1.1);
+        }
         // 가까워지면 **플레이어 쪽으로 모입니다** — 옆 차선으로 지나가 버리지 않게(칼이 닿도록).
         const gap = Math.hypot(entry.x - player.x, entry.z - player.z);
         if (gap < 9) {
@@ -1191,34 +1245,77 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     defender.recoil = 0.18;
   }
 
+  /** 몬스터를 알아채는 거리 — 사거리 밖이어도 이만큼이면 쫓아갑니다. */
+  const ALERT_RADIUS = 24;
+  /** 자기 초소에서 나갈 수 있는 최대 거리(미터) */
+  const LEASH = 11;
+
   function updateDefenders(dt: number): void {
     for (const defender of defenders) {
       if (defender.level <= 0) continue;
       const level = levelInfo(defender.kind, defender.level);
       defender.cool = Math.max(0, defender.cool - dt);
       defender.recoil = Math.max(0, defender.recoil - dt);
-      // 가장 가까운 몬스터를 겨냥합니다(사거리 안에서).
+      // **가장 가까운 침입자**를 찾습니다 — 사거리 밖이어도 알아채고 쫓아갑니다.
       let target: MonsterEntry | null = null;
       let best = Number.POSITIVE_INFINITY;
       for (const entry of monsters) {
         if (entry.dead || entry.emerge < 0.5) continue;
         const distance = Math.hypot(entry.x - defender.group.position.x, entry.z - defender.group.position.z);
-        if (distance > level.range) continue;
+        if (distance > ALERT_RADIUS) continue;
         if (distance < best) {
           best = distance;
           target = entry;
         }
       }
-      if (defender.head && target) {
-        const angle = Math.atan2(target.x - defender.group.position.x, target.z - defender.group.position.z) - Math.PI;
-        defender.head.rotation.y += (angle - defender.head.rotation.y) * Math.min(1, dt * 6);
+
+      const home = defender.home ?? DEFENDER_SPOTS[defender.kind];
+      const pos = defender.group.position;
+      let moving = false;
+      if (target) {
+        // 몬스터 쪽으로 몸을 돌립니다(포탑은 총구만).
+        const facing = Math.atan2(target.x - pos.x, target.z - pos.z);
+        if (defender.kind === "turret") {
+          defender.group.rotation.y += (facing - defender.group.rotation.y) * Math.min(1, dt * 5);
+        } else {
+          defender.group.rotation.y += (facing - defender.group.rotation.y) * Math.min(1, dt * 6);
+          // 사거리 밖이면 **걸어가서** 사거리 안으로 들어갑니다(경찰·특공대).
+          if (best > level.range * 0.82) {
+            const step = Math.min(2.6 * dt, Math.max(0, best - level.range * 0.7));
+            const nextX = pos.x + ((target.x - pos.x) / Math.max(0.001, best)) * step;
+            const nextZ = pos.z + ((target.z - pos.z) / Math.max(0.001, best)) * step;
+            if (Math.hypot(nextX - home.x, nextZ - home.z) <= LEASH) {
+              pos.x = nextX;
+              pos.z = nextZ;
+              moving = true;
+            }
+          }
+        }
+        if (defender.head) {
+          const angle = Math.atan2(target.x - pos.x, target.z - pos.z) - Math.PI;
+          defender.head.rotation.y += (angle - defender.head.rotation.y) * Math.min(1, dt * 6);
+        }
+        if (best <= level.range && defender.cool <= 0) {
+          fire(defender, target);
+          defender.cool = Math.max(0.35, level.rate);
+        }
+      } else if (defender.kind !== "turret") {
+        // 침입자가 없으면 초소로 돌아갑니다.
+        const gap = Math.hypot(pos.x - home.x, pos.z - home.z);
+        if (gap > 0.2) {
+          const step = Math.min(2.2 * dt, gap);
+          pos.x += ((home.x - pos.x) / gap) * step;
+          pos.z += ((home.z - pos.z) / gap) * step;
+          defender.group.rotation.y += (Math.PI - defender.group.rotation.y) * Math.min(1, dt * 4);
+          moving = true;
+        }
       }
-      if (target && defender.cool <= 0) {
-        fire(defender, target);
-        defender.cool = Math.max(0.35, level.rate);
-      }
+      defender.chasing = moving;
+      // 걸어가면 몸이 살짝 흔들립니다(멈춰 선 배회가 아니라 실제 이동).
+      defender.group.position.y = moving ? Math.abs(Math.sin(elapsed * 9)) * 0.05 : 0;
       if (defender.arm) {
-        defender.arm.rotation.x = defender.recoil > 0 ? -0.5 * (defender.recoil / 0.18) : 0;
+        defender.arm.rotation.x =
+          defender.recoil > 0 ? -0.5 * (defender.recoil / 0.18) : moving ? Math.sin(elapsed * 9) * 0.25 : 0;
       }
       const beacon = defender.group.userData.beacon as THREE.Mesh | undefined;
       if (beacon) beacon.rotation.y += dt * 3.2;
@@ -1374,6 +1471,15 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
       monsters
         .filter((entry) => !entry.dead)
         .map((entry) => ({ x: entry.x, z: entry.z, hp: entry.hp, name: entry.spec.name })),
+    defenders: () =>
+      defenders
+        .filter((entry) => entry.level > 0)
+        .map((entry) => ({
+          x: Math.round(entry.group.position.x * 10) / 10,
+          z: Math.round(entry.group.position.z * 10) / 10,
+          kind: entry.kind,
+          level: entry.level,
+        })),
     dispose,
   };
 }

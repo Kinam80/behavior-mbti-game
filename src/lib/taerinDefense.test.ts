@@ -23,6 +23,8 @@ import {
   formatDuration,
   recallEquipment,
   rememberEquipment,
+  WAVE_ANCHOR_TS,
+  localWaveClock,
   secondsLeft,
   timelineFromClock,
   weaponLook,
@@ -166,5 +168,39 @@ describe("장비", () => {
     expect(recallEquipment().weapon).toBeNull();
     window.localStorage.setItem("taerin:defense:gear", "깨진 값");
     expect(recallEquipment().weapon).toBeNull();
+  });
+});
+
+describe("현지 시계 웨이브 (v3.5.0)", () => {
+  // 2026-12-13 사용자 피드백: "타이머가 10:00 에 멈춰 있다".
+  it("서버가 닿지 않아도 1초마다 줄어든다 — 같은 웨이브 안에서 남은 초가 1씩 감소", () => {
+    const base = (WAVE_ANCHOR_TS + 600 * 300 + 120) * 1000; // 어떤 10분 칸의 2분 지점
+    const a = localWaveClock(base);
+    const b = localWaveClock(base + 1000);
+    expect(a.active).toBe(false);
+    expect(b.next_wave_sec).toBe(a.next_wave_sec - 1);
+    expect(a.next_wave_sec).toBe(480);
+  });
+
+  it("10분마다(00·10·20…분) 새 습격이 열리고 75초 동안 이어진다", () => {
+    const startMs = (WAVE_ANCHOR_TS + 600 * 300) * 1000;
+    const atStart = localWaveClock(startMs);
+    expect(atStart.active).toBe(true);
+    expect(atStart.wave_number).toBe(299 + 1); // 기준점이 0번째
+    expect(atStart.ends_in).toBe(75);
+    const during = localWaveClock(startMs + 74_000);
+    expect(during.active).toBe(true);
+    expect(during.ends_in).toBe(1);
+    const after = localWaveClock(startMs + 75_000);
+    expect(after.active).toBe(false);
+    expect(after.next_wave_sec).toBe(525);
+  });
+
+  it("서버 기준점과 같은 시각에 같은 웨이브 번호를 낸다(서버 파이썬과 같은 식)", () => {
+    const ts = WAVE_ANCHOR_TS + 600 * 7 + 30;
+    const clock = localWaveClock(ts * 1000);
+    expect(clock.wave_number).toBe(7);
+    expect(clock.into_sec).toBe(30);
+    expect(clock.label).toBe("8번째 습격");
   });
 });

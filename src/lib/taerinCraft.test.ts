@@ -21,15 +21,22 @@ import {
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 
 describe("기본 마스터", () => {
-  it("구역 3곳에 노드와 몬스터가 있고 리스폰은 60~120초", () => {
+  it("구역 3곳에 노드 8~12곳 · 몬스터 6~10마리, 리스폰은 10~20초 (v3.5.0)", () => {
+    // 2026-12-13 사용자 피드백: "노드·몬스터가 한두 개뿐이고 몇 분씩 기다린다".
     expect(FALLBACK_MASTER.zones.map((zone) => zone.id)).toEqual(["forest", "mountain", "ruins"]);
     for (const zone of FALLBACK_MASTER.zones) {
-      expect(zone.nodes.length).toBeGreaterThanOrEqual(3);
-      expect(zone.monsters.length).toBeGreaterThanOrEqual(2);
+      expect(zone.nodes.length, `${zone.id} nodes`).toBeGreaterThanOrEqual(8);
+      expect(zone.nodes.length, `${zone.id} nodes`).toBeLessThanOrEqual(12);
+      expect(zone.monsters.length, `${zone.id} monsters`).toBeGreaterThanOrEqual(6);
+      expect(zone.monsters.length, `${zone.id} monsters`).toBeLessThanOrEqual(10);
       for (const node of zone.nodes) {
-        expect(node.respawn).toBeGreaterThanOrEqual(60);
-        expect(node.respawn).toBeLessThanOrEqual(120);
+        expect(node.respawn, node.id).toBeGreaterThanOrEqual(10);
+        expect(node.respawn, node.id).toBeLessThanOrEqual(20);
         expect(node.zone).toBe(zone.id);
+      }
+      for (const monster of zone.monsters) {
+        expect(monster.respawn, monster.id).toBeGreaterThanOrEqual(10);
+        expect(monster.respawn, monster.id).toBeLessThanOrEqual(20);
       }
     }
   });

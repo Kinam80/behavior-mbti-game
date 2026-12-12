@@ -51,6 +51,7 @@ import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinShop } from "./TaerinShop";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
+import { TaerinExit } from "./TaerinExit";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { TaerinItemDetail } from "./TaerinItemDetail";
 import { loadCraftMaster, type CraftMaster } from "../lib/taerinCraft";
@@ -905,9 +906,7 @@ export function TaerinHome() {
     return (
       <div className="taerin-home-page">
         <header className="taerin-home-top">
-          <a className="taerin-home-back" href="#/taerin">
-            ← 마을로
-          </a>
+          <TaerinExit />
           <h1>🏠 내 집</h1>
         </header>
         <div className="taerin-home-empty">
@@ -923,43 +922,49 @@ export function TaerinHome() {
 
   return (
     <div className="taerin-home-page">
+      {/*
+       * 🏠 내 집 첫 화면(v3.5.0)
+       * 2026-12-13 사용자 피드백: "집에 들어가면 3D 가 위에서 먼저 크게 보이고,
+       * 맨 위에는 나가기만 — 나머지 단추·정보는 3D 아래로".
+       * 그래서 머리글에는 **나가기(+집 이름)** 만 두고, 나머지 단추는
+       * `.taerin-home-quick` 으로 내려 3D 방 **아래**(CSS order)에 놓습니다.
+       */}
       <header className="taerin-home-top">
-        <a className="taerin-home-back" href="#/taerin">
-          ← 마을로
-        </a>
+        <TaerinExit />
         <h1>
           🏠 {isMine ? "내 집" : `${owner}의 집`}
         </h1>
-        <div className="taerin-home-top-right">
-          {transformLeft > 0 ? (
-            <span className="taerin-home-transform" title="집에 있는 동안 변신 시간이 멈춰 있어요">
-              ✨ {formatCountdown(transformLeft)} 멈춤
-            </span>
-          ) : null}
-          <TaerinVersionBadge />
-          {canManageVillage() ? (
-            <button
-              type="button"
-              className="taerin-home-admin"
-              onClick={() => setAdminOpen(true)}
-              aria-label="마을 관리실 열기"
-              title="마을 관리실"
-            >
-              🛡️
-            </button>
-          ) : null}
-          {starChip}
+      </header>
+
+      <div className="taerin-home-quick">
+        {transformLeft > 0 ? (
+          <span className="taerin-home-transform" title="집에 있는 동안 변신 시간이 멈춰 있어요">
+            ✨ {formatCountdown(transformLeft)} 멈춤
+          </span>
+        ) : null}
+        <TaerinVersionBadge />
+        {canManageVillage() ? (
           <button
             type="button"
-            className="taerin-home-mail"
-            onClick={() => setMailOpen(true)}
-            aria-label={`우체통${unread ? ` · 새 편지 ${unread}통` : ""}`}
+            className="taerin-home-admin"
+            onClick={() => setAdminOpen(true)}
+            aria-label="마을 관리실 열기"
+            title="마을 관리실"
           >
-            📮
-            {unread ? <b>{unread}</b> : null}
+            🛡️
           </button>
-        </div>
-      </header>
+        ) : null}
+        {starChip}
+        <button
+          type="button"
+          className="taerin-home-mail"
+          onClick={() => setMailOpen(true)}
+          aria-label={`우체통${unread ? ` · 새 편지 ${unread}통` : ""}`}
+        >
+          📮
+          {unread ? <b>{unread}</b> : null}
+        </button>
+      </div>
 
       <div className="taerin-home-tools">
         <button

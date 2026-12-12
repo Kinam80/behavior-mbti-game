@@ -16,12 +16,19 @@ import * as THREE from "three";
 import type { FieldToolKind } from "./taerinFieldAction";
 import { box, cone, cyl, mergeParts, part } from "./taerinWorldArt";
 
-/** 손에서 도구가 앞으로 살짝 기울어지는 각도(라디안) — 자연스럽게 쥔 모양 */
+/**
+ * 손에서 도구가 기울어지는 각도(라디안).
+ *
+ * 2026-12-13 사용자 피드백: "칼을 역수로 쥐고 때린다 — 칼날이 정면을 향하게".
+ * 도구는 그립(원점)에서 **+y** 로 자라고, 팔은 어깨에서 **아래(-y)** 로 늘어져 있습니다.
+ * 그래서 rotation.x 를 90° 가까이 주면 +y 축이 **앞(+z)** 으로 돌아가 칼날이 정면을 향합니다.
+ * (예전 -0.16 은 칼을 뒤로 눕혀 역수 그립으로 보였습니다.)
+ */
 export const TOOL_TILT: Record<FieldToolKind, number> = {
-  sword: -0.16,
-  pickaxe: -0.12,
-  axe: -0.12,
-  rod: -0.38,
+  sword: 1.42,
+  pickaxe: 1.3,
+  axe: 1.28,
+  rod: 1.12,
   hand: 0,
 };
 
@@ -30,10 +37,10 @@ export const TOOL_TILT: Record<FieldToolKind, number> = {
  * (2026-12-12: 팔을 내리고 있으면 칼이 몸통 실루엣에 묻혀 안 보였습니다.)
  */
 export const TOOL_ROLL: Record<FieldToolKind, number> = {
-  sword: -0.34,
-  pickaxe: -0.36,
-  axe: -0.36,
-  rod: -0.2,
+  sword: -0.3,
+  pickaxe: -0.32,
+  axe: -0.32,
+  rod: -0.18,
   hand: 0,
 };
 

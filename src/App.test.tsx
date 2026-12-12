@@ -154,11 +154,27 @@ describe("정책 페이지 라우팅", () => {
     expect(container.textContent).toContain("가볍게 시작하기");
   });
 
-  it("처음 화면부터 상단 내비게이션과 푸터가 보인다", () => {
+  it("사이트 페이지에는 상단 내비게이션과 푸터가 보인다", () => {
+    // 2026-12-13 v3.5.0 — 첫 화면은 3D 마을(전체 화면)이라 사이트 머리글을 감춥니다.
+    // 소개·개인정보·문의 페이지에서는 그대로 보여야 합니다.
+    act(() => {
+      window.history.replaceState({}, "", "/#/about");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
     act(() => root.render(<App />));
     expect(container.querySelector(".site-header")).not.toBeNull();
     expect(container.querySelector(".site-footer")).not.toBeNull();
     expect(container.querySelectorAll(".site-nav a").length).toBe(4);
+  });
+
+  it("3D 마을에서는 사이트 머리글을 감춘다(뒤 버튼이 겹쳐 보이지 않게)", () => {
+    act(() => {
+      window.history.replaceState({}, "", "/#/taerin");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    act(() => root.render(<App />));
+    expect(container.querySelector(".site-header")).toBeNull();
+    expect(container.querySelector(".site-footer")).toBeNull();
   });
 });
 

@@ -1,3 +1,4 @@
+import { TaerinExit } from "./TaerinExit";
 import { useCallback, useEffect, useState } from "react";
 import { ColorMemoryGame } from "./ColorMemoryGame";
 import { ColorSpeedRoom } from "./ColorSpeedRoom";
@@ -94,9 +95,7 @@ export function TaerinLounge() {
     <div className="app-shell lounge-shell">
       <div className="lounge-inner">
         <header className="lounge-head">
-          <a className="lounge-home" href="#/taerin">
-            <span aria-hidden="true">←</span> 지도로
-          </a>
+          <TaerinExit />
           <h1 className="lounge-title">🛋️ 휴게실</h1>
           <p className="lounge-lede">
             혼자 조용히 놀아도 되고,

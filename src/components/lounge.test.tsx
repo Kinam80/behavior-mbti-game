@@ -148,7 +148,8 @@ describe("휴게실 입구", () => {
     expect(text).toContain("같이 놀기");
     expect(text).toContain("색깔 기억");
     expect(text).toContain("색깔 스피드");
-    expect(container.querySelector<HTMLAnchorElement>(".lounge-home")?.getAttribute("href")).toBe(
+    // 2026-12-13 v3.5.0 — 모든 화면의 '나가기'는 같은 단추(.taerin-exit → #/taerin)입니다.
+    expect(container.querySelector<HTMLAnchorElement>(".taerin-exit")?.getAttribute("href")).toBe(
       "#/taerin",
     );
   });

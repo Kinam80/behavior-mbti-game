@@ -324,6 +324,43 @@ export const FALLBACK_SHIELD_MODES = [
 
 export const WAVE_PERIOD_SEC = 600;
 export const WAVE_DURATION_SEC = 75;
+/**
+ * 2026-01-01 00:00 KST — 서버(`taerin_defense.WAVE_ANCHOR_TS`)와 **같은 기준점**.
+ * 이 값이 같으면 서버가 닿지 않아도 화면이 계산한 웨이브 번호·시각이 서버와 일치합니다.
+ */
+export const WAVE_ANCHOR_TS = 1767193200;
+
+/**
+ * 🛡️ 현지 시계로 계산한 웨이브 시계(v3.5.0).
+ * 2026-12-13 사용자 피드백: "웨이브 타이머가 10:00 에 멈춰 있다".
+ * 원인: 서버 상태(방어 API)가 닿지 않으면 화면이 기본값(`10:00`)만 그리고 **초를 세지 않았습니다**.
+ * 이제는 단말 시계로 10분마다(00·10·20·30·40·50분) 정확히 세고, 서버가 닿으면 그 값으로 맞춥니다.
+ */
+export function localWaveClock(nowMs: number = Date.now()): WaveClock {
+  const ts = nowMs / 1000;
+  const index = Math.floor((ts - WAVE_ANCHOR_TS) / WAVE_PERIOD_SEC);
+  const start = WAVE_ANCHOR_TS + index * WAVE_PERIOD_SEC;
+  const into = ts - start;
+  const nextTs = start + WAVE_PERIOD_SEC;
+  const active = into < WAVE_DURATION_SEC;
+  return {
+    wave_number: index,
+    period: WAVE_PERIOD_SEC,
+    duration: WAVE_DURATION_SEC,
+    active,
+    into_sec: Math.floor(into),
+    ends_in: active ? Math.max(0, Math.ceil(WAVE_DURATION_SEC - into)) : 0,
+    next_wave_sec: Math.max(0, Math.ceil(nextTs - ts)),
+    start_ts: start,
+    next_ts: nextTs,
+    label: localWaveLabel(index),
+  };
+}
+
+/** 웨이브 이름 — 12종이 돌아가며 나오므로 12로 나눈 자리로 붙입니다(서버와 같은 규칙). */
+export function localWaveLabel(index: number): string {
+  return `${(index % 12) + 1}번째 습격`;
+}
 
 export function emptyDefenseState(): DefenseState {
   return {

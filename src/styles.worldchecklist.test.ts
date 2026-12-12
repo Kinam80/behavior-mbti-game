@@ -81,10 +81,12 @@ describe("태린이 마을 — 아래 바·입장 카드 정렬 규칙", () => {
   });
 });
 
-describe("태린이 외곽 필드 — 양손 조작 배치 규칙(v3.1.1)", () => {
-  it("왼쪽 아래 이동 · 오른쪽 아래 액션 — 둘 다 가운데 transform 을 쓰지 않는다", () => {
+describe("태린이 외곽 필드 — 양손 조작 배치 규칙(v3.5.0: 오른쪽 이동 · 왼쪽 액션)", () => {
+  it("오른쪽 아래 이동 · 왼쪽 아래 액션 — 가운데 transform 을 쓰지 않는다", () => {
     const hud = css.slice(css.indexOf(".taerin-field-hud {"), css.indexOf(".taerin-field-stick {"));
     expect(hud).toContain("justify-content: space-between");
+    // 2026-12-13 사용자 지시: "조이스틱은 우측으로, 공격 버튼은 조금 아래로".
+    expect(hud).toContain("flex-direction: row-reverse");
     // 예전처럼 position:absolute 로 화면 가운데에 붙이지 않습니다
     expect(hud).not.toContain("translateX(-50%)");
     expect(css).not.toContain(".taerin-field-act {");
@@ -183,5 +185,35 @@ describe("📺 5단계 — HANCUM TV 방송 정렬 규칙 (v3.4.0)", () => {
     expect(block).toContain(".taerin-tv-scan");
     expect(block).toContain(".taerin-tv-live");
     expect(block).toContain("animation: none");
+  });
+});
+
+describe("공통 나가기 · 상단 겹침 · 내 집 순서 (v3.5.0)", () => {
+  it("모든 화면의 나가기 단추는 한 가지 모양(.taerin-exit)이고 맨 위 왼쪽에 고정할 수 있다", () => {
+    expect(css).toContain(".taerin-exit {");
+    expect(css).toContain(".taerin-exit.is-floating");
+    const floating = css.slice(css.indexOf(".taerin-exit.is-floating"), css.indexOf(".taerin-exit.is-top"));
+    expect(floating).toContain("position: fixed");
+    expect(floating).toContain("top: calc(8px + env(safe-area-inset-top))");
+    expect(floating).toContain("left: 10px");
+  });
+
+  it("습격 배지(62px)·날씨(96px)·변신(128px)은 위아래로 갈라져 겹치지 않는다", () => {
+    const badge = css.slice(css.indexOf(".taerin-world-defense {"), css.indexOf(".taerin-world-defense {") + 500);
+    expect(badge).toContain("top: calc(62px + env(safe-area-inset-top))");
+    const weather = css.slice(css.indexOf(".taerin-weather {"), css.indexOf(".taerin-weather {") + 400);
+    expect(weather).toContain("top: calc(96px + env(safe-area-inset-top))");
+    const transform = css.slice(css.indexOf(".taerin-world-transform {"), css.indexOf(".taerin-world-transform {") + 200);
+    expect(transform).toContain("top: calc(128px + env(safe-area-inset-top))");
+  });
+
+  it("내 집은 머리글(나가기) → 3D 방 → 나머지 순서로 놓인다", () => {
+    const page = css.slice(css.indexOf(".taerin-home-page {"), css.indexOf(".taerin-home-page {") + 900);
+    expect(page).toContain("display: flex");
+    expect(page).toContain("flex-direction: column");
+    expect(css).toContain(".taerin-home-page > .taerin-home-3d-area {");
+    const room = css.slice(css.indexOf(".taerin-home-page > .taerin-home-3d-area {"));
+    expect(room.slice(0, 120)).toContain("order: 1");
+    expect(css).toContain(".taerin-home-page > .taerin-home-top {");
   });
 });

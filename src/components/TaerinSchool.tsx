@@ -1,3 +1,4 @@
+import { TaerinExit } from "./TaerinExit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { claimAchievement, claimBuildingStar } from "../lib/taerinEconomy";
 import {
@@ -98,9 +99,7 @@ function SchoolSetup({ onSeat }: { onSeat: (seat: Seat) => void }) {
   return (
     <div className="lounge-panel setup school-setup">
       <div className="lounge-panel-head">
-        <a className="lounge-back" href="#/taerin">
-          ← 지도로
-        </a>
+        <TaerinExit />
         <span className="lounge-badge">같이 놀기</span>
       </div>
 
@@ -366,9 +365,7 @@ function SchoolRoom({ seat, onExit, onSeatChange }: SchoolRoomProps) {
   return (
     <div className="lounge-panel school-room">
       <div className="lounge-panel-head">
-        <button type="button" className="lounge-back" onClick={leave}>
-          ← 나가기
-        </button>
+        <TaerinExit onClick={leave} label="← 나가기" />
         <span className="lounge-badge">
           {state.status === "lobby"
             ? "모이는 중"

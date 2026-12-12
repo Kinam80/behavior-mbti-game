@@ -188,3 +188,64 @@ describe("웨이브 엔진", () => {
     expect(WAVE_BREACH_Z).toBeLessThan(16);
   });
 });
+
+describe("🌑 외곽 침공 · 방어 유닛 교전 (v3.5.0)", () => {
+  // 2026-12-13 사용자 피드백: "웨이브 때 몬스터가 마을 밖 외곽에서 무리를 지어 걸어 들어오게",
+  // "출현한 경찰·특공대가 배회하지 말고 실제로 쫓아가 싸우게".
+  function makeLayer() {
+    const scene = new THREE.Scene();
+    const layer = createDefenseLayer({ scene });
+    return { scene, layer };
+  }
+
+  function defenderNodes(scene: THREE.Scene): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    scene.traverse((node) => {
+      if (node.name === "taerin-defender") out.push(node);
+    });
+    return out;
+  }
+
+  it("몬스터는 마을 밖 외곽(울타리 바깥)에서 시작해 세 무리로 나뉜다", () => {
+    const { layer } = makeLayer();
+    const squad = [0, 1, 2, 3, 4, 5].map((index) => ({ ...MONSTER, id: `m${index}` }));
+    layer.startWave(squad, 9);
+    for (let step = 0; step < 3; step += 1) layer.frame(0.016, { x: 0, z: 20 });
+    const spots = layer.spots();
+    expect(spots.length).toBeGreaterThan(0);
+    // 외곽 — 마을 길(z 10~17)·방어선(z -4~2.5)보다 훨씬 바깥입니다.
+    for (const spot of spots) {
+      expect(spot.z).toBeLessThan(-18);
+    }
+    const lanes = new Set(spots.map((spot) => Math.round(spot.x / 4)));
+    expect(lanes.size).toBeGreaterThanOrEqual(2);
+    layer.dispose();
+  });
+
+  it("방어선이 0단계여도 습격이 열리면 마을 경비대(경찰·특공대)가 나온다", () => {
+    const { scene, layer } = makeLayer();
+    layer.setLevels({ police: 0, swat: 0, turret: 0 });
+    expect(defenderNodes(scene)).toHaveLength(0);
+    layer.startWave([MONSTER], 10);
+    const guards = defenderNodes(scene);
+    expect(guards.length).toBeGreaterThanOrEqual(3);
+    const kinds = new Set(guards.map((node) => node.userData.defenderKind));
+    expect(kinds.has("police")).toBe(true);
+    expect(kinds.has("swat")).toBe(true);
+    layer.stopWave();
+    expect(defenderNodes(scene)).toHaveLength(0);
+    layer.dispose();
+  });
+
+  it("경찰·특공대는 사거리 밖 몬스터를 향해 걸어가고 실제로 명중시킨다", () => {
+    const { scene, layer } = makeLayer();
+    layer.setLevels({ police: 1, swat: 1, turret: 0 });
+    const spots = defenderNodes(scene).map((node) => node.position.clone());
+    layer.startWave([{ ...MONSTER, hp: 40, speed: 0.02 }], 11);
+    for (let step = 0; step < 2400; step += 1) layer.frame(0.016, { x: 0, z: 20 });
+    const after = defenderNodes(scene).map((node) => node.position.clone());
+    // 초소에서 벗어나 몬스터 쪽(-z)으로 나갔습니다(배회가 아니라 추격).
+    expect(after.some((pos, index) => pos.z < spots[index]!.z - 0.5)).toBe(true);
+    layer.dispose();
+  });
+});

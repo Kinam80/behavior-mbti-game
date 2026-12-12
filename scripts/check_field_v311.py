@@ -1,4 +1,4 @@
-"""⚔️ 태린이 마을 외곽 필드 v3.1.1 — 양손 조작(왼 조이스틱·오른 액션) · 손 도구 3D 동작 · 드롭 흡수.
+"""⚔️ 태린이 마을 외곽 필드 v3.5.0 — 양손 조작(**오른쪽 조이스틱 · 왼쪽 액션**) · 손 도구 3D 동작 · 드롭 흡수.
 
 390×844 · 1280×800 두 크기에서 실제 헤드리스 크롬으로
   1) 숲 — 나무 앞 [🪓 채집] · 도끼를 휘두르는 장면 · 드롭이 바닥에 떨어졌다 몸으로 빨려 들어오는 장면 · 나무가 사라진 자리
@@ -7,7 +7,7 @@
   4) 숲 빈 곳 — [⚔️ 휘두르기]
   5) 돌산 — 광맥 앞 [⛏️ 채굴] · 곡괭이 내려찍기
 
-좌표를 지키는지(왼쪽/오른쪽 아래·겹침 0)도 함께 잽니다. 서버(api.hancum.com)가 살아 있어야
+좌표를 지키는지(오른쪽/왼쪽 아래·겹침 0)도 함께 잽니다. 서버(api.hancum.com)가 살아 있어야
 실제 채집·사냥과 드롭 연출이 나옵니다. 테스트 아바타는 `검증`/`검증폰`, 키 `1234`.
 """
 
@@ -195,17 +195,18 @@ def run() -> int:
                 problems.append(f"{label}: 채집 버튼 색이 초록 계열이 아님 — {state['tone']}")
             if not state["target"] or "큰 참나무" not in state["target"]:
                 problems.append(f"{label}: 대상 배지에 큰 참나무가 없음 — {state['target']}")
-            if state["version"] and "v3.1.1" not in state["version"]:
-                problems.append(f"{label}: 버전 배지가 v3.1.1 이 아님 — {state['version']}")
+            if state["version"] and "v3.5.0" not in state["version"]:
+                problems.append(f"{label}: 버전 배지가 v3.5.0 이 아님 — {state['version']}")
 
             stick, action = state["stick"], state["action"]
             if not stick or not action:
                 problems.append(f"{label}: 조이스틱 또는 액션 버튼이 없음")
             else:
-                if stick["x"] + stick["w"] > width * 0.5:
-                    problems.append(f"{label}: 조이스틱이 왼쪽이 아님 — x {stick['x']} w {stick['w']}")
-                if action["x"] < width * 0.5:
-                    problems.append(f"{label}: 액션 버튼이 오른쪽이 아님 — x {action['x']}")
+                # 2026-12-13 v3.5.0 — 조이스틱은 **오른쪽 아래**, 액션 버튼은 **왼쪽 아래**(사용자 지시).
+                if stick["x"] < width * 0.5:
+                    problems.append(f"{label}: 조이스틱이 오른쪽이 아님 — x {stick['x']} w {stick['w']}")
+                if action["x"] + action["w"] > width * 0.5:
+                    problems.append(f"{label}: 액션 버튼이 왼쪽이 아님 — x {action['x']} w {action['w']}")
                 if overlap(stick, action):
                     problems.append(f"{label}: 조이스틱과 액션 버튼이 겹침 {overlap(stick, action)}")
                 if action["y"] + action["h"] > height:

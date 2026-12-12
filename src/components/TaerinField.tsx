@@ -39,6 +39,7 @@ import {
 import { playTownSound } from "../lib/taerinTownAudio";
 import { TaerinCraftSheet } from "./TaerinCraftSheet";
 import { TaerinItemDetail } from "./TaerinItemDetail";
+import { TaerinExit } from "./TaerinExit";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
 
 const ZONE_KEY = "taerin:field:zone";
@@ -612,9 +613,8 @@ export function TaerinField() {
         )}
 
         <div className="taerin-field-top">
-          <button type="button" className="taerin-glass-btn is-icon" onClick={goVillage} aria-label="마을로 돌아가기">
-            ←
-          </button>
+          {/* 🚪 공통 나가기(v3.5.0) — 필드 어디서든 맨 위 왼쪽 한 번에 마을로 */}
+          <TaerinExit onClick={goVillage} />
           <button type="button" className="taerin-field-zone" onClick={() => setZonePickerOpen(true)}>
             <span aria-hidden="true">{zone?.emoji}</span>
             <b>{zone?.short ?? "외곽"}</b>

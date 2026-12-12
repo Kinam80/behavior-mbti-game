@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TaerinLeagueBoard } from "./TaerinLeague";
 import { TaerinStatsPanel } from "./TaerinStatsPanel";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
+import { TaerinExit } from "./TaerinExit";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { TaerinCraftSheet, type CraftTab } from "./TaerinCraftSheet";
 import { TaerinDefensePanel, type DefenseTab } from "./TaerinDefense";
@@ -24,6 +25,7 @@ import {
   formatCountdown,
   formatDuration,
   loadDefenseState,
+  localWaveClock,
   recallEquipment,
   rememberEquipment,
   timelineFromClock,
@@ -423,28 +425,32 @@ export function TaerinWorld3D({
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
 
-  /** 서버 시계 → 화면 타이머. 서버가 닿지 않으면(live=false) 웨이브를 돌리지 않습니다. */
+  /**
+   * 🛡️ 시계 → 화면 타이머.
+   * 2026-12-13: 서버가 닿지 않아도(live=false) **현지 시계로 10분 웨이브를 셉니다**.
+   * (예전에는 live=false 면 scheduleRef 를 비워 타이머가 `10:00` 에 멈춰 있었습니다.)
+   */
+  const scheduleFromClock = useCallback((clock: ReturnType<typeof localWaveClock>) => {
+    const timeline = timelineFromClock(clock);
+    scheduleRef.current = timeline.active
+      ? { waveNumber: timeline.waveNumber, startAt: Date.now() - clock.into_sec * 1000, endsAt: timeline.activeUntil }
+      : {
+          waveNumber: timeline.waveNumber + 1,
+          startAt: timeline.nextWaveAt,
+          endsAt: timeline.nextWaveAt + clock.duration * 1000,
+        };
+  }, []);
+
   const refreshDefense = useCallback(async () => {
     const identity = myIdentity();
     const next = await loadDefenseState(identity);
     setDefense(next);
-    if (!next.live) {
-      scheduleRef.current = null;
-      return;
-    }
-    const timeline = timelineFromClock(next.clock);
-    scheduleRef.current = timeline.active
-      ? { waveNumber: timeline.waveNumber, startAt: Date.now() - next.clock.into_sec * 1000, endsAt: timeline.activeUntil }
-      : {
-          waveNumber: timeline.waveNumber + 1,
-          startAt: timeline.nextWaveAt,
-          endsAt: timeline.nextWaveAt + next.clock.duration * 1000,
-        };
+    scheduleFromClock(next.live ? next.clock : localWaveClock());
     rememberEquipment(next.equipment);
     worldRef.current?.defense.setLevels(next.levels);
     worldRef.current?.setEquipment(next.equipment);
     worldRef.current?.setTransform(next.transform.form ?? null);
-  }, []);
+  }, [scheduleFromClock]);
 
   /* ---------------- 🦸 히어로 5종 — 불러오기·각성·컷인·긴급 속보 ---------------- */
   const applyHeroes = useCallback((next: HeroesState) => {
@@ -982,6 +988,8 @@ export function TaerinWorld3D({
         alive: world.defense.alive(),
         total: world.defense.total(),
         nearest: Math.round(nearest * 10) / 10,
+        spots: spots.map((spot) => ({ x: Math.round(spot.x * 10) / 10, z: Math.round(spot.z * 10) / 10 })),
+        defenders: world.defense.defenders(),
       };
     };
     (window as unknown as { __taerinHeroes?: () => unknown }).__taerinHeroes = () => ({
@@ -1059,8 +1067,10 @@ export function TaerinWorld3D({
 
       /* 🛡️ 10분 웨이브 — 서버 시계(scheduleRef)에 맞춰 습격을 열고 닫습니다. */
       const guard = defenseRef.current;
+      // 서버 상태를 아직 못 받았거나 서버가 꺼져 있으면 **현지 시계로** 웨이브를 셉니다.
+      if (!scheduleRef.current) scheduleFromClock(localWaveClock());
       const sched = scheduleRef.current;
-      if (sched && guard.live) {
+      if (sched) {
         const nowMs = Date.now();
         if (!guard.shield.active) {
           // 이미 끝낸 웨이브는 같은 번호로 다시 열지 않습니다(30초 새로고침이 같은 창을 다시 볼 때).
@@ -1876,11 +1886,12 @@ export function TaerinWorld3D({
       {/* 위쪽 유리 바 */}
       <div className="taerin-world-top">
         <div className="taerin-world-bar">
-          {home ? null : (
-            <a className="taerin-glass-btn" href="#/" aria-label="홈으로">
-              ←
-            </a>
-          )}
+          {/* 🚪 공통 나가기(v3.5.0) — 마을에서는 '테스트 홈'(2D 목록)으로 나갑니다. */}
+          <TaerinExit
+            label="← 나가기"
+            onClick={onShowFlat}
+            title={home ? "테스트 홈(2D 목록)으로 나가기" : "테스트 홈으로 나가기"}
+          />
           <button type="button" className="taerin-glass-btn is-compact" onClick={onShowFlat}>
             <span aria-hidden="true">🗺️</span> 2D
           </button>

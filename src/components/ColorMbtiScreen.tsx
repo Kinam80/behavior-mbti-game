@@ -1,3 +1,4 @@
+import { TaerinExit } from "./TaerinExit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { claimBuildingStar } from "../lib/taerinEconomy";
 import { trackDailyAction } from "../lib/taerinDailyMbti";
@@ -103,9 +104,7 @@ export function ColorMbtiScreen() {
     return (
       <div className="app-shell color-shell">
         <div className="color-inner">
-          <a className="color-home" href="#/taerin">
-            <span aria-hidden="true">←</span> 지도로
-          </a>
+          <TaerinExit />
 
           <section className="color-intro">
             <p className="eyebrow">🎨 색깔 마을</p>
@@ -190,15 +189,15 @@ export function ColorMbtiScreen() {
     <div className="app-shell color-shell">
       <div className="color-inner">
         <header className="color-play-head">
-          {isFirstRound ? (
-            <button className="color-home" type="button" onClick={backToIntro}>
-              <span aria-hidden="true">←</span> 처음으로
-            </button>
-          ) : (
-            <a className="color-home" href="#/taerin">
-              <span aria-hidden="true">←</span> 지도로
-            </a>
-          )}
+          {/* 🚪 진행 중에도 언제든 나가기(v3.5.0) — 첫 라운드에는 '처음으로'도 함께 */}
+          <span className="color-play-exits">
+            <TaerinExit />
+            {isFirstRound ? (
+              <button className="color-home" type="button" onClick={backToIntro}>
+                <span aria-hidden="true">←</span> 처음으로
+              </button>
+            ) : null}
+          </span>
 
           <ol className="color-dots" aria-label={`${roundIndex + 1} / ${rounds.length} 라운드`}>
             {rounds.map((item, index) => (

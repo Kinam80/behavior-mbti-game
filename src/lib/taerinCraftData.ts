@@ -75,7 +75,7 @@ export interface FallbackRecipe {
   cost: [string, number][];
 }
 
-export const FALLBACK_ZONES: FallbackZone[] = [
+const BASE_ZONES: FallbackZone[] = [
   {
     id: "forest",
     name: "속삭임의 숲 & 호수",
@@ -370,6 +370,47 @@ export const FALLBACK_ZONES: FallbackZone[] = [
   },
 ];
 
+/**
+ * 노드·몬스터를 넓어진 필드에 맞게 늘립니다(v3.5.0).
+ *
+ * - 노드는 구역마다 8~12곳, 몬스터는 6~10마리 — 서버도 같은 함수를 씁니다.
+ * - 리스폰은 **10~20초**로 짧게 돌아갑니다(예전 60~120초).
+ * - `respawn` 은 자리(순서)로 정해지므로 프론트·서버가 언제나 같은 값입니다.
+ */
+export function expandNodes(base: FallbackNode[]): FallbackNode[] {
+  const out: FallbackNode[] = [];
+  for (const node of base) {
+    for (const copy of NODE_COPIES) {
+      const spot = placeOnField(node.x + copy.dx, node.z + copy.dz);
+      out.push({
+        ...node,
+        id: `${node.id}${copy.suffix}`,
+        x: spot.x,
+        z: spot.z,
+        respawn: 12 + ((out.length * 3) % 9),
+      });
+    }
+  }
+  return out;
+}
+
+export function expandMonsters(base: FallbackMonster[]): FallbackMonster[] {
+  const out: FallbackMonster[] = [];
+  for (const monster of base) {
+    for (const copy of MONSTER_COPIES) {
+      const spot = placeOnField(monster.x + copy.dx, monster.z + copy.dz);
+      out.push({
+        ...monster,
+        id: `${monster.id}${copy.suffix}`,
+        x: spot.x,
+        z: spot.z,
+        respawn: 10 + ((out.length * 2) % 7),
+      });
+    }
+  }
+  return out;
+}
+
 export const FALLBACK_ITEMS: FallbackItem[] = [
   { id: "log", name: "원목", emoji: "🪵", kind: "material", desc: "숲의 큰 나무에서 베어 낸 통나무" },
   { id: "branch", name: "나뭇가지", emoji: "🌿", kind: "material", desc: "작은 도구와 연료로 쓰는 가지" },
@@ -434,12 +475,62 @@ export const FALLBACK_RECIPES: FallbackRecipe[] = [
   { id: "snack-star-candy", station: "build", out: "snack-star-candy", out_qty: 1, cost: [["berry", 2], ["cotton", 1]] },
 ];
 
-/** 필드 걷기 범위 — 3D 필드(taerinField3D)와 화면이 같은 값을 씁니다. */
-export const FIELD_BOUNDS = { minX: -12, maxX: 12, minZ: -10.5, maxZ: 10 } as const;
+/**
+ * 필드 걷기 범위 — 3D 필드(taerinField3D)와 화면이 같은 값을 씁니다.
+ *
+ * v3.5.0 (2026-12-13 사용자 피드백): "집보다도 좁게 느껴진다 — 마을 정도로 넓혀라".
+ * 기존 24×20.5 → **52×44**(가로·세로 모두 2배 이상)로 넓혔습니다.
+ * 서버(`taerin_craft.py` expand_nodes/expand_monsters)도 같은 자리 규칙을 씁니다.
+ */
+export const FIELD_BOUNDS = { minX: -26, maxX: 26, minZ: -22, maxZ: 22 } as const;
 /** 마을로 돌아가는 문 자리 */
-export const FIELD_GATE = { x: -7.5, z: 9.4 } as const;
+export const FIELD_GATE = { x: -7.5, z: 20.4 } as const;
 /** 필드에 처음 서는 자리 */
-export const FIELD_SPAWN = { x: 0, z: 8.2 } as const;
+export const FIELD_SPAWN = { x: 0, z: 18.6 } as const;
+
+/**
+ * 넓어진 필드에 노드를 **같은 규칙으로 복제**합니다(v3.5.0).
+ * - 기본 노드는 그대로 두고, 정해진 자리만큼 옮긴 사본을 더 만듭니다(`-b`, `-c`).
+ * - 사본은 가운데 흙길·마을 문·시작 자리를 비켜 섭니다(걸어가다 막히지 않게).
+ * - 서버도 **같은 id·같은 좌표**를 만들어야 3D 노드와 실제 채집 위치가 어긋나지 않습니다.
+ */
+export const NODE_COPIES: { suffix: string; dx: number; dz: number }[] = [
+  { suffix: "", dx: 0, dz: 0 },
+  { suffix: "-b", dx: -11.5, dz: 7.5 },
+  { suffix: "-c", dx: 12.5, dz: -9.5 },
+];
+
+/** 몬스터 사본 자리 — 구역마다 2종 × 5 = 10마리 */
+export const MONSTER_COPIES: { suffix: string; dx: number; dz: number }[] = [
+  { suffix: "", dx: 0, dz: 0 },
+  { suffix: "-b", dx: 9.5, dz: 7.5 },
+  { suffix: "-c", dx: -10.5, dz: -7.5 },
+  { suffix: "-d", dx: -13.5, dz: 11 },
+  { suffix: "-e", dx: 14.5, dz: -12 },
+];
+
+/** 넓어진 필드의 노드·몬스터 리스폰 — 3분~6분 기다리지 않게 10~20초 */
+export const FIELD_NODE_RESPAWN = 14;
+export const FIELD_MONSTER_RESPAWN = 12;
+
+const FIELD_MARGIN = 3.2;
+
+/** 사본 자리를 다듬습니다 — 길 가운데·문 앞·시작 자리를 비켜 섭니다. */
+export function placeOnField(x: number, z: number): { x: number; z: number } {
+  let px = Math.max(FIELD_BOUNDS.minX + FIELD_MARGIN, Math.min(FIELD_BOUNDS.maxX - FIELD_MARGIN, x));
+  let pz = Math.max(FIELD_BOUNDS.minZ + FIELD_MARGIN, Math.min(FIELD_BOUNDS.maxZ - FIELD_MARGIN, z));
+  // 가운데 흙길(|x|<3.4)은 비워 둡니다 — 걷는 길에 나무·몬스터가 서면 막힙니다.
+  if (Math.abs(px) < 3.4) px = px < 0 ? -3.4 : 3.4;
+  // 마을 문·시작 자리 곁은 비웁니다.
+  for (const spot of [FIELD_GATE, FIELD_SPAWN]) {
+    const distance = Math.hypot(px - spot.x, pz - spot.z);
+    if (distance > 0.001 && distance < 2.4) {
+      px = spot.x + ((px - spot.x) / distance) * 2.4;
+      pz = spot.z + ((pz - spot.z) / distance) * 2.4;
+    }
+  }
+  return { x: Math.round(px * 10) / 10, z: Math.round(pz * 10) / 10 };
+}
 
 export const TOOL_LABEL: Record<string, { name: string; emoji: string }> = {
   axe: { name: "도끼", emoji: "🪓" },
@@ -457,3 +548,10 @@ export const KIND_LABEL: Record<string, string> = {
   snack: "간식",
   decor: "꾸미기",
 };
+
+/** 화면이 먼저 그리는 기본 마스터 — 노드·몬스터는 넓어진 필드 기준으로 늘려 둡니다. */
+export const FALLBACK_ZONES: FallbackZone[] = BASE_ZONES.map((zone) => ({
+  ...zone,
+  nodes: expandNodes(zone.nodes),
+  monsters: expandMonsters(zone.monsters),
+}));

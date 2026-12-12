@@ -1,4 +1,4 @@
-"""📺 태린이 마을 5단계(v3.4.0) — 오늘의 1일 행동 MBTI + 내 집 TV 방송.
+"""📺 태린이 마을 5단계(v3.5.0) — 오늘의 1일 행동 MBTI + 내 집 TV 방송.
 
 390×844 · 1280×800 두 크기에서 실제 헤드리스 크롬(WebGL)으로 확인합니다.
 
@@ -317,8 +317,8 @@ def run(width: int, height: int, label: str, browser, results: dict) -> None:
     base = page.evaluate(SNAP)
     data["home"] = base
     page.screenshot(path=f"{OUT}/{label}-1-home-chip.png")
-    if base["version"] != "v3.4.0":
-        errors.append(f"버전 배지가 v3.4.0 이 아님 — {base['version']}")
+    if base["version"] != "v3.5.0":
+        errors.append(f"버전 배지가 v3.5.0 이 아님 — {base['version']}")
     if base["chip"] != "📺 오늘 행동 2/5":
         errors.append(f"배지 문구가 다름 — {base['chip']}")
     if base["overflowX"] > 0:

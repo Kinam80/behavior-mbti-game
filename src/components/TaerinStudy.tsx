@@ -1,3 +1,4 @@
+import { TaerinExit } from "./TaerinExit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   StudyError,
@@ -185,9 +186,7 @@ export function TaerinStudy() {
       <div className="lounge-inner">
         <div className="lounge-panel study-panel">
           <div className="lounge-panel-head">
-            <a className="lounge-back" href="#/taerin">
-              ← 지도로
-            </a>
+            <TaerinExit />
             <span className="lounge-badge">{phase === "intro" ? "1인용" : `${session?.index ?? 0}/${session?.total ?? 10}문항`}</span>
           </div>
 
