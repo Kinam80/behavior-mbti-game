@@ -15653,11 +15653,12 @@ body.is-taerin-world {
 /* --- 알림 --- */
 .taerin-field-toast {
   position: absolute;
-  left: 50%;
-  bottom: calc(150px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  margin: 0;
+  left: 0;
+  right: 0;
+  bottom: calc(152px + env(safe-area-inset-bottom));
+  width: max-content;
   max-width: calc(100% - 28px);
+  margin: 0 auto;
   padding: 8px 14px;
   font-size: 11.5px;
   font-weight: 800;
@@ -15686,109 +15687,104 @@ body.is-taerin-world {
   cursor: pointer;
 }
 
-/* --- 다가갔을 때 할 일 카드 (조이스틱 위) --- */
-.taerin-field-act {
+/* --- 드롭이 몸에 빨려 들어올 때 반짝 — 가방·획득 배지 --- */
+@keyframes taerinLootPoke {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 240, 160, 0.95);
+  }
+  45% {
+    transform: scale(1.16);
+    box-shadow: 0 0 0 8px rgba(255, 240, 160, 0);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.taerin-field-top .taerin-glass-btn.is-poke,
+.taerin-field-drops.is-poke {
+  animation: taerinLootPoke 0.42s ease-out;
+}
+
+/* --- 다가갔을 뿐 아니라 아무 데도 없을 때를 함께 보여 주는 작은 배지 ---
+   (2026-12-12: 긴 카드 대신 액션 버튼 바로 위에 이름만 — 시야를 가리지 않게) */
+.taerin-field-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 172px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #3a4360;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 10px 20px -18px rgba(20, 40, 80, 0.9);
+}
+
+.taerin-field-target b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-field-target em {
+  flex: 0 0 auto;
+  font-style: normal;
+  font-weight: 800;
+  color: #a05a00;
+}
+
+.taerin-field-target.is-monster {
+  color: #8a2b1e;
+  background: rgba(255, 238, 234, 0.94);
+  border-color: rgba(240, 176, 164, 0.9);
+}
+
+.taerin-field-target.is-empty {
+  color: #566076;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* --- 양손 조작 — 왼쪽 아래는 이동, 오른쪽 아래는 상황별 액션 --- */
+.taerin-field-hud {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(124px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
   width: 100%;
   max-width: 420px;
   margin: 0 auto;
-  padding: 8px 10px;
+  padding: 0 12px;
   box-sizing: border-box;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(16px) saturate(1.3);
-  -webkit-backdrop-filter: blur(16px) saturate(1.3);
-  box-shadow: 0 16px 30px -24px rgba(20, 40, 80, 0.9);
-}
-
-.taerin-field-act-emoji {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  font-size: 18px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.8);
-}
-
-.taerin-field-act-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.taerin-field-act-name b {
-  font-size: 12.5px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.taerin-field-act-name em {
-  font-size: 10.5px;
-  font-style: normal;
-  color: #64708c;
-}
-
-.taerin-field-act-go {
-  flex: 0 0 auto;
-  padding: 9px 16px;
-  font-size: 12.5px;
-  font-weight: 800;
-  color: #ffffff;
-  border: 0;
-  border-radius: 12px;
-  background: #4f8f3f;
-  cursor: pointer;
-}
-
-.taerin-field-act.is-monster .taerin-field-act-go {
-  background: #c2543f;
-}
-
-.taerin-field-act-go:disabled {
-  background: #b9c0cc;
-  cursor: default;
-}
-
-.taerin-field-act-wait {
-  flex: 0 0 auto;
-  padding: 7px 10px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #6b7280;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.06);
-}
-
-/* --- 조이스틱 --- */
-.taerin-field-stick {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(18px + env(safe-area-inset-bottom));
-  display: flex;
-  justify-content: center;
   pointer-events: none;
+}
+
+.taerin-field-stick {
+  flex: 0 0 auto;
+  width: 104px;
+  height: 104px;
+  pointer-events: auto;
+  touch-action: none;
 }
 
 .taerin-field-stick-base {
   position: relative;
-  width: 84px;
-  height: 84px;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.3);
   border: 1.5px solid rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 12px 26px -20px rgba(20, 40, 80, 0.85);
   pointer-events: auto;
   touch-action: none;
 }
@@ -15800,13 +15796,88 @@ body.is-taerin-world {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  font-size: 14px;
+  width: 44px;
+  height: 44px;
+  font-size: 15px;
   color: #ffffff;
   border-radius: 50%;
-  background: rgba(80, 110, 160, 0.65);
+  background: rgba(80, 110, 160, 0.7);
+  box-shadow: 0 6px 14px -8px rgba(20, 40, 80, 0.9);
   transform: translate(-50%, -50%);
+}
+
+.taerin-field-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.taerin-field-actions > * {
+  pointer-events: auto;
+}
+
+.taerin-field-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 88px;
+  height: 88px;
+  padding: 0;
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #9fb0cd, #57637f 72%);
+  box-shadow: 0 16px 26px -16px rgba(20, 40, 80, 0.95);
+  cursor: pointer;
+  transition: transform 0.08s ease-out;
+  touch-action: manipulation;
+}
+
+.taerin-field-action:active {
+  transform: scale(0.94);
+}
+
+.taerin-field-action.is-attack {
+  background: radial-gradient(circle at 34% 28%, #ff9b7a, #c2382a 72%);
+}
+
+.taerin-field-action.is-mine {
+  background: radial-gradient(circle at 34% 28%, #b9a0ff, #6c4bc4 72%);
+}
+
+.taerin-field-action.is-chop {
+  background: radial-gradient(circle at 34% 28%, #9ede7e, #3f8f3a 72%);
+}
+
+.taerin-field-action.is-fish {
+  background: radial-gradient(circle at 34% 28%, #7fd2f0, #2b7fb8 72%);
+}
+
+.taerin-field-action.is-idle {
+  background: radial-gradient(circle at 34% 28%, #a9b6d4, #5a6785 72%);
+}
+
+.taerin-field-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.taerin-field-action-emoji {
+  font-size: 26px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+}
+
+.taerin-field-action-label {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
 /* --- 손님이 아직 아바타가 없을 때 --- */
@@ -15814,7 +15885,7 @@ body.is-taerin-world {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  bottom: calc(150px + env(safe-area-inset-bottom));
   width: 100%;
   max-width: 340px;
   margin: 0 auto;
@@ -16553,7 +16624,7 @@ body.is-taerin-world {
     padding-bottom: 14px;
   }
 
-  .taerin-field-act,
+  .taerin-field-hud,
   .taerin-field-top {
     max-width: 420px;
   }

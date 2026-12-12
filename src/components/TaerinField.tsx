@@ -29,6 +29,12 @@ import {
 } from "../lib/taerinCraft";
 import { FIELD_GATE } from "../lib/taerinCraftData";
 import { createTaerinField, type FieldHit, type NearInfo, type TaerinField } from "../lib/taerinField3D";
+import {
+  actionCaption,
+  actionIdForNodeTool,
+  fieldAction,
+  type FieldAction,
+} from "../lib/taerinFieldAction";
 import { playTownSound } from "../lib/taerinTownAudio";
 import { TaerinCraftSheet } from "./TaerinCraftSheet";
 import { TaerinItemDetail } from "./TaerinItemDetail";
@@ -59,6 +65,8 @@ export function TaerinField() {
   );
   const guideId = useRef(query.target);
   const [atGate, setAtGate] = useState(false);
+  /** 드롭이 몸에 빨려 들어올 때마다 +1 — 가방 아이콘이 반짝입니다 */
+  const [lootPoke, setLootPoke] = useState(0);
 
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -81,6 +89,16 @@ export function TaerinField() {
     () => master?.zones.find((entry) => entry.id === zoneId) ?? master?.zones[0] ?? null,
     [master, zoneId],
   );
+
+  /** 오른쪽 액션 버튼 — 주변 대상에 따라 공격・채굴・채집・낚시・휘두르기 */
+  const action: FieldAction = useMemo(() => fieldAction(near, zone), [near, zone]);
+  const actionRef = useRef(action);
+  actionRef.current = action;
+  const nearRef = useRef(near);
+  nearRef.current = near;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const runActionRef = useRef<() => void>(() => {});
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -131,6 +149,7 @@ export function TaerinField() {
         reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false,
         startAt: readSavedPosition(zone.id),
         onContextLost: () => setFlat(true),
+        onLoot: () => setLootPoke((count) => count + 1),
       });
     } catch {
       setFlat(true);
@@ -273,7 +292,14 @@ export function TaerinField() {
       world.setMoveIntent(right, forward);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!keys.has(event.code) || isTyping()) return;
+      if (isTyping()) return;
+      // PC — 스페이스바도 오른쪽 액션 버튼과 똑같이 동작합니다
+      if (event.code === "Space") {
+        event.preventDefault();
+        runActionRef.current();
+        return;
+      }
+      if (!keys.has(event.code)) return;
       pressed.add(event.code);
       applyKeys();
       event.preventDefault();
@@ -309,6 +335,11 @@ export function TaerinField() {
       worldRef.current = null;
     };
   }, [zone, query.label]);
+
+  /* 손 도구 — 주변 대상이 바뀌면 오른손 도구를 갈아 낍니다(몬스터→칼, 광맥→곰광이…) */
+  useEffect(() => {
+    worldRef.current?.setTool(action.tool);
+  }, [action.tool, zone, flat]);
 
   /* ---------------- 주소로 받은 목표 — 바뀔 때마다 길 안내를 다시 겁니다 ---------------- */
   useEffect(() => {
@@ -357,13 +388,27 @@ export function TaerinField() {
     }
     if (busy) return;
     setBusy(true);
+    // 3D 동작 먼저 — 곰광이・도끼・낚싯대를 들고 내려찍습니다(서버 응답을 기다리지 않음)
+    worldRef.current?.action(actionIdForNodeTool(node.tool), {
+      x: node.x,
+      z: node.z,
+      kind: "node",
+      id: node.id,
+    });
     playTownSound("sparkle");
     try {
       const result = await gatherNode(identity, zoneId, node.id);
       setDrops(result.granted);
-      showToast(`${node.emoji} ${node.name} 채집! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}`);
+      const word = { axe: "채집", hand: "채집", pickaxe: "채굴", rod: "낚시" }[node.tool];
+      showToast(`${node.emoji} ${node.name} ${word}! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}`);
       cooldownsRef.current[`node:${node.id}`] = result.cooldown;
       worldRef.current?.setCooldowns(cooldownsRef.current);
+      // 나무가 쓰러지고 돌이 깨지며, 드롭이 바닥에 톡 떨어진 뒤 몸으로 빨려 들어옵니다
+      worldRef.current?.harvest(
+        "node",
+        node.id,
+        result.granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
+      );
       await refreshState(identity);
       void syncWallet(identity);
     } catch (error) {
@@ -382,7 +427,12 @@ export function TaerinField() {
     }
     if (busy) return;
     setBusy(true);
-    worldRef.current?.attack(monster.id);
+    worldRef.current?.action("attack", {
+      x: monster.x,
+      z: monster.z,
+      kind: "monster",
+      id: monster.id,
+    });
     playTownSound("sparkle");
     try {
       const result = await huntMonster(identity, zoneId, monster.id);
@@ -395,6 +445,12 @@ export function TaerinField() {
       );
       cooldownsRef.current[`monster:${monster.id}`] = result.cooldown;
       worldRef.current?.setCooldowns(cooldownsRef.current);
+      // 몬스터가 쓰러져 사라지고, 부품이 바닥에 떨어졌다가 몸으로 빨려 들어옵니다
+      worldRef.current?.harvest(
+        "monster",
+        monster.id,
+        result.granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
+      );
       await refreshState(identity);
       void syncWallet(identity);
     } catch (error) {
@@ -405,8 +461,36 @@ export function TaerinField() {
     }
   };
 
-  const goZone = (nextZone: string) => {
-    setZonePickerOpen(false);
+  /** 오른쪽 액션 버튼과 스페이스바가 함께 쓰는 한 번의 동작 */
+  const runAction = () => {
+    const found = nearRef.current;
+    if (!recallAvatarName().trim()) {
+      showToast("먼저 내 아바타를 만들어 주세요 — 마을에서 만들 수 있어요");
+      return;
+    }
+    if (busyRef.current) return;
+    if (found && found.kind === "node") {
+      const node = zone?.nodes.find((entry) => entry.id === found.id);
+      if (!node) return;
+      if (found.readyIn > 0) {
+        showToast(`${node.emoji} ${node.name} — ${found.readyIn}초 뒤에 다시 캘 수 있어요`);
+        return;
+      }
+      void doGather(node);
+      return;
+    }
+    if (found && found.kind === "monster") {
+      const monster = zone?.monsters.find((entry) => entry.id === found.id);
+      if (monster) void doHunt(monster);
+      return;
+    }
+    // 빈 곳 — 허공에 한 번 휘두릅니다(아무것도 잃지 않습니다)
+    worldRef.current?.action("swing");
+    playTownSound("sparkle");
+  };
+  runActionRef.current = runAction;
+
+  const goZone = (nextZone: string) => {    setZonePickerOpen(false);
     setZoneId(nextZone);
     guideId.current = null;
     setGuide(null);
@@ -541,7 +625,8 @@ export function TaerinField() {
           </span>
           <button
             type="button"
-            className="taerin-glass-btn is-icon"
+            key={`bag-${lootPoke}`}
+            className={`taerin-glass-btn is-icon${lootPoke > 0 ? " is-poke" : ""}`}
             onClick={() => {
               setSheetTab("bag");
               setSheetOpen(true);
@@ -584,7 +669,11 @@ export function TaerinField() {
         ) : null}
 
         {drops.length > 0 ? (
-          <div className="taerin-field-drops" role="status">
+          <div
+            key={`drops-${lootPoke}`}
+            className={`taerin-field-drops${lootPoke > 0 ? " is-poke" : ""}`}
+            role="status"
+          >
             {drops.map((entry) => (
               <span key={entry.item} className={entry.rare ? "is-rare" : ""}>
                 {entry.emoji} {entry.name} ×{entry.qty}
@@ -608,38 +697,6 @@ export function TaerinField() {
           </button>
         ) : null}
 
-        {near ? (
-          <div className={`taerin-field-act is-${near.kind}`} role="group" aria-label={`${near.name} 할 일`}>
-            <span className="taerin-field-act-emoji" aria-hidden="true">
-              {near.emoji}
-            </span>
-            <span className="taerin-field-act-name">
-              <b>{near.name}</b>
-              <em>{near.kind === "node" ? describeTool(near, zone) : "몬스터 · 다가가 공격!"}</em>
-            </span>
-            {near.readyIn > 0 ? (
-              <span className="taerin-field-act-wait">다시 {near.readyIn}초</span>
-            ) : (
-              <button
-                type="button"
-                className="taerin-field-act-go"
-                disabled={busy || !hasAvatar}
-                onClick={() => {
-                  if (near.kind === "node") {
-                    const node = zone?.nodes.find((entry) => entry.id === near.id);
-                    if (node) void doGather(node);
-                  } else {
-                    const monster = zone?.monsters.find((entry) => entry.id === near.id);
-                    if (monster) void doHunt(monster);
-                  }
-                }}
-              >
-                {near.kind === "node" ? "채집" : "공격"}
-              </button>
-            )}
-          </div>
-        ) : null}
-
         {!hasAvatar ? (
           <div className="taerin-field-guest">
             <b>아직 내 아바타가 없어요</b>
@@ -651,27 +708,57 @@ export function TaerinField() {
         ) : null}
 
         {!flat ? (
-          <div className="taerin-field-stick" aria-hidden={false}>
-            <div
-              ref={stickBaseRef}
-              className="taerin-field-stick-base"
-              role="application"
-              aria-label="이동 조이스틱"
-              onPointerDown={(event) => {
-                joystick.current.id = event.pointerId;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                moveStick(event);
-              }}
-              onPointerMove={(event) => {
-                if (joystick.current.id !== event.pointerId) return;
-                moveStick(event);
-              }}
-              onPointerUp={releaseStick}
-              onPointerCancel={releaseStick}
-            >
-              <span ref={knobRef} className="taerin-field-stick-knob" aria-hidden="true">
-                ✥
+          /* 양손 조작 — 왼쪽 아래는 이동, 오른쪽 아래는 상황별 액션 */
+          <div className="taerin-field-hud">
+            <div className="taerin-field-stick">
+              <div
+                ref={stickBaseRef}
+                className="taerin-field-stick-base"
+                role="application"
+                aria-label="이동 조이스틱"
+                onPointerDown={(event) => {
+                  joystick.current.id = event.pointerId;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  moveStick(event);
+                }}
+                onPointerMove={(event) => {
+                  if (joystick.current.id !== event.pointerId) return;
+                  moveStick(event);
+                }}
+                onPointerUp={releaseStick}
+                onPointerCancel={releaseStick}
+              >
+                <span ref={knobRef} className="taerin-field-stick-knob" aria-hidden="true">
+                  ✥
+                </span>
+              </div>
+            </div>
+
+            <div className="taerin-field-actions">
+              <span className={`taerin-field-target is-${near ? near.kind : "empty"}`} role="status">
+                {near ? (
+                  <>
+                    <span aria-hidden="true">{near.emoji}</span>
+                    <b>{near.name}</b>
+                    {near.readyIn > 0 ? <em>{near.readyIn}초</em> : null}
+                  </>
+                ) : (
+                  <b>{action.hint}</b>
+                )}
               </span>
+              <button
+                type="button"
+                className={`taerin-field-action is-${action.tone}`}
+                onClick={runAction}
+                disabled={!hasAvatar}
+                title={actionCaption(action, near)}
+                aria-label={`${action.label}${near ? ` — ${near.name}` : ""}`}
+              >
+                <span className="taerin-field-action-emoji" aria-hidden="true">
+                  {action.emoji}
+                </span>
+                <span className="taerin-field-action-label">{action.label}</span>
+              </button>
             </div>
           </div>
         ) : null}
@@ -754,13 +841,6 @@ async function syncWallet(identity: Identity) {
   } catch {
     /* 별 지갑은 다음 화면에서 다시 받습니다 */
   }
-}
-
-function describeTool(near: NearInfo, zone: CraftZone | null): string {
-  const node = zone?.nodes.find((entry) => entry.id === near.id);
-  if (!node) return "채집";
-  const tool = { axe: "🪓 도끼", pickaxe: "⛏️ 곡괭이", rod: "🎣 낚싯대", hand: "✋ 맨손" }[node.tool] ?? "채집";
-  return `${tool} · 채집`;
 }
 
 function saveZone(zone: string) {

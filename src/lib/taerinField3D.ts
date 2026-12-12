@@ -12,6 +12,8 @@ import * as THREE from "three";
 import type { AvatarParts } from "./taerinAvatar";
 import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
+import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
+import { TOOL_TILT, buildFieldTool } from "./taerinFieldTools";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
 import {
   blobShadow,
@@ -43,6 +45,13 @@ export interface NearInfo {
   readyIn: number;
 }
 
+export interface ActionTarget {
+  x: number;
+  z: number;
+  kind: "node" | "monster";
+  id: string;
+}
+
 export interface TaerinField {
   frame: (dt: number) => void;
   resize: (width: number, height: number) => void;
@@ -58,10 +67,27 @@ export interface TaerinField {
   setGuide: (target: { x: number; z: number } | null) => void;
   guideDistance: () => number;
   guideArrived: () => boolean;
-  attack: (monsterId: string) => void;
+  /** 오른손 도구 갈아 끼우기 — 주변 대상에 따라 화면이 부릅니다 */
+  setTool: (kind: FieldToolKind) => void;
+  /** 한 번의 3D 동작(휘두르기·내려찍기·낚시 당기기) — 팔·몸통·도구가 함께 움직입니다 */
+  action: (id: FieldActionId, target?: ActionTarget | null) => void;
+  /** 동작이 아직 재생 중인지 */
+  acting: () => boolean;
+  /**
+   * 채집·사냥 성공 — 대상이 쓰러지거나 쏙 사라지고(나무는 그루터기만),
+   * 드롭 아이템이 바닥에 톡 떨어진 뒤 아바타 몸으로 빨려 들어옵니다.
+   */
+  harvest: (kind: "node" | "monster", id: string, drops?: LootDrop[]) => void;
   /** 마을 문에 닿았는지 — 화면이 마을로 돌려보냅니다 */
   atGate: () => boolean;
   dispose: () => void;
+}
+
+/** 화면이 넘겨 주는 드롭 한 줄(서버 `GrantEntry` 와 같은 재료) */
+export interface LootDrop {
+  item: string;
+  qty: number;
+  rare?: boolean;
 }
 
 export interface FieldOptions {
@@ -71,6 +97,8 @@ export interface FieldOptions {
   reducedMotion?: boolean;
   startAt?: { x: number; z: number } | null;
   onContextLost?: () => void;
+  /** 드롭 하나가 몸으로 빨려 들어올 때마다 — 가방 아이콘을 반짝이게 합니다 */
+  onLoot?: (entry: { item: string; qty: number; rare: boolean }) => void;
 }
 
 const ORBIT_DEFAULT_PITCH = 0.37;
@@ -131,6 +159,16 @@ function oreColor(node: FieldNode): string {
 
 function buildNodeProp(node: FieldNode): THREE.Group {
   const group = new THREE.Group();
+  // 몸통(나무·바위·덤불)은 따로 묶습니다 — 채집하면 이 묶음만 쓰러지거나 줄어들고,
+  // 바닥 링·이름표는 그대로 남아 다시 자랄 자리를 알려 줍니다.
+  const body = new THREE.Group();
+  group.add(body);
+  group.userData.body = body;
+  const shadow = (radius: number, opacity: number) => {
+    const mesh = blobShadow(radius, opacity);
+    group.add(mesh);
+    group.userData.shadow = mesh;
+  };
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.95, 0.055, 6, 32),
     new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.5 }),
@@ -141,8 +179,8 @@ function buildNodeProp(node: FieldNode): THREE.Group {
   group.userData.ring = ring;
 
   if (node.tool === "axe") {
-    group.add(mergeParts([cyl(0.24, 0.32, 1.5, "#8a5a34", { y: 0.75 }, 8)], { flat: true }));
-    group.add(
+    body.add(mergeParts([cyl(0.24, 0.32, 1.5, "#8a5a34", { y: 0.75 }, 8)], { flat: true }));
+    body.add(
       mergeParts(
         [
           cone(1.15, 1.5, "#4f9a52", { y: 2.1 }, 9),
@@ -152,10 +190,10 @@ function buildNodeProp(node: FieldNode): THREE.Group {
         { flat: true },
       ),
     );
-    group.add(blobShadow(0.9, 0.8));
+    shadow(0.9, 0.8);
   } else if (node.tool === "rod") {
     // 낚시터 — 작은 나무 부두 + 물결 링 + 찌
-    group.add(
+    body.add(
       mergeParts(
         [
           box(1.6, 0.12, 0.8, "#b98a5c", { y: 0.12 }),
@@ -177,7 +215,7 @@ function buildNodeProp(node: FieldNode): THREE.Group {
   } else if (node.tool === "hand") {
     // 덤불·상자 — 초록 덤불 또는 나무 상자
     if (node.id.includes("chest")) {
-      group.add(
+      body.add(
         mergeParts(
           [
             box(1.1, 0.7, 0.8, "#9d6b3f", { y: 0.35 }),
@@ -188,7 +226,7 @@ function buildNodeProp(node: FieldNode): THREE.Group {
         ),
       );
     } else {
-      group.add(
+      body.add(
         mergeParts(
           [
             part(new THREE.SphereGeometry(0.62, 10, 8), "#5a9e4c", { y: 0.5, x: -0.35 }),
@@ -201,7 +239,7 @@ function buildNodeProp(node: FieldNode): THREE.Group {
         ),
       );
     }
-    group.add(blobShadow(0.7, 0.55));
+    shadow(0.7, 0.55);
   } else {
     // 광맥·바위·수정 — 결정 덩어리
     const color = oreColor(node);
@@ -225,7 +263,7 @@ function buildNodeProp(node: FieldNode): THREE.Group {
       );
     }
     pieces.push(part(new THREE.DodecahedronGeometry(0.55, 0), "#7d786f", { y: 0.2, z: -0.3 }));
-    group.add(mergeParts(pieces, { flat: true }));
+    body.add(mergeParts(pieces, { flat: true }));
     // 반짝이는 조각
     const sparkle = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.16),
@@ -234,7 +272,7 @@ function buildNodeProp(node: FieldNode): THREE.Group {
     sparkle.position.set(0.4, 1.35, 0.1);
     group.add(sparkle);
     group.userData.sparkle = sparkle;
-    group.add(blobShadow(0.95, 0.8));
+    shadow(0.95, 0.8);
   }
   const label = makeEmojiSprite(node.emoji, 0.78);
   label.position.set(0, node.tool === "axe" ? 3.9 : 1.9, 0);
@@ -331,6 +369,7 @@ function buildMonster(look: string): THREE.Group {
 
 export function createTaerinField(options: FieldOptions): TaerinField {
   const { canvas, zone, avatar, reducedMotion = false } = options;
+  const onLoot = options.onLoot;
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: ratio < 1.5, alpha: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(ratio);
@@ -770,6 +809,16 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     node: FieldNode;
     group: THREE.Group;
     readyIn: number;
+    /** 마지막으로 맞은 때(초) — 도끼·곰광이로 칠 때 노드가 흔들립니다 */
+    hitAt: number;
+    /** 채집돼서 자리를 비운 상태(리스폰 전) */
+    harvested: boolean;
+    /** 채집돤 때(초) — 쓰러지거나 줄어드는 연출의 시작 */
+    goneAt: number;
+    /** 다시 자라나기 시작한 때(초) — 쑥 올라오는 등장 */
+    popAt: number;
+    /** 나무 노드의 그루터기(채집 후 빈 자리에 남습니다) */
+    stump: THREE.Mesh | null;
   }
   const nodeEntries: NodeEntry[] = [];
   for (const node of zone.nodes) {
@@ -777,7 +826,22 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     group.position.set(node.x, 0, node.z);
     group.userData.hit = { kind: "node", node } satisfies FieldHit;
     scene.add(group);
-    nodeEntries.push({ node, group, readyIn: 0 });
+    let stump: THREE.Mesh | null = null;
+    if (node.tool === "axe") {
+      // 잘린 나무 자리 — 납작한 그루터기만 남깁니다
+      stump = mergeParts(
+        [
+          cyl(0.26, 0.34, 0.36, "#8a5a34", { y: 0.18 }, 9),
+          part(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 9), "#d8b98c", { y: 0.37 }),
+          part(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 8), "#b08a5e", { y: 0.39, x: 0.08, z: 0.04 }),
+        ],
+        { flat: true },
+      );
+      stump.position.set(node.x, 0, node.z);
+      stump.visible = false;
+      scene.add(stump);
+    }
+    nodeEntries.push({ node, group, readyIn: 0, hitAt: -10, harvested: false, goneAt: 0, popAt: 0, stump });
   }
 
   interface MonsterEntry {
@@ -787,6 +851,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     home: { x: number; z: number };
     phase: number;
     hitAt: number;
+    /** 쓰러져 사라진 상태(리스폰 전) */
+    harvested: boolean;
+    /** 쓰러진 때(초) */
+    goneAt: number;
+    /** 다시 나타나기 시작한 때(초) */
+    popAt: number;
   }
   const monsterEntries: MonsterEntry[] = [];
   for (const monster of zone.monsters) {
@@ -804,6 +874,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       home: { x: monster.x, z: monster.z },
       phase: Math.random() * Math.PI * 2,
       hitAt: -10,
+      harvested: false,
+      goneAt: 0,
+      popAt: 0,
     });
   }
 
@@ -851,6 +924,468 @@ export function createTaerinField(options: FieldOptions): TaerinField {
 
   let elapsed = 0;
   const walkPose = { legLX: 0, legRX: 0, armLX: 0, armRX: 0 };
+
+  /* ---------------- 오른손 3D 도구 4종 ---------------- */
+  const toolMeshes = new Map<FieldToolKind, THREE.Group>();
+  for (const kind of ["sword", "pickaxe", "axe", "rod", "hand"] as const) {
+    const tool = buildFieldTool(kind);
+    // 손(팔 로컬 -0.34)에 그대로 쥐여 줍니다 — 팔이 돌면 도구도 같이 휩니다.
+    tool.position.set(0, -0.34, 0.03);
+    tool.rotation.x = TOOL_TILT[kind];
+    tool.visible = false;
+    tool.userData.baseScale = tool.scale.x;
+    figure.arms[1].add(tool);
+    toolMeshes.set(kind, tool);
+  }
+  let equipped: FieldToolKind = "sword";
+  let equipAt = -10;
+
+  /** 손 도구 갈아 끼우기 — 새 도구는 작게 튀어나오며 등장합니다 */
+  function equipTool(kind: FieldToolKind): void {
+    if (kind === equipped && toolMeshes.get(kind)?.visible) return;
+    equipped = kind;
+    equipAt = elapsed;
+    for (const [key, mesh] of toolMeshes) mesh.visible = key === kind;
+  }
+
+  interface SwipeState {
+    id: FieldActionId | null;
+    t: number;
+    dur: number;
+    hitAt: number;
+    hitDone: boolean;
+    target: ActionTarget | null;
+  }
+  const swipe: SwipeState = { id: null, t: 0, dur: 0.4, hitAt: 0.24, hitDone: true, target: null };
+  const pendingHarvest: { kind: "node" | "monster"; id: string; drops: LootDrop[] }[] = [];
+  equipTool("sword");
+
+  /* ---------------- 파티클 — 스파크·돌가루·나뭇잎·물방울 ---------------- */
+  type ParticleKind = "spark" | "dust" | "leaf" | "water";
+  const particleGeometry: Record<ParticleKind, THREE.BufferGeometry> = {
+    spark: new THREE.OctahedronGeometry(0.07, 0),
+    dust: new THREE.BoxGeometry(0.085, 0.085, 0.085),
+    leaf: new THREE.BoxGeometry(0.11, 0.02, 0.07),
+    water: new THREE.SphereGeometry(0.045, 6, 5),
+  };
+  const particleColors: Record<ParticleKind, string[]> = {
+    spark: ["#fff3a8", "#ffd166", "#ffffff"],
+    dust: ["#c9bda6", "#a89b84", "#ded3bf"],
+    leaf: ["#7fbb62", "#4f9a52", "#a8d47a"],
+    water: ["#bfe7ff", "#8fd0f0", "#e6f7ff"],
+  };
+  interface Particle {
+    mesh: THREE.Mesh;
+    material: THREE.MeshBasicMaterial;
+    vel: THREE.Vector3;
+    spin: THREE.Vector3;
+    life: number;
+    max: number;
+  }
+  const particles: Particle[] = [];
+  for (let index = 0; index < 48; index += 1) {
+    const material = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false });
+    const mesh = new THREE.Mesh(particleGeometry.spark, material);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    particles.push({ mesh, material, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, max: 1 });
+  }
+
+  interface HitRing {
+    mesh: THREE.Mesh;
+    material: THREE.MeshBasicMaterial;
+    life: number;
+    max: number;
+  }
+  const hitRings: HitRing[] = [];
+  for (let index = 0; index < 3; index += 1) {
+    const material = new THREE.MeshBasicMaterial({
+      color: "#ffffff",
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 22), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.visible = false;
+    scene.add(mesh);
+    hitRings.push({ mesh, material, life: 0, max: 0.32 });
+  }
+
+  function spawnBurst(kind: ParticleKind, at: { x: number; y: number; z: number }, count: number): void {
+    if (reducedMotion) return;
+    let spawned = 0;
+    for (const particle of particles) {
+      if (spawned >= count) break;
+      if (particle.life > 0) continue;
+      spawned += 1;
+      const palette = particleColors[kind];
+      particle.material.color.set(palette[Math.floor(Math.random() * palette.length)]);
+      particle.mesh.geometry = particleGeometry[kind];
+      particle.mesh.position.set(
+        at.x + (Math.random() - 0.5) * 0.5,
+        at.y + Math.random() * 0.3,
+        at.z + (Math.random() - 0.5) * 0.5,
+      );
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.8 + Math.random() * 1.9;
+      particle.vel.set(Math.cos(angle) * speed, 1.7 + Math.random() * 2.1, Math.sin(angle) * speed);
+      particle.spin.set(Math.random() * 7, Math.random() * 7, Math.random() * 7);
+      particle.max = 0.5 + Math.random() * 0.35;
+      particle.life = particle.max;
+      particle.mesh.scale.setScalar(0.85 + Math.random() * 0.5);
+      particle.material.opacity = 1;
+      particle.mesh.visible = true;
+    }
+  }
+
+  function flashRing(at: { x: number; y: number; z: number }, color: string): void {
+    if (reducedMotion) return;
+    const ring = hitRings.find((candidate) => candidate.life <= 0) ?? hitRings[0];
+    ring.material.color.set(color);
+    ring.life = ring.max;
+    ring.mesh.position.set(at.x, 0.06, at.z);
+    ring.mesh.scale.setScalar(0.6);
+    ring.mesh.visible = true;
+  }
+
+  function updateParticles(dt: number): void {
+    for (const particle of particles) {
+      if (particle.life <= 0) continue;
+      particle.life -= dt;
+      if (particle.life <= 0) {
+        particle.mesh.visible = false;
+        continue;
+      }
+      particle.vel.y -= 7.4 * dt;
+      particle.mesh.position.addScaledVector(particle.vel, dt);
+      if (particle.mesh.position.y < 0.04) {
+        particle.mesh.position.y = 0.04;
+        particle.vel.set(particle.vel.x * 0.6, 0, particle.vel.z * 0.6);
+      }
+      particle.mesh.rotation.x += particle.spin.x * dt;
+      particle.mesh.rotation.y += particle.spin.y * dt;
+      particle.mesh.rotation.z += particle.spin.z * dt;
+      particle.material.opacity = Math.min(1, (particle.life / particle.max) * 1.5);
+    }
+    for (const ring of hitRings) {
+      if (ring.life <= 0) continue;
+      ring.life -= dt;
+      if (ring.life <= 0) {
+        ring.mesh.visible = false;
+        continue;
+      }
+      const k = 1 - ring.life / ring.max;
+      ring.mesh.scale.setScalar(0.6 + k * 2.8);
+      ring.material.opacity = (1 - k) * 0.85;
+    }
+  }
+
+  /* ---------------- 드롭 아이템 — 바닥에 톡 떨어졌다가 몸으로 슈욱 빨려 들어옵니다 ---------------- */
+  const LOOT_ARC = 0.22; // 포물선으로 튕겨 나오는 시간
+  const LOOT_REST = 0.45; // 바닥에 잠깐 머무는 시간
+  const LOOT_MAGNET = 0.8; // 아바타 몸으로 빨려 들어와 사라지는 시간
+  const lootColors: Record<string, string> = {
+    log: "#8a5a34",
+    branch: "#a87b52",
+    plank: "#c8a97c",
+    fiber: "#7fbb62",
+    cotton: "#f4f1e4",
+    berry: "#e05b74",
+    fish: "#7fc8f0",
+    stone: "#9a958c",
+    brick: "#b8876a",
+    "iron-ore": "#8d5a4a",
+    "iron-ingot": "#9aa3ae",
+    "copper-ore": "#d9843c",
+    "copper-wire": "#e79b52",
+    quartz: "#bfe7ff",
+    glass: "#d8f2ff",
+    "gold-ore": "#ffcf4d",
+    "gold-ingot": "#ffd977",
+    "magic-crystal": "#b388ff",
+    scrap: "#8a7d6b",
+    "circuit-board": "#4fae7a",
+    "glow-core": "#9ff5ff",
+    "cooling-core": "#8fd0f0",
+    "precision-gear": "#c8d0da",
+  };
+
+  interface LootItem {
+    mesh: THREE.Mesh;
+    material: THREE.MeshLambertMaterial;
+    active: boolean;
+    t: number;
+    delay: number;
+    from: THREE.Vector3;
+    land: THREE.Vector3;
+    spin: THREE.Vector3;
+    item: string;
+    qty: number;
+    rare: boolean;
+  }
+  const lootPool: LootItem[] = [];
+  for (let index = 0; index < 28; index += 1) {
+    const material = new THREE.MeshLambertMaterial({ color: "#ffd166", flatShading: true });
+    const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), material);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    lootPool.push({
+      mesh,
+      material,
+      active: false,
+      t: 0,
+      delay: 0,
+      from: new THREE.Vector3(),
+      land: new THREE.Vector3(),
+      spin: new THREE.Vector3(),
+      item: "",
+      qty: 1,
+      rare: false,
+    });
+  }
+  const lootGeometryCache = new Map<string, THREE.BufferGeometry>();
+  function lootGeometryFor(item: string): THREE.BufferGeometry {
+    const cached = lootGeometryCache.get(item);
+    if (cached) return cached;
+    let made: THREE.BufferGeometry;
+    if (["log", "branch", "plank"].includes(item)) made = new THREE.BoxGeometry(0.13, 0.13, 0.28);
+    else if (["fish", "berry"].includes(item)) made = new THREE.SphereGeometry(0.11, 8, 6);
+    else if (["fiber", "cotton"].includes(item)) made = new THREE.IcosahedronGeometry(0.13, 0);
+    else made = new THREE.OctahedronGeometry(0.15, 0);
+    lootGeometryCache.set(item, made);
+    return made;
+  }
+
+  function chestPoint(): { x: number; y: number; z: number } {
+    return { x: player.x, y: 0.86, z: player.z };
+  }
+
+  /** 드롭을 노드·몹 자리에서 바닥으로 톡 튕겨 내보냅니다(잠시 뒤 아바타로 빨려 갑니다) */
+  function spawnLoot(drops: LootDrop[], origin: { x: number; z: number }): void {
+    let delay = 0;
+    for (const drop of drops) {
+      const count = Math.max(1, Math.min(3, Math.round(drop.qty || 1)));
+      for (let index = 0; index < count; index += 1) {
+        const entry = lootPool.find((candidate) => !candidate.active);
+        if (!entry) return;
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 0.5 + Math.random() * 0.7;
+        entry.active = true;
+        entry.t = 0;
+        entry.delay = delay;
+        entry.item = drop.item;
+        entry.qty = drop.qty;
+        entry.rare = drop.rare === true;
+        entry.from.set(origin.x + (Math.random() - 0.5) * 0.3, 0.75, origin.z + (Math.random() - 0.5) * 0.3);
+        entry.land.set(origin.x + Math.cos(angle) * radius, 0.14, origin.z + Math.sin(angle) * radius);
+        entry.spin.set(2 + Math.random() * 4, 3 + Math.random() * 5, 2 + Math.random() * 4);
+        entry.material.color.set(lootColors[drop.item] ?? (drop.rare ? "#fff3a8" : "#ffd166"));
+        entry.mesh.geometry = lootGeometryFor(drop.item);
+        entry.mesh.scale.setScalar(drop.rare ? 1.35 : 1);
+        entry.mesh.position.copy(entry.from);
+        entry.mesh.rotation.set(0, 0, 0);
+        entry.mesh.visible = true;
+        delay += 0.06;
+      }
+    }
+  }
+
+  function updateLoot(dt: number): void {
+    for (const entry of lootPool) {
+      if (!entry.active) continue;
+      entry.t += dt;
+      const t = entry.t - entry.delay;
+      if (t < 0) {
+        entry.mesh.visible = false;
+        continue;
+      }
+      entry.mesh.visible = true;
+      if (t < LOOT_ARC) {
+        // 톡 튕겨 나와 바닥에 닿는 짧은 포물선
+        const k = t / LOOT_ARC;
+        entry.mesh.position.set(
+          THREE.MathUtils.lerp(entry.from.x, entry.land.x, k),
+          THREE.MathUtils.lerp(entry.from.y, entry.land.y, k) + Math.sin(Math.PI * k) * 0.55,
+          THREE.MathUtils.lerp(entry.from.z, entry.land.z, k),
+        );
+        entry.mesh.rotation.x += entry.spin.x * dt;
+        entry.mesh.rotation.z += entry.spin.z * dt;
+      } else if (t < LOOT_REST) {
+        // 바닥에 살짝 튕기며 머뭅니다
+        const k = (t - LOOT_ARC) / (LOOT_REST - LOOT_ARC);
+        entry.mesh.position.set(entry.land.x, entry.land.y + Math.sin(k * Math.PI) * 0.1, entry.land.z);
+        entry.mesh.rotation.x += entry.spin.x * 0.3 * dt;
+      } else if (t < LOOT_MAGNET) {
+        // 아바타 몸으로 슈욱 — 점점 빠르게
+        const k = (t - LOOT_REST) / (LOOT_MAGNET - LOOT_REST);
+        const eased = k * k;
+        const target = chestPoint();
+        entry.mesh.position.set(
+          THREE.MathUtils.lerp(entry.land.x, target.x, eased),
+          THREE.MathUtils.lerp(entry.land.y, target.y, eased) + Math.sin(Math.PI * k) * 0.45,
+          THREE.MathUtils.lerp(entry.land.z, target.z, eased),
+        );
+        entry.mesh.scale.setScalar((entry.rare ? 1.35 : 1) * (1 - 0.72 * k));
+        entry.mesh.rotation.y += entry.spin.y * 2.4 * dt;
+      } else {
+        // 몸에 닿음 — 반짝하고 사라집니다
+        entry.active = false;
+        entry.mesh.visible = false;
+        if (!reducedMotion) spawnBurst("spark", chestPoint(), 3);
+        onLoot?.({ item: entry.item, qty: entry.qty, rare: entry.rare });
+      }
+    }
+  }
+
+  /** 채집·사냥 성공 — 대상이 쓰러지고 드롭이 튀어 나와 몸으로 빨려 들어옵니다.
+   *  아직 도구를 휘두르는 중이면 **내려치는 순간**에 맞춰 시작합니다(나무가 먼저 쓰러지지 않게). */
+  function harvest(kind: "node" | "monster", id: string, drops: LootDrop[] = []): void {
+    if (swipe.id && !swipe.hitDone) {
+      pendingHarvest.push({ kind, id, drops });
+      return;
+    }
+    startHarvest(kind, id, drops);
+  }
+
+  function startHarvest(kind: "node" | "monster", id: string, drops: LootDrop[] = []): void {
+    if (kind === "monster") {
+      const entry = monsterEntries.find((candidate) => candidate.monster.id === id);
+      if (!entry) return;
+      entry.harvested = true;
+      entry.goneAt = elapsed;
+      entry.popAt = 0;
+      spawnLoot(drops, { x: entry.group.position.x, z: entry.group.position.z });
+      return;
+    }
+    const entry = nodeEntries.find((candidate) => candidate.node.id === id);
+    if (!entry) return;
+    entry.harvested = true;
+    entry.goneAt = elapsed;
+    entry.popAt = 0;
+    spawnLoot(drops, { x: entry.node.x, z: entry.node.z });
+  }
+
+  function flushHarvest(): void {
+    while (pendingHarvest.length) {
+      const next = pendingHarvest.shift();
+      if (next) startHarvest(next.kind, next.id, next.drops);
+    }
+  }
+
+  function forwardPoint(): { x: number; y: number; z: number } {
+    return {
+      x: player.x + Math.sin(player.heading) * 0.95,
+      y: 0.9,
+      z: player.z + Math.cos(player.heading) * 0.95,
+    };
+  }
+
+  function impactPoint(target: ActionTarget | null): { x: number; y: number; z: number } {
+    if (target?.kind === "monster") {
+      const entry = monsterEntries.find((candidate) => candidate.monster.id === target.id);
+      if (entry) return { x: entry.group.position.x, y: 0.9, z: entry.group.position.z };
+    }
+    if (target?.kind === "node") {
+      const entry = nodeEntries.find((candidate) => candidate.node.id === target.id);
+      if (entry) {
+        const height = entry.node.tool === "axe" ? 1.1 : entry.node.tool === "rod" ? 0.4 : 0.75;
+        return { x: entry.node.x, y: height, z: entry.node.z };
+      }
+    }
+    return forwardPoint();
+  }
+
+  function shakeTarget(target: ActionTarget): void {
+    if (target.kind === "node") {
+      const entry = nodeEntries.find((candidate) => candidate.node.id === target.id);
+      if (entry) entry.hitAt = elapsed;
+    } else {
+      const entry = monsterEntries.find((candidate) => candidate.monster.id === target.id);
+      if (entry) entry.hitAt = elapsed;
+    }
+  }
+
+  /** 내려치는 순간의 한 방 — 파티클·링·흔들림 */
+  function strike(): void {
+    const at = impactPoint(swipe.target);
+    const kind: ParticleKind =
+      swipe.id === "mine"
+        ? "dust"
+        : swipe.id === "chop" || swipe.id === "gather"
+          ? "leaf"
+          : swipe.id === "fish"
+            ? "water"
+            : "spark";
+    spawnBurst(kind, at, swipe.id === "mine" ? 12 : 9);
+    if (swipe.id === "mine" || swipe.id === "chop") spawnBurst("spark", at, 3);
+    flashRing(at, kind === "water" ? "#bfe7ff" : kind === "leaf" ? "#a8d47a" : kind === "dust" ? "#e2d6bd" : "#fff0b8");
+    if (swipe.target) shakeTarget(swipe.target);
+    flushHarvest();
+  }
+
+  function easeInOut(t: number): number {
+    const clamped = Math.min(1, Math.max(0, t));
+    return clamped * clamped * (3 - 2 * clamped);
+  }
+
+  /** 한 번의 몸동작 — 팔을 들어(0~0.36) 내려찍고(→0.62) 제자리로 */
+  function updateAction(dt: number): void {
+    const rest = Math.min(1, dt * 12);
+    const tool = toolMeshes.get(equipped);
+    if (!swipe.id) {
+      figure.body.rotation.y += (0 - figure.body.rotation.y) * rest;
+      figure.body.rotation.x += (0 - figure.body.rotation.x) * rest;
+      figure.arms[1].rotation.z += (0 - figure.arms[1].rotation.z) * rest;
+      if (tool) tool.rotation.x += (TOOL_TILT[equipped] - tool.rotation.x) * rest;
+      return;
+    }
+    swipe.t += dt;
+    const p = Math.min(1, swipe.t / swipe.dur);
+    let armX = 0;
+    let armZ = 0;
+    let yaw = 0;
+    let pitch = 0;
+    let toolX = TOOL_TILT[equipped];
+    if (swipe.id === "fish") {
+      // 낚시 — 앞으로 내밀이고 잠시 기다렸다가 당겨 냅니다
+      if (p < 0.28) armX = -1.45 * easeInOut(p / 0.28);
+      else if (p < 0.6) armX = -1.45 - 0.09 * Math.sin((p - 0.28) * 26);
+      else armX = -1.45 + 1.95 * easeInOut((p - 0.6) / 0.4);
+      toolX += 0.26 * Math.sin(p * Math.PI);
+      yaw = 0.14 * Math.sin(p * Math.PI);
+    } else {
+      const light = swipe.id === "attack" || swipe.id === "swing";
+      const raiseEnd = light ? 0.3 : 0.36;
+      const topArm = light ? -2.0 : -2.45;
+      const hitEnd = raiseEnd + 0.26;
+      if (p < raiseEnd) armX = topArm * easeInOut(p / raiseEnd);
+      else if (p < hitEnd) armX = topArm + (-topArm + 0.62) * easeInOut((p - raiseEnd) / (hitEnd - raiseEnd));
+      else armX = 0.62 * (1 - easeInOut((p - hitEnd) / (1 - hitEnd)));
+      armZ = (light ? -0.18 : -0.1) * Math.sin(p * Math.PI);
+      yaw = 0.4 * Math.sin(p * Math.PI);
+      pitch = 0.09 * Math.sin(p * Math.PI);
+    }
+    figure.arms[1].rotation.x = armX;
+    figure.arms[1].rotation.z = armZ;
+    figure.arms[0].rotation.x += 0.45 * Math.sin(p * Math.PI);
+    figure.body.rotation.y = yaw;
+    figure.body.rotation.x = pitch;
+    if (tool) tool.rotation.x = toolX;
+
+    if (!swipe.hitDone && swipe.t >= swipe.hitAt) {
+      swipe.hitDone = true;
+      strike();
+    }
+    if (p >= 1) {
+      swipe.id = null;
+      swipe.t = 0;
+      swipe.target = null;
+    }
+  }
 
   function turnToward(current: number, target: number, k: number): number {
     let diff = target - current;
@@ -938,11 +1473,21 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     camera.position.y += Math.sin(player.phase) * 0.012 * player.swing;
   }
 
+  function easeOutBack(t: number): number {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    const k = Math.min(1, Math.max(0, t));
+    return 1 + c3 * (k - 1) ** 3 + c1 * (k - 1) ** 2;
+  }
+
   function updateDecor(dt: number): void {
     for (const entry of nodeEntries) {
       const ring = entry.group.userData.ring as THREE.Mesh | undefined;
       const sparkle = entry.group.userData.sparkle as THREE.Mesh | undefined;
       const ripple = entry.group.userData.ripple as THREE.Mesh | undefined;
+      const label = entry.group.userData.label as THREE.Sprite | undefined;
+      const shadow = entry.group.userData.shadow as THREE.Mesh | undefined;
+      const body = entry.group.userData.body as THREE.Group | undefined;
       const ready = entry.readyIn <= 0;
       if (ring) {
         const material = ring.material as THREE.MeshBasicMaterial;
@@ -959,13 +1504,65 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         ripple.scale.setScalar(scale);
         (ripple.material as THREE.MeshBasicMaterial).opacity = ready ? 0.5 - ((elapsed * 0.5) % 1) * 0.35 : 0.12;
       }
-      entry.group.scale.y = ready ? 1 : 0.92;
+      if (label) label.visible = !entry.harvested;
+      if (shadow) shadow.visible = !entry.harvested;
+      if (!body) continue;
+
+      if (entry.harvested) {
+        // 채집됨 — 나무는 쓰러지고(그루터기만), 광맥·덤불은 깨져 쏙 작아집니다
+        const since = Math.max(0, elapsed - entry.goneAt);
+        if (entry.node.tool === "axe") {
+          body.rotation.z = -1.4 * easeInOut(Math.min(1, since / 0.45));
+          body.scale.setScalar(1);
+          body.visible = since < 0.62;
+          if (entry.stump) entry.stump.visible = since > 0.22;
+        } else if (entry.node.tool === "rod") {
+          // 낚시터는 자리를 비우지 않습니다 — 반짝이는 링만 잠잠해집니다
+          body.rotation.z = 0;
+          body.scale.setScalar(1);
+          body.visible = true;
+        } else {
+          const shrink = Math.min(1, since / 0.42);
+          body.scale.setScalar(Math.max(0.04, 1 - 0.96 * easeInOut(shrink)));
+          body.rotation.z = 0;
+          body.visible = since < 0.6;
+        }
+        continue;
+      }
+
+      // 다시 살아 있음 — 리스폰 뒤 쑥 올라오는 등장
+      body.visible = true;
+      body.rotation.z = 0;
+      body.rotation.x = 0;
+      if (entry.stump) entry.stump.visible = false;
+      if (entry.popAt > 0) {
+        const k = Math.min(1, (elapsed - entry.popAt) / 0.45);
+        body.scale.setScalar(0.2 + 0.8 * easeOutBack(k));
+        if (k >= 1) entry.popAt = 0;
+      } else {
+        body.scale.setScalar(1);
+      }
+      // 도끼·곰광이가 닿은 순간 — 노드가 좌우로 흔들립니다
+      const sinceHit = elapsed - entry.hitAt;
+      if (sinceHit >= 0 && sinceHit < 0.45) {
+        const decay = 1 - sinceHit / 0.45;
+        body.rotation.z = Math.sin(sinceHit * 46) * 0.1 * decay;
+        body.rotation.x = Math.cos(sinceHit * 38) * 0.05 * decay;
+      }
     }
     for (const entry of monsterEntries) {
       const group = entry.group;
-      const ready = entry.readyIn <= 0;
-      group.visible = ready;
-      if (!ready) continue;
+      if (entry.harvested) {
+        // 쓰러져 쏙 사라집니다(리스폰 대기)
+        const since = Math.max(0, elapsed - entry.goneAt);
+        const k = Math.min(1, since / 0.4);
+        const eased = easeInOut(k);
+        group.visible = since < 0.55;
+        group.scale.set(1 - 0.85 * eased, Math.max(0.08, 1 - 1.05 * eased), 1 - 0.85 * eased);
+        group.rotation.z = 1.4 * eased;
+        continue;
+      }
+      group.visible = true;
       entry.phase += dt * 0.9;
       const radius = 1.6;
       const x = entry.home.x + Math.cos(entry.phase) * radius;
@@ -974,11 +1571,20 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       group.rotation.y = Math.atan2(entry.home.x - x, entry.home.z - z);
       const core = group.userData.core as THREE.Mesh | undefined;
       if (core) core.rotation.y += dt * 2.4;
-      const sinceHit = elapsed - entry.hitAt;
-      if (sinceHit >= 0 && sinceHit < 0.35) {
-        group.scale.set(1 + Math.sin(sinceHit * 40) * 0.12, 0.7, 1 + Math.sin(sinceHit * 40) * 0.12);
+      group.rotation.z = 0;
+      // 리스폰 뒤 다시 나타날 때 쑥
+      if (entry.popAt > 0) {
+        const k = Math.min(1, (elapsed - entry.popAt) / 0.45);
+        group.scale.setScalar(0.2 + 0.8 * easeOutBack(k));
+        if (k >= 1) entry.popAt = 0;
       } else {
         group.scale.set(1, 1, 1);
+      }
+      const sinceHit = elapsed - entry.hitAt;
+      if (sinceHit >= 0 && sinceHit < 0.42) {
+        const decay = 1 - sinceHit / 0.42;
+        group.scale.set(1 + Math.sin(sinceHit * 44) * 0.14 * decay, 1 - 0.32 * decay, 1 + Math.sin(sinceHit * 44) * 0.14 * decay);
+        group.rotation.z = Math.sin(sinceHit * 52) * 0.16 * decay;
       }
     }
   }
@@ -1022,8 +1628,18 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     frame(dt) {
       elapsed += dt;
       updatePlayer(dt);
+      updateAction(dt);
       updateCamera(dt);
       updateDecor(dt);
+      updateParticles(dt);
+      updateLoot(dt);
+      // 갈아 낀 도구가 작게 튀어나오며 나타납니다
+      const equippedTool = toolMeshes.get(equipped);
+      if (equippedTool?.visible) {
+        const base = (equippedTool.userData.baseScale as number | undefined) ?? 1;
+        const k = Math.min(1, Math.max(0, (elapsed - equipAt) / 0.22));
+        equippedTool.scale.setScalar(base * (0.82 + 0.18 * easeInOut(k)));
+      }
       guide.update(dt, { x: player.x, z: player.z });
       renderer.render(scene, camera);
     },
@@ -1076,9 +1692,32 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     },
     near,
     setCooldowns(map) {
-      for (const entry of nodeEntries) entry.readyIn = Math.max(0, Math.round(map[`node:${entry.node.id}`] ?? 0));
+      // 아직 내려치는 중이면(서버가 빨리 답해도) 나무가 먼저 사라지지 않게 미룹니다.
+      const deferVisual = swipe.id !== null || pendingHarvest.length > 0;
+      for (const entry of nodeEntries) {
+        const next = Math.max(0, Math.round(map[`node:${entry.node.id}`] ?? 0));
+        if (next > 0 && !entry.harvested && !deferVisual) {
+          // 화면을 새로 열었는데 이미 쿨타임 — 연출 없이 빈 자리로 보입니다
+          entry.harvested = true;
+          entry.goneAt = -10;
+        }
+        if (entry.harvested && next === 0) {
+          entry.harvested = false;
+          entry.popAt = elapsed;
+        }
+        entry.readyIn = next;
+      }
       for (const entry of monsterEntries) {
-        entry.readyIn = Math.max(0, Math.round(map[`monster:${entry.monster.id}`] ?? 0));
+        const next = Math.max(0, Math.round(map[`monster:${entry.monster.id}`] ?? 0));
+        if (next > 0 && !entry.harvested && !deferVisual) {
+          entry.harvested = true;
+          entry.goneAt = -10;
+        }
+        if (entry.harvested && next === 0) {
+          entry.harvested = false;
+          entry.popAt = elapsed;
+        }
+        entry.readyIn = next;
       }
     },
     setGuide(target) {
@@ -1086,11 +1725,29 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     },
     guideDistance: () => guide.distance({ x: player.x, z: player.z }),
     guideArrived: () => guide.arrived({ x: player.x, z: player.z }),
-    attack(monsterId) {
-      const entry = monsterEntries.find((candidate) => candidate.monster.id === monsterId);
-      if (entry) entry.hitAt = elapsed;
-      figure.arms[0].rotation.x = -2.0;
+    setTool(kind) {
+      equipTool(kind);
     },
+    action(id, target) {
+      const seconds = ACTION_SECONDS[id] ?? 0.4;
+      const light = id === "attack" || id === "swing";
+      swipe.id = id;
+      swipe.t = 0;
+      swipe.dur = seconds;
+      swipe.hitAt = seconds * (id === "fish" ? 0.55 : light ? 0.56 : 0.62);
+      swipe.hitDone = false;
+      swipe.target = target ?? null;
+      if (target) {
+        player.heading = Math.atan2(target.x - player.x, target.z - player.z);
+        figure.root.rotation.y = player.heading;
+      }
+      // 걸어가며 미끄러지듯 때리지 않게 — 그 자리에 서서 휘뒑립니다
+      player.target = null;
+      player.vx = 0;
+      player.vz = 0;
+    },
+    acting: () => swipe.id !== null,
+    harvest,
     atGate() {
       return Math.hypot(player.x - FIELD_GATE.x, player.z - FIELD_GATE.z) < 1.6;
     },

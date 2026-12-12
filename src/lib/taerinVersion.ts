@@ -7,7 +7,7 @@
  */
 
 /** 화면에 보이는 버전 — 배포할 때마다 마지막 숫자를 올립니다. */
-export const TAERIN_VERSION = "v3.1.0";
+export const TAERIN_VERSION = "v3.1.1";
 
 /** 버전 옆에 마우스를 올리면 보이는 설명 */
-export const TAERIN_VERSION_NOTE = "태린이의 비밀 놀이터 — 마을 외곽 채집·낚시·사냥 · 🔨 공동 작업실 제작 · 획득 경로 길 안내";
+export const TAERIN_VERSION_NOTE = "태린이의 비밀 놀이터 — 외곽 필드 양손 조작(왼 조이스틱·오른 액션) · 손에 든 칼·곡괭이·도끼·낚싯대 3D 동작";

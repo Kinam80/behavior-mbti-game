@@ -81,6 +81,31 @@ describe("태린이 마을 — 아래 바·입장 카드 정렬 규칙", () => {
   });
 });
 
+describe("태린이 외곽 필드 — 양손 조작 배치 규칙(v3.1.1)", () => {
+  it("왼쪽 아래 이동 · 오른쪽 아래 액션 — 둘 다 가운데 transform 을 쓰지 않는다", () => {
+    const hud = css.slice(css.indexOf(".taerin-field-hud {"), css.indexOf(".taerin-field-stick {"));
+    expect(hud).toContain("justify-content: space-between");
+    // 예전처럼 position:absolute 로 화면 가운데에 붙이지 않습니다
+    expect(hud).not.toContain("translateX(-50%)");
+    expect(css).not.toContain(".taerin-field-act {");
+    expect(css).not.toContain(".taerin-field-act-go");
+  });
+
+  it("조이스틱은 크고(104px) 액션 버튼은 원형(88px) — 손가락이 모자라지 않게", () => {
+    const stick = css.slice(css.indexOf(".taerin-field-stick {"), css.indexOf(".taerin-field-stick-base {"));
+    expect(stick).toContain("width: 104px");
+    const action = css.slice(css.indexOf(".taerin-field-action {"), css.indexOf(".taerin-field-action.is-attack"));
+    expect(action).toContain("width: 88px");
+    expect(action).toContain("border-radius: 50%");
+  });
+
+  it("대상에 따라 색이 바뀌는 다섯 종류가 있다(공격·채굴·채집·낚시·빈 곳)", () => {
+    for (const tone of ["attack", "mine", "chop", "fish", "idle"]) {
+      expect(css, tone).toContain(`.taerin-field-action.is-${tone}`);
+    }
+  });
+});
+
 describe("태린이 마을 — WASD 키가 눌린 채 굳지 않는 규칙", () => {
   it("창 포커스·탭 가림·입력창 포커스에서 키 상태를 비운다", () => {
     expect(world3d).toContain('window.addEventListener("blur", clearKeys)');
