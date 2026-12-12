@@ -25,21 +25,21 @@ export interface RoomLevel {
 export const ROOM_LEVELS: Record<number, RoomLevel> = {
   1: {
     level: 1,
-    cols: 8,
-    rows: 8,
+    cols: 10,
+    rows: 10,
     name: "아담한 원룸",
-    desc: "포근한 8×8 원룸",
+    desc: "포근한 10×10 원룸",
     terrace: false,
-    maxFurniture: 12,
+    maxFurniture: 16,
   },
   2: {
     level: 2,
-    cols: 12,
-    rows: 12,
+    cols: 14,
+    rows: 14,
     name: "통창 대형 룸 + 테라스",
-    desc: "탁 트인 12×12 방과 야외 테라스",
+    desc: "탁 트인 14×14 방과 야외 테라스",
     terrace: true,
-    maxFurniture: 24,
+    maxFurniture: 28,
   },
 };
 
@@ -49,6 +49,16 @@ export const ROOM_UPGRADE_COST = 8;
 export const TILE = 1;
 /** 방 벽 높이(칸 기준) */
 export const WALL_HEIGHT = 3;
+
+/**
+ * 🪑 가구 높이는 칸보다 **낮게**(0.55배) 세웁니다 — 2026-12-12 v3.0.3.
+ *
+ * 태린이 실제 화면을 보고 "가구가 너무 답답하다, 반으로 줄여 달라"고 해서
+ * 가구가 차지하는 칸(`w`·`h`)을 **절반**으로 줄였고(서버 `taerin_economy.ITEMS` 와 같은 값),
+ * 높이만큼은 도형 비율을 지키려고 이 배수를 곱합니다. 그래서 **배치 격자·미리보기 박스·
+ * 부딪히는 범위가 모두 가구가 실제로 보이는 크기**와 같습니다.
+ */
+export const FURNITURE_HEIGHT_SCALE = 0.55;
 
 export function roomLevel(level: number | null | undefined): RoomLevel {
   const value = Number(level ?? 1);
@@ -205,30 +215,30 @@ export interface FurnitureInfo {
 }
 
 export const FURNITURE_3D: Record<string, FurnitureInfo> = {
-  "bed-basic": { w: 5, h: 3, height: 0.66, kind: "bed", solid: true },
-  "desk-basic": { w: 3, h: 2, height: 0.86, kind: "desk", solid: true },
+  "bed-basic": { w: 3, h: 2, height: 0.66, kind: "bed", solid: true },
+  "desk-basic": { w: 2, h: 1, height: 0.86, kind: "desk", solid: true },
   "chair-basic": { w: 1, h: 1, height: 0.9, kind: "chair", solid: true },
-  "table-basic": { w: 3, h: 2, height: 0.78, kind: "table", solid: true },
-  "tv-basic": { w: 3, h: 1, height: 1.2, kind: "tv", solid: true, wallish: true },
-  "jukebox-basic": { w: 2, h: 2, height: 1.62, kind: "jukebox", solid: true },
+  "table-basic": { w: 2, h: 1, height: 0.78, kind: "table", solid: true },
+  "tv-basic": { w: 2, h: 1, height: 1.2, kind: "tv", solid: true, wallish: true },
+  "jukebox-basic": { w: 1, h: 1, height: 1.62, kind: "jukebox", solid: true },
   "school-cap": { w: 1, h: 1, height: 0.42, kind: "cap", solid: false },
-  "school-bookshelf": { w: 3, h: 3, height: 2.15, kind: "shelf", solid: true },
-  "school-blackboard": { w: 2, h: 2, height: 1.55, kind: "board", solid: true, wallish: true },
-  "study-lamp": { w: 1, h: 2, height: 1.6, kind: "lamp", solid: true },
-  "study-cushion": { w: 2, h: 1, height: 0.34, kind: "cushion", solid: false },
-  "study-clock": { w: 1, h: 2, height: 1.8, kind: "clock", solid: true },
-  "lounge-arcade": { w: 2, h: 2, height: 1.55, kind: "arcade", solid: true },
+  "school-bookshelf": { w: 2, h: 2, height: 2.15, kind: "shelf", solid: true },
+  "school-blackboard": { w: 1, h: 1, height: 1.55, kind: "board", solid: true, wallish: true },
+  "study-lamp": { w: 1, h: 1, height: 1.6, kind: "lamp", solid: true },
+  "study-cushion": { w: 1, h: 1, height: 0.34, kind: "cushion", solid: false },
+  "study-clock": { w: 1, h: 1, height: 1.8, kind: "clock", solid: true },
+  "lounge-arcade": { w: 1, h: 1, height: 1.55, kind: "arcade", solid: true },
   "lounge-balloons": { w: 1, h: 1, height: 2.0, kind: "balloons", solid: false },
-  "lounge-table": { w: 2, h: 2, height: 0.7, kind: "table", solid: true },
-  "color-paints": { w: 2, h: 1, height: 0.5, kind: "paints", solid: false },
-  "color-canvas": { w: 2, h: 2, height: 1.3, kind: "canvas", solid: true, wallish: true },
-  "color-rug": { w: 4, h: 2, height: 0.04, kind: "rug", solid: false },
-  "home-sofa": { w: 3, h: 2, height: 0.82, kind: "sofa", solid: true },
-  "home-fishtank": { w: 3, h: 2, height: 1.45, kind: "fishtank", solid: true },
-  "home-fridge": { w: 2, h: 3, height: 1.8, kind: "fridge", solid: true },
-  "home-plant": { w: 1, h: 2, height: 1.2, kind: "plant", solid: true },
-  "home-partition": { w: 1, h: 3, height: 1.85, kind: "partition", solid: true },
-  "home-trophy": { w: 1, h: 2, height: 1.15, kind: "trophy", solid: true },
+  "lounge-table": { w: 1, h: 1, height: 0.7, kind: "table", solid: true },
+  "color-paints": { w: 1, h: 1, height: 0.5, kind: "paints", solid: false },
+  "color-canvas": { w: 1, h: 1, height: 1.3, kind: "canvas", solid: true, wallish: true },
+  "color-rug": { w: 2, h: 1, height: 0.04, kind: "rug", solid: false },
+  "home-sofa": { w: 2, h: 1, height: 0.82, kind: "sofa", solid: true },
+  "home-fishtank": { w: 2, h: 1, height: 1.45, kind: "fishtank", solid: true },
+  "home-fridge": { w: 1, h: 2, height: 1.8, kind: "fridge", solid: true },
+  "home-plant": { w: 1, h: 1, height: 1.2, kind: "plant", solid: true },
+  "home-partition": { w: 1, h: 2, height: 1.85, kind: "partition", solid: true },
+  "home-trophy": { w: 1, h: 1, height: 1.15, kind: "trophy", solid: true },
 };
 
 export function furnitureInfo(itemId: string): FurnitureInfo {

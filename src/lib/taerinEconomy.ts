@@ -27,7 +27,7 @@ export interface EconomyItem {
   qty?: number;
   from?: string;
   basic?: boolean;
-  /** 가구만 — 방 안에서 차지하는 칸(12×6 기준) */
+  /** 가구만 — 방 안에서 차지하는 칸(칸 기준; 보이는 크기는 3D 쪽 0.55배) */
   w?: number;
   h?: number;
 }
@@ -81,7 +81,7 @@ export interface HomeState {
   floor: string;
   bgm: string;
   furniture: PlacedFurniture[];
-  /** 방 단계 — 1: 8×8 원룸, 2: 12×12 + 테라스 */
+  /** 방 단계 — 1: 10×10 원룸, 2: 14×14 + 테라스 */
   room_level?: number;
   room?: RoomInfo;
   /** 손님을 받는 집인지(주인만 바꿀 수 있어요) */
@@ -357,7 +357,7 @@ export async function fetchRandomHome(exclude: string): Promise<HomeState> {
   return request<HomeState>("/home/random/visit", { query: { exclude } });
 }
 
-/** 🏠 방 넓히기 — 별(⭐)을 내고 1단계(8×8) → 2단계(12×12 + 테라스). */
+/** 🏠 방 넓히기 — 별(⭐)을 내고 1단계(10×10) → 2단계(14×14 + 테라스). */
 export async function upgradeRoom(
   identity: Identity,
   level = 2,

@@ -316,7 +316,7 @@ export function TaerinHome() {
   const currentTrack = tracks.find((item) => item.id === home?.bgm) ?? tracks[0];
   const gridCols = home?.grid?.cols ?? COLS_FALLBACK;
   const gridRows = home?.grid?.rows ?? ROWS_FALLBACK;
-  /** 방 단계 — 1: 8×8 원룸, 2: 12×12 + 테라스 */
+  /** 방 단계 — 1: 10×10 원룸, 2: 14×14 + 테라스 */
   const roomNow = roomLevel(home?.room_level ?? home?.grid?.level ?? 1);
   const canUpgrade = isMine && roomNow.level < 2;
 
@@ -515,7 +515,7 @@ export function TaerinHome() {
     placeAt(cx, cy);
   };
 
-  /** 🏠 방 넓히기 — 별을 내고 12×12 + 테라스로. 한 번 더 눌러 확인합니다. */
+  /** 🏠 방 넓히기 — 별을 내고 14×14 + 테라스로. 한 번 더 눌러 확인합니다. */
   const askUpgrade = () => {
     if (!identity || !isMine || roomBusy) return;
     if (!roomConfirm) {
@@ -537,14 +537,14 @@ export function TaerinHome() {
                 room: {
                   level: result.room_level,
                   name: "통창 대형 룸 + 테라스",
-                  desc: "탁 트인 12×12 방과 야외 테라스",
+                  desc: "탁 트인 14×14 방과 야외 테라스",
                   terrace: true,
                 },
               }
             : current,
         );
         setError(null);
-        showToast("🏠 방을 넓혔어요! 이제 12×12 + 테라스예요");
+        showToast("🏠 방을 넓혔어요! 이제 14×14 + 테라스예요");
         playTownSound("sparkle");
         void refresh();
       } catch (caught) {
@@ -953,7 +953,7 @@ export function TaerinHome() {
                       ? "넓히는 중…"
                       : roomConfirm
                         ? `⭐ ${ROOM_UPGRADE_COST}개를 써서 넓힐까요?`
-                        : `🏠 방 넓히기 (12×12 + 테라스) ⭐${ROOM_UPGRADE_COST}`}
+                        : `🏠 방 넓히기 (14×14 + 테라스) ⭐${ROOM_UPGRADE_COST}`}
                   </button>
                   {roomConfirm ? (
                     <button

@@ -2,7 +2,9 @@
  * 🏡 3D 내 집 — 동물의 숲 느낌의 **쿼터뷰 방** 엔진(three).
  *
  * - 바깥 모델(.glb) 없이 기본 도형만 씁니다(`taerinWorldArt` 의 box·ball·cyl·mergeParts).
- * - 방은 두 단계: 1단계 8×8 원룸, 2단계 12×12 통창 + 야외 테라스.
+ * - 방은 두 단계: 1단계 10×10 원룸, 2단계 14×14 통창 + 야외 테라스.
+ * - 가구 칸(`w`·`h`)이 곧 가구가 보이는 크기이고(2026-12-12 v3.0.3에 절반으로),
+ *   높이만 `FURNITURE_HEIGHT_SCALE`(0.55) 만큼 낮춥니다 → 바닥·걸어다닐 길이 시원합니다.
  * - 카메라는 방을 비스듬히 내려다보고, 좌우로 끌면 돌고, 두 손가락·휠로 줌합니다.
  * - 앞쪽 벽은 기본으로 숨기고(`[🧱 벽]` 토글) 비치는 벽으로 바꿀 수 있습니다.
  * - 아바타는 WASD·조이스틱·바닥 탭으로 걷고, 가구는 통과하지 못합니다.
@@ -27,6 +29,7 @@ import {
 import { slideStep, type Blockers, type RectBlocker } from "./taerinWorldCollision";
 import {
   FURNITURE_3D,
+  FURNITURE_HEIGHT_SCALE,
   cellCenter,
   cellAt,
   clampAvatar,
@@ -258,6 +261,10 @@ function buildFurniture(itemId: string): THREE.Group {
   const h = info.h;
   const height = info.height;
   const group = new THREE.Group();
+  // 🪑 몸통 — 칸은 실제 크기 그대로, 높이만 0.55배로 낮춰 세웁니다.
+  const body = new THREE.Group();
+  body.scale.set(1, FURNITURE_HEIGHT_SCALE, 1);
+  group.add(body);
   const parts: Part[] = [];
   const kind = info.kind;
   const halfW = w / 2;
@@ -499,7 +506,7 @@ function buildFurniture(itemId: string): THREE.Group {
         }),
       );
       glass.position.y = 0.5 + (height - 0.62) / 2;
-      group.add(glass);
+      body.add(glass);
       parts.push(
         box(w - 0.4, 0.16, h - 0.56, "#7fc7e8", {
           y: 0.58,
@@ -568,9 +575,9 @@ function buildFurniture(itemId: string): THREE.Group {
   if (parts.length) {
     const merged = meshOf(parts);
     merged.userData.item = itemId;
-    group.add(merged);
+    body.add(merged);
   }
-  // 발밑 그림자(러그는 그림자 없이)
+  // 발밑 그림자 — 가구가 차지하는 칸에 맞춥니다(러그는 그림자 없이)
   if (kind !== "rug") {
     const shadow = blobShadow(Math.max(w, h) * 0.56, 0.8);
     shadow.rotation.x = -Math.PI / 2;
@@ -578,9 +585,9 @@ function buildFurniture(itemId: string): THREE.Group {
     shadow.scale.set(w / Math.max(w, h), h / Math.max(w, h), 1);
     group.add(shadow);
   }
-  for (const child of group.children) {
-    child.userData.item = itemId;
-  }
+  group.traverse((node) => {
+    node.userData.item = itemId;
+  });
   group.userData.item = itemId;
   group.userData.gap = roomGapOf(itemId);
   return group;
@@ -1018,7 +1025,9 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     if (!entry) return;
     const [w, h] = footprintOf(entry.item, entry.rot ?? 0);
     const center = cellCenter(entry.x, entry.y, w, h, level);
-    const geo = new THREE.RingGeometry(Math.max(w, h) * 0.42, Math.max(w, h) * 0.46, 24);
+    // 테두리는 가구가 차지하는 칸을 따라갑니다(가구를 둘러싸도록 살짝 크게).
+    const ringOuter = Math.max(w, h) * 0.62;
+    const geo = new THREE.RingGeometry(ringOuter, ringOuter + 0.07, 28);
     const mat = new THREE.MeshBasicMaterial({
       color: "#ffd166",
       transparent: true,
@@ -1207,14 +1216,15 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     for (const entry of furniture) {
       const info = furnitureInfo(entry.item);
       if (!info.solid) continue;
+      // 가구가 차지하는 칸이 곧 보이는 크기 — 그 크기만큼 막습니다.
       const [w, h] = footprintOf(entry.item, entry.rot ?? 0);
       const center = cellCenter(entry.x, entry.y, w, h, level);
       rects.push({
         id: entry.item,
         x: center.x,
         z: center.z,
-        hw: Math.max(0.28, (w * 1) / 2 - 0.06),
-        hd: Math.max(0.28, (h * 1) / 2 - 0.06),
+        hw: Math.max(0.2, w / 2 - 0.04),
+        hd: Math.max(0.2, h / 2 - 0.04),
       });
     }
     return { rects, circles: [] };
@@ -1298,7 +1308,8 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     const wide = grid.cols + (grid.terrace ? 3.3 : 0.6);
     const distV = depth / 2 / tanV;
     const distH = wide / 2 / Math.max(0.18, tanH);
-    return Math.max(distV, distH) * 1.0;
+    // 방 둘레에 살짝 여백을 둬서 10×10·14×14 방 전체가 시원하게 한눈에 들어옵니다.
+    return Math.max(distV, distH) * 1.06;
   }
 
   function updateCamera(instant = false): void {
@@ -1309,7 +1320,7 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       canvas.clientWidth || 390,
       canvas.clientHeight || 640,
     );
-    const distance = base * zoom * (grid.cols > 8 ? 1.0 : 1.02);
+    const distance = base * zoom;
     camera.position.set(
       target.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * distance,
       target.y + Math.sin(orbit.pitch) * distance,

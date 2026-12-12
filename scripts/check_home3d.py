@@ -4,8 +4,8 @@
 1단계 방·2단계 방·배치 모드·관리실 화면을 같은 조건으로 그려 보기 위해서입니다.
 
 남기는 것(기본 `downloads/taerin-3d-home-v1/`)
-- home-390-level1.png / home-1280-level1.png      1단계 8×8 원룸
-- home-390-level2.png / home-1280-level2.png      2단계 12×12 + 테라스
+- home-390-level1.png / home-1280-level1.png      1단계 10×10 원룸(가구 0.55배)
+- home-390-level2.png / home-1280-level2.png      2단계 14×14 + 테라스
 - home-390-place.png                               가구 배치 모드(격자)
 - home-390-interact.png                            가구 앞 상호작용 버튼
 - admin-390.png / admin-1280.png                   🛡️ 마을 관리실
@@ -104,7 +104,7 @@ WALLET = {
 
 
 def home_payload(level: int) -> dict:
-    cols = 8 if level == 1 else 12
+    cols = 10 if level == 1 else 14
     rows = cols
     return {
         "ok": True,
@@ -114,7 +114,7 @@ def home_payload(level: int) -> dict:
         "room": {
             "level": level,
             "name": "아담한 원룸" if level == 1 else "통창 대형 룸 + 테라스",
-            "desc": "포근한 8×8 원룸" if level == 1 else "탁 트인 12×12 방과 야외 테라스",
+            "desc": "포근한 10×10 원룸" if level == 1 else "탁 트인 14×14 방과 야외 테라스",
             "terrace": level == 2,
         },
         "wallpaper": "wall-cream",
@@ -125,7 +125,7 @@ def home_payload(level: int) -> dict:
         "grid": {
             "cols": cols,
             "rows": rows,
-            "max_furniture": 12 if level == 1 else 24,
+            "max_furniture": 16 if level == 1 else 28,
             "level": level,
             "terrace": level == 2,
         },

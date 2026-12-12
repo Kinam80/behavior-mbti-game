@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FURNITURE_3D,
+  FURNITURE_HEIGHT_SCALE,
   INTERACTIONS,
   ROOM_LEVELS,
   ROOM_UPGRADE_COST,
@@ -24,23 +25,35 @@ import { TAERIN_VERSION } from "./taerinVersion";
  * 서버(`taerin_economy.py`)와 같은 숫자를 쓰는지 여기서 확인합니다.
  */
 describe("3D 내 집 방 단계", () => {
-  it("1단계는 8×8 원룸, 2단계는 12×12 + 테라스", () => {
-    expect(ROOM_LEVELS[1].cols).toBe(8);
-    expect(ROOM_LEVELS[1].rows).toBe(8);
+  it("1단계는 10×10 원룸, 2단계는 14×14 + 테라스", () => {
+    expect(ROOM_LEVELS[1].cols).toBe(10);
+    expect(ROOM_LEVELS[1].rows).toBe(10);
+    expect(ROOM_LEVELS[1].maxFurniture).toBe(16);
     expect(ROOM_LEVELS[1].terrace).toBe(false);
-    expect(ROOM_LEVELS[2].cols).toBe(12);
-    expect(ROOM_LEVELS[2].rows).toBe(12);
+    expect(ROOM_LEVELS[2].cols).toBe(14);
+    expect(ROOM_LEVELS[2].rows).toBe(14);
+    expect(ROOM_LEVELS[2].maxFurniture).toBe(28);
     expect(ROOM_LEVELS[2].terrace).toBe(true);
     expect(ROOM_UPGRADE_COST).toBe(8);
     expect(roomLevel(undefined).level).toBe(1);
     expect(roomLevel(99).level).toBe(1); // 모르는 단계는 1단계로
   });
 
+  it("가구 칸이 곧 보이는 크기이고 높이만 0.55배다", () => {
+    // 2026-12-12 v3.0.3 — "가구가 너무 답답하다" → 칸을 절반으로(서버와 같은 값).
+    expect(FURNITURE_HEIGHT_SCALE).toBeCloseTo(0.55, 5);
+    expect(footprintOf("bed-basic")).toEqual([3, 2]);
+    expect(FURNITURE_3D["bed-basic"].height).toBeCloseTo(0.66, 5);
+    // 작은 가구는 1×1 아래로 내려가지 않습니다.
+    expect(footprintOf("chair-basic")).toEqual([1, 1]);
+    expect(footprintOf("color-rug")).toEqual([2, 1]);
+  });
+
   it("가구 칸은 서버와 같은 값이고, 돌리면 가로·세로가 바뀐다", () => {
-    expect(footprintOf("bed-basic", 0)).toEqual([5, 3]);
-    expect(footprintOf("bed-basic", 90)).toEqual([3, 5]);
-    expect(footprintOf("home-sofa", 180)).toEqual([3, 2]);
-    expect(footprintOf("color-rug", 90)).toEqual([2, 4]);
+    expect(footprintOf("bed-basic", 0)).toEqual([3, 2]);
+    expect(footprintOf("bed-basic", 90)).toEqual([2, 3]);
+    expect(footprintOf("home-sofa", 180)).toEqual([2, 1]);
+    expect(footprintOf("color-rug", 90)).toEqual([1, 2]);
     // 서버 `taerin_economy.ITEMS` 의 가구 24종과 같은 칸 수
     expect(Object.keys(FURNITURE_3D)).toHaveLength(24);
   });
@@ -58,12 +71,12 @@ describe("3D 내 집 방 단계", () => {
 
   it("방 밖·겹침은 놓을 수 없다", () => {
     const placed = [{ item: "bed-basic", x: 0, y: 4, rot: 0 }];
-    expect(canPlace(placed, "chair-basic", 0, 7, 7, 1)).toBe(true);
-    expect(canPlace(placed, "chair-basic", 0, 8, 7, 1)).toBe(false); // 8×8 밖
-    expect(canPlace(placed, "chair-basic", 0, 2, 5, 1)).toBe(false); // 침대 위
-    // 2단계 방에서는 8,8 자리도 방 안입니다.
-    expect(canPlace([], "chair-basic", 0, 11, 11, 2)).toBe(true);
-    expect(canPlace([], "chair-basic", 0, 12, 11, 2)).toBe(false);
+    expect(canPlace(placed, "chair-basic", 0, 9, 9, 1)).toBe(true);
+    expect(canPlace(placed, "chair-basic", 0, 10, 9, 1)).toBe(false); // 10×10 밖
+    expect(canPlace(placed, "chair-basic", 0, 2, 5, 1)).toBe(false); // 침대 위(0~2 × 4~5)
+    // 2단계 방에서는 10,10 자리도 방 안입니다.
+    expect(canPlace([], "chair-basic", 0, 13, 13, 2)).toBe(true);
+    expect(canPlace([], "chair-basic", 0, 14, 13, 2)).toBe(false);
   });
 
   it("칸 가운데 좌표와 칸 찾기가 서로 맞는다", () => {
@@ -97,14 +110,15 @@ describe("3D 내 집 방 단계", () => {
       ],
       1,
     );
-    expect(moved[0].x).toBe(3);
-    expect(moved[0].y).toBe(5);
+    expect(moved[0].x).toBe(7);
+    expect(moved[0].y).toBe(8);
     expect(moved[1]).toEqual({ item: "color-rug", x: 2, y: 2, rot: 0 });
   });
 
   it("가까이 간 가구만 상호작용 버튼이 뜬다", () => {
     const furniture = [{ item: "bed-basic", x: 0, y: 4, rot: 0 }];
-    const bedCenter = cellCenter(0, 4, 5, 3, 1);
+    const bedCenter = cellCenter(0, 4, 3, 2, 1);
+    // 가구 끝(1.5칸)에서 1.25 안 — 다가가면 버튼이 뜹니다.
     const near = nearestFurniture(furniture, { x: bedCenter.x + 2.4, z: bedCenter.z }, 1);
     expect(near?.item).toBe("bed-basic");
     const far = nearestFurniture(furniture, { x: -3, z: -3 }, 1);

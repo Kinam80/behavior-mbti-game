@@ -166,7 +166,7 @@ beforeEach(() => {
           json: async () => ({ detail: "집 주인이 방문을 잠가 두었어요" }),
         } as unknown as Response;
       }
-      // 🏠 방 넓히기 — 별 8개를 내고 12×12 + 테라스
+      // 🏠 방 넓히기 — 별 8개를 내고 14×14 + 테라스
       if (path.endsWith("/upgrade") && method === "POST") {
         return {
           ok: true,
@@ -176,7 +176,7 @@ beforeEach(() => {
             upgraded: true,
             cost: 8,
             room_level: 2,
-            grid: { cols: 12, rows: 12, max_furniture: 24, level: 2, terrace: true },
+            grid: { cols: 14, rows: 14, max_furniture: 28, level: 2, terrace: true },
             wallet: { ...WALLET, stars: 0 },
           }),
         } as unknown as Response;
