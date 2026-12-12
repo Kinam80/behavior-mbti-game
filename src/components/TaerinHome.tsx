@@ -55,6 +55,16 @@ import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { TaerinItemDetail } from "./TaerinItemDetail";
 import { loadCraftMaster, type CraftMaster } from "../lib/taerinCraft";
 import { formatCountdown, pauseTransform, resumeTransform } from "../lib/taerinDefense";
+import {
+  cachedReport,
+  emptyReport,
+  fetchDailyMbti,
+  kstToday,
+  progressLabel,
+  trackDailyAction,
+  type DailyReport,
+} from "../lib/taerinDailyMbti";
+import { TaerinTvReport } from "./TaerinTvReport";
 
 const TaerinHome3D = lazy(() =>
   import("./TaerinHome3D").then((module) => ({ default: module.TaerinHome3D })),
@@ -173,17 +183,112 @@ export function TaerinHome() {
   const api3d = useRef<Home3D | null>(null);
   const toastTimer = useRef<number | null>(null);
 
+  /* 📺 오늘의 1일 행동 MBTI 방송 — TV 를 켜면 이 리포트가 열립니다 */
+  const [daily, setDaily] = useState<DailyReport | null>(() => {
+    const mine = myIdentity();
+    return mine ? cachedReport(mine.nickname, kstToday()) : null;
+  });
+  const [tvOpen, setTvOpen] = useState(false);
+  const [tvLoading, setTvLoading] = useState(false);
+  const [tvError, setTvError] = useState<string | null>(null);
+  const [tvOn, setTvOn] = useState(false);
+  const visitTracked = useRef<string | null>(null);
+
   const showToast = useCallback((text: string) => {
     setToast(text);
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  /* ---------------- 📺 오늘의 1일 행동 MBTI 방송 ---------------- */
+  const loadDaily = useCallback(
+    async (showSpin = false) => {
+      if (!identity) {
+        setDaily(emptyReport(kstToday()));
+        setTvError(null);
+        return;
+      }
+      if (showSpin) setTvLoading(true);
+      setTvError(null);
+      try {
+        const report = await fetchDailyMbti(identity);
+        if (!alive.current) return;
+        setDaily(report);
+      } catch (caught) {
+        if (!alive.current) return;
+        setTvError(
+          caught instanceof EconomyError ? caught.message : "행동 방송을 불러오지 못했어요",
+        );
+        setDaily((current) => current ?? cachedReport(identity.nickname, kstToday()) ?? emptyReport(kstToday()));
+      } finally {
+        if (alive.current && showSpin) setTvLoading(false);
+      }
+    },
+    [identity],
+  );
+
+  /** TV 를 켜면 방송이 열리고, 3D TV 화면도 함께 빛납니다. */
+  const openTv = useCallback(() => {
+    setTvOpen(true);
+    setTvOn(true);
+    setTvError(null);
+    playTownSound("sparkle");
+    void loadDaily(true);
+  }, [loadDaily]);
+
+  const closeTv = useCallback(() => setTvOpen(false), []);
+
+  const toggleTv = useCallback(() => {
+    if (tvOn) {
+      setTvOn(false);
+      setTvOpen(false);
+      playTownSound("sparkle");
+      return;
+    }
+    openTv();
+  }, [openTv, tvOn]);
+
+  useEffect(() => {
+    void loadDaily(false);
+  }, [loadDaily]);
+
+  /* 검사용 손잡이 — 3D TV 가 정말 켜졌는지·아바타가 TV 를 보는지 */
+  useEffect(() => {
+    const holder = window as unknown as {
+      __taerinDaily?: () => unknown;
+      __taerinHomeTv?: () => unknown;
+      __taerinHit?: (ndcX: number, ndcY: number) => unknown;
+    };
+    holder.__taerinDaily = () => ({
+      total: daily?.total_actions ?? 0,
+      unlocked: daily?.unlocked ?? false,
+      type: daily?.type ?? "",
+      title: daily?.title ?? "",
+      open: tvOpen,
+      on: tvOn,
+    });
+    holder.__taerinHomeTv = () => api3d.current?.tvState() ?? null;
+    holder.__taerinHit = (ndcX: number, ndcY: number) =>
+      api3d.current?.hitTest(ndcX, ndcY) ?? null;
+  }, [daily, tvOpen, tvOn]);
+
   const owner = who || identity?.nickname || "";
   const isMine = Boolean(identity && owner && identity.nickname === owner);
   /** 남의 집(로그인하지 않고 구경만 할 때도 포함) */
   const visiting = Boolean(owner) && !isMine;
   const visitOpen = home?.allow_visit !== false;
+
+  /* 친구 집에 놀러 오면 '이웃' 행동 1회 — 한 번 방문에 한 번만 */
+  useEffect(() => {
+    if (!visiting || !home || !identity) return;
+    const key = `${identity.nickname}->${owner}`;
+    if (visitTracked.current === key) return;
+    visitTracked.current = key;
+    void trackDailyAction("social", 1, identity).then((report) => {
+      if (report && alive.current) setDaily(report);
+    });
+  }, [visiting, home, identity, owner]);
+
 
   useEffect(() => {
     alive.current = true;
@@ -511,6 +616,11 @@ export function TaerinHome() {
   const runInteraction = (item: string) => {
     const act = interactionOf(item);
     if (!act) return;
+    if (act.kind === "tv") {
+      // 📺 TV 는 짧은 문구 대신 **오늘의 행동 MBTI 방송**을 켭니다.
+      openTv();
+      return;
+    }
     if (act.kind === "music") {
       setTab("music");
       const track = tracks.find((entry) => entry.id === home?.bgm) ?? tracks[0];
@@ -540,8 +650,13 @@ export function TaerinHome() {
       runInteraction(item);
       return;
     }
-    if (placeMode) {
+    if (placeMode || carry) {
       selectPlaced(item);
+      return;
+    }
+    // 📺 TV 를 누르면 고르는 대신 방송을 켭니다(옮기기는 가구 배치에서).
+    if (interactionOf(item)?.kind === "tv") {
+      openTv();
       return;
     }
     selectPlaced(item);
@@ -849,6 +964,16 @@ export function TaerinHome() {
       <div className="taerin-home-tools">
         <button
           type="button"
+          className={`taerin-home-tvchip${daily?.unlocked ? " is-on" : ""}${
+            tvOn ? " is-live" : ""
+          }`}
+          onClick={openTv}
+          aria-label={`${progressLabel(daily)} — 오늘의 행동 MBTI 방송 켜기`}
+        >
+          {progressLabel(daily)}
+        </button>
+        <button
+          type="button"
           className="taerin-home-tide"
           onClick={() => void rideWave()}
           disabled={waveBusy}
@@ -1055,6 +1180,14 @@ export function TaerinHome() {
                 </button>
                 <button
                   type="button"
+                  aria-label={tvOn ? "TV 끄기" : "TV 방송 켜기"}
+                  aria-pressed={tvOn}
+                  onClick={toggleTv}
+                >
+                  {tvOn ? "📺 켜짐" : "📺 TV"}
+                </button>
+                <button
+                  type="button"
                   aria-label="확대"
                   onClick={() => api3d.current?.zoomBy(0.88)}
                 >
@@ -1086,6 +1219,7 @@ export function TaerinHome() {
                   placeMode={placeMode}
                   selected={selected}
                   frontWall={frontWall}
+                  tvOn={tvOn}
                   apiRef={api3d}
                   onFail={() => setFlat3d(true)}
                   onTapFurniture={tapFurniture}
@@ -1662,6 +1796,20 @@ export function TaerinHome() {
         pass={adminPass}
         onClose={() => setAdminOpen(false)}
         onPassChanged={setAdminPass}
+      />
+
+      <TaerinTvReport
+        open={tvOpen}
+        nickname={identity?.nickname || owner}
+        report={daily}
+        loading={tvLoading}
+        error={tvError}
+        onClose={closeTv}
+        onGoVillage={() => {
+          setTvOpen(false);
+          window.location.hash = "#/taerin";
+        }}
+        onRefresh={() => void loadDaily(true)}
       />
 
       {infoItem ? (

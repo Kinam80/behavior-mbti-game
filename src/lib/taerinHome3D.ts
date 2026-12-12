@@ -83,6 +83,10 @@ export interface Home3D {
   setFrontWall: (mode: "hidden" | "ghost") => void;
   nearest: () => { item: string; distance: number } | null;
   playerPose: () => { x: number; z: number; heading: number; walking: boolean };
+  /** 📺 TV 방송 켜기/끄기 — 화면이 빛나고 아바타가 TV 쪽을 봅니다 */
+  setTvOn: (on: boolean) => void;
+  /** 📺 지금 TV 상태(검사용) */
+  tvState: () => { on: boolean; screens: number; facing: boolean };
   sayBubble: (text: string) => void;
   dispose: () => void;
 }
@@ -251,6 +255,90 @@ const CREAM = "#f6ead6";
 const WHITE = "#fbf7ef";
 const DARK = "#455066";
 
+/* ------------------------------------------------------------------ *
+ * 📺 TV 화면 텍스처 — 꺼짐(어두운 반사) / 켜짐(방송 화면 + 스캔라인)
+ * ------------------------------------------------------------------ */
+
+const tvTextures = new Map<string, THREE.Texture>();
+
+function tvTexture(mode: "off" | "on"): THREE.Texture {
+  const cached = tvTextures.get(mode);
+  if (cached) return cached;
+  const size = { w: 320, h: 144 };
+  const canvas = document.createElement("canvas");
+  canvas.width = size.w;
+  canvas.height = size.h;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    if (mode === "off") {
+      // 꺼진 화면 — 어두운 유리 + 비스듬한 반사
+      ctx.fillStyle = "#2b3450";
+      ctx.fillRect(0, 0, size.w, size.h);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.beginPath();
+      ctx.moveTo(0, size.h);
+      ctx.lineTo(size.w * 0.55, 0);
+      ctx.lineTo(size.w * 0.78, 0);
+      ctx.lineTo(0, size.h * 0.92);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // 켜진 화면 — 밝은 파란 방송 배경 + 지구본 + 색 바 + 스캔라인
+      const gradient = ctx.createLinearGradient(0, 0, size.w, size.h);
+      gradient.addColorStop(0, "#2f8dff");
+      gradient.addColorStop(0.5, "#5fd0ff");
+      gradient.addColorStop(1, "#2f6fe0");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size.w, size.h);
+      // 가운데 지구본 — 밝은 원 두 겹
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.beginPath();
+      ctx.arc(size.w * 0.22, size.h * 0.52, size.h * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(180, 245, 255, 0.95)";
+      ctx.beginPath();
+      ctx.arc(size.w * 0.22, size.h * 0.52, size.h * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      // 색 바(방송 시작 화면) — 아래쪽 한 줄
+      const bars = ["#ffe066", "#7fe3ff", "#ff8fb1", "#9ad6b0", "#c9a2ff"];
+      bars.forEach((color, index) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(index * (size.w / 5), size.h - 22, size.w / 5 + 1, 22);
+      });
+      // HANCUM TV 로고
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 34px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("HANCUM TV", size.w * 0.62, size.h * 0.45);
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillStyle = "#eaf7ff";
+      ctx.fillText("MBTI", size.w * 0.62, size.h * 0.68);
+      // ● LIVE
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#ff4d5e";
+      ctx.beginPath();
+      ctx.arc(14, 16, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillText("LIVE", 24, 21);
+      // 스캔라인 — 위아래로 흐르게 repeat / offset 을 써니다
+      ctx.fillStyle = "rgba(0, 20, 40, 0.1)";
+      for (let y = 0; y < size.h; y += 4) {
+        ctx.fillRect(0, y, size.w, 2);
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  if (mode === "on") {
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1, 1.6);
+  }
+  tvTextures.set(mode, texture);
+  return texture;
+}
+
 function meshOf(parts: Part[], flat = true): THREE.Mesh {
   return mergeParts(parts, { flat });
 }
@@ -364,13 +452,36 @@ function buildFurniture(itemId: string): THREE.Group {
       parts.push(box(w - 0.32, 0.06, h - 0.28, "#b98a5c", { y: 0.33 }));
       parts.push(box(0.5, 0.14, 0.18, "#8a6a4f", { y: 0.42, z: -0.06 }));
       parts.push(box(w - 0.44, height - 0.58, 0.14, "#39425c", { y: 0.5 + (height - 0.58) / 2 }));
-      parts.push(
-        box(w - 0.58, height - 0.74, 0.05, "#a8dcff", {
-          y: 0.56 + (height - 0.74) / 2,
-          z: 0.09,
-        }),
-      );
       parts.push(box(0.08, 0.05, 0.03, "#ffe066", { x: w / 2 - 0.34, y: 0.46, z: 0.12 }));
+      // 📺 화면은 따로 만듭니다 — 켜면 방송 화면 텍스처로 바뀌고 스캔라인이 흐릅니다.
+      {
+        const screenW = Math.max(0.4, w - 0.5);
+        const screenH = Math.max(0.3, height - 0.62);
+        const screen = new THREE.Mesh(
+          new THREE.PlaneGeometry(screenW, screenH),
+          new THREE.MeshBasicMaterial({ map: tvTexture("off"), toneMapped: false }),
+        );
+        screen.position.set(0, 0.52 + screenH / 2, 0.1);
+        screen.userData.tvScreen = true;
+        body.add(screen);
+        group.userData.screen = screen;
+        // 켜졌을 때 화면 둘레로 퍼지는 빛
+        const glow = new THREE.Mesh(
+          new THREE.PlaneGeometry(screenW + 0.16, screenH + 0.16),
+          new THREE.MeshBasicMaterial({
+            color: 0x9fe4ff,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            toneMapped: false,
+          }),
+        );
+        glow.position.set(0, 0.52 + screenH / 2, 0.085);
+        glow.visible = false;
+        body.add(glow);
+        group.userData.glow = glow;
+      }
       break;
     }
     case "jukebox": {
@@ -589,6 +700,7 @@ function buildFurniture(itemId: string): THREE.Group {
     node.userData.item = itemId;
   });
   group.userData.item = itemId;
+  group.userData.kind = kind;
   group.userData.gap = roomGapOf(itemId);
   return group;
 }
@@ -967,6 +1079,9 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
   const furnitureMeshes = new Map<string, THREE.Group>();
   let selected: string | null = null;
   let placing: PlacingState | null = null;
+  /** 📺 TV 방송이 켜져 있는지 — 화면 텍스처·빛·아바타 방향에 쓰입니다 */
+  let tvOn = false;
+  const tvLights = new Map<string, THREE.PointLight>();
   /** 배치 모드 — 가구를 들지 않아도 칸 격자를 보여 줍니다 */
   let gridVisible = false;
   let frontMode: "hidden" | "ghost" = "hidden";
@@ -1000,6 +1115,7 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       });
     }
     furnitureMeshes.clear();
+    tvLights.clear();
     for (const entry of furniture) {
       const group = buildFurniture(entry.item);
       const [w, h] = footprintOf(entry.item, entry.rot ?? 0);
@@ -1009,9 +1125,80 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       group.userData.item = entry.item;
       furnitureGroup.add(group);
       furnitureMeshes.set(entry.item, group);
+      // 📺 TV 는 화면 빛(점광원)을 함께 달아 둡니다 — 켤 때만 보입니다.
+      if (group.userData.kind === "tv") {
+        const screen = group.userData.screen as THREE.Mesh | undefined;
+        const light = new THREE.PointLight(0x8fd8ff, 0, 6.5, 2);
+        light.position.set(0, 1.15, 0.85);
+        light.visible = false;
+        group.add(light);
+        tvLights.set(entry.item, light);
+        const glow = group.userData.glow as THREE.Mesh | undefined;
+        if (glow) {
+          glow.visible = tvOn;
+          (glow.material as THREE.MeshBasicMaterial).opacity = tvOn ? 0.4 : 0;
+        }
+        if (screen && tvOn) applyTvScreen(screen, true);
+      }
     }
     updateRing();
     rebuildGrid();
+    if (tvOn) faceTheTv();
+  }
+
+  /* ---------------- 📺 TV 방송 ---------------- */
+  function tvGroups(): THREE.Group[] {
+    return [...furnitureMeshes.values()].filter((group) => group.userData.kind === "tv");
+  }
+
+  function applyTvScreen(screen: THREE.Mesh, on: boolean): void {
+    const material = screen.material as THREE.MeshBasicMaterial;
+    material.map = tvTexture(on ? "on" : "off");
+    material.needsUpdate = true;
+  }
+
+  /** 켜진 TV 쪽으로 몸을 돌립니다 — 화면을 보고 있는 모습 */
+  function faceTheTv(): void {
+    const group = tvGroups()[0];
+    if (!group) return;
+    const dx = group.position.x - player.x;
+    const dz = group.position.z - player.z;
+    if (Math.hypot(dx, dz) < 0.15) return;
+    player.target = null;
+    player.heading = Math.atan2(dx, dz);
+  }
+
+  function setTvOn(on: boolean): void {
+    tvOn = on;
+    for (const group of tvGroups()) {
+      const screen = group.userData.screen as THREE.Mesh | undefined;
+      if (screen) applyTvScreen(screen, on);
+      const glow = group.userData.glow as THREE.Mesh | undefined;
+      if (glow) {
+        glow.visible = on;
+        const material = glow.material as THREE.MeshBasicMaterial;
+        material.opacity = on ? 0.4 : 0;
+      }
+    }
+    for (const light of tvLights.values()) {
+      light.visible = on;
+      light.intensity = on ? 1.6 : 0;
+    }
+    if (on) faceTheTv();
+  }
+
+  function tvState(): { on: boolean; screens: number; facing: boolean } {
+    const groups = tvGroups();
+    const group = groups[0];
+    let facing = false;
+    if (group) {
+      const want = Math.atan2(group.position.x - player.x, group.position.z - player.z);
+      let diff = figure.root.rotation.y - want;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      facing = Math.abs(diff) < 0.5;
+    }
+    return { on: tvOn, screens: groups.length, facing };
   }
 
   function updateRing(): void {
@@ -1379,6 +1566,13 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       if (Math.abs(zoom - zoomTarget) > 0.001) {
         zoom += (zoomTarget - zoom) * Math.min(1, dt * 8);
       }
+      if (tvOn && !reducedMotion) {
+        // 스캔라인이 위에서 아래로 흐르고, 화면 빛이 살짝 일렁입니다.
+        const texture = tvTexture("on");
+        texture.offset.y = (texture.offset.y + dt * 0.14) % 1;
+        const flicker = 1.45 + Math.sin(performance.now() / 320) * 0.18;
+        for (const light of tvLights.values()) light.intensity = flicker;
+      }
       updateCamera();
       if (room?.frontWall) room.frontWall.visible = frontMode === "ghost";
       renderer.render(scene, camera);
@@ -1479,6 +1673,8 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     playerPose() {
       return { x: player.x, z: player.z, heading: player.heading, walking: player.walking };
     },
+    setTvOn,
+    tvState,
     sayBubble,
     dispose() {
       clearBubble();

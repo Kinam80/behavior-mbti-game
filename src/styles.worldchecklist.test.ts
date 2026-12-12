@@ -150,3 +150,38 @@ describe("🦸 4단계 — 각성 컷인·긴급 속보 정렬 규칙 (v3.3.0)",
     expect(block).toContain("grid-template-columns: repeat(4, 1fr)");
   });
 });
+
+describe("📺 5단계 — HANCUM TV 방송 정렬 규칙 (v3.4.0)", () => {
+  it("방송 창은 화면 가운데를 grid 로 잡고 translateX 를 쓰지 않는다", () => {
+    const overlay = css.slice(css.indexOf(".taerin-tv {"), css.indexOf(".taerin-tv-set {"));
+    expect(overlay).toContain("position: fixed");
+    expect(overlay).toContain("inset: 0");
+    expect(overlay).toContain("display: grid");
+    expect(overlay).toContain("place-items: center");
+    expect(overlay).not.toContain("translateX(-50%)");
+    const set = css.slice(css.indexOf(".taerin-tv-set {"), css.indexOf(".taerin-tv-head {"));
+    expect(set).toContain("width: min(420px, 100%)");
+    expect(set).toContain("max-height");
+  });
+
+  it("TV 화면에는 흐르는 스캔라인과 LIVE 표시가 있다", () => {
+    expect(css).toContain(".taerin-tv-scan");
+    expect(css).toContain("@keyframes taerinTvScan");
+    expect(css).toContain(".taerin-tv-live");
+    expect(css).toContain("@keyframes taerinTvLive");
+  });
+
+  it("4축 막대는 양쪽 비율을 한 줄에 나란히 둔다", () => {
+    const axis = css.slice(css.indexOf(".taerin-tv-axis {"), css.indexOf(".taerin-tv-letter {"));
+    expect(axis).toContain("grid-template-columns: 58px 1fr 58px");
+    expect(css).toContain(".taerin-tv-bar i");
+    expect(css).toContain(".taerin-tv-bar b");
+  });
+
+  it("움직임을 줄이는 설정에서는 스캔라인·LIVE 애니메이션을 끈다", () => {
+    const block = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(block).toContain(".taerin-tv-scan");
+    expect(block).toContain(".taerin-tv-live");
+    expect(block).toContain("animation: none");
+  });
+});

@@ -35,7 +35,7 @@
 ```bash
 cd behavior-mbti-game
 npx tsc --noEmit                 # 타입 오류 0
-npm test                         # 전체 통과 (2026-12-12 v3.3.0: 60파일 588건)
+npm test                         # 전체 통과 (2026-12-12 v3.4.0: 62파일 613건)
 npm run build                    # 타입 + 빌드 + 안내 페이지(14개, taerin-field 포함)
 # ── 아래 세 화면 실측(겹침·밀림 0) ──
 python3 -m http.server 8321 --bind 127.0.0.1 --directory dist &
@@ -52,6 +52,8 @@ python3 scripts/check_stage3_defense.py http://127.0.0.1:8321 /workspace/downloa
 # → 양손 조작 좌표 · 버튼 이름 전환(채집/채굴/낚시/공격/휘두르기) · 손 도구 스윙 · 드롭 흡수
 python3 scripts/check_stage4_heroes.py http://127.0.0.1:8321 /workspace/downloads/taerin-stage4-v330
 # → 히어로 탭(5명)·빠른 각성·각성 컷인·긴급 속보·3D 필살기·위기 자동 각성 (390·1280)
+python3 scripts/check_stage5_tv_mbti.py http://127.0.0.1:8321 /workspace/downloads/taerin-stage5-v340
+# → 📺 오늘 행동 배지 · 3D TV 클릭 → 방송 · 준비 중(2/5) · 리포트(4축·배지) · TV 화면 밝아짐 (390·1280)
 npm run deploy:gh-pages
 ```
 
@@ -194,6 +196,31 @@ v3.1.1 부터는 `downloads/taerin-stage2-v311/` 에 왼쪽 조이스틱·오른
 지키는 테스트: `taerinHeroes.test.ts`(5명·조건·쿨타임·자동 설정), `taerinHeroes3D.test.ts`(몸·달리기·필살기·복귀),
 `taerinDefense.test.tsx`(4탭·카드·쿨타임), `styles.worldchecklist.test.ts`(컷인·배너 정렬·좌/우 배치).
 실제 화면: `scripts/check_stage4_heroes.py` → `downloads/taerin-stage4-v330/`.
+
+## 2-6. 📺 오늘의 1일 행동 MBTI · 내 집 TV 방송 (v3.4.0)
+
+2026-12-12 5단계 — 오늘 한 일을 세어 4축 유형을 내고, 내 집 TV 를 켜면 방송이 흐릅니다.
+
+- [ ] 집 도구 줄에 **`📺 오늘 행동 N/5`** 배지가 있고, 누르면 방송이 열립니다.
+- [ ] **TV 가구(텔레비전·벽걸이 TV)를 누르면** 짧은 토스트가 아니라 **방송이 열립니다**
+      (옮기기는 `가구 배치` 에서).
+- [ ] 3D TV **화면이 실제로 켜집니다** — 밝은 방송 화면(지구본·HANCUM TV·색 바) + **스캔라인이 흐르고**,
+      화면 둘레 빛·점광원이 켜지며, **아바타가 TV 쪽을 봅니다**(`__taerinHomeTv()` = on · screens 1 · facing true).
+- [ ] 방송 창은 **화면 가운데**·화면 안이며(`grid place-items:center`, `translateX(-50%)` 금지),
+      390px 에서도 가로 넘침이 없습니다.
+- [ ] 헤더가 `📡 HANCUM TV` + `● LIVE` + `오늘의 행동 MBTI 리포트` 입니다.
+- [ ] **5회 미만**: `방송 준비 중! 오늘 마을 활동을 N번만 더 … (현재 n/5회)` + 5칸 점(n칸) + `[바로 마을로 나가기]`.
+- [ ] **5회 이상**: 아나운서 자막 `"오늘 {닉네임} 아바타님의 행동 MBTI는 [{유형} · {별명}]입니다!"`,
+      4축 막대(양쪽 %), 오늘 한 행동 배지(`🪓 채집·채굴·낚시 3회`), 한 줄 평, 지난 7일.
+- [ ] ✕·바깥·Esc 로 닫히고, **TV 는 방에 있는 동안 켜진 채**입니다(도구 줄 `📺 켜짐` 으로 끔).
+- [ ] 서버가 스스로 세는 것(채집·사냥·제작·방어·히어로·집·방명록·편지·공부)과
+      화면이 알려 주는 것(마을 채팅·이웃 방문·색깔 마을, `/track` 한 번에 3회)이 구분돼 있습니다.
+- [ ] 4축 비율이 **5~95%** 안에 있고(100% 단정 금지), 동점은 E·S·T·J 로 정해집니다.
+
+지키는 테스트: `taerinDailyMbti.test.ts`(정규화·배지·자막·준비 문구·기억·`/track`),
+`taerinTvReport.test.tsx`(준비 중·리포트·로딩·오류), `styles.worldchecklist.test.ts`(가운데 정렬·스캔라인·4축 막대·모션 끄기),
+`taerinHome3DData.test.ts`(TV 가구 = `tv` 상호작용).
+실제 화면: `scripts/check_stage5_tv_mbti.py` → `downloads/taerin-stage5-v340/` (TV 밝기 +13~16 확인).
 
 ## 2-4. 🔨 공동 작업실 창 · 아이템 상세
 

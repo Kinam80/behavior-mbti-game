@@ -79,6 +79,7 @@ import {
   type GateSign,
 } from "../lib/taerinGateSign";
 import { fetchMailCount, myIdentity, setCachedWallet, type Identity } from "../lib/taerinEconomy";
+import { trackDailyAction } from "../lib/taerinDailyMbti";
 import {
   FALLBACK_MASTER,
   fieldHref,
@@ -1439,6 +1440,8 @@ export function TaerinWorld3D({
     setChatOpen(false);
     playTownSound("sparkle");
     showSay(text);
+    // 📺 오늘의 1일 행동 MBTI — 마을에서 한마디 나누면 '이웃' 행동 1회(서버 기록이 없는 행동).
+    void trackDailyAction("social", 1);
     // 초대 방에 함께 있으면 친구 머리 위에도 말풍선이 뜨도록 서버로 보냅니다.
     if (room.status === "joined") room.say(text);
   }, [draft, room, runEmote, showSay, showToast]);

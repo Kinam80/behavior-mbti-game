@@ -17703,3 +17703,433 @@ body.is-taerin-world {
     animation: none;
   }
 }
+
+/* ---------- 📺 HANCUM TV — 오늘의 1일 행동 MBTI 방송 (v3.4.0) ---------- */
+.taerin-home-tvchip {
+  flex: 0 0 auto !important;
+  margin: 0 auto;
+  padding: 8px 14px !important;
+  color: #dff0ff !important;
+  border-color: rgba(110, 190, 255, 0.5) !important;
+  background: linear-gradient(180deg, rgba(38, 92, 170, 0.55) 0%, rgba(20, 54, 116, 0.5) 100%) !important;
+}
+
+.taerin-home-tvchip.is-on {
+  color: #fff6d8 !important;
+  border-color: rgba(255, 209, 102, 0.62) !important;
+  background: linear-gradient(180deg, rgba(196, 132, 32, 0.5) 0%, rgba(120, 78, 14, 0.48) 100%) !important;
+}
+
+.taerin-home-tvchip.is-live {
+  box-shadow: 0 0 0 2px rgba(127, 227, 255, 0.35), 0 0 16px -4px rgba(127, 227, 255, 0.8);
+}
+
+.taerin-tv {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: radial-gradient(circle at 50% 40%, rgba(8, 18, 40, 0.66), rgba(4, 8, 18, 0.88));
+  animation: taerinTvFade 0.18s ease-out both;
+}
+
+@keyframes taerinTvFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.taerin-tv-set {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: min(88vh, 780px);
+  overflow: hidden;
+  border: 3px solid #2b3a5c;
+  border-radius: 20px;
+  background: #0d1424;
+  box-shadow: 0 30px 70px -26px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(127, 227, 255, 0.16);
+  animation: taerinTvPop 0.28s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+@keyframes taerinTvPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.taerin-tv-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  background: linear-gradient(90deg, #12224a, #1b3a73);
+  border-bottom: 1px solid rgba(127, 227, 255, 0.24);
+}
+
+.taerin-tv-logo {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #dff0ff;
+}
+
+.taerin-tv-live {
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #ffffff;
+  border-radius: 999px;
+  background: #e0354b;
+  animation: taerinTvLive 1.6s ease-in-out infinite;
+}
+
+@keyframes taerinTvLive {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.taerin-tv-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #a9c6e8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-tv-close {
+  flex: 0 0 auto;
+  min-width: 30px;
+  min-height: 30px;
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 900;
+  color: #dff0ff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+
+.taerin-tv-screen {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px 14px 16px;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #0b3f86 0%, #0d2a5c 55%, #0a1c3c 100%);
+}
+
+.taerin-tv-scan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.05) 0 1px,
+    transparent 1px 3px
+  );
+  animation: taerinTvScan 5.5s linear infinite;
+}
+
+@keyframes taerinTvScan {
+  to { background-position-y: 120px; }
+}
+
+.taerin-tv-anchor {
+  position: relative;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.55;
+  color: #eaf6ff;
+}
+
+.taerin-tv-type {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(140, 210, 255, 0.35);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.taerin-tv-face {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.taerin-tv-code {
+  font-size: 24px;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+}
+
+.taerin-tv-nickname {
+  font-size: 12px;
+  font-weight: 800;
+  color: #c9e6ff;
+}
+
+.taerin-tv-axes {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-tv-axis {
+  display: grid;
+  grid-template-columns: 58px 1fr 58px;
+  align-items: center;
+  gap: 6px;
+}
+
+.taerin-tv-letter {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #9fc3e6;
+  text-align: center;
+}
+
+.taerin-tv-letter.is-win {
+  color: #ffe066;
+}
+
+.taerin-tv-bar {
+  display: flex;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.taerin-tv-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffd166, #ffb04a);
+}
+
+.taerin-tv-bar b {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7fe3ff, #5aa8ff);
+}
+
+.taerin-tv-evidence {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 11px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-tv-badge {
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.taerin-tv-summary {
+  position: relative;
+  margin: 11px 0 0;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.55;
+  color: #ffffff;
+  border: 1px solid rgba(255, 214, 102, 0.34);
+  border-radius: 12px;
+  background: rgba(255, 214, 102, 0.16);
+}
+
+.taerin-tv-line {
+  position: relative;
+  margin: 7px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #c9e2fb;
+}
+
+.taerin-tv-recent {
+  position: relative;
+  margin-top: 12px;
+}
+
+.taerin-tv-recent-title {
+  font-size: 10px;
+  font-weight: 800;
+  color: #9fc3e6;
+}
+
+.taerin-tv-recent ul {
+  display: flex;
+  gap: 4px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-tv-day {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 0;
+  font-size: 9px;
+  color: #9fc3e6;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.taerin-tv-day b {
+  font-size: 11px;
+  color: #eaf6ff;
+}
+
+.taerin-tv-day.is-on {
+  color: #ffe9a8;
+  background: rgba(255, 214, 102, 0.22);
+}
+
+.taerin-tv-prepare {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 4px 4px;
+  text-align: center;
+}
+
+.taerin-tv-prepare-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.taerin-tv-prepare-line {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.6;
+  color: #eaf6ff;
+}
+
+.taerin-tv-dots {
+  display: flex;
+  gap: 7px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-tv-dots li {
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.taerin-tv-dots li.is-full {
+  border-color: rgba(255, 209, 102, 0.8);
+  background: #ffd166;
+  box-shadow: 0 0 10px rgba(255, 209, 102, 0.7);
+}
+
+.taerin-tv-prepare-hint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #bcd8f3;
+}
+
+.taerin-tv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.taerin-tv-actions .btn {
+  min-height: 36px;
+  font-size: 11.5px;
+}
+
+.taerin-tv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 10px;
+  color: #8fb3d9;
+  border-top: 1px solid rgba(120, 170, 230, 0.25);
+  background: #0a1220;
+}
+
+.taerin-tv-foot b {
+  font-size: 11.5px;
+  color: #ffd166;
+}
+
+.taerin-tv-loading {
+  position: relative;
+  margin: 24px 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #dff0ff;
+  text-align: center;
+}
+
+.taerin-tv-error {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0;
+  font-size: 12px;
+  color: #ffe0e5;
+  text-align: center;
+}
+
+@media (max-width: 400px) {
+  .taerin-tv-set {
+    max-height: 92vh;
+  }
+
+  .taerin-tv-screen {
+    padding: 12px 11px 14px;
+  }
+
+  .taerin-tv-axis {
+    grid-template-columns: 52px 1fr 52px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taerin-tv,
+  .taerin-tv-set,
+  .taerin-tv-scan,
+  .taerin-tv-live {
+    animation: none;
+  }
+}

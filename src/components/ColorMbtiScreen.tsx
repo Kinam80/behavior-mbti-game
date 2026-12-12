@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { claimBuildingStar } from "../lib/taerinEconomy";
+import { trackDailyAction } from "../lib/taerinDailyMbti";
 import {
   COLOR_RESULT_NOTE,
   buildColorCode,
@@ -87,8 +88,11 @@ export function ColorMbtiScreen() {
         setColors(nextColors);
         setPickedColor(null);
         lockedRef.current = false;
-        if (isLast) setPhase("result");
-        else setRoundIndex(roundIndex + 1);
+        if (isLast) {
+          setPhase("result");
+          // 📺 오늘의 1일 행동 MBTI — 색깔 마을에서 한 판 놀면 '공부·놀이' 1회.
+          void trackDailyAction("study", 1);
+        } else setRoundIndex(roundIndex + 1);
       }, PICK_MS);
     },
     [colors, letters, phase, roundIndex, rounds.length],

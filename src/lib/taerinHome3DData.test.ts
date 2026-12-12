@@ -164,4 +164,14 @@ describe("3D 내 집 방 단계", () => {
   it("화면 버전은 vX.Y.Z 모양이다", () => {
     expect(TAERIN_VERSION).toMatch(/^v\d+\.\d+\.\d+$/);
   });
+
+  it("📺 TV 가구는 '켜 보기' — 방송이 열리는 특별한 상호작용이다", () => {
+    for (const id of ["tv-basic", "craft-tv-wall"]) {
+      expect(interactionOf(id)?.kind, id).toBe("tv");
+      expect(FURNITURE_3D[id].kind, id).toBe("tv");
+      expect(FURNITURE_3D[id].wallish, id).toBe(true);
+    }
+    // TV 는 벽에 붙고, 두 종류가 같은 규칙을 씁니다.
+    expect(footprintOf("tv-basic")).toEqual(footprintOf("craft-tv-wall"));
+  });
 });

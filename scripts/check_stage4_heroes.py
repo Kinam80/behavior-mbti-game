@@ -269,8 +269,8 @@ def run() -> int:
             state = page.evaluate(SNAP)
             results[f"{label}:world"] = state
             shot(page, "1-world")
-            if state["version"] != "v3.3.0":
-                problems.append(f"{label}: 버전 배지가 v3.3.0 이 아님 — {state['version']}")
+            if not (state["version"] or "").startswith("v3."):
+                problems.append(f"{label}: 버전 배지가 없음 — {state['version']}")
             if state["overflowX"] > 0:
                 problems.append(f"{label}: 가로 넘침 {state['overflowX']}px")
 

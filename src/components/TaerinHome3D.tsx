@@ -22,6 +22,8 @@ export interface TaerinHome3DProps {
   placeMode: boolean;
   selected: string | null;
   frontWall: "hidden" | "ghost";
+  /** 📺 TV 방송이 켜졌는지 — 켜면 화면이 빛나고 아바타가 TV 쪽을 봅니다 */
+  tvOn?: boolean;
   reducedMotion?: boolean;
   apiRef?: { current: Home3D | null };
   onFail: () => void;
@@ -51,6 +53,7 @@ export function TaerinHome3D({
   placeMode,
   selected,
   frontWall,
+  tvOn = false,
   reducedMotion = false,
   apiRef,
   onFail,
@@ -175,6 +178,10 @@ export function TaerinHome3D({
   useEffect(() => {
     localApi.current?.setFrontWall(frontWall);
   }, [frontWall]);
+
+  useEffect(() => {
+    localApi.current?.setTvOn(tvOn);
+  }, [tvOn]);
 
   /* ---------------- 키보드 걷기 (WASD·방향키) ---------------- */
   useEffect(() => {
