@@ -43,6 +43,7 @@ import {
   type SurfaceLook,
 } from "./taerinHome3DData";
 import type { AvatarParts } from "./taerinAvatar";
+import { blendPose, figurePose, poseById, REST_VALUES } from "./taerinPoses";
 
 export type HomeHit =
   | { kind: "furniture"; item: string }
@@ -58,6 +59,8 @@ export interface Home3DOptions {
   floor: string;
   furniture: PlacedFurniture[];
   reducedMotion?: boolean;
+  /** 🚪 v3.7.0 — 왼쪽 문으로 걸어 나가면 마을로 */
+  onExit?: () => void;
 }
 
 export interface PlacingState {
@@ -81,6 +84,9 @@ export interface Home3D {
   hoverPointer: (ndcX: number, ndcY: number) => void;
   setSelected: (item: string | null) => void;
   setFrontWall: (mode: "hidden" | "ghost") => void;
+  /** 🪑 v3.7.0 — 앉기·눕기·포옹(마을과 같은 자세) */
+  setPose: (id: string) => boolean;
+  pose: () => string;
   nearest: () => { item: string; distance: number } | null;
   playerPose: () => { x: number; z: number; heading: number; walking: boolean };
   /** 📺 TV 방송 켜기/끄기 — 화면이 빛나고 아바타가 TV 쪽을 봅니다 */
@@ -820,6 +826,60 @@ function buildRoom(level: number, wallpaper: string, floor: string): RoomBuilt {
   // 왼쪽 벽
   wall(depth, wallH, -width / 2, 0, Math.PI / 2);
 
+  /* 🚪 v3.7.0 — 왼쪽 벽의 문. 여기로 걸어가면 밖(마을)으로 나갑니다.
+   * 👗 옷장은 문 옆(안쪽)에 세워 두고, 도구 줄 `👗 옷장` 으로도 엽니다. */
+  const leftX = -width / 2;
+  const doorFrameMat = new THREE.MeshLambertMaterial({ color: "#a87b52" });
+  disposables.push(doorFrameMat);
+  const darkMat = new THREE.MeshLambertMaterial({ color: "#3a3346" });
+  disposables.push(darkMat);
+  const doorDark = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.15, 1.35), darkMat);
+  doorDark.position.set(leftX + 0.06, 1.08, 0);
+  group.add(doorDark);
+  disposables.push(doorDark.geometry);
+  for (const z of [-0.72, 0.72]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.3, 0.14), doorFrameMat);
+    post.position.set(leftX + 0.1, 1.15, z);
+    group.add(post);
+    disposables.push(post.geometry);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 1.58), doorFrameMat);
+  lintel.position.set(leftX + 0.1, 2.3, 0);
+  group.add(lintel);
+  disposables.push(lintel.geometry);
+  const doorGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.2, 2.0),
+    new THREE.MeshBasicMaterial({ color: "#fff1c2", transparent: true, opacity: 0.22 }),
+  );
+  doorGlow.rotation.y = Math.PI / 2;
+  doorGlow.position.set(leftX + 0.12, 1.06, 0);
+  group.add(doorGlow);
+  disposables.push(doorGlow.geometry, doorGlow.material as THREE.Material);
+
+  // 👗 옷장 — 문 안쪽 벽에 붙은 나무 옷장(2문).
+  const wardrobe = new THREE.Group();
+  const wardrobeMat = new THREE.MeshLambertMaterial({ color: "#b98552" });
+  disposables.push(wardrobeMat);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 2.0, 1.35), wardrobeMat);
+  body.position.y = 1.0;
+  wardrobe.add(body);
+  disposables.push(body.geometry);
+  const seam = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 1.92, 0.04),
+    new THREE.MeshLambertMaterial({ color: "#8f633c" }),
+  );
+  seam.position.set(0.33, 1.0, 0);
+  wardrobe.add(seam);
+  disposables.push(seam.geometry);
+  for (const z of [-0.34, 0.34]) {
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshLambertMaterial({ color: "#ffe066" }));
+    knob.position.set(0.36, 1.0, z);
+    wardrobe.add(knob);
+    disposables.push(knob.geometry);
+  }
+  wardrobe.position.set(leftX + 0.36, 0, Math.min(depth / 2 - 1.0, 1.9));
+  group.add(wardrobe);
+
   const rightX = width / 2;
   if (grid.terrace) {
     // 2단계 — 오른쪽은 **유리 난간이 있는 열린 쪽**(테라스로 이어짐) + 미닫이 문 기둥.
@@ -1031,7 +1091,7 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
   const { canvas } = options;
   const reducedMotion = options.reducedMotion ?? false;
 
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: ratio < 1.5,
@@ -1048,9 +1108,9 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
   scene.background = new THREE.Color("#f3e6d2");
   scene.add(sky);
 
-  const hemi = new THREE.HemisphereLight(0xfff3e0, 0xb49a7a, 1.05);
+  const hemi = new THREE.HemisphereLight(0xfff6e8, 0xc9b092, 1.3);
   scene.add(hemi);
-  const ambient = new THREE.AmbientLight(0xffffff, 0.18);
+  const ambient = new THREE.AmbientLight(0xffffff, 0.32);
   scene.add(ambient);
   const sun = new THREE.DirectionalLight(0xfff1d6, 1.25);
   sun.position.set(4, 9, 6);
@@ -1346,6 +1406,11 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     phase: 0,
   };
 
+  /* 🪑 v3.7.0 — 마을과 같은 공용 자세(앉기·눕기·포옹) */
+  let poseId = "stand";
+  let poseWeight = 0;
+  let exitFired = false;
+
   const saySprite: { mesh: THREE.Sprite | null } = { mesh: null };
   function clearBubble(): void {
     if (saySprite.mesh) {
@@ -1400,6 +1465,15 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
   /* ---------------- 충돌 ---------------- */
   function blockers(): Blockers {
     const rects: RectBlocker[] = [];
+    // 👗 옷장(왼쪽 벽) — 통과하지 못합니다.
+    const gridNow = roomLevel(level);
+    rects.push({
+      id: "home-wardrobe",
+      x: -gridNow.cols / 2 + 0.36,
+      z: Math.min(gridNow.rows / 2 - 1.0, 1.9),
+      hw: 0.38,
+      hd: 0.75,
+    });
     for (const entry of furniture) {
       const info = furnitureInfo(entry.item);
       if (!info.solid) continue;
@@ -1481,6 +1555,34 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       figure.root.position.y *= 0.8;
       if (reducedMotion) figure.root.position.y = 0;
     }
+    /* 🪑 공용 자세 — 걸으면 서기로, 서 있으면 앉기·눕기·포옹으로 부드럽게. */
+    const pose = poseById(poseId);
+    if (player.walking && pose?.persistent) poseId = "stand";
+    const wanted = pose && poseId !== "stand" ? 1 : 0;
+    poseWeight += (wanted - poseWeight) * Math.min(1, dt * 8);
+    if (poseWeight > 0.01) {
+      const p = figurePose(blendPose(REST_VALUES, (poseById(poseId) ?? poseById("stand")!).values, poseWeight));
+      figure.body.rotation.x = p.bodyPitch;
+      figure.body.position.y = p.bodyY;
+      figure.body.position.z = p.bodyZ;
+      figure.legs[0].rotation.x = p.legL;
+      figure.legs[1].rotation.x = p.legR;
+      figure.arms[0].rotation.x = p.armL;
+      figure.arms[1].rotation.x = p.armR;
+      figure.arms[0].rotation.z = p.armLZ;
+      figure.arms[1].rotation.z = p.armRZ;
+    } else {
+      figure.body.rotation.x = 0;
+      figure.body.position.z = 0;
+    }
+
+    /* 🚪 왼쪽 문 — 문 앞(x 가장자리)에 닿으면 밖으로 나갑니다(위 ← 마을로 도 그대로). */
+    const half = roomLevel(level).cols / 2;
+    if (!exitFired && player.x < -half + 0.58 && Math.abs(player.z) < 1.05) {
+      exitFired = true;
+      options.onExit?.();
+    }
+
     if (saySprite.mesh) saySprite.mesh.position.set(player.x, 2.25, player.z);
   }
 
@@ -1577,6 +1679,14 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       if (room?.frontWall) room.frontWall.visible = frontMode === "ghost";
       renderer.render(scene, camera);
     },
+    setPose(id: string): boolean {
+      const def = poseById(id);
+      if (!def) return false;
+      poseId = def.id;
+      if (id !== "stand") player.target = null;
+      return true;
+    },
+    pose: () => poseId,
     resize(width: number, height: number) {
       const w = Math.max(1, Math.round(width));
       const h = Math.max(1, Math.round(height));

@@ -16,7 +16,8 @@ import { useEffect, useState } from "react";
  *  - `#/taerin-study` → 📚 독서실 (1인용 계단식 난이도 연습)
  *  - `#/taerin-avatar` → 🧑‍🎨 내 아바타 꾸미기 (접속 키 저장)
  *  - `#/taerin-home` → 🏠 마이홈 (내 집 꾸미기 · BGM · 상점)
- *  - `#/taerin-field?zone=forest|mountain|ruins` → 🌲 마을 외곽 3D 필드 (채집·낚시·사냥)
+ *  - `#/taerin-field?zone=forest|mountain|ruins` → 🌲 마을 외곽 3D 필드 (채집·사냥)
+ *  - `#/taerin-lake` → 🎣 전용 3D 호수 낚시터 (찌·입질·릴)
  *  - `#/about` → 사이트 소개 / 이용안내
  *  - `#/privacy` → 개인정보처리방침
  *  - `#/contact` → 문의 안내
@@ -35,6 +36,7 @@ export const ROUTES = [
   "taerin-avatar",
   "taerin-home",
   "taerin-field",
+  "taerin-lake",
   "about",
   "privacy",
   "contact",
@@ -82,6 +84,10 @@ const ALIASES: Record<string, Route> = {
   "taerin/field": "taerin-field",
   "taerin-field": "taerin-field",
   field: "taerin-field",
+  "taerin/lake": "taerin-lake",
+  "taerin-lake": "taerin-lake",
+  lake: "taerin-lake",
+  fishing: "taerin-lake",
   forest: "taerin-field",
   color: "taerin-color",
   about: "about",
@@ -140,7 +146,8 @@ export const ROUTE_TITLES: Record<Route, string> = {
   "taerin-study": "📚 독서실 · 태린이 지도 | Behavior Code",
   "taerin-avatar": "🧑‍🎨 내 아바타 꾸미기 · 태린이 지도 | Behavior Code",
   "taerin-home": "🏠 마이홈 — 내 집 꾸미기 · 태린이 지도 | Behavior Code",
-  "taerin-field": "🌲 마을 외곽 — 채집·낚시·사냥 · 태린이 지도 | Behavior Code",
+  "taerin-field": "🌲 마을 외곽 — 채집·사냥 · 태린이 지도 | Behavior Code",
+  "taerin-lake": "🎣 호수 낚시터 — 찌·입질·릴 · 태린이 지도 | Behavior Code",
   about: "사이트 소개 · 이용안내 | Behavior Code",
   privacy: "개인정보처리방침 | Behavior Code",
   contact: "문의 안내 | Behavior Code",
@@ -168,6 +175,8 @@ export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
     "태린이 지도 마이홈 — 길 위의 내 집에서 벽지·바닥·가구를 바꾸고, 출석·공부·게임으로 모은 별로 산 가구와 무저작권 오리지널 BGM을 내 집에 놓아 두는 무료 꾸미기 놀이. 로그인 없음.",
   "taerin-field":
     "태린이 지도 마을 외곽 3D 필드 — 속삭임의 숲과 호수에서 나무·풀·물고기를, 거친 돌산과 광산에서 철·구리·수정을, 고대 유적 외곽에서 금광석·고철·마력 수정을 모아요. 사냥한 부품으로 🔨 공동 작업실에서 벽걸이 TV·별빛 소파 같은 가구를 만들어 내 집에 놓는 무료 놀이. 로그인 없음.",
+  "taerin-lake":
+    "태린이 지도 호수 낚시터 — 찌를 던지고 물고기 입질을 1.15초 안에 낚아채 릴 긴장 게이지를 감아 올리는 3D 손맛 낚시. 12종 물고기 도감과 별 보상, 무료·회원가입 없음.",
   about:
     "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
   privacy:

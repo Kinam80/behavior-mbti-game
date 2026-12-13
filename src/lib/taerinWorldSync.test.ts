@@ -86,3 +86,41 @@ describe("🌍 공용 웨이브 — 서버 값을 화면이 그대로 씁니다"
     expect(monsterHpRatio(monster({ hp: 999 }))).toBe(1);
   });
 });
+
+describe("⚔️ v3.7.0 — 앞쪽 우선 타겟", () => {
+  const monster = (id: string, x: number, z: number) => ({
+    id,
+    name: id,
+    look: "slime",
+    boss: false,
+    hp: 3,
+    max_hp: 3,
+    x,
+    z,
+    dead: false,
+    breached: false,
+    emoji: "🟣",
+    progress: 0,
+    killer: "",
+  });
+
+  it("등 뒤보다 **보는 방향** 몬스터를 먼저 고른다", async () => {
+    const { frontMonster } = await import("./taerinWorldSync");
+    // heading 0 = +z 쪽을 봅니다.
+    const front = frontMonster([monster("back", 0, -2), monster("front", 0, 2.4)], 0, 0, 0);
+    expect(front?.id).toBe("front");
+  });
+
+  it("앞에 없으면 4.8m 안 가장 가까운 몬스터로 이어서 친다", async () => {
+    const { frontMonster } = await import("./taerinWorldSync");
+    const side = frontMonster([monster("side", 3.2, 0)], 0, 0, 0);
+    expect(side?.id).toBe("side");
+    expect(frontMonster([monster("far", 0, 9)], 0, 0, 0)).toBeNull();
+  });
+
+  it("쓰러졌거나 돌파한 몬스터는 고르지 않는다", async () => {
+    const { frontMonster } = await import("./taerinWorldSync");
+    const dead = { ...monster("dead", 0, 1.4), dead: true };
+    expect(frontMonster([dead], 0, 0, 0)).toBeNull();
+  });
+});

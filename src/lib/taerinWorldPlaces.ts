@@ -36,6 +36,8 @@ export type PlaceAction =
   | { kind: "craft" }
   /** ⚒️ 강화소 — 공동 작업실의 제련소(장비 강화) 탭을 엽니다 (v3.6.0) */
   | { kind: "forge" }
+  /** 🛒 v3.7.0 — 모든 구매(별 상점·우정 상점·검은별 교환소)를 한곳에 */
+  | { kind: "shop" }
   /** 🕹️ 오락실 — 외부 웹게임(play.hancum.com)을 화면 안에서 엽니다 (v3.6.0) */
   | { kind: "arcade"; url: string }
   /** 마을 외곽 3D 필드로 들어가기 (숲·돌산·유적) */
@@ -86,7 +88,7 @@ export const WALK_EDGE = PATH_HALF + 1.25;
 /** 길이 시작하는(가까운) 끝 */
 export const VILLAGE_NEAR_Z = 24;
 /** 길이 끝나는(먼) 끝 — 여기서부터는 아직 길을 놓는 중 */
-export const VILLAGE_FAR_Z = -48.5;
+export const VILLAGE_FAR_Z = -90.5;
 
 /** 건물이 놓이는 좌우 오프셋 */
 export const BUILDING_X = 11.5;
@@ -204,7 +206,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "좋아하는 색으로 네 글자",
     side: "left",
     x: -11.7,
-    z: 6.0,
+    z: -19.0,
     labelY: 4.6,
     action: { kind: "route", route: "#/taerin-color" },
     blocker: { ox: 0.3, oz: -0.2, hw: 2.1, hd: 2.6 },
@@ -216,7 +218,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "친구랑 방 코드로 모여 놀기",
     side: "right",
     x: 11.6,
-    z: 6.0,
+    z: 5.5,
     labelY: 3.8,
     action: { kind: "route", route: "#/taerin-lounge" },
     blocker: { ox: -0.1, oz: -0.21, hw: 2.2, hd: 2.25 },
@@ -228,7 +230,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "혼자 문제를 풀어 기록 세우기",
     side: "left",
     x: -11.4,
-    z: -5.0,
+    z: -6.0,
     labelY: 4.1,
     action: { kind: "route", route: "#/taerin-study" },
     blocker: { ox: 0.28, oz: 0.33, hw: 1.5, hd: 2.5 },
@@ -238,9 +240,9 @@ export const WORLD_PLACES: WorldPlace[] = [
     name: "학교",
     emoji: "🏫",
     desc: "4교시 시험으로 겨루는 교실",
-    side: "right",
-    x: 12.4,
-    z: -5.0,
+    side: "left",
+    x: -12.0,
+    z: 5.5,
     labelY: 5.4,
     action: { kind: "route", route: "#/taerin-school" },
     blocker: { ox: -0.24, oz: 0, hw: 1.65, hd: 2.35 },
@@ -268,24 +270,24 @@ export const WORLD_PLACES: WorldPlace[] = [
     name: "오락실",
     emoji: "🕹️",
     desc: "play.hancum.com 웹게임으로 놀러 가요",
-    side: "left",
-    x: -11.6,
-    z: 0.6,
+    side: "right",
+    x: 11.6,
+    z: -6.0,
     labelY: 3.9,
     action: { kind: "arcade", url: "https://play.hancum.com/" },
     // 좁은 사이 줄이라 충돌 상자를 건물 몸통만큼만 — 문 앞 자리(2.5m)가 앞뒤 건물과 겹치지 않게.
     blocker: { ox: 0, oz: 0, hw: 1.4, hd: 1.2 },
   },
   {
-    id: "forge",
-    name: "강화소",
-    emoji: "⚒️",
-    desc: "무기·방어구를 달구어 강화해요",
+    id: "shop",
+    name: "마을 상점",
+    emoji: "🛒",
+    desc: "별 상점·우정 상점·검은별 교환소",
     side: "right",
     x: 11.6,
-    z: 0.6,
-    labelY: 3.7,
-    action: { kind: "forge" },
+    z: -57.0,
+    labelY: 3.9,
+    action: { kind: "shop" },
     blocker: { ox: 0, oz: 0, hw: 1.4, hd: 1.2 },
   },
   {
@@ -295,7 +297,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "물건 3개로 위기를 넘어가요",
     side: "left",
     x: -13.2,
-    z: -16.0,
+    z: -44.0,
     labelY: 4.4,
     action: { kind: "survival" },
     blocker: { ox: 0, oz: 0, hw: 3.8, hd: 3.9 },
@@ -307,7 +309,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "MZ 일상·센스 테스트",
     side: "right",
     x: 11.4,
-    z: -16.0,
+    z: -19.0,
     labelY: 3.8,
     action: { kind: "mode", mode: "mz" },
     blocker: { ox: -0.69, oz: -0.2, hw: 1.75, hd: 2.6 },
@@ -319,7 +321,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "어린이·초등 동물 테스트",
     side: "left",
     x: -11.6,
-    z: -27.0,
+    z: -31.0,
     labelY: 4.0,
     action: { kind: "mode", mode: "kids" },
     blocker: { ox: 0.96, oz: 0.38, hw: 2.1, hd: 2.7 },
@@ -331,7 +333,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "심층 성향 코드 (약 3분)",
     side: "right",
     x: 11.6,
-    z: -27.0,
+    z: -31.0,
     labelY: 4.6,
     action: { kind: "mode", mode: "deep" },
     blocker: { ox: -0.1, oz: 0, hw: 1.25, hd: 1.6 },
@@ -341,9 +343,9 @@ export const WORLD_PLACES: WorldPlace[] = [
     name: "마음 연구소",
     emoji: "🧠",
     desc: "행동 MBTI 라이트 (1~2분)",
-    side: "left",
-    x: -11.4,
-    z: -38.0,
+    side: "right",
+    x: 11.4,
+    z: -44.0,
     labelY: 3.9,
     action: { kind: "mode", mode: "lite" },
     blocker: { ox: 0.04, oz: 0, hw: 1.25, hd: 1.7 },
@@ -359,12 +361,27 @@ export const WORLD_PLACES: WorldPlace[] = [
     name: "공동 작업실",
     emoji: "🔨",
     desc: "채집한 재료로 가구·전자제품을 만들어요",
-    side: "right",
-    x: 10.8,
-    z: -38.0,
+    side: "left",
+    x: -11.4,
+    z: -57.0,
     labelY: 3.4,
     action: { kind: "craft" },
     blocker: { ox: 0, oz: -0.03, hw: 2.1, hd: 2.0 },
+  },
+  /* ---------------- 🎣 3D 호수 낚시터 (v3.7.0) ----------------
+   * 길 끝의 호수 — 데크로 걸어가면 [들어가기] 로 낚시터 화면이 열립니다.
+   * 물은 걸을 수 없지만 데크와 둑길은 걸을 수 있습니다(충돌 상자 없음). */
+  {
+    id: "lake",
+    name: "호수 낚시터",
+    emoji: "🎣",
+    desc: "찌를 던지고 입질을 기다려 물고기를 낚아요",
+    side: "left",
+    x: 0,
+    z: -74.0,
+    labelY: 3.4,
+    action: { kind: "route", route: "#/taerin-lake" },
+    door: { dx: 0, dz: 4.2 },
   },
   /* ---------------- 🌲 마을 외곽 — 길 끝의 세 문 (2026-12-12 2단계) ---------------- */
   {
@@ -374,7 +391,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "나무·들풀·호수 낚시 (입문)",
     side: "left",
     x: -11.4,
-    z: -46.0,
+    z: -82.0,
     labelY: 3.6,
     action: { kind: "field", zone: "forest" },
     blocker: { ox: 0, oz: 0, hw: 1.7, hd: 1.5 },
@@ -386,7 +403,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "돌·철·구리·수정 캐기 (중급)",
     side: "right",
     x: 11.4,
-    z: -46.0,
+    z: -82.0,
     labelY: 3.6,
     action: { kind: "field", zone: "mountain" },
     blocker: { ox: 0, oz: 0, hw: 1.7, hd: 1.5 },
@@ -398,7 +415,7 @@ export const WORLD_PLACES: WorldPlace[] = [
     desc: "금광석·마력 수정·수호자 (상급)",
     side: "left",
     x: 0,
-    z: -46.5,
+    z: -89.0,
     labelY: 3.8,
     action: { kind: "field", zone: "ruins" },
     blocker: { ox: 0, oz: 0, hw: 1.8, hd: 1.5 },
@@ -410,7 +427,7 @@ export const WORLD_PLACES: WorldPlace[] = [
  * 일반 건물과 달리 길 끝에 나란히 서므로, 좌우 짝·10m 간격 규칙에서는 빼고
  * "마을 끝(z ≤ -44)에만 선다"는 규칙으로 확인합니다.
  */
-export const EXIT_PLACE_IDS: readonly string[] = ["field-forest", "field-mountain", "field-ruins"];
+export const EXIT_PLACE_IDS: readonly string[] = ["field-forest", "field-mountain", "field-ruins", "lake"];
 
 /** 건물 본체가 차지하는 자리(월드 좌표) — 차도 위에 올라타지 않는지 테스트가 확인합니다. */
 export function placeFootprint(
@@ -451,13 +468,13 @@ export const ZONE_GROUPS: ZoneGroup[] = [
   },
   {
     title: "🔨 만드는 곳",
-    note: "채집 재료로 가구를 만들고 장비를 강화해요",
-    ids: ["craft", "forge"],
+    note: "가구·간식 제작 · 제련소 · 방어선 강화",
+    ids: ["craft"],
   },
   {
-    title: "🕹️ 노는 곳",
-    note: "친구와 함께하는 오락실",
-    ids: ["arcade"],
+    title: "🕹️ 놀고 사는 곳",
+    note: "오락실 · 별 상점 · 우정 상점 · 교환소 · 호수 낚시터",
+    ids: ["arcade", "shop", "lake"],
   },
   {
     title: "🌲 마을 외곽",

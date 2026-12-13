@@ -36,6 +36,8 @@ export interface TaerinCraftSheetProps {
   onGuide: (target: GuideTarget) => void;
   initialTab?: CraftTab;
   initialItem?: string | null;
+  /** 🛡️ v3.7.0 — 제작·강화는 여기 한 곳, 방어선 강화도 여기서 바로 */
+  onOpenDefense?: () => void;
 }
 
 const TABS: { id: CraftTab; label: string; emoji: string }[] = [
@@ -84,6 +86,7 @@ export function TaerinCraftSheet({
   onGuide,
   initialTab = "process",
   initialItem = null,
+  onOpenDefense,
 }: TaerinCraftSheetProps) {
   const [tab, setTab] = useState<CraftTab>(initialTab);
   const [selected, setSelected] = useState<string | null>(initialItem);
@@ -206,9 +209,21 @@ export function TaerinCraftSheet({
               {state ? ` · ⭐ ${state.stars}` : ""}
             </p>
           </div>
-          <button type="button" className="taerin-sheet-close" onClick={onClose} aria-label="닫기">
-            ✕
-          </button>
+          <div className="taerin-craft-head-actions">
+            {onOpenDefense ? (
+              <button
+                type="button"
+                className="taerin-craft-defense"
+                onClick={onOpenDefense}
+                aria-label="방어선 강화 — 경찰·특공대·포탑"
+              >
+                🛡️ 방어선 강화
+              </button>
+            ) : null}
+            <button type="button" className="taerin-sheet-close" onClick={onClose} aria-label="닫기">
+              ✕
+            </button>
+          </div>
         </header>
 
         {selected ? (

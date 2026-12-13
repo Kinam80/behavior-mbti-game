@@ -77,13 +77,15 @@ describe("내 아바타 꾸미기", () => {
     renderAt("#/taerin-avatar");
 
     expect(container.textContent).toContain("내 아바타");
-    expect(container.textContent).toContain("머리 모양");
-    expect(container.textContent).toContain("교복");
     expect(document.title).toContain("아바타");
 
-    // 처음에는 긴 생머리 · 교복
+    // v3.7.0 — 카테고리 탭: 머리 탭에서 긴 생머리
+    click("머리");
+    expect(container.textContent).toContain("머리 모양");
     const longChip = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="긴 생머리"]');
     expect(longChip?.getAttribute("aria-pressed")).toBe("true");
+    container.querySelector<HTMLButtonElement>('.taerin-av-cats button:nth-child(3)')?.click();
+    expect(container.textContent).toContain("교복");
 
     const twinChip = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="트윈테일"]');
     act(() => twinChip?.click());
@@ -147,7 +149,9 @@ describe("내 아바타 꾸미기", () => {
     });
 
     expect(fetchMock).toHaveBeenCalled();
-    const [url, init] = fetchMock.mock.calls[0];
+    const saveCall = fetchMock.mock.calls.find(([url]) => String(url).includes("/api/taerin/avatar/save"));
+    expect(saveCall).toBeTruthy();
+    const [url, init] = saveCall!;
     expect(String(url)).toContain("/api/taerin/avatar/save");
     const payload = JSON.parse(String(init?.body ?? "{}"));
     expect(payload.nickname).toBe("태린");
@@ -226,7 +230,8 @@ describe("내 아바타 꾸미기", () => {
       await Promise.resolve();
     });
 
-    const payload = JSON.parse(String(fetchMock.mock.calls[0][1]?.body ?? "{}"));
+    const saveCall = fetchMock.mock.calls.find(([url]) => String(url).includes("/api/taerin/avatar/save"))!;
+    const payload = JSON.parse(String(saveCall[1]?.body ?? "{}"));
     expect(payload.key).toBe("123");
     expect(container.querySelector(".taerin-av-status")?.textContent).toContain("저장했어요");
     // 서버가 태린 전용으로 확인해 주면 전용 옷장도 함께 열린다
@@ -255,7 +260,9 @@ describe("내 아바타 꾸미기", () => {
       await Promise.resolve();
     });
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const deleteCall = fetchMock.mock.calls.find(([url]) => String(url).includes("/api/taerin/avatar/delete"));
+    expect(deleteCall).toBeTruthy();
+    const [url, init] = deleteCall!;
     expect(String(url)).toContain("/api/taerin/avatar/delete");
     expect(JSON.parse(String(init?.body ?? "{}")).nickname).toBe("태린");
     expect(window.localStorage.getItem("taerin:avatar:name")).toBeNull();
@@ -280,7 +287,7 @@ describe("내 아바타 꾸미기", () => {
       await Promise.resolve();
     });
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/taerin/avatar/delete"))).toBe(false);
     expect(window.localStorage.getItem("taerin:avatar:name")).toBe("관리자");
   });
 
@@ -343,6 +350,7 @@ describe("내 아바타 꾸미기", () => {
     expect(common?.textContent).toContain("모두의 옷장 · 꾸미기 상자");
     expect(common?.querySelector('.taerin-av-chip[title="개량 한복"]')).toBeNull();
     expect(common?.querySelector('.taerin-av-chip[title="왕관"]')).toBeNull();
+    click("머리");
     expect(common?.querySelector('.taerin-av-chip[title="긴 생머리"]')).not.toBeNull();
 
     // 태린 전용 상자를 누르면 잠긴 채로 아이템이 보인다(착용 불가)

@@ -175,10 +175,15 @@ export function createSharedHunt(): SharedHunt {
           addMonster(monster);
           continue;
         }
+        // 2026-12-13 v3.7.0 — 예전에는 input 을 먼저 바꿔 놓고 '달라졌나?'를 물어
+        // 항상 false 가 됐습니다(HP 바가 안 줄던 원인). 이전 HP 를 먼저 기억합니다.
+        const oldHp = existing.input.hp;
+        const oldMax = existing.input.max_hp;
         existing.input = monster;
         existing.x = monster.x;
         existing.z = monster.z;
-        if (monster.hp !== existing.input.hp) {
+        existing.hpBar.sprite.position.y = monster.boss ? 2.12 : 1.86;
+        if (monster.hp !== oldHp || monster.max_hp !== oldMax) {
           existing.hpBar.set(monster.max_hp ? monster.hp / monster.max_hp : 0, monster.boss);
         }
       }

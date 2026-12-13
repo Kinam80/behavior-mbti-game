@@ -50,6 +50,9 @@ import { canManageVillage, loadStoredAvatar, recallAdminPass } from "../lib/taer
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinShop } from "./TaerinShop";
+import { TaerinCloset } from "./TaerinCloset";
+import { POSE_CHIPS } from "../lib/taerinPoses";
+import { reportHeartVisit } from "../lib/taerinHearts";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinExit } from "./TaerinExit";
 import { TaerinHomeVisitBar } from "./TaerinHomeVisitBar";
@@ -148,6 +151,10 @@ export function TaerinHome() {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("furniture");
+  /* v3.7.0 — 3D 방을 보면서 필요한 패널 하나만 펼칩니다. */
+  const [panel, setPanel] = useState<"guestbook" | "decor" | "closet" | "shop" | null>(null);
+  const [poseNow, setPoseNow] = useState("stand");
+  const [avatarParts, setAvatarParts] = useState(avatar.parts);
   /** 손에 든 가구 — 방에 놓는 중 */
   const [carry, setCarry] = useState<{ item: string; rot: number } | null>(null);
   /** 방에서 고른 가구(옮기기·돌리기·치우기) */
@@ -288,6 +295,20 @@ export function TaerinHome() {
   /** 남의 집(로그인하지 않고 구경만 할 때도 포함) */
   const visiting = Boolean(owner) && !isMine;
   const visitOpen = home?.allow_visit !== false;
+
+  /* 💗 v3.7.0 — 친구 집에 놀러 오면 집 주인에게 하트 1개(손님 한 사람당 하루 1개) */
+  const heartVisitTracked = useRef("");
+  useEffect(() => {
+    if (!visiting || !home || !identity || !visitOpen) return;
+    const key = `${identity.nickname}->${owner}`;
+    if (heartVisitTracked.current === key) return;
+    heartVisitTracked.current = key;
+    void reportHeartVisit(identity, owner)
+      .then((result) => {
+        if (alive.current && (result.added ?? 0) > 0 && result.message) showToast(result.message);
+      })
+      .catch(() => undefined);
+  }, [visiting, home, identity, owner, visitOpen, showToast]);
 
   /* 친구 집에 놀러 오면 '이웃' 행동 1회 — 한 번 방문에 한 번만 */
   useEffect(() => {
@@ -1216,6 +1237,31 @@ export function TaerinHome() {
                 >
                   {tvOn ? "📺 켜짐" : "📺 TV"}
                 </button>
+                {(
+                  [
+                    { id: "stand", label: "서기", emoji: "🧍" },
+                    ...POSE_CHIPS.map((pose) => ({ id: pose.id, label: pose.label, emoji: pose.emoji })),
+                  ] as { id: string; label: string; emoji: string }[]
+                ).map((pose) => (
+                  <button
+                    key={pose.id}
+                    type="button"
+                    aria-pressed={poseNow === pose.id}
+                    className={poseNow === pose.id ? "is-on" : ""}
+                    onClick={() => {
+                      const ok = api3d.current?.setPose(pose.id) ?? false;
+                      if (ok) {
+                        setPoseNow(pose.id);
+                        showToast(pose.id === "sit" ? "🪑 앉았어요" : pose.id === "lie" ? "🛏️ 누웠어요" : pose.id === "hug" ? "🤗 포옹!" : "🧍 일어났어요");
+                      }
+                    }}
+                  >
+                    {pose.emoji} {pose.label}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setPanel((current) => (current === "closet" ? null : "closet"))}>
+                  👗 옷장
+                </button>
                 <button
                   type="button"
                   aria-label="확대"
@@ -1244,7 +1290,7 @@ export function TaerinHome() {
                   wallpaper={home.wallpaper}
                   floor={home.floor}
                   furniture={home.furniture}
-                  avatarParts={avatar.parts}
+                  avatarParts={avatarParts}
                   placing={carry}
                   placeMode={placeMode}
                   selected={selected}
@@ -1256,6 +1302,9 @@ export function TaerinHome() {
                   onTapFloor={() => undefined}
                   onTapCell={tapCell}
                   onNearChange={setNearItem}
+                  onExit={() => {
+                    window.location.hash = "#/taerin";
+                  }}
                 />
               </Suspense>
               {nearItem && !placeMode ? (
@@ -1283,6 +1332,44 @@ export function TaerinHome() {
                   {toast}
                 </p>
               ) : null}
+              <nav className="taerin-home-panels" aria-label="내 집 패널">
+                {(
+                  [
+                    { id: "guestbook", label: "📝 방명록" },
+                    { id: "decor", label: "🛋️ 가구·꾸미기" },
+                    { id: "closet", label: "👗 옷장" },
+                    { id: "shop", label: "🛒 상점" },
+                  ] as const
+                ).map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    aria-expanded={panel === entry.id}
+                    className={panel === entry.id ? "is-on" : ""}
+                    onClick={() => {
+                      if (entry.id === "shop") {
+                        setShopOpen(true);
+                        return;
+                      }
+                      setPanel((current) => (current === entry.id ? null : entry.id));
+                    }}
+                  >
+                    {entry.label}
+                  </button>
+                ))}
+              </nav>
+
+              {panel === "closet" ? (
+                <section className="taerin-home-panel" aria-label="내 집 옷장">
+                  <TaerinCloset
+                    identity={identity}
+                    parts={avatarParts}
+                    onParts={(next) => setAvatarParts(next)}
+                    onNeedAvatar={needAvatar}
+                  />
+                </section>
+              ) : null}
+
               <p className="taerin-home-3d-hint">
                 끌어서 돌리기 · 두 손가락/휠로 줌 · 바닥을 눌러 걸어가기
               </p>
@@ -1457,7 +1544,7 @@ export function TaerinHome() {
             ) : null}
           </div>
 
-          <section className="taerin-home-guestbook" aria-label="방명록">
+          <section className="taerin-home-guestbook" aria-label="방명록" hidden={panel !== "guestbook"}>
             <header className="taerin-home-guestbook-head">
               <h2>
                 📝 방명록 <small>{guestbook.length}</small>
@@ -1555,7 +1642,7 @@ export function TaerinHome() {
             )}
           </section>
 
-          <nav className="taerin-home-tabs" aria-label="집 꾸미기 종류">
+          <nav className="taerin-home-tabs" aria-label="집 꾸미기 종류" hidden={panel !== "decor"}>
             {TABS.map((entry) => (
               <button
                 key={entry.id}
@@ -1575,6 +1662,7 @@ export function TaerinHome() {
           <section
             className="taerin-home-drawer"
             aria-label={`${TABS.find((entry) => entry.id === tab)?.label ?? ""} 목록`}
+            hidden={panel !== "decor"}
           >
             {tab === "furniture" ? (
               furnitureOwned.length === 0 ? (

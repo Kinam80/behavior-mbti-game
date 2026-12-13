@@ -27,6 +27,8 @@ export interface TaerinHome3DProps {
   reducedMotion?: boolean;
   apiRef?: { current: Home3D | null };
   onFail: () => void;
+  /** 🚪 왼쪽 문으로 걸어 나가면 마을로 */
+  onExit?: () => void;
   onTapFurniture: (item: string) => void;
   onTapFloor: (x: number, z: number) => void;
   onTapCell: (cx: number, cy: number) => void;
@@ -57,6 +59,7 @@ export function TaerinHome3D({
   reducedMotion = false,
   apiRef,
   onFail,
+  onExit,
   onTapFurniture,
   onTapFloor,
   onTapCell,
@@ -73,6 +76,8 @@ export function TaerinHome3D({
   const [joy, setJoy] = useState<{ x: number; y: number } | null>(null);
   const joyBase = useRef<HTMLDivElement | null>(null);
 
+  const exitRef = useRef(onExit);
+  exitRef.current = onExit;
   const handlers = useRef({ onTapFurniture, onTapFloor, onTapCell, onNearChange });
   handlers.current = { onTapFurniture, onTapFloor, onTapCell, onNearChange };
 
@@ -106,6 +111,7 @@ export function TaerinHome3D({
         floor: layout.current.floor,
         furniture: layout.current.furniture,
         reducedMotion,
+        onExit: () => exitRef.current?.(),
       });
     } catch {
       setFailure("3D 화면을 열지 못했어요");

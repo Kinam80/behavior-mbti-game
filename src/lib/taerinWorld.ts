@@ -48,6 +48,8 @@ import {
   walkSpeedOf,
 } from "./taerinWalkSpeed";
 import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
+import { blendPose, figurePose, poseById, REST_VALUES, type PoseValues } from "./taerinPoses";
+import { loadVrmAvatar, VRM_URLS, type VrmAvatar } from "./taerinVrm";
 import {
   buildArmorOverlay,
   buildGearWeapon,
@@ -199,6 +201,11 @@ export interface TaerinWorld {
   doorNear: () => string | null;
   /** 감정표현 시작 — 모르는 이름이면 false */
   playEmote: (id: string) => boolean;
+  /** 🪑 공용 자세(서기·앉기·눕기·포옹) — 걷기 시작하면 서기로 돌아옵니다 */
+  setPose: (id: string) => boolean;
+  pose: () => string;
+  /** 🧍 VRM 아바타가 로드됐는지(검사·화면 안내) */
+  vrmState: () => { loaded: boolean; scale: number };
   /** 현판 글자 바꾸기 (주인 전용 편집) */
   setGateTitle: (title: string, subtitle?: string) => void;
   /** 지금 시각에 맞는 하늘·조명으로 바꿉니다 (분: 0~1440) */
@@ -271,6 +278,8 @@ export interface WorldOptions {
   star?: boolean;
   mulboraLook?: MulboraLook;
   reducedMotion?: boolean;
+  /** 🧍 v3.7.0 — VRoid `.vrm` 고퀄 아바타 쓰기(로드 전·실패 시 로폴리) */
+  vrm?: boolean;
   /** 마지막으로 서 있던 자리 — 건물에 들어갔다 돌아와도 그 자리에 섭니다 */
   startAt?: { x: number; z: number } | null;
   /** 걷기 속도 — 고른 단계의 값(없으면 2단계) */
@@ -332,7 +341,7 @@ function pingPong(value: number, span: number): { distance: number; forward: boo
 export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const { canvas, avatar, star = false, reducedMotion = false } = options;
 
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
   const renderer = new THREE.WebGLRenderer({
     canvas,
     // 고해상도 화면에서는 픽셀이 촘촘해 계단이 보이지 않으니 MSAA 를 끕니다(폰에서 훨씬 가볍습니다).
@@ -340,7 +349,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     alpha: false,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 844, false);
 
   const scene = new THREE.Scene();
@@ -371,9 +380,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   camera.lookAt(lookTarget);
 
   /* ---------------- 빛 ---------------- */
-  const hemi = new THREE.HemisphereLight(0xdff3ff, 0xa8c98d, 1.15);
+  const hemi = new THREE.HemisphereLight(0xeaf8ff, 0xb8d9a0, 1.5);
   scene.add(hemi);
-  const ambient = new THREE.AmbientLight(0xffffff, 0.02);
+  const ambient = new THREE.AmbientLight(0xffffff, 0.3);
   scene.add(ambient);
   const sunLight = new THREE.DirectionalLight(0xfff4df, 1.3);
   sunLight.position.set(9, 16, 10);
@@ -513,6 +522,27 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   }
 
   /* ---------------- 내 캐릭터 ---------------- */
+  /** 🧍 v3.7.0 — VRM 아바타(로드 뒤 로폴리 몸을 감춥니다) */
+  let vrm: VrmAvatar | null = null;
+  let vrmWeapon: THREE.Group | null = null;
+  let vrmTried = false;
+
+  function syncVrmWeapon(): void {
+    if (!vrm?.rightHand) return;
+    if (vrmWeapon) {
+      vrm.rightHand.remove(vrmWeapon);
+      vrmWeapon = null;
+    }
+    if (!weaponMesh) return;
+    const clone = weaponMesh.clone(true);
+    clone.position.set(0, 0, 0);
+    clone.rotation.set(1.42, 0, -0.3);
+    clone.scale.setScalar(0.8 / Math.max(0.001, vrm.scale));
+    clone.visible = true;
+    vrm.rightHand.add(clone);
+    vrmWeapon = clone;
+  }
+
   const playerUmbrellaProp = avatar.hand === "umbrella";
   let playerSayAnchor: THREE.Object3D | null = null;
   const figure = buildAvatarFigure(avatar, star);
@@ -533,6 +563,23 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     figure.root.add(sayAnchor);
     playerSayAnchor = sayAnchor;
     anchors.push({ key: "chat", object: sayAnchor });
+  }
+
+  /* 🧍 v3.7.0 — VRM 아바타를 뒤늦게 불러옵니다(로딩 중·실패 시 로폴리 그대로). */
+  if (options.vrm !== false && !options.hidePlayer && !vrmTried) {
+    vrmTried = true;
+    window.setTimeout(() => {
+      loadVrmAvatar(VRM_URLS[avatar.gender === "boy" ? "boy" : "girl"])
+        .then((loaded) => {
+          vrm = loaded;
+          figure.body.visible = false;
+          figure.root.add(loaded.root);
+          syncVrmWeapon();
+        })
+        .catch(() => {
+          /* 로드 실패 — 로폴리 인형이 그대로 보입니다 */
+        });
+    }, 1600);
   }
 
   /* ---------------- 🛡️ 방어선·웨이브 (3단계) ---------------- */
@@ -581,6 +628,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     mesh.visible = next !== "sword";
     figure.arms[1].add(mesh);
     weaponMesh = mesh;
+    syncVrmWeapon();
   }
 
   function applyEquipment(next: Equipment): void {
@@ -623,11 +671,22 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   }
 
   /* ---------------- 칼을 휘두르는 동작 ---------------- */
-  const swing = { active: false, t: 0, dur: 0.46, hitAt: 0.22, hitDone: false };
+  const swing = { active: false, t: 0, dur: 0.46, hitAt: 0.22, hitDone: false, queued: false };
+  /**
+   * ⚔️ 2026-12-13 v3.7.0 — 연타해도 **모션이 끊기지 않게**.
+   * 예전에는 누를 때마다 t=0 으로 되돌려 팔이 내려찍지 못하고 위에서 떨었습니다.
+   * 지금은 모션 70% 전에는 다시 시작하지 않고 **한 번 예약**해 두었다가,
+   * 이번 휘두르기가 끝나는 순간 이어서 다음 휘두르기를 시작합니다(체이닝).
+   */
   function swingNow(): void {
+    if (swing.active && swing.t < swing.dur * 0.7) {
+      swing.queued = true;
+      return;
+    }
     swing.active = true;
     swing.t = 0;
     swing.hitDone = false;
+    swing.queued = false;
     figure.root.rotation.y = player.heading;
     if (weaponMesh) weaponMesh.visible = true;
   }
@@ -666,9 +725,17 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     figure.arms[1].rotation.z = -0.12 - Math.sin(Math.min(1, phase) * Math.PI) * 0.35;
     figure.body.rotation.y = Math.sin(Math.min(1, phase) * Math.PI) * -0.22;
     if (phase >= 1) {
-      swing.active = false;
       figure.body.rotation.y = 0;
       figure.arms[1].rotation.z = 0;
+      if (swing.queued) {
+        // 예약된 다음 한 방 — 내려찍기까지 끝낸 뒤 이어서.
+        swing.queued = false;
+        swing.t = 0;
+        swing.hitDone = false;
+        if (weaponMesh) weaponMesh.visible = true;
+      } else {
+        swing.active = false;
+      }
     }
   }
 
@@ -980,6 +1047,10 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   /** 지금 하고 있는 감정표현 */
   let emote: { def: EmoteDef; start: number } | null = null;
+  /** 🪑 v3.7.0 — 지금 자세(서기·앉기·눕기·포옹)와 서기→자세 보간 */
+  let poseId = "stand";
+  let poseWeight = 0;
+  let poseValues: PoseValues = REST_VALUES;
   /** 걷기 자세 — 이모트가 끝나면 이 값으로 돌아옵니다 */
   const walkPose = { legLX: 0, legRX: 0, armLX: 0, armRX: 0 };
 
@@ -1077,6 +1148,47 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     if (figure.star) {
       figure.star.rotation.y += dt * 1.8;
       figure.star.position.y = 1.92 + Math.sin(elapsed * 2.2) * 0.05;
+    }
+
+    /* 🪑 v3.7.0 — 공용 자세. 걸으면 서기로 돌아오고, 서 있으면 부드럽게 앉기/눕기/포옹. */
+    const targetPose = poseById(poseId);
+    const movingNow = speed > 0.08;
+    if (movingNow && targetPose?.persistent) {
+      poseId = "stand";
+    }
+    const wanted = poseById(poseId) && poseId !== "stand" && !emote ? 1 : 0;
+    poseWeight += (wanted - poseWeight) * Math.min(1, dt * 8);
+    if (poseWeight < 0.002) poseWeight = 0;
+    if (poseWeight > 0) {
+      const target = (poseById(poseId) ?? poseById("stand")!).values;
+      poseValues = blendPose(REST_VALUES, target, poseWeight);
+      const p = figurePose(poseValues);
+      figure.body.rotation.x = p.bodyPitch;
+      figure.body.rotation.z = p.bodyRoll;
+      figure.body.position.y = p.bodyY;
+      figure.body.position.z = p.bodyZ;
+      figure.root.position.y = p.rootY;
+      figure.legs[0].rotation.x = p.legL;
+      figure.legs[1].rotation.x = p.legR;
+      figure.arms[0].rotation.x = p.armL;
+      figure.arms[1].rotation.x = p.armR;
+      figure.arms[0].rotation.z = p.armLZ;
+      figure.arms[1].rotation.z = p.armRZ;
+    } else {
+      figure.body.rotation.x = 0;
+      figure.body.rotation.z = 0;
+      figure.body.position.z = 0;
+    }
+
+    /* 🧍 VRM — 같은 걷기·자세 값을 뼈에 겁니다. */
+    if (vrm) {
+      vrm.update({
+        swing,
+        walking: speed > 0.06,
+        idle: elapsed,
+        pose: poseWeight > 0 ? poseValues : REST_VALUES,
+        poseWeight,
+      });
     }
   }
 
@@ -1258,10 +1370,11 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     fog.far = look.fogFar;
     hemi.color.set(look.hemiSky);
     hemi.groundColor.set(look.hemiGround);
-    hemi.intensity = look.hemiIntensity;
+    // 2026-12-13 v3.7.0 — 밤·비에도 캐릭터·몬스터가 묻히지 않게 최소 조도를 보장합니다.
+    hemi.intensity = Math.max(1.05, look.hemiIntensity);
     sunLight.color.set(look.sun);
-    sunLight.intensity = look.sunIntensity;
-    ambient.intensity = look.ambient;
+    sunLight.intensity = Math.max(0.7, look.sunIntensity);
+    ambient.intensity = Math.max(0.3, look.ambient);
 
     const starsMaterial = stars.material as THREE.PointsMaterial;
     starsMaterial.opacity = look.stars;
@@ -1531,6 +1644,19 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     return true;
   }
 
+  /** 🪑 v3.7.0 — 앉기·눕기·포옹. 같은 자세를 내 집·건물 안과 함께 씁니다. */
+  function setPose(id: string): boolean {
+    const def = poseById(id);
+    if (!def) return false;
+    poseId = def.id;
+    if (def.id !== "stand") {
+      player.target = null;
+      player.intent.set(0, 0);
+      emote = null;
+    }
+    return true;
+  }
+
   function setGateTitle(title: string, subtitle = ""): void {
     paintSign(gate.plaque, title, subtitle);
   }
@@ -1549,6 +1675,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   }
 
   function dispose(): void {
+    vrm?.dispose();
+    vrm = null;
     heroLayer.dispose();
     defenseLayer.dispose();
     canvas.removeEventListener("webglcontextlost", contextLost as EventListener);
@@ -1590,6 +1718,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     speed: () => walkSpeed,
     doorNear,
     playEmote,
+    setPose,
+    pose: () => poseId,
+    vrmState: () => ({ loaded: Boolean(vrm), scale: vrm?.scale ?? 0 }),
     setGateTitle,
     setLook,
     setWeather,

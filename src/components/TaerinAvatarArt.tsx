@@ -140,6 +140,20 @@ function BackWings({ id }: { id: string }) {
       </g>
     );
   }
+  if (id === "butterfly") {
+    return (
+      <g>
+        {[-1, 1].map((side) => (
+          <g key={side} transform={`translate(60 0) scale(${side} 1) translate(-60 0)`}>
+            <path d="M54 92 C36 72 12 70 8 84 C5 96 24 102 40 98 C24 104 18 116 30 121 C44 126 52 112 54 102 Z" fill="#c9a6ff" fillOpacity="0.9" stroke="#a07ce0" strokeWidth="1.2" />
+            <path d="M52 96 C40 86 24 84 16 88" stroke="#ffffff" strokeWidth="1.8" fill="none" strokeLinecap="round" opacity="0.9" />
+            <circle cx="26" cy="80" r="2.2" fill="#ffe066" />
+            <circle cx="34" cy="110" r="1.8" fill="#ffb3c8" />
+          </g>
+        ))}
+      </g>
+    );
+  }
   if (id === "fairy") {
     return (
       <g>
@@ -958,6 +972,13 @@ function bow({ x, y, scale = 1, color = RIBBON, drop = 1 }: { x: number; y: numb
   );
 }
 
+/** 🛒 v3.7.0 — 상점 옷(야구 점퍼·정장)은 기존 후드·코트 모양으로 그립니다. */
+function outfitArt(outfit: string): string {
+  if (outfit === "varsity") return "hoodie";
+  if (outfit === "suit") return "coat";
+  return outfit;
+}
+
 function Outfit({ outfit, cloth, boy, light }: { outfit: string; cloth: Tone; boy: boolean; light: string }) {
   const u = outfit;
 
@@ -1593,6 +1614,48 @@ function HeadAccessory({ id }: { id: string }) {
       </g>
     );
   }
+  if (id === "sunglasses") {
+    return (
+      <g>
+        <g fill="#3a3346" fillOpacity="0.92" stroke="#241f2e" strokeWidth="1.8">
+          <path d="M43.4 47.6 C43.4 44 51 43.6 55 46.4 C57.8 48.4 57.4 57.2 54 58.6 C49.6 60 43.4 58 43.4 47.6 Z" />
+          <path d="M76.6 47.6 C76.6 44 69 43.6 65 46.4 C62.2 48.4 62.6 57.2 66 58.6 C70.4 60 76.6 58 76.6 47.6 Z" />
+        </g>
+        <path d="M56.6 51.4 H63.4" stroke="#241f2e" strokeWidth="2" fill="none" strokeLinecap="round" />
+        <path d="M43.2 50 L35.4 48.6 M76.8 50 L84.6 48.6" stroke="#241f2e" strokeWidth="2" fill="none" strokeLinecap="round" />
+        <path d="M46 48.4 L49 47" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" opacity="0.65" />
+        <path d="M74 48.4 L71 47" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" opacity="0.65" />
+      </g>
+    );
+  }
+  if (id === "flower-crown") {
+    return (
+      <g>
+        <path d="M34 37 C42 25 52 20 60 20 C68 20 78 25 86 37" stroke="#6faa62" strokeWidth="3.4" fill="none" strokeLinecap="round" />
+        {[36, 45, 54, 63, 72, 81].map((x, index) => (
+          <g key={x} transform={`translate(${x} ${index % 2 === 0 ? 29 : 24})`}>
+            {[0, 72, 144, 216, 288].map((angle) => (
+              <ellipse key={angle} cx="0" cy="-4.6" rx="2.5" ry="4.2" fill="#ffb3c8" transform={`rotate(${angle})`} />
+            ))}
+            <circle cx="0" cy="0" r="2" fill="#ffe066" />
+          </g>
+        ))}
+      </g>
+    );
+  }
+  if (id === "beanie") {
+    return (
+      <g>
+        <path d="M33 40 C33 22 46 12 60 12 C74 12 87 22 87 40 C87 44 80 46 60 46 C40 46 33 44 33 40 Z" fill="#8fd6c4" stroke="#63b6a2" strokeWidth="0.9" />
+        <path d="M33 38 C45 44 75 44 87 38 L87 45 C75 51 45 51 33 45 Z" fill="#7ec9bb" stroke="#5aa896" strokeWidth="0.8" />
+        <path d="M45 16 C53 11 67 11 75 16 C67 14 53 14 45 16 Z" fill="#d4fff4" opacity="0.85" />
+        {[42, 50, 58, 66, 74].map((x) => (
+          <path key={x} d={`M${x} 38 L${x} 47`} stroke="#5aa896" strokeWidth="1.4" opacity="0.7" />
+        ))}
+        <circle cx="60" cy="11" r="4" fill="#d4fff4" stroke="#63b6a2" strokeWidth="0.8" />
+      </g>
+    );
+  }
   if (id === "star-band") {
     return (
       <g>
@@ -1684,6 +1747,18 @@ function HandItem({ id }: { id: string }) {
           <StarSparkle x={96.4} y={104} size={1.3} fill="#ffffff" />
         </g>
         <path d="M84.4 106.4 Q88.4 110.4 92.4 106.4" stroke="#ffd0dc" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+      </g>
+    );
+  }
+
+  if (id === "bag") {
+    return (
+      <g>
+        <path d="M74.6 118.6 C74.6 108.4 79 103.4 84.2 103.4 C89.4 103.4 93.8 108.4 93.8 118.6" stroke="#a87b52" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        <rect x="72.6" y="112.4" width="23" height="16.6" rx="4.2" fill="#ffb3c8" stroke="#e08aa6" strokeWidth="1" />
+        <rect x="72.6" y="112.4" width="23" height="5.2" rx="2.4" fill="#ff9ec4" />
+        <circle cx="84.1" cy="121.8" r="2.2" fill="#ffe066" stroke="#d9b355" strokeWidth="0.6" />
+        <path d="M76.4 117.6 L92.2 117.6" stroke="#ffffff" strokeWidth="1.2" opacity="0.7" />
       </g>
     );
   }
@@ -1814,8 +1889,8 @@ export function TaerinAvatarArt({ parts, className, decorative = false, label }:
       <g transform={HEAD_TRANSFORM}>
         <HairBack style={parts.hair} hair={hair} highlight={highlight} girl={girl} />
       </g>
-      <Legs skin={skin} outfit={parts.outfit} boy={!girl} />
-      <Outfit outfit={parts.outfit} cloth={cloth} boy={!girl} light={light} />
+      <Legs skin={skin} outfit={outfitArt(parts.outfit)} boy={!girl} />
+      <Outfit outfit={outfitArt(parts.outfit)} cloth={cloth} boy={!girl} light={light} />
       <Arms skin={skin} outfit={parts.outfit} cloth={cloth} light={light} boy={!girl} />
 
       {/* 목 */} 

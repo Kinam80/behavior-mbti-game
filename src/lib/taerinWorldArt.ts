@@ -1236,50 +1236,6 @@ function buildArcade(): THREE.Group {
 }
 
 /** ⚒️ 강화소(대장간) (v3.6.0) — 돌벽·화덕 불빛·모루·망치·연기 */
-function buildForge(): THREE.Group {
-  const group = new THREE.Group();
-  const parts: Part[] = [];
-  const glow: Part[] = [];
-
-  // 돌 벽·받침
-  parts.push(box(2.9, 2.0, 2.0, "#8b8178", { y: 1.0 }));
-  parts.push(box(3.05, 0.24, 2.15, "#5f574f", { y: 0.12 }));
-  // 돌 이음새 — 작은 블록
-  for (const [bx, by] of [[-0.9, 0.6], [0.1, 1.1], [1.0, 0.5], [-0.4, 1.6], [0.8, 1.55]]) {
-    parts.push(box(0.42, 0.2, 0.06, "#766c62", { x: bx, y: by, z: 1.02 }));
-  }
-  // 지붕 — 어두운 판석
-  parts.push(part(gableRoof(3.3, 2.3, 0.75), "#4b443c", { y: 2.0 }));
-  // 화덕 입구 — 주황 불빛
-  parts.push(box(1.0, 0.9, 0.12, "#37332e", { x: -0.55, y: 0.62, z: 1.03 }));
-  glow.push(box(0.78, 0.66, 0.06, "#ff8a2b", { x: -0.55, y: 0.6, z: 1.09 }));
-  glow.push(box(0.36, 0.3, 0.05, "#ffd34d", { x: -0.55, y: 0.5, z: 1.13 }));
-  // 굴뚝·연기
-  parts.push(box(0.36, 1.1, 0.36, "#6f665c", { x: 0.95, y: 2.45, z: -0.5 }));
-  parts.push(ball(0.2, "#d9d4cc", { x: 1.0, y: 3.12, z: -0.5 }, 8));
-  parts.push(ball(0.26, "#e8e3da", { x: 1.2, y: 3.5, z: -0.5 }, 8));
-  // 모루(anvil) — 대 위의 쇠
-  parts.push(box(1.1, 0.14, 0.6, "#5a5149", { x: -1.55, y: 0.66, z: 1.25 }));
-  parts.push(box(0.9, 0.34, 0.42, "#3d3a42", { x: -1.55, y: 0.9, z: 1.25 }));
-  parts.push(box(0.5, 0.16, 0.24, "#2f2c33", { x: -1.55, y: 1.13, z: 1.25 }));
-  for (const x of [-1.95, -1.15]) parts.push(box(0.1, 0.55, 0.1, "#5a5149", { x, y: 0.3, z: 1.25 }));
-  // 망치 — 모루 옆에 세워 둔 큰 망치
-  parts.push(box(0.08, 0.9, 0.08, "#6b4a2f", { x: -0.95, y: 0.55, z: 1.5, rz: 0.24 }));
-  parts.push(box(0.34, 0.2, 0.2, "#59606e", { x: -0.82, y: 0.96, z: 1.5, rz: 0.24 }));
-  // 간판 — 모루와 망치
-  parts.push(box(1.4, 0.5, 0.08, "#f7f4ea", { y: 2.42, z: 1.08 }));
-  parts.push(box(0.5, 0.16, 0.05, "#3d3a42", { x: -0.3, y: 2.46, z: 1.13 }));
-  parts.push(box(0.42, 0.1, 0.05, "#3d3a42", { x: -0.3, y: 2.3, z: 1.13 }));
-  parts.push(box(0.06, 0.44, 0.05, "#6b4a2f", { x: 0.36, y: 2.42, z: 1.13, rz: 0.5 }));
-  parts.push(box(0.2, 0.12, 0.06, "#59606e", { x: 0.46, y: 2.56, z: 1.13, rz: 0.5 }));
-  // 튀는 불티
-  glow.push(ball(0.05, "#ffd34d", { x: -0.35, y: 1.05, z: 1.2 }, 6));
-  glow.push(ball(0.04, "#ff8a2b", { x: -0.72, y: 1.16, z: 1.22 }, 6));
-
-  group.add(mergeParts(parts, { flat: true }));
-  group.add(mergeParts(glow, { glow: true }));
-  return group;
-}
 
 function buildWorkshop(): THREE.Group {
   const group = new THREE.Group();
@@ -1361,6 +1317,57 @@ function buildHill(): THREE.Group {
   parts.push(box(1.0, 0.5, 0.1, "#f6e7cf", { x: 1.2, y: 1.0, z: 3.2, ry: -0.2 }));
 
   group.add(mergeParts(parts, { flat: true }));
+  return group;
+}
+
+/* 🎣 2026-12-13 v3.7.0 — 마을 끝 3D 호수 낚시터. 가운데 나무 데크로 호수를 건너갑니다. */
+function buildLake(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  // 물 — 가운데 데크를 비워 두고 좌우로 넓게.
+  for (const side of [-1, 1]) {
+    parts.push(box(6.4, 0.08, 11.5, "#4fa6d8", { x: side * 4.6, y: 0.02 }));
+    parts.push(box(6.0, 0.05, 11.0, "#7fd0ea", { x: side * 4.6, y: 0.05 }));
+  }
+  // 잔물결
+  for (const [x, z] of [[-5.4, -3.2], [-3.2, 1.4], [4.4, -1.2], [6.2, 2.6], [-6.4, 3.6]] as const) {
+    glow.push(box(1.2, 0.02, 0.12, "#d7f5ff", { x, y: 0.09, z, ry: 0.2 }));
+  }
+  // 나무 데크 — 길과 이어지는 가운데 다리
+  parts.push(box(2.7, 0.14, 12.0, "#b98552", { y: 0.1 }));
+  for (let i = -5; i <= 5; i += 1) {
+    parts.push(box(2.8, 0.03, 0.16, "#8f633c", { y: 0.18, z: i * 1.02 }));
+  }
+  for (const z of [-5.4, 5.4]) {
+    for (const x of [-1.3, 1.3]) {
+      parts.push(cyl(0.09, 0.11, 0.9, "#7a5232", { x, y: 0.45, z }, 6));
+    }
+  }
+  // 난간
+  for (const side of [-1, 1]) {
+    parts.push(box(0.08, 0.08, 11.4, "#8f633c", { x: side * 1.34, y: 0.8 }));
+  }
+  // 작은 나룻배
+  parts.push(box(2.0, 0.28, 0.9, "#c98d55", { x: 4.3, y: 0.18, z: -4.6, ry: 0.4 }));
+  parts.push(box(0.08, 0.08, 2.2, "#8a6a4f", { x: 3.5, y: 0.5, z: -4.2, rz: 1.1 }));
+  // 갈대·수련
+  for (const [x, z] of [[-7.2, -4.2], [-6.6, 3.8], [6.9, -3.6], [7.4, 4.2]] as const) {
+    parts.push(cyl(0.04, 0.05, 1.0, "#7faa4f", { x, y: 0.55, z }, 5));
+    parts.push(ball(0.11, "#a98a4f", { x, y: 1.08, z }, 6));
+  }
+  for (const [x, z] of [[-3.6, 2.2], [3.4, 3.0]] as const) {
+    parts.push(cyl(0.32, 0.32, 0.05, "#5fae7a", { x, y: 0.1, z }, 10));
+  }
+  // 낚시터 표지판·의자
+  parts.push(box(0.12, 1.6, 0.12, "#8a6a4f", { x: -2.4, y: 0.8, z: 5.0 }));
+  parts.push(box(2.3, 0.7, 0.12, "#f6e7cf", { x: -2.4, y: 1.45, z: 5.0 }));
+  parts.push(box(0.5, 0.1, 0.5, "#a87b52", { x: 2.4, y: 0.5, z: 4.4 }));
+  parts.push(box(0.5, 0.5, 0.1, "#a87b52", { x: 2.4, y: 0.75, z: 4.15 }));
+
+  group.add(mergeParts(parts, { flat: true }));
+  if (glow.length) group.add(mergeParts(glow, { glow: true }));
   return group;
 }
 
@@ -1737,9 +1744,14 @@ export function buildPlace(
       group = buildArcade();
       anchorY = 3.6;
       break;
-    case "forge":
-      group = buildForge();
-      anchorY = 3.4;
+    case "shop":
+      // 🛒 v3.7.0 — 강화소 자리에 마을 상점. 밝은 진열창이 있는 가게.
+      group = buildArcade();
+      anchorY = 3.6;
+      break;
+    case "lake":
+      group = buildLake();
+      anchorY = 3.1;
       break;
     default:
       group = buildConstruction();
@@ -2037,7 +2049,8 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
   const hair = colorOf("hairColor", parts.hairColor, "#6b4a35");
   const outfit = colorOf("outfitColor", parts.outfitColor, "#2f3d66");
   const girl = parts.gender !== "boy";
-  const outfitId = parts.outfit;
+  // 🛒 v3.7.0 — 상점 옷은 기존 후드·코트 모양으로(색은 그대로).
+  const outfitId = parts.outfit === "varsity" ? "hoodie" : parts.outfit === "suit" ? "coat" : parts.outfit;
 
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -2721,6 +2734,45 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
     const bridge = mesh(new THREE.BoxGeometry(0.06, 0.012, 0.012), "#4a4460");
     bridge.position.set(0, 0.06, 0.272);
     head.add(bridge);
+  } else if (parts.accessory === "sunglasses") {
+    // 선글라스 — 검은 렌즈 두 장 + 다리
+    for (const sx of [-1, 1]) {
+      const lens = mesh(new THREE.BoxGeometry(0.135, 0.075, 0.03), "#2a2433");
+      lens.position.set(sx * 0.082, 1.5, 0.155);
+      head.add(lens);
+      const shine = mesh(new THREE.BoxGeometry(0.05, 0.016, 0.01), "#ffffff");
+      shine.position.set(sx * 0.075, 1.52, 0.172);
+      head.add(shine);
+    }
+    const bridge = mesh(new THREE.BoxGeometry(0.06, 0.018, 0.02), "#2a2433");
+    bridge.position.set(0, 1.51, 0.16);
+    head.add(bridge);
+  } else if (parts.accessory === "flower-crown") {
+    // 꽃관 — 초록 띠 + 분홍 꽃 5송이
+    const band = mesh(new THREE.TorusGeometry(0.2, 0.018, 5, 16), "#6faa62");
+    band.rotation.x = Math.PI / 2;
+    band.position.y = 1.66;
+    head.add(band);
+    for (let i = 0; i < 5; i += 1) {
+      const angle = (Math.PI * 2 * i) / 5;
+      const flower = mesh(new THREE.SphereGeometry(0.045, 7, 6), "#ffb3c8");
+      flower.position.set(Math.cos(angle) * 0.2, 1.69, Math.sin(angle) * 0.2);
+      head.add(flower);
+      const core = mesh(new THREE.SphereGeometry(0.018, 6, 5), "#ffe066");
+      core.position.set(Math.cos(angle) * 0.2, 1.715, Math.sin(angle) * 0.2);
+      head.add(core);
+    }
+  } else if (parts.accessory === "beanie") {
+    // 비니 — 민트 모자 + 접힌 털단
+    const dome = mesh(new THREE.SphereGeometry(0.215, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), "#8fd6c4");
+    dome.position.y = 1.63;
+    head.add(dome);
+    const brim = mesh(new THREE.CylinderGeometry(0.215, 0.215, 0.07, 12), "#7ec9bb");
+    brim.position.y = 1.64;
+    head.add(brim);
+    const pom = mesh(new THREE.SphereGeometry(0.045, 8, 6), "#d4fff4");
+    pom.position.y = 1.85;
+    head.add(pom);
   } else if (parts.accessory === "headphones") {
     const band = mesh(new THREE.TorusGeometry(0.31, 0.035, 6, 14, Math.PI), "#5b5670");
     band.position.y = 0.02;
@@ -2835,6 +2887,17 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
   }
 
   /* ---------------- 등 뒤 날개 · 손 소품 ---------------- */
+  if (parts.back === "butterfly") {
+    for (const sx of [-1, 1]) {
+      for (const [dy, size, color] of [[0.06, 0.32, "#c9a6ff"], [-0.18, 0.24, "#ffb3c8"]] as const) {
+        const wing = mesh(new THREE.SphereGeometry(size, 10, 8), color);
+        wing.scale.set(0.62, 1, 0.18);
+        wing.position.set(sx * 0.28, 1.02 + dy, -0.16);
+        wing.rotation.z = sx * 0.35;
+        body.add(wing);
+      }
+    }
+  }
   if (parts.back === "angel") {
     for (const side of [-1, 1] as const) {
       const wing = mesh(new THREE.SphereGeometry(0.2, 10, 8), "#fdfdff");
@@ -2879,6 +2942,21 @@ export function buildAvatarFigure(parts: AvatarParts, star: boolean): Figure {
     }
   }
 
+  if (parts.hand === "bag") {
+    const bagGroup = new THREE.Group();
+    const bagBody = mesh(new THREE.BoxGeometry(0.19, 0.16, 0.07), "#ffb3c8");
+    bagBody.position.set(0, -0.02, 0.02);
+    bagGroup.add(bagBody);
+    const strap = mesh(new THREE.TorusGeometry(0.075, 0.012, 5, 12, Math.PI), "#a87b52");
+    strap.position.set(0, 0.06, 0.02);
+    strap.rotation.y = Math.PI / 2;
+    bagGroup.add(strap);
+    const star = mesh(new THREE.SphereGeometry(0.022, 6, 5), "#ffe066");
+    star.position.set(0, -0.02, 0.06);
+    bagGroup.add(star);
+    bagGroup.position.set(0, -0.36, 0.02);
+    armB.add(bagGroup);
+  }
   if (parts.hand === "wand") {
     const stick = mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.34, 8), "#f0dcbc");
     stick.position.set(0.36, 1.0, 0.06);

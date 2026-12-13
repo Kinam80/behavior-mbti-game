@@ -235,3 +235,35 @@ export function monsterHpRatio(monster: ServerMonster): number {
   if (!monster.max_hp) return 0;
   return Math.min(1, Math.max(0, monster.hp / monster.max_hp));
 }
+
+/**
+ * ⚔️ v3.7.0 — 공격 버튼용 **앞쪽 우선 타겟**.
+ *
+ * 예전에는 가장 가까운 몬스터를 골라, 등 뒤 몬스터를 때리거나 사거리 밖에서
+ * "가까이에 없어요"가 뜨는 일이 있었습니다. 이제 아바타가 보는 방향(±55°) 안의
+ * 8m 안 몬스터를 먼저 고르고, 없으면 4.8m 안 가장 가까운 몬스터를 고릅니다.
+ */
+export function frontMonster(
+  monsters: ServerMonster[],
+  x: number,
+  z: number,
+  heading: number,
+  range = 8,
+  cone = Math.PI * 0.31,
+): ServerMonster | null {
+  let best: { distance: number; monster: ServerMonster } | null = null;
+  for (const monster of monsters) {
+    if (monster.dead || monster.breached) continue;
+    const dx = monster.x - x;
+    const dz = monster.z - z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > range) continue;
+    // heading 은 atan2(vx, vz) — 앞은 (sin, cos) 방향입니다.
+    let diff = Math.atan2(dx, dz) - heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) > cone) continue;
+    if (!best || distance < best.distance) best = { distance, monster };
+  }
+  return best?.monster ?? nearestMonster(monsters, x, z, 4.8);
+}

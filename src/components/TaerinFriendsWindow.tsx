@@ -40,6 +40,13 @@ export interface TaerinFriendsWindowProps {
   onVisitHome: (nickname: string) => void;
   onWhisper: (nickname: string) => void;
   onRemoveFriend: (nickname: string) => void;
+  /** 💗 오늘 하트를 보낸 친구들 */
+  heartSent?: string[];
+  heartHearts?: number;
+  heartStars?: number;
+  heartBusy?: boolean;
+  onGiftHeart?: (nickname: string) => void;
+  onMergeHearts?: () => void;
   onAcceptInvite: (inviteId: string) => void;
   onDeclineInvite: (inviteId: string) => void;
   onToggleLock: (locked: boolean) => void;
@@ -59,6 +66,9 @@ function FriendRow({
   onVisitHome,
   onWhisper,
   onRemoveFriend,
+  heartSent,
+  heartBusy,
+  onGiftHeart,
 }: {
   friend: FriendEntry;
   busy: string;
@@ -67,6 +77,9 @@ function FriendRow({
   onVisitHome: (nickname: string) => void;
   onWhisper: (nickname: string) => void;
   onRemoveFriend: (nickname: string) => void;
+  heartSent?: boolean;
+  heartBusy?: boolean;
+  onGiftHeart?: (nickname: string) => void;
 }) {
   const power = powerOf(friend);
   const bonus = bonusOf(friend);
@@ -101,6 +114,15 @@ function FriendRow({
         </div>
       </div>
       <div className="taerin-fw-actions">
+        <button
+          type="button"
+          className={`is-heart${heartSent ? " is-sent" : ""}`}
+          onClick={() => onGiftHeart?.(friend.nickname)}
+          disabled={heartSent || heartBusy}
+          title={heartSent ? "오늘은 이미 하트를 보냈어요 — 내일 또 만나요" : "이 친구에게 하트 보내기 (1일 1회)"}
+        >
+          {heartSent ? "💗 보냄" : "💗 하트"}
+        </button>
         <button
           type="button"
           className="is-invite"
@@ -165,6 +187,12 @@ export function TaerinFriendsWindow({
   onVisitHome,
   onWhisper,
   onRemoveFriend,
+  heartSent = [],
+  heartHearts = 0,
+  heartStars = 0,
+  heartBusy = false,
+  onGiftHeart,
+  onMergeHearts,
   onAcceptInvite,
   onDeclineInvite,
   onToggleLock,
@@ -202,6 +230,19 @@ export function TaerinFriendsWindow({
           <br />
           함께 사냥·제작·채팅을 하면 우정 파워가 오르고(같은 방/마을이면 2배), 100%면 <b>공격 +50 · 방어 +50</b>.
         </p>
+        <div className="taerin-fw-hearts" role="group" aria-label="하트와 친구 별">
+          <span>💗 하트 <b>{heartHearts}</b>/10</span>
+          <span>⭐ 친구 별 <b>{heartStars}</b></span>
+          <button
+            type="button"
+            className="is-merge"
+            onClick={() => onMergeHearts?.()}
+            disabled={heartHearts < 10 || heartBusy}
+            title="하트 10개를 ⭐ 친구 별 1개로 합칩니다"
+          >
+            {heartHearts >= 10 ? "합치기" : `${10 - heartHearts}개 더`}
+          </button>
+        </div>
 
         {invites.length ? (
           <ul className="taerin-friends-invites" aria-label="받은 초대">
@@ -274,6 +315,9 @@ export function TaerinFriendsWindow({
                   onVisitHome={onVisitHome}
                   onWhisper={onWhisper}
                   onRemoveFriend={onRemoveFriend}
+                  heartSent={heartSent.includes(friend.nickname)}
+                  heartBusy={heartBusy}
+                  onGiftHeart={onGiftHeart}
                 />
               ))}
             </ul>

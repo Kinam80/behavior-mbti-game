@@ -67,13 +67,14 @@ describe("아바타 파츠 목록", () => {
     expect(AVATAR_OPTIONS.accessory.map((option) => option.id)).toEqual(
       expect.arrayContaining(["ribbon", "glasses", "headphones", "beret", "cap", "crown", "tiara", "cat-ears", "bunny-ears"]),
     );
-    expect(AVATAR_OPTIONS.back.map((option) => option.id)).toEqual(["none", "angel", "fairy"]);
+    expect(AVATAR_OPTIONS.back.map((option) => option.id)).toEqual(["none", "butterfly", "angel", "fairy"]);
     expect(AVATAR_OPTIONS.hand.map((option) => option.id)).toEqual([
       "none",
       "umbrella",
       "balloon",
       "flower",
       "book",
+      "bag",
       "wand",
     ]);
     expect(AVATAR_OPTIONS.background.map((option) => option.id)).toEqual(

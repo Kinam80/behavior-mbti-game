@@ -10011,6 +10011,16 @@ body.is-taerin-world {
   --tw-z-modal: 60;
   --tw-z-alert: 70;
   --tw-stick-bottom: calc(var(--tw-dock-bottom) + var(--tw-dock-expand));
+  /* 🕹️ 2026-12-13 v3.7.0 — 조이스틱의 **지금** 바닥.
+   * 문 앞 '들어가기' 카드가 뜨면 조이스틱이 --tw-door-h 만큼 올라가는데,
+   * 👥 친구 버튼이 제 바닥에 남아 겹쳤습니다(사용자 사진).
+   * 이제 둘 다 이 변수 하나를 쓰므로 **항상 같이** 오르내립니다. */
+  --tw-pad-bottom: var(--tw-stick-bottom);
+}
+
+/* 문 앞 카드가 떠서 조이스틱이 비켜서면 👥 친구 버튼도 같은 만큼 올라갑니다. */
+.taerin-world:has(.taerin-world-stick.is-lifted) {
+  --tw-pad-bottom: calc(var(--tw-stick-bottom) + var(--tw-door-h) + var(--tw-gap));
 }
 
 /* 🏠 장소 독을 펼친 만큼 조이스틱·휘두르기·안내가 함께 올라갑니다 */
@@ -10519,7 +10529,7 @@ body.is-taerin-world {
   height: var(--tw-dock-h);
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 2px;
   padding: 4px 5px;
   border-radius: 20px;
@@ -11002,9 +11012,10 @@ body.is-taerin-world {
   /* 모달(60) — 열린 창은 상단 바(42)를 포함한 모든 HUD(4)보다 위에 있습니다(v3.5.4). */
   z-index: var(--tw-z-modal, 60);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  padding: 10px;
+  /* v3.7.0 — 위아래 안전 여백. 모바일 dvh 로 상단 제목·닫기 단추가 잘리지 않습니다. */
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
   /* 뒤 HUD 가 비쳐 겹쳐 보이지 않도록 어두운 반투명 백드롭 */
   background: rgba(12, 18, 34, 0.46);
   backdrop-filter: blur(5px) saturate(0.85);
@@ -11014,8 +11025,11 @@ body.is-taerin-world {
 .taerin-world-sheet {
   width: 100%;
   max-width: 560px;
-  max-height: min(80vh, 660px);
-  overflow: auto;
+  max-height: min(88dvh, 720px);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
   border-radius: 26px 26px 22px 22px;
   background: rgba(255, 255, 255, 0.96);
@@ -11043,6 +11057,13 @@ body.is-taerin-world {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  /* v3.7.0 — 스크롤해도 제목·닫기 단추가 화면 위에 남습니다(헤더 잘림 방지). */
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 2px 0 6px;
+  background: rgba(255, 255, 255, 0.97);
+  flex: 0 0 auto;
 }
 
 .taerin-world-sheet-head h2 {
@@ -12024,8 +12045,10 @@ body.is-taerin-world {
 .taerin-world-stick {
   position: absolute;
   left: max(12px, calc(50% - 198px));
-  /* 아래에서부터: 장소 토글 → 6px 여유 → 조이스틱 */
-  bottom: var(--tw-stick-bottom);
+  /* 아래에서부터: 장소 토글 → 6px 여유 → 조이스틱
+   * v3.7.0 — 문 앞 카드가 뜨면 --tw-pad-bottom 이 카드 높이만큼 올라가고,
+   * 👥 친구 버튼도 같은 변수를 써서 함께 올라갑니다(겹침 0). */
+  bottom: var(--tw-pad-bottom, var(--tw-stick-bottom));
   z-index: var(--tw-z-hud, 4);
   display: flex;
   /* 위아래 순서: 안내 글자는 위, 동그라미는 아래(채팅바 바로 위) */
@@ -12049,9 +12072,9 @@ body.is-taerin-world {
   opacity: 0.92;
 }
 
-/* 문 앞 '들어가기' 카드가 뜨면 카드 위로 비켜 섭니다 */
+/* 문 앞 '들어가기' 카드가 뜨면 카드 위로 비켜 섭니다 — 변수 한 곳에서만. */
 .taerin-world-stick.is-lifted {
-  bottom: calc(var(--tw-stick-bottom) + var(--tw-door-h) + var(--tw-gap));
+  bottom: var(--tw-pad-bottom, calc(var(--tw-stick-bottom) + var(--tw-door-h) + var(--tw-gap)));
 }
 
 .taerin-world-stick-base {
@@ -16598,8 +16621,9 @@ body.is-taerin-world {
   inset: 0;
   z-index: 60;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
   background: rgba(18, 26, 44, 0.42);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
@@ -16610,7 +16634,8 @@ body.is-taerin-world {
   flex-direction: column;
   width: 100%;
   max-width: 420px;
-  max-height: 88vh;
+  /* v3.7.0 — 100vh(주소창 포함) 대신 dvh. 상단 제목·닫기 단추가 잘리지 않습니다. */
+  max-height: min(88dvh, 720px);
   padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
   box-sizing: border-box;
   border-radius: 22px 22px 0 0;
@@ -17381,7 +17406,7 @@ body.is-taerin-world {
 
 /* ---------- 마을 방어 창 ---------- */
 .taerin-defense-sheet {
-  max-height: 90vh;
+  max-height: min(88dvh, 720px);
 }
 
 .taerin-defense-lines,
@@ -18771,7 +18796,7 @@ body.is-taerin-world {
   align-items: flex-start;
   opacity: 0.92;
   /* 왼쪽 조이스틱·오른쪽 휘두르기 **같은 바닥 높이** */
-  bottom: var(--tw-stick-bottom);
+  bottom: var(--tw-pad-bottom, var(--tw-stick-bottom));
 }
 
 /* 습격 중 조이스틱 원 — 오른쪽 휘두르기와 같은 지름 */
@@ -19474,8 +19499,9 @@ body.is-taerin-world {
 .taerin-world-friends-btn {
   position: absolute;
   left: max(12px, calc(50% - 198px));
-  /* 조이스틱 상자(높이 104px) **바로 위** — 겹치지 않게 8px 여유 */
-  bottom: calc(var(--tw-stick-bottom) + var(--tw-pad, 88px) + 24px);
+  /* 조이스틱 **바로 위 8px** — 조이스틱과 같은 바닥 변수(--tw-pad-bottom)를 써서
+   * 문 앞 카드·장소 독으로 조이스틱이 오르면 버튼도 **함께** 오릅니다(v3.7.0). */
+  bottom: calc(var(--tw-pad-bottom, var(--tw-stick-bottom)) + var(--tw-pad, 88px) + 24px);
   z-index: var(--tw-z-hud, 4);
   display: inline-flex;
   align-items: center;
@@ -19492,6 +19518,12 @@ body.is-taerin-world {
   cursor: pointer;
 }
 .taerin-world-friends-btn:hover { background: rgba(255, 255, 255, 0.94); }
+/* :has 를 지원하지 않는 브라우저에서도 — 카드가 뜨면 친구 버튼이 같이 오릅니다. */
+.taerin-world-friends-btn.is-lifted {
+  bottom: calc(
+    var(--tw-stick-bottom) + var(--tw-door-h) + var(--tw-gap) + var(--tw-pad, 88px) + 24px
+  );
+}
 .taerin-world-friends-btn b.taerin-world-friends-count {
   min-width: 16px;
   height: 16px;
@@ -19750,3 +19782,966 @@ body.is-taerin-world {
 .taerin-forge-card-head h3 { margin: 0; font-size: 13px; }
 .taerin-forge-card-head button { border: 0; background: rgba(120, 150, 200, 0.16); border-radius: 8px; padding: 3px 8px; cursor: pointer; }
 .taerin-forge-window { width: min(560px, calc(100vw - 24px)); max-height: min(88vh, 780px); overflow: auto; }
+
+/* ==================================================================
+ * v3.7.0 — 🏛️ 건물 안 3D · 🛒 마을 상점 · 👗 옷장 · 💗 하트 · 🪑 포즈
+ * ================================================================== */
+
+/* --- 🏛️ 건물 안 3D --------------------------------------------------- */
+.taerin-interior {
+  position: absolute;
+  inset: 0;
+  z-index: 58;
+  overflow: hidden;
+  background: #1b2233;
+  touch-action: none;
+  user-select: none;
+}
+.taerin-interior-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.taerin-interior-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: max(8px, env(safe-area-inset-top)) 10px 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.taerin-interior-top .taerin-exit {
+  pointer-events: auto;
+}
+.taerin-interior-title {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 5px 10px;
+  border-radius: 14px;
+  background: rgba(20, 30, 52, 0.55);
+  color: #fff8e8;
+  font-size: 11px;
+  backdrop-filter: blur(12px);
+}
+.taerin-interior-title b {
+  font-size: 13px;
+}
+.taerin-interior-title em {
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.82;
+}
+.taerin-interior-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(20, 30, 52, 0.5);
+  color: #fff7e6;
+  font-size: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.taerin-interior-desk {
+  position: absolute;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: 16px;
+  background: rgba(255, 252, 244, 0.96);
+  color: #2b3350;
+  box-shadow: 0 10px 24px -12px rgba(10, 20, 40, 0.7);
+  cursor: pointer;
+}
+.taerin-interior-desk span {
+  font-size: 20px;
+}
+.taerin-interior-desk b {
+  font-size: 13px;
+}
+.taerin-interior-desk em {
+  font-style: normal;
+  font-size: 11px;
+  color: #5a6784;
+}
+.taerin-interior-pose {
+  position: absolute;
+  right: max(12px, calc(50% - 198px));
+  bottom: calc(120px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 4px;
+  z-index: 4;
+}
+.taerin-interior-pose button {
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.66);
+  color: #28324c;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-interior-pose button.is-on {
+  background: #ffe9a8;
+  border-color: #f3b83f;
+}
+.taerin-interior-stick {
+  position: absolute;
+  left: max(12px, calc(50% - 198px));
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  width: 88px;
+  height: 88px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08));
+  z-index: 4;
+  touch-action: none;
+}
+.taerin-interior-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+
+/* --- 🛒 마을 상점 ---------------------------------------------------- */
+.taerin-market {
+  width: min(620px, 100%);
+}
+.taerin-market-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 10px 0;
+  padding: 3px;
+  border-radius: 14px;
+  background: rgba(120, 140, 180, 0.14);
+  flex: 0 0 auto;
+}
+.taerin-market-tabs button {
+  padding: 7px 4px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #51607d;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-market-tabs button.is-on {
+  background: #fff;
+  color: #232d44;
+  box-shadow: 0 6px 14px -10px rgba(20, 40, 80, 0.8);
+}
+.taerin-market-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.taerin-market-exchange-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: #3c4a63;
+}
+.taerin-market-exchange-top b {
+  font-size: 17px;
+  color: #8a5fd6;
+}
+.taerin-market-section h3 {
+  margin: 10px 0 6px;
+  font-size: 12.5px;
+}
+.taerin-market-exchange-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.taerin-market-exchange-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid rgba(120, 140, 180, 0.2);
+}
+.taerin-market-exchange-list li > div {
+  flex: 1;
+  min-width: 0;
+}
+.taerin-market-exchange-list b {
+  display: block;
+  font-size: 12.5px;
+}
+.taerin-market-exchange-list em {
+  display: block;
+  font-style: normal;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #64708c;
+}
+.taerin-market-exchange-list small {
+  font-size: 10px;
+  color: #8a5fd6;
+}
+.taerin-market-emoji {
+  font-size: 22px;
+}
+.taerin-market-exchange-list .btn {
+  min-width: 74px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+.taerin-shop-embedded {
+  display: block;
+}
+.taerin-shop--embedded {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  color: #2b3350;
+}
+.taerin-shop-couple {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: #fff1f6;
+  font-size: 10.5px;
+  color: #8a3d66;
+}
+.taerin-shop-couple select {
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid #f0b7cf;
+  background: #fff;
+  font-size: 11px;
+}
+.taerin-shop-hearts {
+  margin-left: auto;
+  font-weight: 800;
+  color: #c2387a;
+}
+.taerin-shop-stars.is-friend {
+  background: #ffeaf3;
+  color: #a02f68;
+}
+.taerin-shop-tabs button.is-friend.is-on {
+  background: #ffe3ef;
+}
+.taerin-shop-pair {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ffe3ef;
+  color: #a02f68;
+  font-size: 9.5px;
+  font-weight: 900;
+}
+.taerin-shop-item.is-cosmetic {
+  background: linear-gradient(180deg, #fff 0%, #f7f3ff 100%);
+}
+
+/* --- 💗 하트 · 친구 창 ------------------------------------------------ */
+.taerin-fw-hearts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: #fff0f5;
+  font-size: 11px;
+  color: #8a3d66;
+}
+.taerin-fw-hearts b {
+  font-size: 14px;
+  color: #c2387a;
+}
+.taerin-fw-hearts .is-merge {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: #ff77a8;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-fw-hearts .is-merge:disabled {
+  background: #f3cfdd;
+  color: #a06a83;
+}
+.taerin-fw-actions .is-heart {
+  background: #ffe3ef;
+  color: #a02f68;
+}
+.taerin-fw-actions .is-heart.is-sent {
+  background: #f7eef2;
+  color: #9a7c8a;
+}
+.taerin-world-menu-heart.is-ready {
+  background: linear-gradient(180deg, #fff7fb 0%, #ffe3ef 100%);
+  border-color: #ffb3cf;
+}
+.taerin-world-chat-chips button.is-on {
+  background: #ffe9a8;
+  border-color: #f3b83f;
+  color: #6b4a00;
+}
+
+/* --- 👗 옷장 --------------------------------------------------------- */
+.taerin-closet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.taerin-closet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #3c4a63;
+}
+.taerin-closet-head em {
+  font-style: normal;
+  font-size: 10px;
+  color: #6a7590;
+}
+.taerin-closet-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.taerin-closet-tabs button {
+  padding: 4px 9px;
+  border: 1px solid rgba(120, 140, 180, 0.3);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #4a5670;
+  cursor: pointer;
+}
+.taerin-closet-tabs button.is-on {
+  background: #efe6ff;
+  border-color: #b7a6f5;
+  color: #4b3585;
+}
+.taerin-closet-notice {
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: #eefaf2;
+  color: #216a45;
+  font-size: 10.5px;
+}
+.taerin-closet-error {
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: #fff0f0;
+  color: #a3262b;
+  font-size: 10.5px;
+}
+.taerin-closet-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 6px;
+}
+.taerin-closet-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid rgba(120, 140, 180, 0.22);
+}
+.taerin-closet-emoji {
+  font-size: 22px;
+}
+.taerin-closet-item b {
+  font-size: 12px;
+}
+.taerin-closet-item em {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #64708c;
+}
+.taerin-closet-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+.taerin-closet-actions .btn {
+  height: 26px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+.taerin-closet-empty-text {
+  margin: 0;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f7f8fc;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #5b6684;
+}
+.taerin-closet-bag h4 {
+  margin: 8px 0 5px;
+  font-size: 11.5px;
+}
+.taerin-closet-bag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.taerin-closet-bag-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: #fbf9f4;
+  border: 1px solid rgba(160, 140, 110, 0.24);
+  font-size: 11px;
+}
+.taerin-closet-bag-list b {
+  flex: 1;
+}
+.taerin-closet-bag-list .btn {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+.taerin-closet-empty {
+  display: grid;
+  gap: 8px;
+  place-items: start;
+  font-size: 11.5px;
+}
+
+/* --- 제련소·공방·방어 바로가기 --------------------------------------- */
+.taerin-forge-exchange {
+  width: 100%;
+  margin: 2px 0 8px;
+  padding: 7px 10px;
+  border: 1px solid #e7d3a0;
+  border-radius: 12px;
+  background: #fff8e4;
+  color: #6b4f13;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.taerin-craft-head-actions,
+.taerin-defense-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.taerin-craft-defense,
+.taerin-defense-market {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid rgba(120, 140, 180, 0.3);
+  border-radius: 999px;
+  background: #fff;
+  color: #3c4a63;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* --- 🎣 v3.7.0 호수 낚시터 -------------------------------------------- */
+.taerin-lake {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  min-height: 100svh;
+  overflow: hidden;
+  background: #8fd0ff;
+  touch-action: none;
+  user-select: none;
+}
+.taerin-lake-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.taerin-lake-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 10px 0;
+  pointer-events: none;
+}
+.taerin-lake-top > * {
+  pointer-events: auto;
+}
+.taerin-lake-title {
+  margin-left: 4px;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 10px;
+  border-radius: 14px;
+  background: rgba(20, 40, 60, 0.42);
+  color: #fffaf0;
+  backdrop-filter: blur(12px);
+}
+.taerin-lake-title b {
+  font-size: 13px;
+}
+.taerin-lake-title em {
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.85;
+}
+.taerin-lake-top-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.taerin-lake-book-btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  color: #26415a;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-lake-notice {
+  position: absolute;
+  left: 50%;
+  top: calc(64px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 3;
+  margin: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(20, 40, 60, 0.55);
+  color: #fff8e6;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.taerin-lake-meters {
+  position: absolute;
+  left: 50%;
+  bottom: calc(124px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 3;
+  width: min(360px, calc(100vw - 28px));
+  display: grid;
+  gap: 5px;
+}
+.taerin-lake-bite {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: #ff5e6e;
+  color: #fff;
+  animation: taerinBitePulse 0.5s ease-in-out infinite alternate;
+}
+@keyframes taerinBitePulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.04); }
+}
+.taerin-lake-bite span {
+  font-size: 16px;
+  font-weight: 900;
+}
+.taerin-lake-bite em {
+  font-style: normal;
+  font-size: 10.5px;
+}
+.taerin-lake-gauge {
+  display: grid;
+  grid-template-columns: 68px 1fr 52px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  background: rgba(12, 30, 46, 0.6);
+  color: #eaf8ff;
+  font-size: 10px;
+  font-weight: 800;
+  backdrop-filter: blur(10px);
+}
+.taerin-lake-gauge i {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: #7fe0ff;
+  transition: width 0.08s linear;
+}
+.taerin-lake-gauge.is-tension i {
+  background: linear-gradient(90deg, #8ef0b0, #ffd166, #ff5e6e);
+}
+.taerin-lake-gauge em {
+  font-style: normal;
+  text-align: right;
+}
+.taerin-lake-catch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(255, 252, 240, 0.96);
+  color: #2b3350;
+  box-shadow: 0 10px 30px -14px rgba(10, 20, 40, 0.7);
+}
+.taerin-lake-catch span {
+  font-size: 28px;
+}
+.taerin-lake-catch b {
+  display: block;
+  font-size: 13px;
+}
+.taerin-lake-catch em {
+  display: block;
+  font-style: normal;
+  font-size: 10.5px;
+  color: #5a6784;
+}
+.taerin-lake-catch small {
+  display: block;
+  font-size: 10px;
+  color: #2f7cf6;
+}
+.taerin-lake-action {
+  position: absolute;
+  left: 50%;
+  bottom: calc(58px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 4;
+  min-width: 190px;
+  height: 52px;
+  padding: 0 22px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #4fc3f7, #2596d1);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  box-shadow: 0 14px 30px -14px rgba(10, 40, 70, 0.8);
+  cursor: pointer;
+  touch-action: none;
+}
+.taerin-lake-action.is-bite {
+  background: linear-gradient(180deg, #ff7a86, #e8384f);
+  animation: taerinBitePulse 0.4s ease-in-out infinite alternate;
+}
+.taerin-lake-action.is-reeling {
+  background: linear-gradient(180deg, #ffd166, #e0a020);
+  color: #4b3300;
+}
+.taerin-lake-action:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+.taerin-lake-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 3;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(12, 30, 46, 0.5);
+  color: #eaf8ff;
+  font-size: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.taerin-lake-book-grid {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.taerin-lake-book-grid li {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: #f2f4f9;
+  color: #7b849a;
+  border: 1px solid rgba(120, 140, 180, 0.18);
+}
+.taerin-lake-book-grid li.is-caught {
+  background: #eefaff;
+  color: #23445e;
+  border-color: #bfe6f5;
+}
+.taerin-lake-book-grid li span {
+  font-size: 20px;
+}
+.taerin-lake-book-grid li b {
+  font-size: 12px;
+}
+.taerin-lake-book-grid li em {
+  font-style: normal;
+  font-size: 10px;
+}
+.taerin-lake-book-note {
+  margin: 6px 0 0;
+  font-size: 10.5px;
+  color: #5b6684;
+}
+
+/* --- 🏠 v3.7.0 내 집 — 접힌 패널 · 자세 · 옷장 ------------------------- */
+[hidden] {
+  display: none !important;
+}
+.taerin-home-panels {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 8px 0 4px;
+}
+.taerin-home-panels button {
+  flex: 1 1 auto;
+  min-width: 84px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid rgba(140, 150, 175, 0.32);
+  border-radius: 999px;
+  background: #fffdf8;
+  color: #3c4a63;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-home-panels button.is-on {
+  background: #fff0d6;
+  border-color: #e7bd6a;
+  color: #6b4a00;
+}
+.taerin-home-panel {
+  margin: 6px 0 4px;
+  padding: 10px;
+  border-radius: 16px;
+  background: #fffdf8;
+  border: 1px solid rgba(160, 140, 110, 0.26);
+}
+.taerin-home-3d-bar button.is-on {
+  background: #fff0d6;
+  border-color: #e7bd6a;
+  color: #6b4a00;
+}
+
+/* --- 🧑‍🎨 v3.7.0 아바타 — 미리보기 고정 + 카테고리 탭 ----------------- */
+.taerin-av-hero {
+  position: sticky;
+  top: max(6px, env(safe-area-inset-top));
+  z-index: 6;
+  backdrop-filter: blur(6px);
+}
+.taerin-av-cats {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
+}
+.taerin-av-cats button {
+  flex: 1 1 auto;
+  min-width: 58px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(140, 150, 175, 0.32);
+  border-radius: 999px;
+  background: #fffdf8;
+  color: #4a5570;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-av-cats button.is-on {
+  background: #efe6ff;
+  border-color: #b7a6f5;
+  color: #4b3585;
+}
+.taerin-av-chip.is-locked {
+  opacity: 0.62;
+}
+
+/* --- 💰 v3.7.0 아바타 재화 · 모드 · 장비 -------------------------------- */
+.taerin-av-money {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin: 2px 0 8px;
+}
+.taerin-av-money span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 3px;
+  border-radius: 12px;
+  background: #fffdf8;
+  border: 1px solid rgba(160, 140, 110, 0.26);
+  font-size: 10px;
+  color: #5b5a6e;
+  white-space: nowrap;
+}
+.taerin-av-money b {
+  font-size: 13px;
+  color: #2b3350;
+}
+.taerin-av-mode {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 3px;
+  border-radius: 14px;
+  background: rgba(120, 140, 180, 0.14);
+}
+.taerin-av-mode button {
+  height: 34px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #51607d;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-av-mode button.is-on {
+  background: #fff;
+  color: #232d44;
+  box-shadow: 0 6px 14px -10px rgba(20, 40, 80, 0.8);
+}
+.taerin-av-gear {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.taerin-gear-preview {
+  width: 100%;
+  height: 240px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #eef6ff;
+}
+.taerin-gear-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.taerin-av-gear-note {
+  margin: 0;
+  font-size: 10.5px;
+  color: #5b6684;
+}
+.taerin-av-gear-list {
+  display: grid;
+  gap: 8px;
+}
+.taerin-av-gear-list h3 {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.taerin-av-gear-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.taerin-av-gear-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: #fffdf8;
+  border: 1px solid rgba(160, 140, 110, 0.24);
+  font-size: 11px;
+}
+.taerin-av-gear-list li.is-on {
+  background: #fff4d6;
+  border-color: #e7bd6a;
+}
+.taerin-av-gear-list li b {
+  flex: 1;
+}
+.taerin-av-gear-list li em {
+  font-style: normal;
+  font-size: 10px;
+  color: #8a5fd6;
+}
+.taerin-av-gear-list li .btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 10px;
+}

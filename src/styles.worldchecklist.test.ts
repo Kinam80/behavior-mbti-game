@@ -126,7 +126,7 @@ describe("태린이 외곽 필드 — 양손 조작 배치 규칙(v3.5.1: 왼쪽
     expect(attack).toContain("width: var(--tw-pad)");
     expect(attack).toContain("bottom: var(--tw-stick-bottom)");
     const stick = css.slice(css.indexOf('[data-hud="battle"] .taerin-world-stick {'), css.indexOf('[data-hud="battle"] .taerin-world-stick {') + 300);
-    expect(stick).toContain("bottom: var(--tw-stick-bottom)");
+    expect(stick).toContain("bottom: var(--tw-pad-bottom, var(--tw-stick-bottom))");
   });
 
   it("내 HP 바는 좌우 컨트롤 사이 가로 정중앙 — margin auto, transform 미사용 (v3.5.3)", () => {
@@ -432,16 +432,21 @@ describe("⚔️ 조이스틱·전투 HUD 전역 원칙 (v3.5.2)", () => {
  *  ⑤ 전역 단일 활성 레이어(연 창만 최상위), ⑥ 닉네임 친구·접속자·인앱 초대.
  */
 describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", () => {
-  it("v3.6.0 — 👥 친구 버튼은 조이스틱 바로 위(같은 왼쪽)에서 겹치지 않는다", async () => {
-    const block = css.slice(css.indexOf(".taerin-world-friends-btn"));
-    expect(block).toContain("bottom: calc(var(--tw-stick-bottom) + var(--tw-pad, 88px) + 24px)");
+  it("v3.7.0 — 👥 친구 버튼은 조이스틱 바로 위(8px)에서 **같은 변수**로 함께 오른다", async () => {
+    const block = css.slice(css.indexOf(".taerin-world-friends-btn {"), css.indexOf(".taerin-world-friends-btn {") + 500);
+    expect(block).toContain("bottom: calc(var(--tw-pad-bottom, var(--tw-stick-bottom)) + var(--tw-pad, 88px) + 24px)");
     expect(block).toContain("left: max(12px, calc(50% - 198px))");
+    // 조이스틱도 같은 변수를 쓰고, 카드가 뜨면 변수가 한 곳에서 올라간다
+    const stick = css.slice(css.indexOf(".taerin-world-stick {"), css.indexOf(".taerin-world-stick {") + 400);
+    expect(stick).toContain("bottom: var(--tw-pad-bottom, var(--tw-stick-bottom))");
+    expect(css).toContain("--tw-pad-bottom: calc(var(--tw-stick-bottom) + var(--tw-door-h) + var(--tw-gap));");
+    expect(css).toContain(".taerin-world-friends-btn.is-lifted");
   });
 
-  it("버전 배지는 v3.6.0", async () => {
+  it("버전 배지는 v3.7.0", async () => {
     const version = await import("./lib/taerinVersion");
-    expect(version.TAERIN_VERSION).toBe("v3.6.0");
-    expect(version.TAERIN_VERSION_NOTE).toContain("v3.6.0");
+    expect(version.TAERIN_VERSION).toBe("v3.7.0");
+    expect(version.TAERIN_VERSION_NOTE).toContain("v3.7.0");
   });
 
   it("🏠 장소 ▾ 는 채팅창 위 **왼쪽**에 붙는다", () => {

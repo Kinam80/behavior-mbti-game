@@ -75,13 +75,14 @@ export interface TaerinDefensePanelProps {
   autoAwaken?: boolean;
   onToggleAutoAwaken?: (on: boolean) => void;
   initialTab?: DefenseTab;
+  /** 🛒 v3.7.0 — 교환소는 `🛒 마을 상점`으로 옮겼습니다. 이 버튼으로 바로 갑니다. */
+  onOpenMarket?: () => void;
 }
 
 const TABS: { id: DefenseTab; label: string; emoji: string }[] = [
   { id: "line", label: "방어선", emoji: "🛡️" },
   { id: "lair", label: "소굴 토벌", emoji: "🕳️" },
   { id: "hero", label: "히어로", emoji: "🦸" },
-  { id: "shop", label: "★ 교환소", emoji: "⭐" },
 ];
 
 const LAIR_MODES: { id: "party" | "solo"; name: string; emoji: string; hours: number; desc: string }[] = [
@@ -143,12 +144,13 @@ export function TaerinDefensePanel({
   autoAwaken = true,
   onToggleAutoAwaken,
   initialTab = "line",
+  onOpenMarket,
 }: TaerinDefensePanelProps) {
   const [tab, setTab] = useState<DefenseTab>(initialTab);
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setTab(initialTab);
+    if (open) setTab(initialTab === "shop" || initialTab === "line" || initialTab === "lair" || initialTab === "hero" ? initialTab : "line");
   }, [open, initialTab]);
 
   const owned = state.owned ?? {};
@@ -267,9 +269,16 @@ export function TaerinDefensePanel({
               {shield.active ? ` · 🕊️ 평화 ${formatDuration(shield.remaining_sec)}` : ""}
             </p>
           </div>
-          <button type="button" className="taerin-sheet-close" onClick={onClose} aria-label="닫기">
-            닫기
-          </button>
+          <div className="taerin-defense-head-actions">
+            {onOpenMarket ? (
+              <button type="button" className="taerin-defense-market" onClick={onOpenMarket}>
+                🛒 상점·교환소
+              </button>
+            ) : null}
+            <button type="button" className="taerin-sheet-close" onClick={onClose} aria-label="닫기">
+              닫기
+            </button>
+          </div>
         </header>
 
         <div className="taerin-craft-tabs" role="tablist" aria-label="마을 방어 탭">

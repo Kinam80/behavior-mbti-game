@@ -111,14 +111,15 @@ interface SkyKey {
 }
 
 const NIGHT: Omit<SkyKey, "at"> = {
-  top: "#0b1230",
-  bottom: "#25305c",
-  fog: "#1c2544",
-  fogNear: 40,
+  // 2026-12-13 v3.7.0 — 밤에도 길·친구·몬스터가 보이도록 남색을 한 단계 밝혔습니다.
+  top: "#1b2450",
+  bottom: "#3b4a80",
+  fog: "#33406b",
+  fogNear: 52,
   fogFar: 105,
-  hemiSky: "#3b4874",
-  hemiGround: "#131b32",
-  hemiIntensity: 0.62,
+  hemiSky: "#6a7cb2",
+  hemiGround: "#2c3350",
+  hemiIntensity: 0.95,
   sun: "#9fb4ef",
   sunIntensity: 0.22,
   ambient: 0.22,

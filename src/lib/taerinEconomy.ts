@@ -12,7 +12,8 @@ import { recallAvatarKey, recallAvatarName } from "./taerinAvatar";
 
 export const ECONOMY_API = `${BOARDS_API_BASE}/api/taerin`;
 
-export type ItemSlot = "wallpaper" | "floor" | "furniture" | "music";
+export type ItemSlot = "wallpaper" | "floor" | "furniture" | "music" | "snack" | "cosmetic";
+export type ItemCurrency = "star" | "friendship";
 
 export interface EconomyItem {
   id: string;
@@ -27,6 +28,12 @@ export interface EconomyItem {
   qty?: number;
   from?: string;
   basic?: boolean;
+  /** v3.7.0 — 화폐(⭐ 별 / ⭐ 친구 별) · 코디 칸 · 1+1 커플 */
+  currency?: ItemCurrency;
+  part?: string;
+  value?: string;
+  pair?: boolean;
+  group?: string;
   /** 가구만 — 방 안에서 차지하는 칸(칸 기준; 보이는 크기는 3D 쪽 0.55배) */
   w?: number;
   h?: number;

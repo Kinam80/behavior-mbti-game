@@ -72,9 +72,9 @@ describe("태린이 3D 마을 배치", () => {
       ).sort((a, b) => b.z - a.z);
       for (let index = 1; index < rows.length; index += 1) {
         const gap = rows[index - 1].z - rows[index].z;
-        // v3.6.0 — 🕹️ 오락실·⚒️ 강화소는 기존 줄(6 ↔ -5) 사이 좁은 한 줄에 들어가므로
+        // v3.6.0 — 🕹️ 오락실·🛒 마을 상점은 기존 줄(6 ↔ -5) 사이 좁은 한 줄에 들어가므로
         // 이 두 건물이 낀 간격만 5m 까지 허용합니다(문 앞 자리 반경 2.5m×2 가 서로 닿지 않는 한계).
-        const narrow = ["arcade", "forge"].includes(rows[index].id) || ["arcade", "forge"].includes(rows[index - 1].id);
+        const narrow = ["arcade", "shop"].includes(rows[index].id) || ["arcade", "shop"].includes(rows[index - 1].id);
         expect(gap).toBeGreaterThan(narrow ? 5 : 10);
       }
     }

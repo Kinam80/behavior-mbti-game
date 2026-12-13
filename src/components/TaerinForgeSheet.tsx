@@ -28,9 +28,11 @@ export interface TaerinForgeSheetProps {
   /** 공동 작업실 탭 안에 넣을 때 — 창 테두리 없이 */
   embedded?: boolean;
   onState?: (state: EnhanceState | null) => void;
+  /** ⭐ v3.7.0 — 제련소에서 검은별 교환소로 바로 가기 */
+  onOpenExchange?: () => void;
 }
 
-export function TaerinForgeSheet({ identity, onToast, embedded = false, onState }: TaerinForgeSheetProps) {
+export function TaerinForgeSheet({ identity, onToast, embedded = false, onState, onOpenExchange }: TaerinForgeSheetProps) {
   const [state, setState] = useState<EnhanceState | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -86,6 +88,11 @@ export function TaerinForgeSheet({ identity, onToast, embedded = false, onState 
         <p className="taerin-forge-empty">{error || "제련소를 데우는 중…"}</p>
       ) : (
         <>
+          {onOpenExchange ? (
+            <button type="button" className="taerin-forge-exchange" onClick={onOpenExchange}>
+              ⭐ 교환소 — 검은별로 변신 물약·무기·갑옷 바꾸기 →
+            </button>
+          ) : null}
           <div className="taerin-forge-sum">
             <span>
               ⚔️ 강화 공격 <b>+{state.attack_bonus}</b>

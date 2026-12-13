@@ -447,6 +447,13 @@ function buildMonster(look: string): THREE.Group {
     }
   }
   group.add(blobShadow(0.55, 0.6));
+  // 밤에도 몬스터가 묻히지 않게 색을 살짝 자체 발광시킵니다.
+  group.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    const material = mesh.material as THREE.MeshLambertMaterial | undefined;
+    if (!material || Array.isArray(material) || !material.emissive || !material.color) return;
+    material.emissive.copy(material.color).multiplyScalar(0.24);
+  });
   return group;
 }
 
@@ -462,7 +469,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   let vulnerable = true;
   /** 여러 몬스터가 한꺼번에 때려 HP가 순식간에 녹지 않도록 — 한 대 맞은 뒤 이만큼 쉽니다 */
   let hurtCool = 0;
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: ratio < 1.5, alpha: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(ratio);
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 844, false);
@@ -513,8 +520,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   camera.lookAt(lookTarget);
 
   /* ---------------- 빛·하늘·땅 ---------------- */
-  scene.add(new THREE.HemisphereLight(0xf4fbff, 0x7a8a6a, 1.15));
-  scene.add(new THREE.AmbientLight(0xffffff, 0.05));
+  scene.add(new THREE.HemisphereLight(0xf4fbff, 0x8a9a7a, 1.45));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.32));
   const sun = new THREE.DirectionalLight(0xfff4df, 1.2);
   sun.position.set(8, 15, 9);
   scene.add(sun);

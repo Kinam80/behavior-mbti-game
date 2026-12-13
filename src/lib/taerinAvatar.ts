@@ -36,6 +36,8 @@ export interface AvatarConfig {
 export interface AvatarOption {
   id: string;
   label: string;
+  /** 🛒 상점에서 사야 쓰는 파츠 — 옷장에 들어오면 열립니다(v3.7.0) */
+  shop?: boolean;
   /** 색 칸이면 실제 색, 아니면 미리보기 글자 */
   color?: string;
   /** 태린 전용(관리자) 파츠 */
@@ -132,6 +134,8 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "dress", label: "원피스" },
     { id: "coat", label: "코트" },
     { id: "gym", label: "체육복" },
+    { id: "varsity", label: "야구 점퍼", shop: true },
+    { id: "suit", label: "작은 정장", shop: true },
     { id: "princess", label: "공주 드레스", admin: true },
     { id: "idol", label: "아이돌 무대 의상", admin: true },
     { id: "magical", label: "별빛 마법소녀", admin: true },
@@ -156,6 +160,9 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "headphones", label: "헤드셋" },
     { id: "beret", label: "베레모" },
     { id: "cap", label: "모자" },
+    { id: "sunglasses", label: "선글라스", shop: true },
+    { id: "flower-crown", label: "꽃관", shop: true },
+    { id: "beanie", label: "비니", shop: true },
     { id: "crown", label: "왕관", admin: true },
     { id: "tiara", label: "보석 티아라", admin: true },
     { id: "star-band", label: "별머리띠", admin: true },
@@ -164,6 +171,7 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
   ],
   back: [
     { id: "none", label: "없음" },
+    { id: "butterfly", label: "나비 날개", shop: true },
     { id: "angel", label: "천사 날개", admin: true },
     { id: "fairy", label: "요정 날개", admin: true },
   ],
@@ -173,6 +181,7 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "balloon", label: "풍선" },
     { id: "flower", label: "꽃" },
     { id: "book", label: "동화책" },
+    { id: "bag", label: "가방", shop: true },
     { id: "wand", label: "요술봉", admin: true },
   ],
   background: [
@@ -389,7 +398,7 @@ export function sanitizeAvatar(raw: unknown, unlocked = false): AvatarConfig {
 export function randomAvatar(unlocked = false): AvatarConfig {
   const pick = (slot: AvatarSlot, exclude: string[] = []) => {
     const pool = optionsFor(slot).filter(
-      (option) => (!option.admin || unlocked) && !exclude.includes(option.id),
+      (option) => !option.shop && (!option.admin || unlocked) && !exclude.includes(option.id),
     );
     return pool[Math.floor(Math.random() * pool.length)]?.id;
   };
