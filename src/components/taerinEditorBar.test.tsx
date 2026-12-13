@@ -94,6 +94,21 @@ describe("🎨 편집 바", () => {
     expect(css).toContain("scale: 1.2");
   });
 
+  it("🐞 v3.8.1 — 숨김은 편집 중에만: 편집을 끄면 일반 화면에서 다시 보인다", () => {
+    setEditor({ selected: "av-preview", layout: {} });
+    setSelectedAt({ hidden: true });
+    const layout = getEditorState().layout;
+    expect(editOf(layout, "av-preview").hidden).toBe(true);
+    // 편집 중에는 실제로 숨습니다(작업 확인용).
+    expect(editorCss(layout, { applyHidden: true })).toContain("display: none");
+    // 편집을 끄면 숨김 규칙이 사라져 아바타 미리보기가 영구히 사라지지 않습니다.
+    const normal = editorCss(layout, { applyHidden: false });
+    expect(normal).not.toContain("display: none");
+    // 이동·크기는 그대로 남습니다(편집 결과를 둘러보는 용도).
+    setSelectedAt({ dx: 12, dy: -4 });
+    expect(editorCss(getEditorState().layout, { applyHidden: false })).toContain("translate: 12px -4px");
+  });
+
   it("📋 코드 복사용 JSON — ui · props · vrmScale", () => {
     setEditor({ selected: "world-chat", layout: {}, vrmScale: 1.3 });
     nudgeSelected(-10, 4);

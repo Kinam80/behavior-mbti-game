@@ -1,8 +1,27 @@
 /**
- * 🧑‍🎨 아바타·장비 3D 미리보기 (v3.7.0).
+ * 🧑‍🎨 아바타·장비 3D 미리보기 (v3.7.0 · v3.8.1 대개편).
  *
  * 아바타 화면에서 무기·갑옷을 고를 때, 손에 든 검과 몸에 걸친 갑옷이 **바로** 보이도록
  * 작은 스튜디오(둥근 발판 + 부드러운 조명)에서 천천히 도는 인형을 그립니다.
+ *
+ * ## 🐞 v3.8.1 — 아바타가 사라지던 원인과 규칙 (2026-12-14)
+ *
+ * 현상: `내 아바타` 에서 옷·머리·소품을 **한 번이라도 고르면** 무대에 남는 것이 없었습니다.
+ *
+ * 원인:
+ * 1. `setParts()` 가 파츠가 바뀔 때마다 `figure.root` 를 **통째로 새로 만들어 갈아 끼웠습니다.**
+ *    VRM 은 그 옛 `figure.root` **안에** 붙어 있었으므로, 갈아 끼우는 순간 씬에서 함께 사라졌고
+ *    (성별이 바뀔 때만 다시 붙였습니다), 로폴리 인형 몸은 이미 감춘 뒤라 빈 무대만 남았습니다.
+ * 2. VRM 을 붙이자마자(로드 전에) 로폴리 인형 몸을 감춰서, 12MB `.vrm` 이 오는 동안 **빈 화면**이었습니다.
+ *    로드가 실패하면 그대로 영원히 비었습니다.
+ * 3. 파츠를 바꾸면 손의 무기·몸의 갑옷도 지운 뒤 다시 붙이지 않았습니다.
+ *
+ * 규칙(다시 깨지 않게):
+ * - 인형과 VRM 은 **흔들리지 않는 무대(`stage`) 하나**에 붙입니다. 파츠가 바뀌어도 무대는 그대로라
+ *   VRM 이 씬에서 떨어져 나가지 않습니다.
+ * - 로폴리 인형 몸은 **VRM 이 실제로 도착한 뒤에만** 감춥니다. 로딩 중·실패 시엔 인형이 그대로 보입니다.
+ * - 파츠·성별·무기·갑옷이 바뀌면 `syncGear()` 가 지금 상태를 **한 번에** 다시 겁니다(지운 채 두지 않음).
+ * - 이 파일은 화면이 사라지는지 검사할 수 있게 `window.__taerinGearPreview` 로 상태를 내보냅니다.
  */
 
 import * as THREE from "three";
@@ -21,10 +40,35 @@ export interface GearPreview {
   dispose: () => void;
 }
 
+/** 화면이 읽는 상태 — 검사(E2E)가 "아바타가 서 있는가"를 직접 물어봅니다. */
+interface PreviewStatus {
+  vrm: boolean;
+  vrmReady: boolean;
+  bodyVisible: boolean;
+  weapon: string;
+  armor: string;
+  parts: AvatarParts;
+}
+
+/** 인형에서 지오메트리·재질을 정리합니다(파츠를 갈아 끼울 때마다 쌓이지 않게). */
+function disposeObject(root: THREE.Object3D): void {
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (mesh.geometry) mesh.geometry.dispose();
+    const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+    for (const entry of Array.isArray(material) ? material : material ? [material] : []) {
+      const textured = entry as THREE.MeshStandardMaterial;
+      textured.map?.dispose();
+      textured.normalMap?.dispose();
+      entry.dispose();
+    }
+  });
+}
+
 export function createGearPreview(
   canvas: HTMLCanvasElement,
   parts: AvatarParts,
-  options: { vrm?: boolean } = {},
+  options: { vrm?: boolean; onFail?: () => void } = {},
 ): GearPreview {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -58,38 +102,28 @@ export function createGearPreview(
   ring.position.y = 0.02;
   scene.add(ring);
 
+  /* 🧍 흔들리지 않는 무대 — 파츠를 갈아 끼워도 이 그룹은 씬에 그대로 남습니다.
+     인형·VRM 모두 이 무대에 붙으므로, 파츠가 바뀌어도 VRM 이 씬에서 떨어지지 않습니다. */
+  const stage = new THREE.Group();
+  stage.position.y = 0.02;
+  scene.add(stage);
+
   let currentParts = parts;
   let figure: Figure = buildAvatarFigure(currentParts, false);
-  figure.root.position.y = 0.02;
-  scene.add(figure.root);
+  stage.add(figure.root);
 
-  /* 🧍 v3.8.0 — VRM 이 켜져 있으면 이 미리보기의 캐릭터도 **VRM 한 사람**입니다.
-     (옛날 2D 그림·로폴리 인형이 따로 보이던 문제를 없앱니다.) */
-  let rig: VrmRig | null = null;
-  /** 미리보기에서 VRM 이 정면을 보도록 돌리는 각도 */
-  const previewSpin = Math.PI;
-  if (options.vrm) {
-    figure.body.visible = false;
-    rig = mountVrmAvatar({
-      parent: figure.root,
-      gender: parts.gender === "boy" ? "boy" : "girl",
-      delayMs: 0,
-      /* 미리보기는 **앞모습**을 보여 줍니다 — VRM 모델이 등을 보이고 있으면 180도 돌립니다. */
-      spin: previewSpin,
-      onReady: () => {
-        figure.body.visible = false;
-        weaponLook = "";
-        armorLook = "";
-        setEquipment(lastEquipment);
-      },
-    });
-  }
-
+  /* ---------------- 무기·갑옷 ---------------- */
   let weapon: THREE.Group | null = null;
   let armor: THREE.Group | null = null;
   let weaponLook = "";
   let armorLook = "";
   let lastEquipment: Equipment = { weapon: null, armor: null, bonus: { atk: 0, guard: 0, dark: 0, contribution: 0 } };
+
+  /* ---------------- VRM ---------------- */
+  let rig: VrmRig | null = null;
+  let rigReady = false;
+  /** 미리보기에서 VRM 이 정면을 보도록 돌리는 각도 */
+  const previewSpin = Math.PI;
 
   const handHolder = (): THREE.Object3D => rig?.rightHand() ?? figure.arms[1];
   const bodyHolder = (): THREE.Object3D => rig?.chest() ?? figure.body;
@@ -97,55 +131,93 @@ export function createGearPreview(
   function clearGear(): void {
     if (weapon) {
       weapon.parent?.remove(weapon);
-      weapon.traverse((node) => (node as THREE.Mesh).geometry?.dispose());
+      disposeObject(weapon);
       weapon = null;
     }
     if (armor) {
       armor.parent?.remove(armor);
-      armor.traverse((node) => (node as THREE.Mesh).geometry?.dispose());
+      disposeObject(armor);
       armor = null;
+    }
+  }
+
+  /** 지금 상태(무기·갑옷)를 손·몸에 **다시** 겁니다 — 지운 채로 두지 않습니다. */
+  function syncGear(): void {
+    clearGear();
+    const equipment = lastEquipment;
+    const weaponKind =
+      weaponLook ||
+      (equipment.weapon === "weapon-thunder-blade"
+        ? "thunder"
+        : equipment.weapon === "weapon-steel-greatsword"
+          ? "greatsword"
+          : "sword");
+    const armorKind =
+      armorLook ||
+      (equipment.armor === "armor-starlight-cape"
+        ? "cape"
+        : equipment.armor === "armor-guardian-plate"
+          ? "plate"
+          : "");
+    weaponLook = weaponKind;
+    armorLook = armorKind;
+
+    const mesh = buildGearWeapon(weaponKind as "sword" | "greatsword" | "thunder");
+    const vrmHand = rigReady ? rig?.rightHand() ?? null : null;
+    if (vrmHand) {
+      // VRM 손 — 손바닥 기준으로 검을 앞으로 쥡니다(모델 배율만큼 줄여 손에 맞춤).
+      mesh.position.set(0, 0.02, 0.02);
+      mesh.rotation.set(1.42, 0, -0.3);
+      mesh.scale.setScalar(0.9 / Math.max(0.001, rig?.scale() ?? 1));
+    } else {
+      mesh.position.set(0, -0.34, 0.03);
+      mesh.rotation.x = 1.42;
+      mesh.rotation.z = -0.3;
+    }
+    mesh.visible = weaponKind !== "sword";
+    handHolder().add(mesh);
+    weapon = mesh;
+
+    if (armorKind) {
+      armor = buildArmorOverlay(armorKind as "plate" | "cape");
+      if (rigReady && rig?.chest()) armor.scale.setScalar(1 / Math.max(0.001, rig.scale()));
+      bodyHolder().add(armor);
     }
   }
 
   function setEquipment(equipment: Equipment, nextWeapon = "", nextArmor = ""): void {
     lastEquipment = equipment;
-    const weaponKind = nextWeapon || (equipment.weapon === "weapon-thunder-blade" ? "thunder" : equipment.weapon === "weapon-steel-greatsword" ? "greatsword" : "sword");
-    const armorKind = nextArmor || (equipment.armor === "armor-starlight-cape" ? "cape" : equipment.armor === "armor-guardian-plate" ? "plate" : "");
-    if (weaponKind !== weaponLook) {
-      if (weapon) {
-        weapon.parent?.remove(weapon);
-        weapon = null;
-      }
-      weaponLook = weaponKind;
-      const mesh = buildGearWeapon(weaponKind as "sword" | "greatsword" | "thunder");
-      const vrmHand = rig?.rightHand() ?? null;
-      if (vrmHand) {
-        // VRM 손 — 손바닥 기준으로 검을 앞으로 쥡니다(모델 배율만큼 줄여 손에 맞춤).
-        mesh.position.set(0, 0.02, 0.02);
-        mesh.rotation.set(1.42, 0, -0.3);
-        mesh.scale.setScalar(0.9 / Math.max(0.001, rig?.scale() ?? 1));
-      } else {
-        mesh.position.set(0, -0.34, 0.03);
-        mesh.rotation.x = 1.42;
-        mesh.rotation.z = -0.3;
-      }
-      mesh.visible = weaponKind !== "sword";
-      handHolder().add(mesh);
-      weapon = mesh;
-    }
-    if (armorKind !== armorLook) {
-      if (armor) {
-        armor.parent?.remove(armor);
-        armor = null;
-      }
-      armorLook = armorKind;
-      if (armorKind) {
-        armor = buildArmorOverlay(armorKind as "plate" | "cape");
-        if (rig?.chest()) armor.scale.setScalar(1 / Math.max(0.001, rig.scale()));
-        bodyHolder().add(armor);
-      }
-    }
+    weaponLook = nextWeapon;
+    armorLook = nextArmor;
+    syncGear();
   }
+
+  /** VRM 을 무대 위에 답니다 — 로드가 끝나기 전까지는 로폴리 인형이 그대로 보입니다. */
+  function mountRig(gender: "girl" | "boy"): void {
+    rigReady = false;
+    figure.body.visible = true;
+    rig = mountVrmAvatar({
+      parent: stage,
+      gender,
+      delayMs: 0,
+      spin: previewSpin,
+      onReady: () => {
+        rigReady = true;
+        // 🧍 VRM 이 실제로 도착한 뒤에만 인형 몸을 감춥니다(로딩 중 빈 화면 금지).
+        figure.body.visible = false;
+        // 손·몸이 VRM 뼈로 바뀌었으니 무기·갑옷을 그 자리에 다시 겁니다.
+        syncGear();
+      },
+      onFail: () => {
+        // 로드 실패 — 인형이 그대로 서 있어 화면이 비지 않습니다.
+        rigReady = false;
+        figure.body.visible = true;
+        syncGear();
+      },
+    });
+  }
+
+  if (options.vrm) mountRig(currentParts.gender === "boy" ? "boy" : "girl");
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 40);
   if (options.vrm) {
@@ -160,18 +232,39 @@ export function createGearPreview(
   let yaw = -0.4;
   let raf = 0;
   let last = performance.now();
+  let alive = true;
+
+  /** 🐞 WebGL 컨텍스트를 잃으면 화면이 통째로 비므로, 화면(React)에 알려 2D 그림으로 넘깁니다. */
+  const onContextLost = (event: Event): void => {
+    event.preventDefault();
+    options.onFail?.();
+  };
+  canvas.addEventListener("webglcontextlost", onContextLost);
+
   function frame(): void {
+    if (!alive) return;
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     yaw += dt * 0.45;
-    figure.root.rotation.y = Math.sin(yaw) * 0.75;
+    stage.rotation.y = Math.sin(yaw) * 0.75;
     figure.body.position.y = Math.sin(now / 900) * 0.012;
     rig?.update({ swing: 0, walking: false, idle: now / 1000, pose: REST_VALUES, poseWeight: 0 });
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
+
+  /* 검사(E2E)용 상태 — 화면이 "아바타가 서 있는지" 직접 물어볼 수 있게 */
+  const status = (): PreviewStatus => ({
+    vrm: Boolean(options.vrm),
+    vrmReady: rigReady,
+    bodyVisible: figure.body.visible,
+    weapon: weaponLook,
+    armor: armorLook,
+    parts: currentParts,
+  });
+  (window as unknown as { __taerinGearPreview?: () => PreviewStatus }).__taerinGearPreview = status;
 
   return {
     frame: () => undefined,
@@ -185,33 +278,33 @@ export function createGearPreview(
       if (JSON.stringify(next) === JSON.stringify(currentParts)) return;
       const genderChanged = (next.gender === "boy") !== (currentParts.gender === "boy");
       currentParts = next;
+
+      /* 🐞 v3.8.1 — 무대는 그대로 두고 **인형만** 갈아 끼웁니다.
+         (예전에는 figure.root 를 통째로 바꿔, 그 안에 붙어 있던 VRM 이 씬에서 사라졌습니다.) */
       clearGear();
-      scene.remove(figure.root);
+      stage.remove(figure.root);
+      disposeObject(figure.root);
       figure = buildAvatarFigure(currentParts, false);
-      figure.root.position.y = 0.02;
-      if (options.vrm) figure.body.visible = false;
-      scene.add(figure.root);
-      if (options.vrm && genderChanged && rig) {
-        rig.dispose();
-        rig = mountVrmAvatar({
-          parent: figure.root,
-          gender: currentParts.gender === "boy" ? "boy" : "girl",
-          delayMs: 0,
-          spin: previewSpin,
-          onReady: () => {
-            figure.body.visible = false;
-            weaponLook = "";
-            armorLook = "";
-            setEquipment(lastEquipment);
-          },
-        });
+      figure.body.visible = !rigReady;
+      stage.add(figure.root);
+
+      if (options.vrm && genderChanged) {
+        // 성별이 바뀌면 그 성별의 VRM 으로 — 새 VRM 이 도착할 때까지 인형이 보입니다.
+        rig?.dispose();
+        rig = null;
+        mountRig(currentParts.gender === "boy" ? "boy" : "girl");
+      } else {
+        // 같은 VRM 이 그대로 서 있으니, 무기·갑옷만 새 손·몸에 다시 겁니다.
+        syncGear();
       }
-      weaponLook = "";
-      armorLook = "";
     },
     setEquipment,
     dispose(): void {
+      alive = false;
       cancelAnimationFrame(raf);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      const globals = window as unknown as { __taerinGearPreview?: () => PreviewStatus };
+      if (globals.__taerinGearPreview === status) delete globals.__taerinGearPreview;
       clearGear();
       rig?.dispose();
       rig = null;
@@ -219,9 +312,16 @@ export function createGearPreview(
         const mesh = node as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
         const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
-        if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
-        else material?.dispose();
+        for (const entry of Array.isArray(material) ? material : material ? [material] : []) {
+          const textured = entry as THREE.MeshStandardMaterial;
+          textured.map?.dispose();
+          textured.normalMap?.dispose();
+          entry.dispose();
+        }
       });
+      /* 🐞 v3.8.1 — 컨텍스트를 반납합니다. 예전에는 dispose 만 해서, 탭을 오갈수록
+         WebGL 컨텍스트가 쌓여 브라우저가 오래된 것부터 끊었습니다(그 창이 빈 캔버스가 됨). */
+      renderer.forceContextLoss();
       renderer.dispose();
     },
   };

@@ -164,8 +164,11 @@ export function TaerinEditorBar({ world }: TaerinEditorBarProps) {
     };
   }, []);
 
-  /* 편집값 → 화면 CSS */
-  const css = useMemo(() => editorCss(state.layout), [state.layout]);
+  /* 편집값 → 화면 CSS — 🐞 v3.8.1: 숨김은 **편집 중에만** 적용합니다(끄면 다시 보입니다). */
+  const css = useMemo(
+    () => editorCss(state.layout, { applyHidden: state.on && state.mode === "2d" }),
+    [state.layout, state.on, state.mode],
+  );
   useEffect(() => {
     const styleId = "taerin-editor-style";
     let style = document.getElementById(styleId) as HTMLStyleElement | null;

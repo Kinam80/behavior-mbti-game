@@ -394,7 +394,7 @@ export function exportPayload(): string {
   }
   const payload = {
     editor: EDITOR_NICKNAME,
-    version: "v3.8.0",
+    version: "v3.8.1",
     exportedAt: new Date().toISOString(),
     vrmScale: Math.round(state.vrmScale * 100) / 100,
     ui,
@@ -410,8 +410,16 @@ export function exportPayload(): string {
   return JSON.stringify(payload, null, 2);
 }
 
-/** 편집값 → 화면에 바로 적용되는 CSS (`translate`·`scale` 은 transform 과 따로 겹칩니다) */
-export function editorCss(layout: UiLayout): string {
+/**
+ * 편집값 → 화면에 바로 적용되는 CSS (`translate`·`scale` 은 transform 과 따로 겹칩니다)
+ *
+ * 🐞 v3.8.1 — **숨김(`display:none`)은 편집 중에만** 적용합니다.
+ *   v3.8.0 에서는 편집자가 `👁️ 숨김` 을 한 번 누르면 그 값이 이 기기에 영구히 남아,
+ *   **편집을 끈 뒤에도 그 요소가 영영 사라져** 있었습니다(아바타 미리보기가 사라지던 원인).
+ *   숨김 의도는 `[📋 코드 복사]` JSON 에 그대로 담기고, 화면에서는 편집 중에만 보입니다.
+ */
+export function editorCss(layout: UiLayout, options: { applyHidden?: boolean } = {}): string {
+  const applyHidden = options.applyHidden !== false;
   const rules: string[] = [];
   for (const [id, value] of Object.entries(layout)) {
     if (!value) continue;
@@ -422,7 +430,7 @@ export function editorCss(layout: UiLayout): string {
     }
     if (Math.abs(value.scale - 1) > 0.001) parts.push(`scale: ${value.scale};`);
     if (value.z !== 0) parts.push(`z-index: ${value.z + 2000};`);
-    if (value.hidden) parts.push("display: none !important;");
+    if (value.hidden && applyHidden) parts.push("display: none !important;");
     if (Math.abs(value.scale - 1) > 0.001) parts.push("transform-origin: center;");
     if (!parts.length) continue;
     rules.push(`[data-edit-id="${safe}"] { ${parts.join(" ")} }`);

@@ -607,9 +607,9 @@ export function TaerinAvatarScreen() {
             }}
           >
             {vrmOn ? (
-              /* 🧍 VRM 이 켜져 있으면 2D 그림 대신 **실제 VRM 3D 캐릭터 한 사람**만 보입니다. */
+              /* 🧍 VRM 이 켜져 있으면 2D 그림 대신 **실제 VRM 3D 캐릭터 한 사람**만 보입니다.
+                 🐞 v3.8.1 — `key` 로 캔버스를 새로 만들지 않습니다. 파츠를 골라도 이 캔버스와 VRM 이 그대로 살아 있습니다. */
               <TaerinGearPreview
-                key="look-vrm"
                 parts={config.parts}
                 vrm
                 equipment={
@@ -689,7 +689,6 @@ export function TaerinAvatarScreen() {
         {mode === "gear" ? (
           <section className="taerin-av-panel taerin-av-gear" aria-label="무기와 갑옷">
             <TaerinGearPreview
-              key={vrmOn ? "gear-vrm" : "gear-low"}
               parts={config.parts}
               vrm={vrmOn}
               equipment={

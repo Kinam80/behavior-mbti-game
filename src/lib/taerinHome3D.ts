@@ -1400,7 +1400,20 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
         onReady: () => {
           figure.body.visible = false;
         },
+        onFail: () => {
+          // 🧍 v3.8.1 — VRM 이 오지 못하면 인형이 그대로 서 있습니다(빈 방 금지).
+          figure.body.visible = true;
+        },
       });
+
+  /* 검사용 — 내 집 아바타가 실제로 방 안에 서 있는지(사라지지 않았는지) 물어봅니다. */
+  const avatarProbe = (): { vrm: boolean; vrmReady: boolean; bodyVisible: boolean; inScene: boolean } => ({
+    vrm: Boolean(vrm),
+    vrmReady: Boolean(vrm?.ready()),
+    bodyVisible: figure.body.visible,
+    inScene: Boolean(figure.root.parent),
+  });
+  (window as unknown as { __taerinHomeAvatar?: () => unknown }).__taerinHomeAvatar = avatarProbe;
   const start = {
     x: roomLevel(level).cols / 2 - 2.1,
     z: roomLevel(level).rows / 2 - 0.75,
@@ -1818,11 +1831,16 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     dispose() {
       clearBubble();
       if (bubbleTimer !== null) window.clearTimeout(bubbleTimer);
+      const holder = window as unknown as { __taerinHomeAvatar?: () => unknown };
+      if (holder.__taerinHomeAvatar === avatarProbe) delete holder.__taerinHomeAvatar;
+      /* 🧍 v3.8.1 — VRM 리그를 반납합니다(안 하면 화면을 오갈 때마다 12MB 모델·크기 구독이 쌓입니다). */
+      vrm?.dispose();
       room?.dispose();
       furnitureGroup.traverse((node) => {
         const mesh = node as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
       });
+      renderer.forceContextLoss();
       renderer.dispose();
     },
   };

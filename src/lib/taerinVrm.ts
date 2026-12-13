@@ -14,6 +14,10 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { PoseValues } from "./taerinPoses";
 
+/* 🧍 v3.8.1 — 12~14MB `.vrm` 을 화면을 옮길 때마다 네트워크에서 다시 받지 않습니다.
+   (아바타 창 ↔ 무기 탭 ↔ 마을을 오가도 같은 파일은 한 번만 받고, 파싱만 새로 합니다.) */
+THREE.Cache.enabled = true;
+
 export type VrmGender = "girl" | "boy";
 
 export const VRM_URLS: Record<VrmGender, string> = {
@@ -321,8 +325,14 @@ export async function loadVrmAvatar(
         const mesh = node as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
         const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
-        if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
-        else material?.dispose();
+        for (const entry of Array.isArray(material) ? material : material ? [material] : []) {
+          // 🧍 v3.8.1 — 재질만 지우면 VRM 텍스처가 GPU 에 남아, 화면을 오갈수록 메모리가 쌓입니다.
+          const textured = entry as THREE.MeshStandardMaterial;
+          textured.map?.dispose();
+          textured.normalMap?.dispose();
+          textured.emissiveMap?.dispose();
+          entry.dispose();
+        }
       });
       root.clear();
     },
@@ -426,6 +436,8 @@ export function mountVrmAvatar(options: {
   spin?: number;
   /** 로드가 끝났을 때 — 인형 몸을 감추고 손에 소품을 붙이는 데 씁니다. */
   onReady?: (rig: VrmRig) => void;
+  /** 🧍 v3.8.1 — 로드가 **실패**했을 때 — 화면이 빈 채로 남지 않게 로폴리 인형을 그대로 보여 줍니다. */
+  onFail?: () => void;
 }): VrmRig {
   let avatar: VrmAvatar | null = null;
   let mult = options.scale ?? readVrmScale();
@@ -497,7 +509,9 @@ export function mountVrmAvatar(options: {
         options.onReady?.(rig);
       })
       .catch(() => {
-        /* 로드 실패 — 로폴리 인형이 그대로 보입니다 */
+        /* 로드 실패 — 로폴리 인형이 그대로 보입니다(화면이 비지 않게 알려 줍니다). */
+        if (disposed) return;
+        options.onFail?.();
       });
   }, options.delayMs ?? 400);
 
