@@ -320,15 +320,35 @@ describe("공통 나가기 · 상단 겹침 · 내 집 순서 (v3.5.0)", () => {
     expect(world3d).toContain('TaerinVersionBadge className="is-menu"');
   });
 
-  it("가운데 배지는 날씨/시간이 맨 위, 습격 타이머가 그 아래 (v3.5.3 확정 순서)", () => {
-    const root = css.slice(css.indexOf(".taerin-world {"), css.indexOf(".taerin-world {") + 2600);
+  it("가운데 배지는 날씨/시간이 맨 위(버튼과 같은 높이), 습격 타이머가 8px 텀 아래 (v3.5.4 확정 순서)", () => {
+    const root = css.slice(css.indexOf(".taerin-world {"), css.indexOf(".taerin-world {") + 3200);
     const num = (name: string) => Number((root.split(`${name}: `)[1] ?? "").split("px")[0] ?? 0) || 0;
-    expect(num("--tw-hud-weather")).toBeGreaterThan(0);
-    expect(num("--tw-hud-badge")).toBeGreaterThan(num("--tw-hud-weather"));
-    // 왼쪽 '나가기+☰ ▾' 칸(약 60px)보다 아래에서 시작 — 겹치지 않게
-    expect(num("--tw-hud-weather")).toBeGreaterThanOrEqual(60);
+    // ☀️ 날씨/시계가 상단 버튼과 같은 맨 윗줄 — 8px(상단 바 top) ~ 14px 사이에서 시작
+    expect(num("--tw-hud-weather")).toBeGreaterThanOrEqual(8);
+    expect(num("--tw-hud-weather")).toBeLessThanOrEqual(14);
+    // ⚔️ 습격 타이머는 그 아래 — 날씨 배지 높이(약 26px) + 6~10px 텀
+    expect(num("--tw-hud-badge")).toBeGreaterThan(num("--tw-hud-weather") + 26);
+    expect(num("--tw-hud-badge")).toBeLessThanOrEqual(num("--tw-hud-weather") + 40);
     // 한 줄이므로 두 줄 밀림 변수는 0
     expect(root).toContain("--tw-top-shift: 0px");
+  });
+
+  it("전역 레이어 — HUD(4) < 팝오버(50) < 모달(60) < 받은 초대(70) (v3.5.4)", () => {
+    const root = css.slice(css.indexOf(".taerin-world {"), css.indexOf(".taerin-world {") + 3200);
+    const num = (name: string) => Number((root.split(`${name}: `)[1] ?? "").split(";")[0] ?? 0) || 0;
+    expect(num("--tw-z-hud")).toBe(4);
+    expect(num("--tw-z-popover")).toBeGreaterThan(num("--tw-z-hud"));
+    expect(num("--tw-z-modal")).toBeGreaterThan(num("--tw-z-popover"));
+    expect(num("--tw-z-alert")).toBeGreaterThan(num("--tw-z-modal"));
+    // 열린 창은 상단 바(42)보다도 위 — 뒤 HUD 는 백드롭에 가립니다
+    expect(num("--tw-z-modal")).toBeGreaterThan(42);
+    const sheet = css.slice(css.indexOf(".taerin-world-sheet-wrap {"), css.indexOf(".taerin-world-sheet-wrap {") + 500);
+    expect(sheet).toContain("z-index: var(--tw-z-modal");
+    expect(sheet).toContain("rgba(12, 18, 34, 0.46)");
+    const menuWrap = css.slice(css.indexOf(".taerin-world-menu-wrap {"), css.indexOf(".taerin-world-menu-wrap {") + 300);
+    expect(menuWrap).toContain("z-index: var(--tw-z-modal");
+    const pop = css.slice(css.indexOf(".taerin-invite-pop-wrap {"), css.indexOf(".taerin-invite-pop-wrap {") + 400);
+    expect(pop).toContain("z-index: var(--tw-z-alert");
   });
 
   it("🗺️ 미니맵은 평상시 접힌 알약만, 누르면 카드가 펼쳐지고 한 번 더 누르면 큰 지도 (v3.5.3)", () => {
@@ -367,24 +387,29 @@ describe("⚔️ 조이스틱·전투 HUD 전역 원칙 (v3.5.2)", () => {
     expect(home).toContain(".taerin-home-3d-joy {");
   });
 
-  it("습격 중 조이스틱은 왼쪽 아래 — 가운데 transform 을 쓰지 않는다", () => {
-    const block = css.slice(css.indexOf('[data-hud="battle"] .taerin-world-stick'), css.indexOf('[data-hud="battle"] .taerin-world-stick') + 260);
-    expect(block).toContain("left: max(10px, calc(50% - 210px))");
+  it("조이스틱은 전 화면 왼쪽 아래 고정 — 가운데 transform 을 쓰지 않는다 (v3.5.4)", () => {
+    const block = css.slice(css.indexOf('[data-hud="battle"] .taerin-world-stick'), css.indexOf('[data-hud="battle"] .taerin-world-stick') + 300);
+    expect(block).toContain("left: max(12px, calc(50% - 198px))");
     expect(block).toContain("transform: none");
     expect(block).not.toContain("translateX");
-    // 휘두르기 버튼은 오른쪽 아래(낮게) — top 으로 띄우지 않습니다.
+    // 휘두르기 버튼은 오른쪽 아래 — 조이스틱과 좌우 대칭
     const attack = css.slice(css.indexOf(".taerin-world.is-battle .taerin-world-attack {"), css.indexOf(".taerin-world.is-battle .taerin-world-attack {") + 260);
-    expect(attack).toContain("right: max(10px, calc(50% - 210px))");
-    // v3.5.3: 조이스틱과 같은 바닥 높이(좌우 대칭)
+    expect(attack).toContain("right: max(12px, calc(50% - 198px))");
     expect(attack).toContain("bottom: var(--tw-stick-bottom)");
     expect(attack).toContain("top: auto");
-  });
-
-  it("평화 마을·내 집 조이스틱은 가로 가운데(transform 아님)", () => {
+    // 평화 마을도 같은 자리 — 가운데(left: 50%) 아님
     const stick = css.slice(css.indexOf(".taerin-world-stick {"), css.indexOf(".taerin-world-stick {") + 400);
-    expect(stick).toContain("left: 50%");
-    const joy = css.slice(css.indexOf(".taerin-home-3d-joy {"), css.indexOf(".taerin-home-3d-joy {") + 400);
-    expect(joy).toContain("margin: 0 auto");
+    expect(stick).toContain("left: max(12px, calc(50% - 198px))");
+    expect(stick).not.toContain("left: 50%");
+    expect(stick).not.toContain("translateX(-50%)");
+    // 내 집도 왼쪽 아래 고정 — 가운데(auto) 아님
+    const joy = css.slice(css.indexOf(".taerin-home-3d-joy {"), css.indexOf(".taerin-home-3d-joy {") + 500);
+    expect(joy).toContain("left: max(12px, calc(50% - 198px))");
+    expect(joy).not.toContain("margin: 0 auto");
+    // 크기는 전투/필드와 같은 --tw-pad
+    expect(joy).toContain("var(--tw-pad)");
+    const base = css.slice(css.indexOf(".taerin-world-stick-base {"), css.indexOf(".taerin-world-stick-base {") + 400);
+    expect(base).toContain("width: var(--tw-pad)");
   });
 
   it("내 HP 게이지·데미지 숫자·기절 안내가 마을과 필드에 모두 있다", () => {
@@ -397,5 +422,94 @@ describe("⚔️ 조이스틱·전투 HUD 전역 원칙 (v3.5.2)", () => {
     expect(css).toContain(".taerin-vitals.is-world");
     expect(css).toContain(".taerin-vitals.is-field");
     expect(css).toContain("@keyframes taerinPopFloat");
+  });
+});
+
+/**
+ * 🧩 v3.5.4 (2026-12-13) — 사용자 확정 배치·레이어·친구
+ *  ① 날씨 맨 윗줄 + 텀 + 습격, ② 걷기 속도 카드를 나가기와 같은 높이,
+ *  ③ 🏠 장소 ▾ 는 왼쪽, ④ 전 화면 조이스틱 왼쪽 아래,
+ *  ⑤ 전역 단일 활성 레이어(연 창만 최상위), ⑥ 닉네임 친구·접속자·인앱 초대.
+ */
+describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", () => {
+  it("버전 배지는 v3.5.4", async () => {
+    const version = await import("./lib/taerinVersion");
+    expect(version.TAERIN_VERSION).toBe("v3.5.4");
+    expect(version.TAERIN_VERSION_NOTE).toContain("v3.5.4");
+  });
+
+  it("🏠 장소 ▾ 는 채팅창 위 **왼쪽**에 붙는다", () => {
+    const toggle = css.slice(css.indexOf(".taerin-world-dock-toggle {"), css.indexOf(".taerin-world-dock-toggle {") + 400);
+    expect(toggle).toContain("left: var(--tw-edge)");
+    expect(toggle).toContain("right: auto");
+    expect(toggle).toContain("margin: 0");
+    expect(toggle).not.toContain("margin: 0 auto");
+    // 넓은 화면에서는 채팅창(420px) 왼쪽 끝에 맞춘다
+    const wide = wideBlock(".taerin-world-dock-toggle");
+    expect(wide).toContain("left: calc(50% - 210px)");
+  });
+
+  it("🚶 걷기 속도·🔊 소리 알약은 ← 나가기와 같은 높이(30px)로 줄었다", () => {
+    const bar = css.slice(css.indexOf(".taerin-world-bar.is-tools {"), css.indexOf(".taerin-world-bar.is-tools {") + 300);
+    expect(bar).toContain("height: 30px");
+    const exit = css.slice(css.indexOf(".taerin-exit {"), css.indexOf(".taerin-exit {") + 500);
+    expect(exit).toContain("height: 30px");
+    const speed = css.slice(css.indexOf(".taerin-world-speed {"), css.indexOf(".taerin-world-speed {") + 400);
+    expect(speed).toContain("height: 24px");
+    expect(speed).toContain("font-size: 10.5px");
+    // 막대 그래프도 작아져 카드가 커 보이지 않는다
+    expect(css).toContain(".taerin-world-speed-dots i:nth-child(5) {\n  height: 12px;");
+  });
+
+  it("어떤 창을 열어도 먼저 열린 창은 닫힌다 — openLayer 하나로", () => {
+    expect(world3d).toContain("const openLayer = useCallback(");
+    expect(world3d).toContain("const closeAll = useCallback(");
+    // 열기 호출은 모두 openLayer 를 거친다(팝오버·모달·HUD 패널)
+    for (const layer of ["menu", "dock", "chat", "mini", "sky", "sound", "invite", "sheet", "league", "map", "profile", "wallet", "mail", "defense", "craft", "admin", "stats", "gate"]) {
+      expect(world3d, layer).toMatch(new RegExp(`openLayer\\([^)]*"${layer}"`));
+    }
+    // 직접 setX(true) 로 겹쳐 여는 길이 남아 있지 않다
+    expect(world3d).not.toContain("setMenuOpen((open) => !open)");
+    expect(world3d).not.toContain("setDockOpen((open) => !open)");
+    expect(world3d).not.toContain("setMiniOpen((open) => !open)");
+    expect(world3d).not.toContain("setChatOpen((open) => !open)");
+  });
+
+  it("😊 스마일 칩을 펼치면 채팅창이 팝오버 레이어로 올라가 🏠 장소 버튼을 덮는다", () => {
+    const open = css.slice(css.indexOf(".taerin-world-chatbar.is-open {"), css.indexOf(".taerin-world-chatbar.is-open {") + 200);
+    expect(open).toContain("z-index: var(--tw-z-popover");
+    const base = css.slice(css.indexOf(".taerin-world-chatbar {"), css.indexOf(".taerin-world-chatbar {") + 500);
+    expect(base).toContain("z-index: var(--tw-z-hud");
+  });
+
+  it("👋 친구 창 — 닉네임 등록 · 내 친구(접속 점) · 지금 접속 중 · 받은 초대 · 🔕 잠금", () => {
+    expect(world3d).toContain('className="taerin-friends"');
+    expect(world3d).toContain("친구 닉네임으로 등록");
+    expect(world3d).toContain("registerFriendNow");
+    expect(world3d).toContain("지금 접속 중");
+    expect(world3d).toContain("taerin-friends-dot");
+    expect(world3d).toContain("받은 초대");
+    expect(world3d).toContain("바로 들어가기");
+    expect(world3d).toContain("초대 안 받기");
+    expect(world3d).toContain("toggleInviteLock");
+    // 기존 링크/카톡 공유도 그대로
+    expect(world3d).toContain("카톡·문자로 보내기");
+    expect(world3d).toContain("sendInvite");
+  });
+
+  it("💌 받은 초대는 최상위 팝업 — [바로 들어가기]/[거절]/[초대 안 받기]", () => {
+    expect(world3d).toContain('className="taerin-invite-pop-wrap"');
+    expect(world3d).toContain("acceptIncoming");
+    expect(world3d).toContain("declineIncoming");
+    const pop = css.slice(css.indexOf(".taerin-invite-pop-wrap {"), css.indexOf(".taerin-invite-pop-wrap {") + 300);
+    expect(pop).toContain("z-index: var(--tw-z-alert");
+    expect(pop).toContain("position: absolute");
+  });
+
+  it("15초마다 접속을 알리고, 친구가 새로 들어오면 알린다", () => {
+    expect(world3d).toContain("pingFriends(");
+    expect(world3d).toContain("window.setInterval(() => void tick(), 15000)");
+    expect(world3d).toContain("newlyOnlineFriends");
+    expect(world3d).toContain("freshInvites");
   });
 });

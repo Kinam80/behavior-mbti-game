@@ -79,6 +79,25 @@ import {
   makeChatLine,
   type ChatLine,
 } from "../lib/taerinChat";
+import {
+  EMPTY_FRIENDS,
+  FriendsError,
+  addFriend as addFriendApi,
+  fetchFriends,
+  freshInvites,
+  kindLabel,
+  myFriendIdentity,
+  newlyOnlineFriends,
+  pingFriends,
+  readInviteLock,
+  removeFriend as removeFriendApi,
+  respondInvite,
+  saveInviteLock,
+  sendFriendInvite,
+  setInviteLock,
+  type FriendInvite,
+  type FriendsState,
+} from "../lib/taerinFriends";
 import { EMOTES, EMOTE_HELP, parseEmoteCommand, type EmoteDef } from "../lib/taerinEmotes";
 import {
   DEFAULT_GATE_SIGN,
@@ -427,6 +446,19 @@ export function TaerinWorld3D({
     () => roomCodeFromLocation() ?? readPendingRoom(),
   );
   const [inviteOpen, setInviteOpen] = useState(false);
+  /* 👋 닉네임 친구 — 내 친구 목록·지금 접속 중·받은 초대 (v3.5.4) */
+  const friendIdentity = useMemo(() => myFriendIdentity(), []);
+  const [friends, setFriends] = useState<FriendsState | null>(null);
+  const [friendDraft, setFriendDraft] = useState("");
+  const [friendBusy, setFriendBusy] = useState("");
+  const [friendError, setFriendError] = useState("");
+  /* 🔕 초대 안 받기 — 기기에 먼저 남기고 서버에도 알립니다 */
+  const [inviteLocked, setInviteLocked] = useState(() => readInviteLock());
+  /* 💌 받은 초대 팝업 — 수락해야만 들어갑니다(최상위 레이어) */
+  const [incoming, setIncoming] = useState<FriendInvite | null>(null);
+  const seenInvites = useRef(new Set<string>());
+  const friendsRef = useRef<FriendsState | null>(null);
+  friendsRef.current = friends;
   const [friendBubbles, setFriendBubbles] = useState<
     Record<string, { text: string; until: number; key: string }>
   >({});
@@ -440,6 +472,121 @@ export function TaerinWorld3D({
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
+
+  /* ---------------- v3.5.4 전역 단일 활성 레이어 (사용자 확정) ----------------
+   * "지금 실행하는 창이 항상 상위" — 어떤 팝오버/모달이든 새로 열면, 먼저 열려 있던
+   * 다른 팝오버·모달·HUD 패널은 자동으로 닫힙니다. 두 창이 겹쳐 보이는 일을 막습니다. */
+  const closeAll = useCallback(() => {
+    setMenuOpen(false);
+    setSheetOpen(false);
+    setCraftOpen(false);
+    setLeagueOpen(false);
+    setMapOpen(false);
+    setMapPick(null);
+    setProfileOpen(false);
+    setGateEditOpen(false);
+    setInviteOpen(false);
+    setWalletOpen(false);
+    setMailOpen(false);
+    setStatsOpen(false);
+    setAdminOpen(false);
+    setDefenseOpen(false);
+    setPanel(null);
+    setMiniOpen(false);
+    setDockOpen(false);
+    setChatOpen(false);
+    setGuestPromptOpen(false);
+  }, []);
+
+  const openLayer = useCallback(
+    (
+      name:
+        | "menu"
+        | "mini"
+        | "dock"
+        | "chat"
+        | "sky"
+        | "sound"
+        | "sheet"
+        | "league"
+        | "map"
+        | "profile"
+        | "gate"
+        | "invite"
+        | "wallet"
+        | "mail"
+        | "stats"
+        | "admin"
+        | "defense"
+        | "craft"
+        | "guest"
+        | null,
+    ) => {
+      closeAll();
+      switch (name) {
+        case "menu":
+          setMenuOpen(true);
+          break;
+        case "mini":
+          setMiniOpen(true);
+          break;
+        case "dock":
+          setDockOpen(true);
+          break;
+        case "chat":
+          setChatOpen(true);
+          break;
+        case "sky":
+          setPanel("sky");
+          break;
+        case "sound":
+          setPanel("sound");
+          break;
+        case "sheet":
+          openLayer("sheet");
+          break;
+        case "league":
+          setLeagueOpen(true);
+          break;
+        case "map":
+          setMapOpen(true);
+          break;
+        case "profile":
+          setProfileOpen(true);
+          break;
+        case "gate":
+          setGateEditOpen(true);
+          break;
+        case "invite":
+          setInviteOpen(true);
+          break;
+        case "wallet":
+          setWalletOpen(true);
+          break;
+        case "mail":
+          setMailOpen(true);
+          break;
+        case "stats":
+          setStatsOpen(true);
+          break;
+        case "admin":
+          setAdminOpen(true);
+          break;
+        case "defense":
+          setDefenseOpen(true);
+          break;
+        case "craft":
+          openLayer("craft");
+          break;
+        case "guest":
+          setGuestPromptOpen(true);
+          break;
+        default:
+          break;
+      }
+    },
+    [closeAll],
+  );
 
   /**
    * 🛡️ 시계 → 화면 타이머.
@@ -761,6 +908,220 @@ export function TaerinWorld3D({
   useEffect(() => {
     if (room.status === "joined") clearPendingRoom();
   }, [room.status]);
+
+  /** 아바타가 없을 때는 먼저 만들도록 안내합니다. */
+  const needAvatar = useCallback(() => {
+    playTownSound("sparkle");
+    openLayer("guest");
+  }, [openLayer]);
+
+  /* ---------------- 👋 친구 · 접속 · 인앱 초대 (v3.5.4) ---------------- */
+  const applyFriends = useCallback(
+    (next: FriendsState, source: "poll" | "manual") => {
+      const before = friendsRef.current;
+      friendsRef.current = next;
+      setFriends(next);
+      if (source === "manual") return;
+      // 🟢 친구가 새로 들어오면 알려 줍니다.
+      for (const who of newlyOnlineFriends(before, next)) {
+        showToast(`🟢 ${who} 님이 마을에 들어왔어요`);
+      }
+      // 💌 새 초대 — 잠금이 아니면 최상위 팝업(수락해야 입장).
+      const fresh = freshInvites(seenInvites.current, next);
+      for (const item of next.invites) seenInvites.current.add(item.id);
+      if (fresh.length && !readInviteLock()) {
+        const first = fresh[fresh.length - 1];
+        if (first) {
+          setIncoming(first);
+          playTownSound("sparkle");
+          showToast(`💌 ${first.from} 님이 초대했어요`);
+        }
+      }
+    },
+    [playTownSound, showToast],
+  );
+
+  /* 마을에 있는 동안 15초마다 접속을 알리고, 친구 상태·받은 초대를 함께 받습니다. */
+  useEffect(() => {
+    if (!hasAvatar || !friendIdentity) return;
+    let alive = true;
+    let timer = 0;
+    const tick = async () => {
+      try {
+        const next = await pingFriends(friendIdentity, "taerin", roomCode ?? "");
+        if (alive) applyFriends(next, "poll");
+      } catch {
+        /* 서버에 닿지 못해도 화면은 그대로 — 다음 차례에 다시 */
+      }
+    };
+    void tick();
+    timer = window.setInterval(() => void tick(), 15000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [applyFriends, friendIdentity, hasAvatar, roomCode]);
+
+  const refreshFriends = useCallback(async () => {
+    if (!friendIdentity) return;
+    try {
+      applyFriends(await fetchFriends(friendIdentity), "manual");
+    } catch (error) {
+      setFriendError(error instanceof Error ? error.message : "친구 목록을 받지 못했어요");
+    }
+  }, [applyFriends, friendIdentity]);
+
+  /** 친구/접속자에게 초대 — 방이 없으면 먼저 만들고 그 코드를 보냅니다. */
+  const inviteFriendNow = useCallback(
+    async (target: string) => {
+      if (!friendIdentity) {
+        needAvatar();
+        return;
+      }
+      setFriendBusy(target);
+      setFriendError("");
+      try {
+        let code = roomCode && room.status === "joined" ? roomCode : null;
+        if (!code) {
+          code = await room.create();
+          if (!code) throw new FriendsError("방을 만들지 못했어요 — 잠시 뒤 다시 해 주세요");
+          setRoomCode(code);
+          setRoomCodeInLocation(code);
+        }
+        const result = await sendFriendInvite(friendIdentity, target, code, "room");
+        showToast(result.message || `💌 ${target} 님에게 초대를 보냈어요`);
+        await refreshFriends();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "초대를 보내지 못했어요";
+        setFriendError(message);
+        showToast(`⚠️ ${message}`);
+      } finally {
+        setFriendBusy("");
+      }
+    },
+    [friendIdentity, needAvatar, refreshFriends, room, roomCode, showToast],
+  );
+
+  const registerFriendNow = useCallback(async (rawTarget?: string) => {
+    const target = (rawTarget ?? friendDraft).trim();
+    if (!friendIdentity) {
+      needAvatar();
+      return;
+    }
+    if (!target) {
+      setFriendError("친구 닉네임을 적어 주세요");
+      return;
+    }
+    setFriendBusy("__add__");
+    setFriendError("");
+    try {
+      const result = await addFriendApi(friendIdentity, target);
+      setFriendDraft("");
+      applyFriends(result.state, "manual");
+      showToast(result.message || `🤝 ${result.friend} 님과 친구가 됐어요`);
+      playTownSound("sparkle");
+    } catch (error) {
+      setFriendError(error instanceof Error ? error.message : "친구로 등록하지 못했어요");
+    } finally {
+      setFriendBusy("");
+    }
+  }, [applyFriends, friendDraft, friendIdentity, needAvatar, playTownSound, showToast]);
+
+  const dropFriendNow = useCallback(
+    async (target: string) => {
+      if (!friendIdentity) return;
+      setFriendBusy(target);
+      try {
+        applyFriends(await removeFriendApi(friendIdentity, target), "manual");
+        showToast(`친구 목록에서 ${target} 님을 지웠어요`);
+      } catch (error) {
+        setFriendError(error instanceof Error ? error.message : "친구를 지우지 못했어요");
+      } finally {
+        setFriendBusy("");
+      }
+    },
+    [applyFriends, friendIdentity, showToast],
+  );
+
+  /* 친구 초대 창을 열면 한 번 더 최신 목록을 받습니다(15초 폴링을 기다리지 않게). */
+  useEffect(() => {
+    if (inviteOpen) void refreshFriends();
+  }, [inviteOpen, refreshFriends]);
+
+  /** 초대 수락 — 받은 방 코드로 바로 들어갑니다. */
+  const acceptIncoming = useCallback(
+    async (invite: FriendInvite) => {
+      if (!friendIdentity) return;
+      setFriendBusy(`invite:${invite.id}`);
+      try {
+        const result = await respondInvite(friendIdentity, invite.id, true);
+        setIncoming(null);
+        await refreshFriends();
+        if (result.code) {
+          if (room.status === "joined" && roomCode !== result.code) room.leave();
+          setRoomCode(result.code);
+          setRoomCodeInLocation(result.code);
+          openLayer(null);
+          showToast(result.message || `🚪 ${result.from} 님의 방으로 들어가요`);
+          playTownSound("sparkle");
+        } else {
+          showToast("초대에 방 코드가 없어요 — 친구에게 다시 부탁해 보세요");
+        }
+      } catch (error) {
+        setFriendError(error instanceof Error ? error.message : "초대를 받지 못했어요");
+        showToast(`⚠️ ${error instanceof Error ? error.message : "초대를 받지 못했어요"}`);
+      } finally {
+        setFriendBusy("");
+      }
+    },
+    [friendIdentity, openLayer, playTownSound, refreshFriends, room, roomCode, showToast],
+  );
+
+  const declineIncoming = useCallback(
+    async (invite: FriendInvite) => {
+      if (!friendIdentity) return;
+      setFriendBusy(`invite:${invite.id}`);
+      try {
+        await respondInvite(friendIdentity, invite.id, false);
+        setIncoming(null);
+        showToast("초대를 거절했어요");
+        await refreshFriends();
+      } catch (error) {
+        setFriendError(error instanceof Error ? error.message : "초대를 거절하지 못했어요");
+      } finally {
+        setFriendBusy("");
+      }
+    },
+    [friendIdentity, refreshFriends, showToast],
+  );
+
+  /** 🔕 초대 안 받기 — 켜면 지금 받은 초대도 치웁니다. */
+  const toggleInviteLock = useCallback(
+    async (next: boolean) => {
+      setInviteLocked(next);
+      saveInviteLock(next);
+      if (!next) setIncoming(null);
+      if (!friendIdentity) {
+        showToast(next ? "🔕 이제 초대를 받지 않아요" : "🔔 다시 초대를 받을 수 있어요");
+        return;
+      }
+      try {
+        const result = await setInviteLock(friendIdentity, next);
+        setInviteLocked(result.locked);
+        saveInviteLock(result.locked);
+        showToast(
+          result.locked
+            ? `🔕 이제 초대를 받지 않아요${result.cleared ? ` · 쌓인 초대 ${result.cleared}개 정리` : ""}`
+            : "🔔 다시 초대를 받을 수 있어요",
+        );
+        if (result.locked) setIncoming(null);
+        await refreshFriends();
+      } catch (error) {
+        showToast(`⚠️ ${error instanceof Error ? error.message : "잠금을 바꾸지 못했어요"}`);
+      }
+    },
+    [friendIdentity, refreshFriends, showToast],
+  );
 
   /* 아바타가 있으면 새 편지 수를 한 번 받아 📮 배지에 표시합니다. */
   useEffect(() => {
@@ -1431,21 +1792,6 @@ export function TaerinWorld3D({
      그래서 밀림을 재지 않고, 가운데 배지 칸(--tw-hud-weather · --tw-hud-badge)은
      CSS 의 고정 칸으로만 잡습니다 — 좌표 검사는 scripts/check_layout_v353.py 가 합니다. */
 
-  const closeAll = useCallback(() => {
-    setMenuOpen(false);
-    setSheetOpen(false);
-    setCraftOpen(false);
-    setLeagueOpen(false);
-    setMapOpen(false);
-    setMapPick(null);
-    setProfileOpen(false);
-    setGateEditOpen(false);
-    setInviteOpen(false);
-    setWalletOpen(false);
-    setMailOpen(false);
-    setPanel(null);
-  }, []);
-
   /** ☰ ▾ 메뉴 항목 — 메뉴를 먼저 닫고 그 창을 엽니다(겹쳐 열리지 않게) */
   const menuGo = useCallback((action: () => void) => {
     setMenuOpen(false);
@@ -1510,12 +1856,6 @@ export function TaerinWorld3D({
     window.location.hash = "#/taerin-avatar";
   }, [roomCode]);
 
-  /** 아바타가 없을 때는 먼저 만들도록 안내합니다. */
-  const needAvatar = useCallback(() => {
-    playTownSound("sparkle");
-    setGuestPromptOpen(true);
-  }, []);
-
   /* ---------------- 💌 친구 초대 방 ---------------- */
   const openInvite = useCallback(async () => {
     if (!hasAvatar) {
@@ -1524,24 +1864,24 @@ export function TaerinWorld3D({
     }
     hideHint();
     if (room.status === "joined") {
-      setInviteOpen(true);
+      openLayer("invite");
       return;
     }
     if (roomCode && room.status !== "joining") {
       // 초대 링크로 이미 방 코드를 받아 둔 상태 — 그 방에 들어갑니다.
       room.retry();
-      setInviteOpen(true);
+      openLayer("invite");
       return;
     }
     const made = await room.create();
     if (!made) {
-      setInviteOpen(true);
+      openLayer("invite");
       return;
     }
     setRoomCode(made);
     setRoomCodeInLocation(made);
     playTownSound("sparkle");
-    setInviteOpen(true);
+    openLayer("invite");
   }, [hasAvatar, hideHint, needAvatar, room, roomCode]);
 
   const sendInvite = useCallback(async () => {
@@ -1611,7 +1951,7 @@ export function TaerinWorld3D({
     }
     setGateTitleDraft(gateSign.title);
     setGateSubtitleDraft(gateSign.subtitle);
-    setGateEditOpen(true);
+    openLayer("gate");
   }, [adminUnlocked, gateSign, showToast]);
 
   const saveGate = useCallback(() => {
@@ -1657,7 +1997,7 @@ export function TaerinWorld3D({
 
       const hit = world.hitTest(ndcX, ndcY);
       if (hit?.kind === "player") {
-        setProfileOpen(true);
+        openLayer("profile");
         return;
       }
       if (hit?.kind === "gate") {
@@ -1913,6 +2253,11 @@ export function TaerinWorld3D({
   /* 캐릭터 창에 보여 줄 것들 */
   const partBadges = describeAvatarParts(avatar.parts);
   const roomFriends = otherMembers(room.state, room.youId);
+  /* 👋 친구 창 — 내 친구 · 지금 접속 중 · 받은 초대 (v3.5.4) */
+  const myFriends = friends?.friends ?? EMPTY_FRIENDS.friends;
+  const onlineOthers = (friends?.online ?? EMPTY_FRIENDS.online).filter((entry) => !entry.me);
+  const receivedInvites = friends?.invites ?? EMPTY_FRIENDS.invites;
+  const onlineFriendCount = myFriends.filter((entry) => entry.online).length;
   const leagueBadge: LeagueBadge | undefined = name ? boards.league.badges[name] : undefined;
   const myCrowns = leagueBadge ? badgeText(leagueBadge) : "";
   const studyTitles = [
@@ -1996,7 +2341,7 @@ export function TaerinWorld3D({
             type="button"
             className="taerin-world-tag"
             ref={registerLabel("player")}
-            onClick={() => setProfileOpen(true)}
+            onClick={() => openLayer("profile")}
             aria-label={`${name || "내 캐릭터"} 캐릭터 창 열기`}
           >
             <span className="taerin-world-tag-me">나</span>
@@ -2046,7 +2391,7 @@ export function TaerinWorld3D({
             type="button"
             className={`taerin-world-menu-toggle${menuOpen ? " is-open" : ""}`}
             onClick={() => {
-              setMenuOpen((open) => !open);
+              openLayer(menuOpen ? null : "menu");
               hideHint();
             }}
             aria-expanded={menuOpen}
@@ -2090,7 +2435,7 @@ export function TaerinWorld3D({
           <button
             type="button"
             className={`taerin-glass-btn is-icon${panel === "sound" ? " is-live" : ""}`}
-            onClick={() => setPanel(panel === "sound" ? null : "sound")}
+            onClick={() => openLayer(panel === "sound" ? null : "sound")}
             aria-pressed={panel === "sound"}
             aria-haspopup="dialog"
             aria-label={`마을 소리 음량 ${volumeLabel(worldVolume)}${worldMuted ? " (음소거)" : ""} — 눌러서 조절`}
@@ -2105,7 +2450,7 @@ export function TaerinWorld3D({
           type="button"
           className={`taerin-world-mini-toggle${miniOpen ? " is-open" : ""}`}
           onClick={() => {
-            setMiniOpen((open) => !open);
+            openLayer(miniOpen ? null : "mini");
             hideHint();
           }}
           aria-expanded={miniOpen}
@@ -2126,9 +2471,8 @@ export function TaerinWorld3D({
               id="taerin-world-minimap"
               className={`taerin-world-minimap${mapOpen ? " is-open" : ""}`}
               onClick={() => {
-                setMiniOpen(false);
                 setMapPick(null);
-                setMapOpen(true);
+                openLayer("map");
                 hideHint();
               }}
               aria-label="큰 마을 지도 열기"
@@ -2189,7 +2533,7 @@ export function TaerinWorld3D({
               <button
                 type="button"
                 className="taerin-world-menu-item"
-                onClick={() => menuGo(() => setWalletOpen(true))}
+                onClick={() => menuGo(() => openLayer("wallet"))}
                 aria-label={`내 별 ${walletState.wallet?.stars ?? 0}개 · 출석부 열기`}
               >
                 <span className="taerin-world-menu-emoji" aria-hidden="true">⭐</span>
@@ -2238,14 +2582,19 @@ export function TaerinWorld3D({
                   <em>
                     {room.status === "joined"
                       ? `함께 걷는 중 ${room.state?.member_count ?? 1}명`
-                      : "방 코드로 함께 걷기"}
+                      : onlineFriendCount > 0
+                        ? `접속 중인 친구 ${onlineFriendCount}명 · 바로 초대`
+                        : "닉네임 친구 · 방 초대"}
                   </em>
                 </span>
+                {onlineFriendCount > 0 ? (
+                  <b className="taerin-world-menu-count">{onlineFriendCount}</b>
+                ) : null}
               </button>
               <button
                 type="button"
                 className="taerin-world-menu-item"
-                onClick={() => menuGo(() => setMailOpen(true))}
+                onClick={() => menuGo(() => openLayer("mail"))}
                 aria-label={unread ? `방명록 · 우체통 · 새 편지 ${unread}통` : "방명록 · 우체통"}
               >
                 <span className="taerin-world-menu-emoji" aria-hidden="true">📮</span>
@@ -2258,7 +2607,7 @@ export function TaerinWorld3D({
               <button
                 type="button"
                 className="taerin-world-menu-item"
-                onClick={() => menuGo(() => setSheetOpen(true))}
+                onClick={() => menuGo(() => openLayer("sheet"))}
                 aria-haspopup="dialog"
               >
                 <span className="taerin-world-menu-emoji" aria-hidden="true">☰</span>
@@ -2270,7 +2619,7 @@ export function TaerinWorld3D({
               <button
                 type="button"
                 className="taerin-world-menu-item"
-                onClick={() => menuGo(() => setLeagueOpen(true))}
+                onClick={() => menuGo(() => openLayer("league"))}
                 aria-haspopup="dialog"
               >
                 <span className="taerin-world-menu-emoji" aria-hidden="true">👑</span>
@@ -2299,7 +2648,7 @@ export function TaerinWorld3D({
                 <button
                   type="button"
                   className="taerin-world-menu-item"
-                  onClick={() => menuGo(() => setProfileOpen(true))}
+                  onClick={() => menuGo(() => openLayer("profile"))}
                   aria-haspopup="dialog"
                 >
                   <span className="taerin-world-menu-emoji" aria-hidden="true">🧑‍🎨</span>
@@ -2313,7 +2662,7 @@ export function TaerinWorld3D({
                 <button
                   type="button"
                   className="taerin-world-menu-item is-admin"
-                  onClick={() => menuGo(() => setStatsOpen(true))}
+                  onClick={() => menuGo(() => openLayer("stats"))}
                   aria-label="방문자 통계 보기 (관리자)"
                   aria-haspopup="dialog"
                 >
@@ -2328,7 +2677,7 @@ export function TaerinWorld3D({
                 <button
                   type="button"
                   className="taerin-world-menu-item is-admin"
-                  onClick={() => menuGo(() => setAdminOpen(true))}
+                  onClick={() => menuGo(() => openLayer("admin"))}
                   aria-label="마을 관리실 열기 (관리자)"
                   aria-haspopup="dialog"
                 >
@@ -2354,7 +2703,7 @@ export function TaerinWorld3D({
         className={`taerin-world-defense${defense.shield.active ? " is-peace" : ""}`}
         onClick={() => {
           hideHint();
-          setDefenseOpen(true);
+          openLayer("defense");
         }}
         aria-label={`${defense.badge} — 마을 방어 창 열기`}
         title="마을 방어 — 방어선 · 소굴 토벌 · 검은별 교환소"
@@ -2468,7 +2817,7 @@ export function TaerinWorld3D({
       {/* 🕕 지금 시각 · 날씨 배지 — 누르면 맑음·바람·비, 새벽·낮·노을·밤을 미리 봅니다 */}
       <TaerinSkyBadge
         open={panel === "sky"}
-        onOpenChange={(next) => setPanel(next ? "sky" : null)}
+        onOpenChange={(next) => openLayer(next ? "sky" : null)}
         onSky={handleSky}
       />
 
@@ -2575,7 +2924,7 @@ export function TaerinWorld3D({
                 needAvatar();
                 return;
               }
-              setChatOpen((open) => !open);
+              openLayer(chatOpen ? null : "chat");
               hideHint();
             }}
             aria-expanded={chatOpen}
@@ -2617,7 +2966,7 @@ export function TaerinWorld3D({
         <button
           type="button"
           className="taerin-world-room-chip"
-          onClick={() => setInviteOpen(true)}
+          onClick={() => openLayer("invite")}
           aria-label="친구들과 함께 걷는 중 — 방 보기"
         >
           <span aria-hidden="true">💌</span>
@@ -2638,7 +2987,7 @@ export function TaerinWorld3D({
         type="button"
         className={`taerin-world-dock-toggle${dockOpen ? " is-open" : ""}`}
         onClick={() => {
-          setDockOpen((open) => !open);
+          openLayer(dockOpen ? null : "dock");
           hideHint();
         }}
         aria-expanded={dockOpen}
@@ -3068,6 +3417,174 @@ export function TaerinWorld3D({
               </button>
             </header>
 
+            {/* 👋 v3.5.4 — ① 닉네임 친구 등록 ② 지금 접속 중 ③ 받은 초대 ④ 초대 안 받기 */}
+            <section className="taerin-friends" aria-label="친구와 인앱 초대">
+              <div className="taerin-friends-head">
+                <h3>👋 내 친구</h3>
+                <p>
+                  접속 중 <b>{onlineFriendCount}</b>/{myFriends.length}명 · 마을에 <b>{onlineOthers.length}</b>명
+                </p>
+              </div>
+
+              {receivedInvites.length ? (
+                <ul className="taerin-friends-invites" aria-label="받은 초대">
+                  {receivedInvites.map((invite) => (
+                    <li key={invite.id}>
+                      <span className="taerin-friends-invite-who">
+                        💌 <b>{invite.from}</b> 님이 {kindLabel(invite.kind)}
+                        {invite.code ? <em> {invite.code}</em> : null}로 초대했어요
+                      </span>
+                      <span className="taerin-friends-invite-actions">
+                        <button
+                          type="button"
+                          className="is-primary"
+                          onClick={() => void acceptIncoming(invite)}
+                          disabled={friendBusy === `invite:${invite.id}`}
+                        >
+                          바로 들어가기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void declineIncoming(invite)}
+                          disabled={friendBusy === `invite:${invite.id}`}
+                        >
+                          거절
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+
+              <form
+                className="taerin-friends-add"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void registerFriendNow();
+                }}
+              >
+                <input
+                  value={friendDraft}
+                  onChange={(event) => setFriendDraft(event.target.value)}
+                  placeholder={hasAvatar ? "친구 닉네임으로 등록" : "아바타를 먼저 만들어 주세요"}
+                  aria-label="친구 닉네임"
+                  maxLength={12}
+                  readOnly={!hasAvatar}
+                />
+                <button type="submit" disabled={friendBusy === "__add__" || !hasAvatar}>
+                  {friendBusy === "__add__" ? "등록 중…" : "+ 친구 등록"}
+                </button>
+              </form>
+
+              {friendError ? (
+                <p className="taerin-friends-msg is-error" role="status">
+                  {friendError}
+                </p>
+              ) : null}
+
+              <div className="taerin-friends-lists">
+                <div className="taerin-friends-list">
+                  <h4>
+                    🤝 내 친구 <b>{myFriends.length}</b>
+                  </h4>
+                  {myFriends.length ? (
+                    <ul>
+                      {myFriends.map((friend) => (
+                        <li key={friend.nickname} className={friend.online ? "is-online" : ""}>
+                          <span
+                            className={`taerin-friends-dot${friend.online ? " is-online" : ""}`}
+                            aria-label={friend.online ? "접속 중" : "접속 안 함"}
+                            title={friend.online ? `${friend.where}에 있어요` : "지금은 접속하지 않았어요"}
+                          />
+                          <b>{friend.nickname}</b>
+                          <em>{friend.online ? friend.where || "마을" : "오프라인"}</em>
+                          <button
+                            type="button"
+                            className="is-invite"
+                            onClick={() => void inviteFriendNow(friend.nickname)}
+                            disabled={!friend.online || friendBusy === friend.nickname}
+                            title={friend.online ? "이 친구의 방으로 초대" : "접속 중일 때 초대할 수 있어요"}
+                          >
+                            {friendBusy === friend.nickname ? "보내는 중…" : "방 초대"}
+                          </button>
+                          <button
+                            type="button"
+                            className="is-drop"
+                            onClick={() => void dropFriendNow(friend.nickname)}
+                            aria-label={`${friend.nickname} 님을 친구 목록에서 지우기`}
+                            title="친구 지우기"
+                          >
+                            ✕
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="taerin-friends-empty">
+                      아직 친구가 없어요 — 닉네임을 적어 등록해 보세요.
+                    </p>
+                  )}
+                </div>
+
+                <div className="taerin-friends-list">
+                  <h4>
+                    🟢 지금 접속 중 <b>{onlineOthers.length}</b>
+                  </h4>
+                  {onlineOthers.length ? (
+                    <ul>
+                      {onlineOthers.slice(0, 20).map((person) => (
+                        <li key={person.nickname} className="is-online">
+                          <span className="taerin-friends-dot is-online" aria-label="접속 중" />
+                          <b>{person.nickname}</b>
+                          <em>{person.where}</em>
+                          {person.friend ? (
+                            <button
+                              type="button"
+                              className="is-invite"
+                              onClick={() => void inviteFriendNow(person.nickname)}
+                              disabled={friendBusy === person.nickname}
+                            >
+                              {friendBusy === person.nickname ? "보내는 중…" : "초대"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="is-friend"
+                              onClick={() => void registerFriendNow(person.nickname)}
+                              disabled={friendBusy === person.nickname}
+                            >
+                              + 친구
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="taerin-friends-empty">
+                      지금은 다른 사람이 없어요. 친구가 마을에 들어오면 여기에 보여요.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="taerin-friends-lock">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={inviteLocked}
+                  className={`taerin-friends-lock-btn${inviteLocked ? " is-locked" : ""}`}
+                  onClick={() => void toggleInviteLock(!inviteLocked)}
+                >
+                  {inviteLocked ? "🔕 초대 안 받기 켜짐" : "🔔 초대 받기"}
+                </button>
+                <p>
+                  {inviteLocked
+                    ? "다시 켜기 전까지는 친구의 초대 팝업이 더 뜨지 않아요."
+                    : "초대를 받으면 화면 맨 위에 팝업이 뜨고, 수락해야 그 방으로 들어가요."}
+                </p>
+              </div>
+            </section>
+
             {room.status === "joined" && roomCode ? (
               <>
                 <p className="taerin-world-sheet-lede">
@@ -3227,6 +3744,58 @@ export function TaerinWorld3D({
         onGuide={goGuide}
         initialTab={craftTab}
       />
+
+      {/* 💌 받은 초대 — 최상위(z 70). [바로 들어가기]를 눌러야만 그 방에 들어갑니다(v3.5.4). */}
+      {incoming ? (
+        <div
+          className="taerin-invite-pop-wrap"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="받은 초대"
+        >
+          <div className="taerin-invite-pop">
+            <span className="taerin-invite-pop-emoji" aria-hidden="true">
+              💌
+            </span>
+            <h3>
+              <b>{incoming.from}</b> 님이 {kindLabel(incoming.kind)}로 초대했어요
+            </h3>
+            <p>
+              {incoming.code ? (
+                <>
+                  방 코드 <b>{incoming.code}</b> · 들어가면 같은 길에서 만나요
+                </>
+              ) : (
+                "들어가면 친구가 있는 곳으로 함께 걸어요"
+              )}
+            </p>
+            <div className="taerin-invite-pop-actions">
+              <button
+                type="button"
+                className="is-primary"
+                onClick={() => void acceptIncoming(incoming)}
+                disabled={friendBusy === `invite:${incoming.id}`}
+              >
+                {friendBusy === `invite:${incoming.id}` ? "들어가는 중…" : "바로 들어가기"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void declineIncoming(incoming)}
+                disabled={friendBusy === `invite:${incoming.id}`}
+              >
+                거절
+              </button>
+            </div>
+            <button
+              type="button"
+              className="taerin-invite-pop-lock"
+              onClick={() => void toggleInviteLock(true)}
+            >
+              🔕 초대 안 받기
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {toast ? (
         <div className="taerin-world-toast" role="status">

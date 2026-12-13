@@ -9985,19 +9985,31 @@ body.is-taerin-world {
     var(--tw-edge) + var(--tw-chat-h) + var(--tw-gap) + var(--tw-dock-toggle-h) + var(--tw-gap) + var(--tw-safe)
   );
   /* --- 위쪽 HUD 세로 줄 (v3.5.3) — 겹치지 않게 한 곳에서만 간격을 정합니다.
-   * 2026-12-13 사용자 확정 순서: **날씨/시간이 맨 위**, 그 **아래**에 습격 타이머.
-   *  ┌ 왼쪽: ← 나가기(30) + 4 + ☰ ▾(26) ≈ 60px / 오른쪽: 🚶+🔊 알약(40) → 🗺️ 미니맵 알약
-   *  ├ 1칸 ☀️ 날씨/시간              --tw-hud-weather: 80px
-   *  ├ 2칸 ⚔️ 다음 습격까지/습격 중!  --tw-hud-badge: 114px
+   * 2026-12-13 사용자 확정(v3.5.4): ☀️ 날씨/시계가 상단 버튼과 같은 맨 윗줄,
+   *  그 아래 6~8px 텀을 두고 ⚔️ 습격 타이머.
+   *  ┌ 왼쪽: ← 나가기(30) + 4 + ☰ ▾(26) / 오른쪽: 🚶+🔊 알약(30) → 🗺️ 미니맵 알약
+   *  ├ 가운데 ☀️ 날씨/시간           --tw-hud-weather: 10px  (나가기와 같은 높이)
+   *  ├ ⚔️ 다음 습격까지/습격 중!      --tw-hud-badge: 44px    (날씨 아래 8px 텀)
    *  └ 그 아래 함께 걷기 · ✨변신 · 🚨속보 · 토스트
-   * v3.5.3 상단 바는 어떤 폭에서도 한 줄 — 두 줄 밀림 변수(--tw-top-shift)는 항상 0 입니다. */
+   * 상단 바는 어떤 폭에서도 한 줄 — 두 줄 밀림 변수(--tw-top-shift)는 항상 0 입니다. */
   --tw-top-shift: 0px;
-  --tw-hud-weather: 80px;
-  --tw-hud-badge: 114px;
-  --tw-hud-room: 146px;
-  --tw-hud-transform: 176px;
-  --tw-hud-news: 208px;
-  --tw-hud-toast: 244px;
+  --tw-hud-weather: 10px;
+  --tw-hud-badge: 44px;
+  --tw-hud-room: 78px;
+  --tw-hud-transform: 110px;
+  --tw-hud-news: 142px;
+  --tw-hud-toast: 178px;
+  /* --- 레이어(z-index) 한 곳 (v3.5.4 사용자 확정) ---------------------------
+   * "지금 연 창이 항상 맨 위" — 열린 팝오버/모달은 어떤 HUD 버튼보다 위에 있습니다.
+   *  HUD     4 : 조이스틱·🏠 장소 토글·독·채팅창(닫힘)·함께 걷기 칩·방어 배지
+   *  POPOVER 50: 😊 스마일 칩(펼침)·☀️ 날씨 판·🔊 음량 판·🗺️ 미니맵 카드
+   *  MODAL   60: ☰ 마을 메뉴·마을 안내·지도·초대/친구 창·방어/공방 창 — 어두운 백드롭
+   *  ALERT   70: 받은 초대 팝업(수락/거절) — 무엇보다 위
+   * 모달(60)이 상단 바(42)보다 위라서, 창이 열리면 뒤 HUD 는 백드롭에 가립니다. */
+  --tw-z-hud: 4;
+  --tw-z-popover: 50;
+  --tw-z-modal: 60;
+  --tw-z-alert: 70;
   --tw-stick-bottom: calc(var(--tw-dock-bottom) + var(--tw-dock-expand));
 }
 
@@ -10190,6 +10202,27 @@ body.is-taerin-world {
   pointer-events: auto;
 }
 
+/* v3.5.4 — 오른쪽 알약(`🚶 걷기 속도` · `🔊 소리`)을 `← 나가기`(30px)와 **같은 높이**로.
+   카드만 커 보이던 피드백을 반영해 패딩·글자·막대를 줄입니다. */
+.taerin-world-bar.is-tools {
+  height: 30px;
+  box-sizing: border-box;
+  padding: 2px 3px;
+  gap: 3px;
+}
+
+.taerin-world-bar.is-tools .taerin-glass-btn.is-icon {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 390px) {
+  .taerin-world-bar.is-tools {
+    height: 28px;
+  }
+}
+
 .taerin-glass-btn {
   display: inline-flex;
   align-items: center;
@@ -10262,7 +10295,7 @@ body.is-taerin-world {
 .taerin-world-menu-wrap {
   position: absolute;
   inset: 0;
-  z-index: 40;
+  z-index: var(--tw-z-modal, 60);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -10529,15 +10562,15 @@ body.is-taerin-world {
   background: rgba(255, 255, 255, 0.72);
 }
 
-/* 🏠 장소 토글 — 채팅창 바로 위에 늘 붙어 있는 작은 알약 */
+/* 🏠 장소 토글 — 채팅창 바로 위 **왼쪽**에 붙어 있는 작은 알약 (v3.5.4 사용자 확정) */
 .taerin-world-dock-toggle {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: var(--tw-edge);
+  right: auto;
   bottom: var(--tw-dock-toggle-bottom);
-  z-index: 4;
+  z-index: var(--tw-z-hud, 4);
   width: max-content;
-  margin: 0 auto;
+  margin: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -10966,14 +10999,16 @@ body.is-taerin-world {
 .taerin-world-sheet-wrap {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  /* 모달(60) — 열린 창은 상단 바(42)를 포함한 모든 HUD(4)보다 위에 있습니다(v3.5.4). */
+  z-index: var(--tw-z-modal, 60);
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding: 10px;
-  background: rgba(24, 34, 58, 0.3);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  /* 뒤 HUD 가 비쳐 겹쳐 보이지 않도록 어두운 반투명 백드롭 */
+  background: rgba(12, 18, 34, 0.46);
+  backdrop-filter: blur(5px) saturate(0.85);
+  -webkit-backdrop-filter: blur(5px) saturate(0.85);
 }
 
 .taerin-world-sheet {
@@ -11211,8 +11246,10 @@ body.is-taerin-world {
   align-items: center;
   gap: 4px;
   margin: 0;
-  padding: 4px 7px;
-  font-size: 11px;
+  height: 24px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  font-size: 10.5px;
   font-weight: 800;
   letter-spacing: -0.01em;
   color: #2f3852;
@@ -11261,23 +11298,23 @@ body.is-taerin-world {
 }
 
 .taerin-world-speed-dots i:nth-child(1) {
-  height: 6px;
+  height: 4px;
 }
 
 .taerin-world-speed-dots i:nth-child(2) {
-  height: 9px;
+  height: 6px;
 }
 
 .taerin-world-speed-dots i:nth-child(3) {
-  height: 12px;
+  height: 8px;
 }
 
 .taerin-world-speed-dots i:nth-child(4) {
-  height: 15px;
+  height: 10px;
 }
 
 .taerin-world-speed-dots i:nth-child(5) {
-  height: 18px;
+  height: 12px;
 }
 
 .taerin-world-speed-dots i.is-on {
@@ -11436,8 +11473,9 @@ body.is-taerin-world {
   left: var(--tw-edge);
   right: var(--tw-edge);
   bottom: var(--tw-chat-bottom);
-  /* 창(지도·초대·아바타 안내)이 열리면 그 아래로 들어가도록 4 */
-  z-index: 4;
+  /* 평상시에는 HUD(4) — 모달(60)이 열리면 그 아래로 들어갑니다.
+     😊 동작 칩을 펼치면 POPOVER(50)로 올라가 🏠 장소 버튼·독을 가립니다(v3.5.4). */
+  z-index: var(--tw-z-hud, 4);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -11452,6 +11490,7 @@ body.is-taerin-world {
 }
 
 .taerin-world-chatbar.is-open {
+  z-index: var(--tw-z-popover, 50);
   background: rgba(255, 255, 255, 0.72);
   box-shadow: 0 20px 40px -26px rgba(30, 50, 90, 0.95);
 }
@@ -11487,6 +11526,11 @@ body.is-taerin-world {
     right: 0;
     width: 420px;
     margin: 0 auto;
+  }
+
+  /* 🏠 장소 토글도 채팅창 왼쪽 끝에 맞춥니다(v3.5.4) */
+  .taerin-world-dock-toggle {
+    left: calc(50% - 210px);
   }
 }
 
@@ -11974,18 +12018,19 @@ body.is-taerin-world {
   background: #eef7ff;
 }
 
-/* --- 아래 가운데 조이스틱 (하단 채팅바 바로 위 · 평소엔 희미한 유리) --- */
+/* --- 왼쪽 아래 조이스틱 (전 화면 공통 · v3.5.4 사용자 확정) ---
+ * 평상시 마을·내 집·필드·습격 모두 **항상 왼쪽 아래** 같은 자리·같은 크기(--tw-pad).
+ * 가운데 정렬(transform)을 쓰지 않아 어느 폭에서도 왼쪽 여백이 같습니다. */
 .taerin-world-stick {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  /* 아래에서부터: 독 → 채팅바 → 6px 여유 → 조이스틱 */
+  left: max(12px, calc(50% - 198px));
+  /* 아래에서부터: 장소 토글 → 6px 여유 → 조이스틱 */
   bottom: var(--tw-stick-bottom);
-  z-index: 4;
+  z-index: var(--tw-z-hud, 4);
   display: flex;
   /* 위아래 순서: 안내 글자는 위, 동그라미는 아래(채팅바 바로 위) */
   flex-direction: column-reverse;
-  align-items: center;
+  align-items: flex-start;
   gap: 2px;
   opacity: 0.42;
   transition: opacity 0.22s ease, bottom 0.22s ease;
@@ -12011,8 +12056,9 @@ body.is-taerin-world {
 
 .taerin-world-stick-base {
   position: relative;
-  width: 76px;
-  height: 76px;
+  /* 전 화면 같은 지름 — 전투/필드 조이스틱과 같은 --tw-pad (v3.5.4) */
+  width: var(--tw-pad);
+  height: var(--tw-pad);
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.62);
   /* 3D 화면 위에서도 가볍고 깔끔한 유리 — 흐림 필터 없이 은은한 흰색만 */
@@ -12282,13 +12328,8 @@ body.is-taerin-world {
 }
 
 @media (max-width: 400px) {
-  .taerin-world-stick-base {
-    width: 70px;
-    height: 70px;
-  }
-
   .taerin-world-room-chip {
-    top: calc(var(--tw-top-shift, 0px) + var(--tw-hud-room, 128px) + env(safe-area-inset-top));
+    top: calc(var(--tw-top-shift, 0px) + var(--tw-hud-room, 78px) + env(safe-area-inset-top));
     font-size: 10.5px;
   }
 }
@@ -14773,10 +14814,10 @@ body.is-taerin-world {
 .taerin-weather {
   position: absolute;
   left: 50%;
-  /* 🛡️ 웨이브 배지 아래 칸 — `--tw-hud-weather` 한 곳에서만 (v3.5.2) */
-  top: calc(var(--tw-top-shift, 0px) + var(--tw-hud-weather, 96px) + env(safe-area-inset-top));
+  /* v3.5.4 사용자 확정: ☀️ 날씨/시계가 **맨 윗줄**(← 나가기·걷기 속도와 같은 높이). */
+  top: calc(var(--tw-top-shift, 0px) + var(--tw-hud-weather, 10px) + env(safe-area-inset-top));
   transform: translateX(-50%);
-  z-index: 9;
+  z-index: var(--tw-z-popover, 50);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -15292,6 +15333,8 @@ body.is-taerin-world {
 /* ---------- 🧊 3D 방 ---------- */
 .taerin-home-3d-area {
   position: relative;
+  /* v3.5.4 — 마을과 같은 조이스틱 지름을 쓰도록 변수를 정의합니다(내 집 루트). */
+  --tw-pad: 88px;
   margin-top: 10px;
   border-radius: 24px;
   overflow: hidden;
@@ -15376,14 +15419,13 @@ body.is-taerin-world {
 .taerin-home-3d-joy {
   position: absolute;
   z-index: 3;
-  /* 가운데 아래 — 2026-12-13 실기 피드백: "내 집 조이스틱을 가로 중앙으로".
-     transform 이 아니라 left/right + margin auto 로 가운데를 잡습니다(집 규칙). */
-  left: 0;
-  right: 0;
+  /* v3.5.4 사용자 확정: 내 집도 **왼쪽 아래** 고정 — 마을·필드와 같은 자리·같은 지름(--tw-pad). */
+  left: max(12px, calc(50% - 198px));
+  right: auto;
   bottom: calc(14px + env(safe-area-inset-bottom));
-  width: 84px;
-  height: 84px;
-  margin: 0 auto;
+  width: var(--tw-pad);
+  height: var(--tw-pad);
+  margin: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -18720,16 +18762,15 @@ body.is-taerin-world {
  *   · 위쪽 HUD 세로 줄은 `--tw-hud-*` 한 곳에서만 (겹침 0)
  * ================================================================ */
 
-/* --- 조이스틱 전역 원칙 ------------------------------------------
- * 1) 이동만 하는 상태(오른쪽 액션이 없음 — 평화 마을·내 집): 가로 가운데 아래
- * 2) 공격/채집 버튼이 있는 상태(필드·마을 습격·소굴): 왼쪽 아래 + 오른쪽 아래
- * 화면별 조건이 흩어지지 않도록 **루트 클래스/데이터 속성**으로 한꺼번에 적용합니다. */
+/* --- 조이스틱 전역 원칙 (v3.5.4 사용자 확정) ---------------------
+ * 평상시 마을·내 집·필드·마을 습격 — **전부 왼쪽 아래 고정**, 같은 지름(--tw-pad).
+ * 오른쪽 아래는 액션(휘두르기·채집)만 있고, 조이스틱은 어느 화면에서도 가운데로 가지 않습니다. */
 [data-hud="battle"] .taerin-world-stick {
-  left: max(10px, calc(50% - 210px));
+  left: max(12px, calc(50% - 198px));
   transform: none;
   align-items: flex-start;
   opacity: 0.92;
-  /* 왼쪽 조이스틱·오른쪽 휘두르기 **같은 바닥 높이**(v3.5.3) */
+  /* 왼쪽 조이스틱·오른쪽 휘두르기 **같은 바닥 높이** */
   bottom: var(--tw-stick-bottom);
 }
 
@@ -18742,7 +18783,7 @@ body.is-taerin-world {
 /* 습격 중 휘두르기 — 오른쪽 아래, 조이스틱과 **같은 지름·같은 바닥 높이**(v3.5.3 좌우 대칭) */
 .taerin-world.is-battle .taerin-world-attack {
   top: auto;
-  right: max(10px, calc(50% - 210px));
+  right: max(12px, calc(50% - 198px));
   bottom: var(--tw-stick-bottom);
   width: var(--tw-pad);
   height: var(--tw-pad);
@@ -19016,4 +19057,410 @@ body.is-taerin-world {
 /* 습격 중에는 조이스틱 안내 글자('밀어서 걷기')를 숨겨 HP 게이지와 겹치지 않게 */
 .taerin-world.is-battle .taerin-world-stick-hint {
   display: none;
+}
+
+/* ==================================================================== *
+ * 👋 v3.5.4 (2026-12-13) — 닉네임 친구 · 지금 접속 중 · 인앱 초대
+ *   · 친구 초대 창 안: ① 닉네임 등록 ② 내 친구(🟢 접속) ③ 지금 접속 중
+ *     ④ 받은 초대 [바로 들어가기] ⑤ 🔕 초대 안 받기 ⑥ 기존 링크/카톡 공유
+ *   · 받은 초대는 **최상위 팝업**(z 70) — 수락해야 그 방으로 들어갑니다.
+ * ==================================================================== */
+.taerin-friends {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.taerin-friends-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.taerin-friends-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #24304a;
+}
+
+.taerin-friends-head p {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64708c;
+}
+
+.taerin-friends-head b {
+  color: #2f7d5b;
+}
+
+.taerin-friends-add {
+  display: flex;
+  gap: 6px;
+}
+
+.taerin-friends-add input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #24304a;
+  border-radius: 12px;
+  border: 1px solid rgba(196, 200, 220, 0.9);
+  background: #ffffff;
+}
+
+.taerin-friends-add button {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffffff;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #8b7cff 0%, #6d5cf0 100%);
+  cursor: pointer;
+}
+
+.taerin-friends-add button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.taerin-friends-msg {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #5b6478;
+}
+
+.taerin-friends-msg.is-error {
+  color: #b83a4e;
+}
+
+.taerin-friends-lists {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 560px) {
+  .taerin-friends-lists {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.taerin-friends-list {
+  padding: 10px;
+  border-radius: 16px;
+  background: #f7f8fd;
+  border: 1px solid rgba(200, 206, 226, 0.7);
+}
+
+.taerin-friends-list h4 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #3b4664;
+}
+
+.taerin-friends-list h4 b {
+  color: #6d5cf0;
+}
+
+.taerin-friends-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 190px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.taerin-friends-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  font-size: 11.5px;
+}
+
+.taerin-friends-list li b {
+  font-weight: 900;
+  color: #24304a;
+}
+
+.taerin-friends-list li em {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: #8a93aa;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-friends-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #c3c9d8;
+  box-shadow: 0 0 0 2px rgba(195, 201, 216, 0.25);
+}
+
+.taerin-friends-dot.is-online {
+  background: #38c172;
+  box-shadow: 0 0 0 2px rgba(56, 193, 114, 0.22);
+}
+
+.taerin-friends-list li button {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #5b4bd6;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 124, 255, 0.45);
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.taerin-friends-list li button.is-invite {
+  color: #ffffff;
+  border-color: transparent;
+  background: linear-gradient(180deg, #8b7cff 0%, #6d5cf0 100%);
+}
+
+.taerin-friends-list li button.is-drop {
+  padding: 0 6px;
+  color: #8a93aa;
+  border-color: rgba(196, 200, 220, 0.8);
+}
+
+.taerin-friends-list li button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.taerin-friends-empty {
+  margin: 2px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8a93aa;
+}
+
+.taerin-friends-invites {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-friends-invites li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #fff7dc;
+  border: 1px solid rgba(230, 196, 120, 0.75);
+}
+
+.taerin-friends-invite-who {
+  flex: 1 1 160px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7a5a24;
+}
+
+.taerin-friends-invite-who em {
+  font-style: normal;
+  font-weight: 900;
+}
+
+.taerin-friends-invite-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.taerin-friends-invite-actions button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #5b4bd6;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 124, 255, 0.45);
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.taerin-friends-invite-actions button.is-primary {
+  color: #ffffff;
+  border-color: transparent;
+  background: linear-gradient(180deg, #8b7cff 0%, #6d5cf0 100%);
+}
+
+.taerin-friends-lock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: #eef1fa;
+}
+
+.taerin-friends-lock-btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #5b4bd6;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 124, 255, 0.45);
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.taerin-friends-lock-btn.is-locked {
+  color: #ffffff;
+  border-color: transparent;
+  background: #2f3852;
+}
+
+.taerin-friends-lock p {
+  flex: 1 1 180px;
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64708c;
+}
+
+/* 💌 받은 초대 팝업 — 무엇보다 위(z 70). 수락/거절/잠금 세 갈래 */
+.taerin-invite-pop-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: var(--tw-z-alert, 70);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(64px + env(safe-area-inset-top)) 14px 14px;
+  background: rgba(10, 16, 30, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: taerinMenuFade 0.16s ease both;
+}
+
+.taerin-invite-pop {
+  width: min(380px, 100%);
+  padding: 16px 16px 13px;
+  text-align: center;
+  border-radius: 22px;
+  background: #fffdf7;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 26px 60px -24px rgba(10, 20, 44, 0.85);
+  animation: taerinMenuIn 0.2s ease both;
+}
+
+.taerin-invite-pop-emoji {
+  display: block;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.taerin-invite-pop h3 {
+  margin: 8px 0 4px;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #2b3350;
+}
+
+.taerin-invite-pop h3 b {
+  color: #6d5cf0;
+}
+
+.taerin-invite-pop p {
+  margin: 0 0 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64708c;
+}
+
+.taerin-invite-pop p b {
+  color: #7a5a24;
+}
+
+.taerin-invite-pop-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.taerin-invite-pop-actions button {
+  flex: 1 1 0;
+  height: 40px;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #3c4664;
+  border-radius: 14px;
+  border: 1px solid rgba(196, 200, 220, 0.9);
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.taerin-invite-pop-actions button.is-primary {
+  color: #ffffff;
+  border-color: transparent;
+  background: linear-gradient(180deg, #8b7cff 0%, #6d5cf0 100%);
+  box-shadow: 0 12px 24px -16px rgba(109, 92, 240, 0.9);
+}
+
+.taerin-invite-pop-lock {
+  margin-top: 8px;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #8a93aa;
+  text-decoration: underline;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* v3.5.4 — 아주 좁은 폭(≤360)에서는 맨 윗줄 가운데 ☀️ 날씨와 오른쪽 알약이 겹치지 않게
+   날씨의 '낮/밤' 글자와 걷기 속도 막대를 잠시 숨깁니다(정보는 그대로: 시각·아이콘·단계 숫자). */
+@media (max-width: 360px) {
+  .taerin-weather-badge {
+    gap: 3px;
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+
+  .taerin-weather-part {
+    display: none;
+  }
+
+  .taerin-world-speed-dots {
+    display: none;
+  }
+
+  .taerin-world-speed {
+    padding: 0 5px;
+  }
 }
