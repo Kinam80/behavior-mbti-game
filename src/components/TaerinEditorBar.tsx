@@ -77,7 +77,60 @@ export function TaerinEditorBar({ world }: TaerinEditorBarProps) {
   const [codeText, setCodeText] = useState("");
   const barRef = useRef<HTMLDivElement | null>(null);
   /** 편집 바를 손으로 옮긴 자리 — 화면 요소를 가리지 않게 어디로든 끌 수 있습니다. */
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
+    // 마지막에 손으로 옮겨 둔 자리(기기에 남김) — 없으면 화면별 기본 자리
+    try {
+      const raw = window.localStorage.getItem("taerin:editor:togglePos");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { x?: number; y?: number };
+      if (!Number.isFinite(parsed.x) || !Number.isFinite(parsed.y)) return null;
+      return { x: Number(parsed.x), y: Number(parsed.y) };
+    } catch {
+      return null;
+    }
+  });
+  /** 🎨 토글도 끌어서 옮길 수 있게 — 화면마다 HUD 자리가 달라 가리는 곳을 피합니다. */
+  const toggleDrag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const [onHome, setOnHome] = useState(() => (typeof window === "undefined" ? false : window.location.hash.startsWith("#/taerin-home")));
+
+  useEffect(() => {
+    const sync = () => setOnHome(window.location.hash.startsWith("#/taerin-home"));
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+
+  const startToggleDrag = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
+    const start = { x: event.clientX, y: event.clientY, moved: false };
+    toggleDrag.current = start;
+    const move = (moveEvent: PointerEvent) => {
+      if (!toggleDrag.current) return;
+      if (!start.moved && Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < 6) return;
+      start.moved = true;
+      const x = Math.max(4, Math.min(window.innerWidth - rect.width - 4, rect.left + (moveEvent.clientX - start.x)));
+      const y = Math.max(4, Math.min(window.innerHeight - rect.height - 4, rect.top + (moveEvent.clientY - start.y)));
+      setPos({ x, y });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      const moved = toggleDrag.current?.moved ?? false;
+      toggleDrag.current = null;
+      if (moved) {
+        try {
+          const next = target.getBoundingClientRect();
+          window.localStorage.setItem("taerin:editor:togglePos", JSON.stringify({ x: Math.round(next.left), y: Math.round(next.top) }));
+        } catch {
+          /* 저장 못 해도 이번 화면은 그대로 */
+        }
+      } else {
+        setEditor({ on: !getEditorState().on, selected: null, palette: null });
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }, []);
   const [collapsed, setCollapsed] = useState(false);
 
   const startPanelDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -101,6 +154,14 @@ export function TaerinEditorBar({ world }: TaerinEditorBarProps) {
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+  }, []);
+
+  /* 검사(E2E)용 작은 손잡이 — 편집 중 상태를 읽기만 합니다. */
+  useEffect(() => {
+    (window as unknown as { __editorState?: () => unknown }).__editorState = () => getEditorState();
+    return () => {
+      delete (window as unknown as { __editorState?: () => unknown }).__editorState;
+    };
   }, []);
 
   /* 편집값 → 화면 CSS */
@@ -232,10 +293,15 @@ export function TaerinEditorBar({ world }: TaerinEditorBarProps) {
     <div className="taerin-editor" data-editor-ui>
       <button
         type="button"
-        className={`taerin-editor-toggle${state.on ? " is-on" : ""}`}
+        className={`taerin-editor-toggle${state.on ? " is-on" : ""}${onHome ? " is-home" : ""}`}
         aria-pressed={state.on}
         aria-label={state.on ? "편집기 끄기" : "편집기 켜기 — 화면 배치·3D 소품"}
-        onClick={() => setEditor({ on: !state.on, selected: null, palette: null })}
+        title="🎨 편집 — 끌어서 옮길 수 있어요"
+        style={pos ? { left: pos.x, top: pos.y, right: "auto" } : undefined}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          startToggleDrag(event);
+        }}
       >
         🎨 편집
       </button>

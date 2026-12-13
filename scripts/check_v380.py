@@ -244,6 +244,7 @@ def main() -> int:
         # 예전 값이 새로고침 뒤에도 남는가
         page.reload(wait_until="domcontentloaded")
         page.wait_for_timeout(2600)
+        page.wait_for_function("() => Boolean(window.__taerinPose)", timeout=45000)
         kept = page.evaluate(
             "() => getComputedStyle(document.querySelector('[data-edit-id=\"world-friends\"]')).translate"
         )
@@ -260,15 +261,24 @@ def main() -> int:
         cy = canvas_box["y"] + canvas_box["height"] * 0.62
 
         page.click("text=🪑 벤치")
+        report["state_palette"] = page.evaluate("() => window.__editorState && { mode: window.__editorState().mode, palette: window.__editorState().palette, on: window.__editorState().on }")
         # 편집 바를 접어 캔버스를 가리지 않게 한 뒤 땅을 누릅니다
         page.click(".taerin-editor-fold")
-        page.wait_for_timeout(300)
-        page.mouse.click(cx - 90, cy - 40)
-        page.wait_for_timeout(600)
-        report["props_after_first"] = page.evaluate("() => window.__taerinProps && window.__taerinProps()")
-        page.mouse.click(cx + 90, cy - 20)
-        page.wait_for_timeout(600)
-        report["props_after_second"] = page.evaluate("() => window.__taerinProps && window.__taerinProps()")
+        page.wait_for_timeout(400)
+        report["state_collapsed"] = page.evaluate("() => ({ panel: document.querySelector('.taerin-editor-panel')?.className, fold: document.querySelector('.taerin-editor-fold')?.textContent })")
+        def place(x: float, y: float, want: int) -> int:
+            """땅을 눌러 소품을 놓습니다 — 월드가 아직 준비 중이면 한 번 더 누릅니다."""
+            made = 0
+            for _ in range(3):
+                page.mouse.click(x, y)
+                page.wait_for_timeout(700)
+                made = page.evaluate("() => (window.__taerinProps ? window.__taerinProps().length : 0)")
+                if made >= want:
+                    break
+            return made
+
+        report["props_after_first"] = place(cx - 90, cy - 40, 1)
+        report["props_after_second"] = place(cx + 90, cy - 20, 2)
         page.click(".taerin-editor-fold")
         page.wait_for_timeout(300)
         count_text = page.inner_text(".taerin-editor-hint.is-small")

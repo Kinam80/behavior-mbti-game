@@ -21261,3 +21261,8 @@ body.is-taerin-world {
 .taerin-home-page > .taerin-home-tools {
   order: 3;
 }
+
+/* 내 집은 위쪽이 도구 줄이라 토글을 방 위쪽으로 조금 내립니다 */
+.taerin-editor-toggle.is-home {
+  top: max(168px, calc(env(safe-area-inset-top) + 156px));
+}
