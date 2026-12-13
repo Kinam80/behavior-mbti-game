@@ -1478,6 +1478,8 @@ export function TaerinWorld3D({
   /* 💌 v3.7.0 — 방에 새 친구가 들어오면 알려 주고, 방 코드를 세션에 기억해
    * 건물·테스트·사냥터를 다녀와도 같은 방으로 자동 재입장합니다(명시적 나가기 전까지). */
   const knownMembers = useRef<Set<string>>(new Set());
+  /** 🚪 사용자가 직접 '방 나가기'를 누른 뒤에는 자동 재입장용 방 코드를 남기지 않습니다. */
+  const roomLeftRef = useRef(false);
   useEffect(() => {
     if (room.status !== "joined" || !room.state) {
       knownMembers.current = new Set();
@@ -1493,7 +1495,7 @@ export function TaerinWorld3D({
       playTownSound("sparkle");
     }
     knownMembers.current = ids;
-    if (roomCode) rememberPendingRoom(roomCode);
+    if (roomCode && !roomLeftRef.current) rememberPendingRoom(roomCode);
   }, [room.state, room.status, roomCode, showToast]);
 
   /* 친구 말풍선은 시간이 지나면 스스로 사라집니다(서버 응답 사이에도). */
@@ -2221,7 +2223,7 @@ export function TaerinWorld3D({
 
   const goMakeAvatar = useCallback(() => {
     // 초대 링크로 들어온 방이 있으면, 아바타를 만들고 돌아왔을 때 그 방으로 들어갑니다.
-    if (roomCode) rememberPendingRoom(roomCode);
+    if (roomCode && !roomLeftRef.current) rememberPendingRoom(roomCode);
     navigatingRef.current = true;
     window.location.hash = "#/taerin-avatar";
   }, [roomCode]);
@@ -2263,6 +2265,7 @@ export function TaerinWorld3D({
   }, [roomCode, showToast]);
 
   const leaveRoom = useCallback(() => {
+    roomLeftRef.current = true;
     room.leave();
     clearPendingRoom();
     setRoomCode(null);
