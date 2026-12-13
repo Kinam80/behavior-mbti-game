@@ -44,6 +44,7 @@ import {
 } from "./taerinHome3DData";
 import type { AvatarParts } from "./taerinAvatar";
 import { blendPose, figurePose, poseById, REST_VALUES } from "./taerinPoses";
+import { mountVrmAvatar } from "./taerinVrm";
 
 export type HomeHit =
   | { kind: "furniture"; item: string }
@@ -61,6 +62,8 @@ export interface Home3DOptions {
   reducedMotion?: boolean;
   /** 🚪 v3.7.0 — 왼쪽 문으로 걸어 나가면 마을로 */
   onExit?: () => void;
+  /** 🧍 v3.8.0 — VRM 아바타 쓰기(기본 켜짐) */
+  vrm?: boolean;
 }
 
 export interface PlacingState {
@@ -1387,6 +1390,17 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
 
   /* ---------------- 아바타 ---------------- */
   const figure: Figure = buildAvatarFigure(options.avatar, false);
+  /* 🧍 v3.8.0 — 내 집에서도 마을과 같은 VRM 아바타 한 사람(팔 내린 자세 공통). */
+  const vrm = options.vrm === false
+    ? null
+    : mountVrmAvatar({
+        parent: figure.root,
+        gender: options.avatar.gender === "boy" ? "boy" : "girl",
+        delayMs: 300,
+        onReady: () => {
+          figure.body.visible = false;
+        },
+      });
   const start = {
     x: roomLevel(level).cols / 2 - 2.1,
     z: roomLevel(level).rows / 2 - 0.75,
@@ -1491,7 +1505,11 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     return { rects, circles: [] };
   }
 
+  /** VRM 숨쉬기·자세에 쓰는 화면 시간(초) */
+  let elapsed = 0;
+
   function stepPlayer(dt: number): void {
+    elapsed += dt;
     let mx = 0;
     let mz = 0;
     const speed = AVATAR_SPEED;
@@ -1574,6 +1592,17 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     } else {
       figure.body.rotation.x = 0;
       figure.body.position.z = 0;
+    }
+
+    /* 🧍 VRM — 같은 걷기·자세 값을 VRM 뼈에 겁니다(내 집도 마을과 같은 사람). */
+    if (vrm) {
+      vrm.update({
+        swing: player.walking ? Math.sin(player.phase) * 0.5 : 0,
+        walking: player.walking,
+        idle: elapsed,
+        pose: blendPose(REST_VALUES, (poseById(poseId) ?? poseById("stand")!).values, poseWeight),
+        poseWeight,
+      });
     }
 
     /* 🚪 왼쪽 문 — 문 앞(x 가장자리)에 닿으면 밖으로 나갑니다(위 ← 마을로 도 그대로). */

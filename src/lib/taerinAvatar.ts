@@ -624,6 +624,8 @@ export interface SaveResult {
   ok: boolean;
   /** 📊·🛡️ 를 여는 열쇠 — 관리자 계정이 자기 키로 들어와도 참 */
   is_admin: boolean;
+  /** 🎨 편집자 계정(`편집자` + 전용 키) — 화면 편집기를 엽니다 */
+  is_editor?: boolean;
   /** 태린 전용 옷장(왕관·한복·날개) — 태린 계정·관리자 키에서만 참 */
   wardrobe?: boolean;
   nickname: string;
@@ -651,6 +653,8 @@ export interface LoadResult {
   avatar: AvatarConfig;
   /** 📊·🛡️ 를 여는 열쇠 */
   is_admin: boolean;
+  /** 🎨 편집자 계정(`편집자` + 전용 키) */
+  is_editor?: boolean;
   /** 태린 전용 옷장 — 태린 계정·관리자 키에서만 */
   wardrobe?: boolean;
   updated_at: string;

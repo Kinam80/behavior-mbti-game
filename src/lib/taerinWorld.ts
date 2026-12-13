@@ -49,7 +49,8 @@ import {
 } from "./taerinWalkSpeed";
 import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
 import { blendPose, figurePose, poseById, REST_VALUES, type PoseValues } from "./taerinPoses";
-import { loadVrmAvatar, VRM_URLS, type VrmAvatar } from "./taerinVrm";
+import { mountVrmAvatar, readVrmScale, type VrmRig } from "./taerinVrm";
+import { buildEditorProp, propDef, type WorldPropKind } from "./taerinProps3D";
 import {
   buildArmorOverlay,
   buildGearWeapon,
@@ -168,6 +169,38 @@ function avatarLookKey(parts: AvatarParts): string {
   ].join("|");
 }
 
+/** 🎨 편집기에서 놓은 3D 소품 하나 */
+export interface WorldEditorProp {
+  id: string;
+  kind: WorldPropKind;
+  x: number;
+  z: number;
+  /** 회전(도) — 기본 0, `↻ 45°` 로 45도씩 */
+  rot: number;
+  /** 크기 배율 */
+  scale: number;
+}
+
+/** 🎨 3D 배치 편집기 — 화면이 소품을 놓고·옮기고·지웁니다. */
+export interface WorldEditorApi {
+  /** 땅 좌표에 소품 하나를 만듭니다 */
+  add: (kind: WorldPropKind, x: number, z: number) => WorldEditorProp;
+  /** 소품 값 바꾸기(자리·회전·크기) */
+  update: (id: string, patch: Partial<Pick<WorldEditorProp, "x" | "z" | "rot" | "scale">>) => void;
+  remove: (id: string) => void;
+  /** 📑 복제 — 조금 옆에 하나 더 */
+  duplicate: (id: string) => WorldEditorProp | null;
+  list: () => WorldEditorProp[];
+  /** 저장해 둔 배치를 한 번에 되살립니다(불러오기·초기화) */
+  setAll: (props: WorldEditorProp[]) => void;
+  select: (id: string | null) => void;
+  selected: () => string | null;
+  /** 화면 좌표(NCD)에서 소품 찾기 — 없으면 null */
+  pick: (ndcX: number, ndcY: number) => string | null;
+  /** 화면 좌표(NCD) → 땅 위 자리 */
+  ground: (ndcX: number, ndcY: number) => { x: number; z: number } | null;
+}
+
 export interface TaerinWorld {
   anchors: { key: string; object: THREE.Object3D }[];
   frame: (dt: number) => void;
@@ -206,6 +239,13 @@ export interface TaerinWorld {
   pose: () => string;
   /** 🧍 VRM 아바타가 로드됐는지(검사·화면 안내) */
   vrmState: () => { loaded: boolean; scale: number };
+  /** 🎨 VRM 아바타 크기 배율 실시간 조절(편집기) */
+  setVrmScale: (mult: number) => void;
+  vrmScale: () => number;
+  /** 🧍 VRM 팔 방향 — T포즈(양팔 벌림) 여부를 검사합니다 */
+  vrmArms: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
+  /** 🎨 3D 배치 편집기 */
+  editor: WorldEditorApi;
   /** 현판 글자 바꾸기 (주인 전용 편집) */
   setGateTitle: (title: string, subtitle?: string) => void;
   /** 지금 시각에 맞는 하늘·조명으로 바꿉니다 (분: 0~1440) */
@@ -523,23 +563,25 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   /* ---------------- 내 캐릭터 ---------------- */
   /** 🧍 v3.7.0 — VRM 아바타(로드 뒤 로폴리 몸을 감춥니다) */
-  let vrm: VrmAvatar | null = null;
+  let vrm: VrmRig | null = null;
   let vrmWeapon: THREE.Group | null = null;
   let vrmTried = false;
 
   function syncVrmWeapon(): void {
-    if (!vrm?.rightHand) return;
+    if (!vrm) return;
+    const hand = vrm.rightHand();
+    if (!hand) return;
     if (vrmWeapon) {
-      vrm.rightHand.remove(vrmWeapon);
+      hand.remove(vrmWeapon);
       vrmWeapon = null;
     }
     if (!weaponMesh) return;
     const clone = weaponMesh.clone(true);
     clone.position.set(0, 0, 0);
     clone.rotation.set(1.42, 0, -0.3);
-    clone.scale.setScalar(0.8 / Math.max(0.001, vrm.scale));
+    clone.scale.setScalar(0.8 / Math.max(0.001, vrm.scale()));
     clone.visible = true;
-    vrm.rightHand.add(clone);
+    hand.add(clone);
     vrmWeapon = clone;
   }
 
@@ -568,18 +610,16 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   /* 🧍 v3.7.0 — VRM 아바타를 뒤늦게 불러옵니다(로딩 중·실패 시 로폴리 그대로). */
   if (options.vrm !== false && !options.hidePlayer && !vrmTried) {
     vrmTried = true;
-    window.setTimeout(() => {
-      loadVrmAvatar(VRM_URLS[avatar.gender === "boy" ? "boy" : "girl"])
-        .then((loaded) => {
-          vrm = loaded;
-          figure.body.visible = false;
-          figure.root.add(loaded.root);
-          syncVrmWeapon();
-        })
-        .catch(() => {
-          /* 로드 실패 — 로폴리 인형이 그대로 보입니다 */
-        });
-    }, 1600);
+    vrm = mountVrmAvatar({
+      parent: figure.root,
+      gender: avatar.gender === "boy" ? "boy" : "girl",
+      delayMs: 1600,
+      onReady: () => {
+        // 🧍 VRM 이 서면 로폴리 인형 몸은 감춥니다(그림자·그림 조각만 남김).
+        figure.body.visible = false;
+        syncVrmWeapon();
+      },
+    });
   }
 
   /* ---------------- 🛡️ 방어선·웨이브 (3단계) ---------------- */
@@ -1442,6 +1482,11 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     tuneQuality(step);
 
     updatePlayer(step);
+    if (selectRing.visible) {
+      const pulse = 1 + Math.sin(elapsed * 4) * 0.05;
+      const base = selectRing.userData.baseScale as number | undefined;
+      if (base) selectRing.scale.setScalar(base * pulse);
+    }
     applyEmote();
     updateSwing(step);
     defenseLayer.frame(step, { x: player.x, z: player.z });
@@ -1525,6 +1570,119 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         opacity: fade,
       });
     }
+  }
+
+    /* ---------------- 🎨 3D 배치 편집기 ---------------- */
+  const editorGroup = new THREE.Group();
+  editorGroup.name = "editor-props";
+  scene.add(editorGroup);
+  const editorProps = new Map<string, { prop: WorldEditorProp; root: THREE.Group }>();
+  const selectRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.9, 0.07, 6, 30),
+    new THREE.MeshBasicMaterial({ color: "#ffd166", transparent: true, opacity: 0.9, depthWrite: false }),
+  );
+  selectRing.rotation.x = Math.PI / 2;
+  selectRing.position.y = 0.05;
+  selectRing.visible = false;
+  selectRing.renderOrder = 4;
+  scene.add(selectRing);
+  let editorSelected: string | null = null;
+  let editorSeq = 0;
+
+  function placePropRoot(root: THREE.Group, prop: WorldEditorProp): void {
+    root.position.set(prop.x, 0, prop.z);
+    root.rotation.y = (prop.rot * Math.PI) / 180;
+    root.scale.setScalar(Math.max(0.2, prop.scale));
+    root.userData.editorId = prop.id;
+  }
+
+  function selectProp(id: string | null): void {
+    editorSelected = id;
+    if (!id) {
+      selectRing.visible = false;
+      return;
+    }
+    const found = editorProps.get(id);
+    if (!found) {
+      editorSelected = null;
+      selectRing.visible = false;
+      return;
+    }
+    const radius = propDef(found.prop.kind).radius * Math.max(0.4, found.prop.scale) + 0.12;
+    selectRing.position.set(found.prop.x, 0.05, found.prop.z);
+    selectRing.userData.baseScale = radius;
+    selectRing.scale.setScalar(radius);
+    selectRing.visible = true;
+  }
+
+  function addProp(kind: WorldPropKind, x: number, z: number): WorldEditorProp {
+    editorSeq += 1;
+    const prop: WorldEditorProp = {
+      id: `p${Date.now().toString(36)}${editorSeq}`,
+      kind,
+      x: Math.round(x * 100) / 100,
+      z: Math.round(z * 100) / 100,
+      rot: 0,
+      scale: 1,
+    };
+    const root = buildEditorProp(kind);
+    placePropRoot(root, prop);
+    editorGroup.add(root);
+    editorProps.set(prop.id, { prop, root });
+    selectProp(prop.id);
+    return { ...prop };
+  }
+
+  function updateProp(id: string, patch: Partial<Pick<WorldEditorProp, "x" | "z" | "rot" | "scale">>): void {
+    const found = editorProps.get(id);
+    if (!found) return;
+    const next: WorldEditorProp = {
+      ...found.prop,
+      ...("x" in patch && Number.isFinite(patch.x) ? { x: Math.round(Number(patch.x) * 100) / 100 } : {}),
+      ...("z" in patch && Number.isFinite(patch.z) ? { z: Math.round(Number(patch.z) * 100) / 100 } : {}),
+      ...("rot" in patch && Number.isFinite(patch.rot) ? { rot: Math.round(Number(patch.rot)) } : {}),
+      ...("scale" in patch && Number.isFinite(patch.scale) ? { scale: Math.round(Number(patch.scale) * 100) / 100 } : {}),
+    };
+    found.prop = next;
+    placePropRoot(found.root, next);
+    if (editorSelected === id) selectProp(id);
+  }
+
+  function removeProp(id: string): void {
+    const found = editorProps.get(id);
+    if (!found) return;
+    editorGroup.remove(found.root);
+    found.root.traverse((node) => {
+      const piece = node as THREE.Mesh;
+      piece.geometry?.dispose();
+      const material = piece.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
+      else material?.dispose();
+    });
+    editorProps.delete(id);
+    if (editorSelected === id) selectProp(null);
+  }
+
+  function pickProp(ndcX: number, ndcY: number): string | null {
+    ndc.set(ndcX, ndcY);
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects(editorGroup.children, true);
+    for (const hit of hits) {
+      let node: THREE.Object3D | null = hit.object;
+      while (node) {
+        const id = node.userData.editorId;
+        if (typeof id === "string") return id;
+        node = node.parent;
+      }
+    }
+    return null;
+  }
+
+  function groundAt(ndcX: number, ndcY: number): { x: number; z: number } | null {
+    ndc.set(ndcX, ndcY);
+    raycaster.setFromCamera(ndc, camera);
+    if (!raycaster.ray.intersectPlane(groundPlane, hitPoint)) return null;
+    return { x: hitPoint.x, z: hitPoint.z };
   }
 
   /* ---------------- 누르기 ---------------- */
@@ -1720,7 +1878,49 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     playEmote,
     setPose,
     pose: () => poseId,
-    vrmState: () => ({ loaded: Boolean(vrm), scale: vrm?.scale ?? 0 }),
+    vrmState: () => ({ loaded: Boolean(vrm?.ready()), scale: vrm?.scale() ?? 0 }),
+    setVrmScale: (mult: number) => {
+      if (!Number.isFinite(mult) || mult <= 0) return;
+      vrm?.setScale(mult);
+    },
+    vrmScale: () => vrm?.scale() ?? readVrmScale(),
+    vrmArms: () => vrm?.arms() ?? null,
+    editor: {
+      add: addProp,
+      update: updateProp,
+      remove: removeProp,
+      duplicate: (id: string) => {
+        const found = editorProps.get(id);
+        if (!found) return null;
+        const copy = addProp(found.prop.kind, found.prop.x + 1.2, found.prop.z + 0.6);
+        updateProp(copy.id, { rot: found.prop.rot, scale: found.prop.scale });
+        return { ...copy, rot: found.prop.rot, scale: found.prop.scale };
+      },
+      list: () => Array.from(editorProps.values()).map((entry) => ({ ...entry.prop })),
+      setAll: (props: WorldEditorProp[]) => {
+        for (const id of Array.from(editorProps.keys())) removeProp(id);
+        for (const prop of props) {
+          if (!prop || typeof prop.id !== "string") continue;
+          const root = buildEditorProp(prop.kind);
+          const clean: WorldEditorProp = {
+            id: prop.id,
+            kind: prop.kind,
+            x: Number(prop.x) || 0,
+            z: Number(prop.z) || 0,
+            rot: Number(prop.rot) || 0,
+            scale: Number(prop.scale) || 1,
+          };
+          placePropRoot(root, clean);
+          editorGroup.add(root);
+          editorProps.set(clean.id, { prop: clean, root });
+        }
+        selectProp(null);
+      },
+      select: selectProp,
+      selected: () => editorSelected,
+      pick: pickProp,
+      ground: groundAt,
+    },
     setGateTitle,
     setLook,
     setWeather,

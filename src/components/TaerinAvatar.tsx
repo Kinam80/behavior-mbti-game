@@ -11,6 +11,7 @@
  */
 
 import { TaerinExit } from "./TaerinExit";
+import { setEditorSession } from "../lib/taerinEditor";
 import { fetchCloset } from "../lib/taerinHearts";
 import { readVrmEnabled, saveVrmEnabled } from "../lib/taerinVrm";
 import { TaerinGearPreview } from "./TaerinGearPreview";
@@ -87,6 +88,8 @@ export function TaerinAvatarScreen() {
   const [adminInput, setAdminInput] = useState("");
   /** 다른 아바타로 바꾸는 중 — 닉네임·접속 키를 새로 넣고 전환합니다. */
   const [switching, setSwitching] = useState(false);
+  /** 🔑 계정/로그인 카드 — 평소엔 한 줄로 접어 두고, 누르면 펼칩니다(v3.8.0). */
+  const [accountOpen, setAccountOpen] = useState(false);
   /** 옷장 두 상자 중 지금 열어 본 상자 */
   const [activeBox, setActiveBox] = useState<"common" | "taerin">("common");
   /* v3.7.0 — 카테고리 탭: 고른 칸만 보여 주고, 미리보기는 위에 붙여 둡니다. */
@@ -284,6 +287,8 @@ export function TaerinAvatarScreen() {
       setIdentity(result.nickname);
       setSwitching(false);
       if (result.is_admin) applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
+      /* 🎨 `편집자` + 전용 키 — 이 기기에서 편집기를 엽니다(다른 계정은 그대로 꺼짐). */
+      setEditorSession(Boolean(result.is_editor));
       setStatus({
         tone: "ok",
         text: result.created
@@ -317,7 +322,13 @@ export function TaerinAvatarScreen() {
       setSwitching(false);
       // 불러온 아바타에 맞춰 전용 옷장도 함께 — 태린이가 아니면 잠깁니다.
       applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
-      setStatus({ tone: "ok", text: `'${result.nickname}' 아바타를 불러왔어요.` });
+      setEditorSession(Boolean(result.is_editor));
+      setStatus({
+        tone: "ok",
+        text: result.is_editor
+          ? `'${result.nickname}' 편집자로 들어왔어요 — 오른쪽 위 🎨 편집으로 화면·3D 배치를 다듬어 보세요.`
+          : `'${result.nickname}' 아바타를 불러왔어요.`,
+      });
     } catch (error) {
       const message = error instanceof AvatarError ? error.message : "불러오지 못했어요.";
       setStatus({ tone: "error", text: message });
@@ -381,6 +392,7 @@ export function TaerinAvatarScreen() {
       setIdentity("");
       setSwitching(false);
       applyAdminState(false);
+      setEditorSession(false);
       setAdminInput("");
       setBusy(null);
       setStatus({ tone: "ok", text: note });
@@ -449,14 +461,14 @@ export function TaerinAvatarScreen() {
         </header>
 
         {/* 💰 v3.7.0 — 내 보유 재화 4종 상시 표시 */}
-        <div className="taerin-av-money" role="group" aria-label="내 보유 재화">
+        <div className="taerin-av-money" role="group" aria-label="내 보유 재화" data-edit-id="av-money">
           <span>⭐ 별 <b>{money.stars}</b></span>
           <span>★ 검은별 <b>{money.dark}</b></span>
           <span>💗 하트 <b>{money.hearts}</b></span>
           <span>💠 우정별 <b>{money.friend}</b></span>
         </div>
 
-        <div className="taerin-av-mode" role="tablist" aria-label="아바타 화면 종류">
+        <div className="taerin-av-mode" role="tablist" aria-label="아바타 화면 종류" data-edit-id="av-mode">
           <button
             type="button"
             role="tab"
@@ -477,8 +489,28 @@ export function TaerinAvatarScreen() {
           </button>
         </div>
 
-        {/* 1) 지금 내 아바타 · 이름과 접속 키 — 맨 위에서 바로 저장·불러오기·변경·삭제 */}
-        <section className="taerin-av-panel taerin-av-account" aria-label="내 아바타 저장·불러오기·변경·삭제">
+        {/* 1) 🔑 계정 — 평소엔 컴팩트한 한 줄, 누르면 카드가 펼쳐집니다(v3.8.0) */}
+        <div className={`taerin-av-account-wrap${accountOpen ? " is-open" : ""}`} data-edit-id="av-account">
+          <button
+            type="button"
+            className="taerin-av-account-toggle"
+            aria-expanded={accountOpen}
+            aria-controls="taerin-av-account-card"
+            onClick={() => setAccountOpen((open) => !open)}
+          >
+            <span className="taerin-av-account-toggle-text">
+              🔑 지금 내 아바타: <b>{identity || "아직 없어요"}</b> · 계정/변경
+            </span>
+            <span className="taerin-av-account-caret" aria-hidden="true">
+              {accountOpen ? "▴" : "▾"}
+            </span>
+          </button>
+        <section
+          className="taerin-av-panel taerin-av-account"
+          id="taerin-av-account-card"
+          aria-label="내 아바타 저장·불러오기·변경·삭제"
+          hidden={!accountOpen}
+        >
           <div className="taerin-av-who">
             <span className="taerin-av-who-label">지금 내 아바타</span>
             {identity ? (
@@ -556,6 +588,7 @@ export function TaerinAvatarScreen() {
             ) : null}
           </div>
         </section>
+        </div>
 
         {status ? (
           <p className={`taerin-av-status is-${status.tone}`} role="status">
@@ -563,16 +596,36 @@ export function TaerinAvatarScreen() {
           </p>
         ) : null}
 
-        {/* 2) 미리보기 + 성별 — 작게 줄여 옷장 바로 위에 */}
+        {/* 2) 미리보기 + 성별 — 👕 일반 의상일 때만(무기·갑옷 탭은 화면을 통째로 바꿉니다) */}
+        {mode === "look" ? (
         <section className="taerin-av-hero" aria-label="아바타 미리보기와 성별">
           <div
-            className={`taerin-av-preview taerin-av-preview--compact${darkStage ? " is-dark" : ""}`}
+            data-edit-id="av-preview"
+            className={`taerin-av-preview taerin-av-preview--compact${darkStage ? " is-dark" : ""}${vrmOn ? " is-vrm" : ""}`}
             style={{
               background: `linear-gradient(180deg, ${gradient[0]} 0%, ${gradient[1]} 100%)`,
             }}
           >
-            <AvatarBackdrop background={config.parts.background} className="taerin-av-backdrop" />
-            <TaerinAvatarArt parts={config.parts} className="taerin-av-figure" label="내 아바타" />
+            {vrmOn ? (
+              /* 🧍 VRM 이 켜져 있으면 2D 그림 대신 **실제 VRM 3D 캐릭터 한 사람**만 보입니다. */
+              <TaerinGearPreview
+                key="look-vrm"
+                parts={config.parts}
+                vrm
+                equipment={
+                  defense?.equipment ?? {
+                    weapon: null,
+                    armor: null,
+                    bonus: { atk: 0, guard: 0, dark: 0, contribution: 0 },
+                  }
+                }
+              />
+            ) : (
+              <>
+                <AvatarBackdrop background={config.parts.background} className="taerin-av-backdrop" />
+                <TaerinAvatarArt parts={config.parts} className="taerin-av-figure" label="내 아바타" />
+              </>
+            )}
             <span className="taerin-av-name">
               {previewName}
               <span className="taerin-av-gender-tag">
@@ -598,16 +651,17 @@ export function TaerinAvatarScreen() {
                 </button>
               ))}
             </div>
-            <div className="taerin-av-actions taerin-av-actions--mini">
-              <button type="button" className="btn btn--ghost" onClick={handleRandom}>
+            <div className="taerin-av-actions taerin-av-actions--mini" data-edit-id="av-actions">
+              <button type="button" className="btn btn--ghost" data-edit-id="av-random" onClick={handleRandom}>
                 🎲 랜덤
               </button>
-              <button type="button" className="btn btn--ghost" onClick={handleReset}>
+              <button type="button" className="btn btn--ghost" data-edit-id="av-reset" onClick={handleReset}>
                 ↩️ 처음으로
               </button>
               <button
                 type="button"
                 className="btn btn--ghost"
+                data-edit-id="av-vrm"
                 aria-pressed={vrmOn}
                 onClick={() => {
                   const next = !vrmOn;
@@ -623,18 +677,21 @@ export function TaerinAvatarScreen() {
               >
                 🧍 VRM {vrmOn ? "켜짐" : "꺼짐"}
               </button>
-              <a className="btn" href="#/taerin">
+              <a className="btn" href="#/taerin" data-edit-id="av-map">
                 지도로 →
               </a>
             </div>
           </div>
         </section>
+        ) : null}
 
-        {/* ⚔️ 무기·갑옷 — 터치 한 번으로 갈아입고 3D 미리보기에 바로 보입니다 */}
+        {/* ⚔️ 무기·갑옷 — 화면을 통째로 바꿉니다(일반 의상 미리보기·성별·랜덤은 숨김) */}
         {mode === "gear" ? (
           <section className="taerin-av-panel taerin-av-gear" aria-label="무기와 갑옷">
             <TaerinGearPreview
+              key={vrmOn ? "gear-vrm" : "gear-low"}
               parts={config.parts}
+              vrm={vrmOn}
               equipment={
                 defense?.equipment ?? {
                   weapon: null,
@@ -697,7 +754,7 @@ export function TaerinAvatarScreen() {
         ) : null}
 
         {/* 3) 옷장 2상자 — 상자 이름이 둘 다 바로 보이고, 눌러서 열어 봅니다 */}
-        <div className="taerin-av-boxes" ref={boxesRef} hidden={mode === "gear"}>
+        <div className="taerin-av-boxes" ref={boxesRef} hidden={mode === "gear"} data-edit-id="av-boxes">
           <div className="taerin-av-tabs" role="tablist" aria-label="옷장 두 상자">
             <button
               type="button"

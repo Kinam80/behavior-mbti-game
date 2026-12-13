@@ -15,6 +15,8 @@ import { TaerinStatsPanel } from "./TaerinStatsPanel";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinExit } from "./TaerinExit";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
+import { getEditorState, readPropEdits, setWorldHandle, syncProps } from "../lib/taerinEditor";
+import type { WorldPropKind } from "../lib/taerinProps3D";
 import { TAERIN_VERSION } from "../lib/taerinVersion";
 import { TaerinCraftSheet, type CraftTab } from "./TaerinCraftSheet";
 import { TaerinDefensePanel, type DefenseTab } from "./TaerinDefense";
@@ -269,9 +271,12 @@ export interface TaerinWorld3DProps {
 function WorldJoystick({
   onMove,
   lifted = false,
+  editId,
 }: {
   onMove: (right: number, forward: number) => void;
   lifted?: boolean;
+  /** 🎨 편집기에서 조이스틱을 따로 고를 수 있게 하는 이름 */
+  editId?: string;
 }) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const knobRef = useRef<HTMLSpanElement | null>(null);
@@ -309,6 +314,7 @@ function WorldJoystick({
   return (
     <div
       className={`taerin-world-stick${lifted ? " is-lifted" : ""}${pressing ? " is-active" : ""}`}
+      {...(editId ? { "data-edit-id": editId } : {})}
     >
       <div
         ref={baseRef}
@@ -1843,12 +1849,19 @@ export function TaerinWorld3D({
       return;
     }
     worldRef.current = world;
+    /* 🎨 편집기 — 마을 화면의 3D 손잡이를 편집 바에 맡기고, 저장해 둔 소품 배치를 되살립니다. */
+    setWorldHandle(world.editor);
+    world.editor.setAll(
+      readPropEdits().map((entry) => ({ ...entry, kind: entry.kind as WorldPropKind })),
+    );
     /*
      * 검사(E2E) 스크립트가 읽는 작은 손잡이 — 화면 동작에는 영향이 없습니다.
      * 실제 크롬에서 "아바타가 걸어갔는지 · 몬스터가 몇 마리 남았는지"를 재기 위해 둡니다.
      */
     (window as unknown as { __taerinPose?: () => unknown }).__taerinPose = () => world.playerPose();
     (window as unknown as { __taerinVrm?: () => unknown }).__taerinVrm = () => world.vrmState();
+    (window as unknown as { __taerinVrmArms?: () => unknown }).__taerinVrmArms = () => world.vrmArms();
+    (window as unknown as { __taerinProps?: () => unknown }).__taerinProps = () => world.editor.list();
     (window as unknown as { __taerinDefense?: () => unknown }).__taerinDefense = () => {
       const pose = world.playerPose();
       const spots = world.defense.spots();
@@ -2090,6 +2103,7 @@ export function TaerinWorld3D({
       if (!navigatingRef.current) savePosition(world.playerPosition());
       world.dispose();
       worldRef.current = null;
+      setWorldHandle(null);
     };
     // 한 번만 만듭니다. 아바타·이름은 화면에 들어올 때 정해집니다.
   }, []);
@@ -2521,6 +2535,23 @@ export function TaerinWorld3D({
       const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
       const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
 
+      /* 🎨 편집 모드(3D 배치) — 화면 탭을 이동 대신 소품 놓기·고르기로 씁니다. */
+      const edit = getEditorState();
+      if (edit.on && edit.mode === "3d") {
+        const ground = world.editor.ground(ndcX, ndcY);
+        if (edit.palette) {
+          if (ground) {
+            world.editor.add(edit.palette as WorldPropKind, ground.x, ground.z);
+            syncProps(world.editor.list(), world.editor.selected());
+          }
+          return;
+        }
+        const picked = world.editor.pick(ndcX, ndcY);
+        world.editor.select(picked);
+        syncProps(world.editor.list(), picked);
+        return;
+      }
+
       const hit = world.hitTest(ndcX, ndcY);
       if (hit?.kind === "player") {
         openLayer("profile");
@@ -2904,11 +2935,12 @@ export function TaerinWorld3D({
 
       {/* 위쪽 유리 바 (v3.5.3) — 평상시에는 네 개만 보입니다.
           왼쪽: ← 나가기 + 바로 아래 ☰ ▾(펼치기) / 오른쪽: 🚶 걷기 속도 · 🔊 소리 */}
-      <div className="taerin-world-top">
-        <div className="taerin-world-corner is-left">
+      <div className="taerin-world-top" data-edit-id="world-top">
+        <div className="taerin-world-corner is-left" data-edit-id="world-left">
           {/* 🚪 공통 나가기(v3.5.0) — 마을에서는 '테스트 홈'(2D 목록)으로 나갑니다. */}
           <TaerinExit
             label="← 나가기"
+            editId="world-exit"
             onClick={onShowFlat}
             title={home ? "테스트 홈(2D 목록)으로 나가기" : "테스트 홈으로 나가기"}
           />
@@ -2916,6 +2948,7 @@ export function TaerinWorld3D({
           <button
             type="button"
             className={`taerin-world-menu-toggle${menuOpen ? " is-open" : ""}`}
+            data-edit-id="world-menu"
             onClick={() => {
               openLayer(menuOpen ? null : "menu");
               hideHint();
@@ -2933,12 +2966,13 @@ export function TaerinWorld3D({
           </button>
         </div>
 
-        <div className="taerin-world-corner is-right">
-        <div className="taerin-world-bar is-tools">
+        <div className="taerin-world-corner is-right" data-edit-id="world-right">
+        <div className="taerin-world-bar is-tools" data-edit-id="world-tools">
           {/* 🚶 걷기 속도 — 누를 때마다 1 → 2 → 3 → 4 → 5단계 */}
           <button
             type="button"
             className={`taerin-world-speed is-step-${walkStep}`}
+            data-edit-id="world-speed"
             onClick={() => {
               const next = nextWalkStep(walkStep);
               setWalkStep(next);
@@ -2961,6 +2995,7 @@ export function TaerinWorld3D({
           <button
             type="button"
             className={`taerin-glass-btn is-icon${panel === "sound" ? " is-live" : ""}`}
+            data-edit-id="world-sound"
             onClick={() => openLayer(panel === "sound" ? null : "sound")}
             aria-pressed={panel === "sound"}
             aria-haspopup="dialog"
@@ -2975,6 +3010,7 @@ export function TaerinWorld3D({
         <button
           type="button"
           className={`taerin-world-mini-toggle${miniOpen ? " is-open" : ""}`}
+          data-edit-id="world-minimap"
           onClick={() => {
             openLayer(miniOpen ? null : "mini");
             hideHint();
@@ -3260,6 +3296,7 @@ export function TaerinWorld3D({
         type="button"
         ref={defenseBadgeRef}
         className={`taerin-world-defense${defense.shield.active ? " is-peace" : ""}`}
+        data-edit-id="world-defense"
         onClick={() => {
           hideHint();
           openLayer("defense");
@@ -3406,7 +3443,7 @@ export function TaerinWorld3D({
         />
       ) : null}
 
-      <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && !typing && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
+      <p data-edit-id="world-hint" className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && !typing && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
         밀면 둘러보기 · 두 손가락으로 벌리면 클로즈업 · 길을 누르면 걸어가기
       </p>
 
@@ -3451,6 +3488,7 @@ export function TaerinWorld3D({
       {/* 한마디 — 하단 독 바로 위에 늘 떠 있는 슬림 입력창 (버튼을 따로 누르지 않아도 바로 탭) */}
       <div
         className={`taerin-world-chatbar${chatOpen ? " is-open" : ""}${hasAvatar ? "" : " is-guest"}`}
+        data-edit-id="world-chat"
         role="group"
         aria-label="한마디"
         onClick={() => {
@@ -3569,6 +3607,7 @@ export function TaerinWorld3D({
         <button
           type="button"
           className={`taerin-world-friends-btn${nearDoor ? " is-lifted" : ""}`}
+          data-edit-id="world-friends"
           onClick={() => {
             openLayer("friends");
             hideHint();
@@ -3589,6 +3628,7 @@ export function TaerinWorld3D({
       {/* 아래 왼쪽 조이스틱 — 카메라가 보는 방향으로 걷기 (하단 채팅창·카드 위로 비켜섭니다) */}
       {hasAvatar && !chatOpen && !typing ? (
         <WorldJoystick
+          editId="world-joystick"
           lifted={Boolean(nearDoor)}
           onMove={(right, forward) => {
             worldRef.current?.setMoveIntent(right, forward);
@@ -3620,6 +3660,7 @@ export function TaerinWorld3D({
       <button
         type="button"
         className={`taerin-world-dock-toggle${dockOpen ? " is-open" : ""}`}
+        data-edit-id="world-places"
         onClick={() => {
           openLayer(dockOpen ? null : "dock");
           hideHint();
@@ -3635,7 +3676,7 @@ export function TaerinWorld3D({
         </span>
       </button>
       {dockOpen ? (
-        <nav className="taerin-world-dock" id="taerin-world-dock" aria-label="바로 가기">
+        <nav className="taerin-world-dock" id="taerin-world-dock" aria-label="바로 가기" data-edit-id="world-dock">
           {DOCK.map((item) => (
             <a
               key={item.href}

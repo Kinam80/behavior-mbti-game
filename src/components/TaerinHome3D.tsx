@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readVrmEnabled } from "../lib/taerinVrm";
 import { createTaerinHome, type Home3D } from "../lib/taerinHome3D";
 import type { PlacedFurniture } from "../lib/taerinHome3DData";
 import type { AvatarParts } from "../lib/taerinAvatar";
@@ -111,6 +112,7 @@ export function TaerinHome3D({
         floor: layout.current.floor,
         furniture: layout.current.furniture,
         reducedMotion,
+        vrm: readVrmEnabled(),
         onExit: () => exitRef.current?.(),
       });
     } catch {

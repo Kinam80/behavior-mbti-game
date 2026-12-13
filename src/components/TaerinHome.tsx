@@ -960,8 +960,8 @@ export function TaerinHome() {
        * 그래서 머리글에는 **나가기(+집 이름)** 만 두고, 나머지 단추는
        * `.taerin-home-quick` 으로 내려 3D 방 **아래**(CSS order)에 놓습니다.
        */}
-      <header className="taerin-home-top">
-        <TaerinExit />
+      <header className="taerin-home-top" data-edit-id="home-top">
+        <TaerinExit editId="home-exit" />
         <h1>
           🏠 {isMine ? "내 집" : `${owner}의 집`}
         </h1>
@@ -982,7 +982,7 @@ export function TaerinHome() {
         />
       ) : null}
 
-      <div className="taerin-home-quick">
+      <div className="taerin-home-quick" data-edit-id="home-quick">
         {transformLeft > 0 ? (
           <span className="taerin-home-transform" title="집에 있는 동안 변신 시간이 멈춰 있어요">
             ✨ {formatCountdown(transformLeft)} 멈춤
@@ -1012,7 +1012,7 @@ export function TaerinHome() {
         </button>
       </div>
 
-      <div className="taerin-home-tools">
+      <div className="taerin-home-tools" data-edit-id="home-tools">
         <button
           type="button"
           className={`taerin-home-tvchip${daily?.unlocked ? " is-on" : ""}${
@@ -1332,43 +1332,10 @@ export function TaerinHome() {
                   {toast}
                 </p>
               ) : null}
-              <nav className="taerin-home-panels" aria-label="내 집 패널">
-                {(
-                  [
-                    { id: "guestbook", label: "📝 방명록" },
-                    { id: "decor", label: "🛋️ 가구·꾸미기" },
-                    { id: "closet", label: "👗 옷장" },
-                    { id: "shop", label: "🛒 상점" },
-                  ] as const
-                ).map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    aria-expanded={panel === entry.id}
-                    className={panel === entry.id ? "is-on" : ""}
-                    onClick={() => {
-                      if (entry.id === "shop") {
-                        setShopOpen(true);
-                        return;
-                      }
-                      setPanel((current) => (current === entry.id ? null : entry.id));
-                    }}
-                  >
-                    {entry.label}
-                  </button>
-                ))}
-              </nav>
+              {/* 🧩 v3.8.0 — 예전 가로 4버튼은 없앴습니다. 방명록·가구·옷장·상점은
+                  3D 방 아래 **세로 아코디언 카드**로 하나만 남깁니다. */}
 
-              {panel === "closet" ? (
-                <section className="taerin-home-panel" aria-label="내 집 옷장">
-                  <TaerinCloset
-                    identity={identity}
-                    parts={avatarParts}
-                    onParts={(next) => setAvatarParts(next)}
-                    onNeedAvatar={needAvatar}
-                  />
-                </section>
-              ) : null}
+
 
               <p className="taerin-home-3d-hint">
                 끌어서 돌리기 · 두 손가락/휠로 줌 · 바닥을 눌러 걸어가기
@@ -1379,6 +1346,7 @@ export function TaerinHome() {
           {flat3d ? (
           <div
             className={`taerin-home-stage${carry ? " is-carrying" : ""}`}
+            data-edit-id="home-stage"
             data-wallpaper={wallpaperSkin(home.wallpaper).id}
             data-floor={floorSkin(home.floor).id}
             ref={stageRef}
@@ -1544,7 +1512,27 @@ export function TaerinHome() {
             ) : null}
           </div>
 
-          <section className="taerin-home-guestbook" aria-label="방명록" hidden={panel !== "guestbook"}>
+          {/* 🧩 v3.8.0 — 세로 아코디언 카드: 누른 카드 **바로 아래**로 내용이 펼쳐지고
+              나머지 카드는 자연스럽게 밑으로 밀립니다(다시 누르면 접혀 올라옴). */}
+          <div className="taerin-home-accordion" aria-label="내 집 패널" data-edit-id="home-accordion">
+            <section className={`taerin-home-acc${panel === "guestbook" ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="taerin-home-acc-head"
+                aria-expanded={panel === "guestbook"}
+                aria-controls="taerin-home-acc-guestbook"
+                onClick={() => setPanel((current) => (current === "guestbook" ? null : "guestbook"))}
+              >
+                <span className="taerin-home-acc-label">📝 방명록</span>
+                {guestbook.length ? <b className="taerin-home-acc-badge">{guestbook.length}</b> : null}
+                <span className="taerin-home-acc-caret" aria-hidden="true">{panel === "guestbook" ? "▴" : "▾"}</span>
+              </button>
+              <div
+                className="taerin-home-acc-body"
+                id="taerin-home-acc-guestbook"
+                hidden={panel !== "guestbook"}
+              >
+          <section className="taerin-home-guestbook" aria-label="방명록">
             <header className="taerin-home-guestbook-head">
               <h2>
                 📝 방명록 <small>{guestbook.length}</small>
@@ -1641,7 +1629,24 @@ export function TaerinHome() {
               </ul>
             )}
           </section>
+              </div>
+            </section>
 
+            <section className={`taerin-home-acc${panel === "decor" ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="taerin-home-acc-head"
+                aria-expanded={panel === "decor"}
+                aria-controls="taerin-home-acc-decor"
+                onClick={() => {
+                  cancelEdit();
+                  setPanel((current) => (current === "decor" ? null : "decor"));
+                }}
+              >
+                <span className="taerin-home-acc-label">🛋️ 가구·꾸미기</span>
+                <span className="taerin-home-acc-caret" aria-hidden="true">{panel === "decor" ? "▴" : "▾"}</span>
+              </button>
+              <div className="taerin-home-acc-body" id="taerin-home-acc-decor" hidden={panel !== "decor"}>
           <nav className="taerin-home-tabs" aria-label="집 꾸미기 종류" hidden={panel !== "decor"}>
             {TABS.map((entry) => (
               <button
@@ -1802,6 +1807,77 @@ export function TaerinHome() {
               </p>
             ) : null}
           </section>
+              </div>
+            </section>
+
+            <section className={`taerin-home-acc${panel === "closet" ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="taerin-home-acc-head"
+                aria-expanded={panel === "closet"}
+                aria-controls="taerin-home-acc-closet"
+                onClick={() => setPanel((current) => (current === "closet" ? null : "closet"))}
+              >
+                <span className="taerin-home-acc-label">👗 옷장</span>
+                <span className="taerin-home-acc-caret" aria-hidden="true">{panel === "closet" ? "▴" : "▾"}</span>
+              </button>
+              {panel === "closet" ? (
+                <div className="taerin-home-acc-body" id="taerin-home-acc-closet">
+                  <section className="taerin-home-panel" aria-label="내 집 옷장">
+                    <TaerinCloset
+                      identity={identity}
+                      parts={avatarParts}
+                      onParts={(next) => setAvatarParts(next)}
+                      onNeedAvatar={needAvatar}
+                    />
+                  </section>
+                </div>
+              ) : null}
+            </section>
+
+            <section className={`taerin-home-acc${panel === "shop" ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="taerin-home-acc-head"
+                aria-expanded={panel === "shop"}
+                aria-controls="taerin-home-acc-shop"
+                onClick={() => {
+                  if (!identity) {
+                    needAvatar();
+                    return;
+                  }
+                  setPanel((current) => (current === "shop" ? null : "shop"));
+                }}
+              >
+                <span className="taerin-home-acc-label">🛒 상점</span>
+                <span className="taerin-home-acc-caret" aria-hidden="true">{panel === "shop" ? "▴" : "▾"}</span>
+              </button>
+              {panel === "shop" && identity ? (
+                <div className="taerin-home-acc-body" id="taerin-home-acc-shop">
+                  <TaerinShop
+                    open
+                    embedded
+                    onClose={() => setPanel(null)}
+                    identity={identity}
+                    wallet={wallet}
+                    onWallet={setCachedWallet}
+                    onNeedAvatar={needAvatar}
+                    onBought={(itemId) => {
+                      setTab((current) => {
+                        const item = inventory.find((entry) => entry.id === itemId);
+                        if (!item) return current;
+                        if (item.slot === "furniture") return "furniture";
+                        if (item.slot === "wallpaper") return "wallpaper";
+                        if (item.slot === "floor") return "floor";
+                        return "music";
+                      });
+                    }}
+                  />
+                </div>
+              ) : null}
+            </section>
+          </div>
+
         </>
       ) : null}
 

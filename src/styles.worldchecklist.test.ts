@@ -443,10 +443,10 @@ describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", (
     expect(css).toContain(".taerin-world-friends-btn.is-lifted");
   });
 
-  it("버전 배지는 v3.7.0", async () => {
+  it("버전 배지는 v3.8.0", async () => {
     const version = await import("./lib/taerinVersion");
-    expect(version.TAERIN_VERSION).toBe("v3.7.0");
-    expect(version.TAERIN_VERSION_NOTE).toContain("v3.7.0");
+    expect(version.TAERIN_VERSION).toBe("v3.8.0");
+    expect(version.TAERIN_VERSION_NOTE).toContain("v3.8.0");
   });
 
   it("🏠 장소 ▾ 는 채팅창 위 **왼쪽**에 붙는다", () => {

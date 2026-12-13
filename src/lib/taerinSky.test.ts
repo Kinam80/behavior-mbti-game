@@ -53,7 +53,9 @@ describe("태린이 마을 24시간 하늘", () => {
   it("밤은 깊은 남색 하늘 + 별·달·가로등 불빛", () => {
     const look = skyLookAt(22 * 60);
     expect(look.part).toBe("night");
-    expect(luminance(look.top)).toBeLessThan(0.2);
+    // v3.7.0 에서 사용자 요청("밤이 너무 어두워 길·몬스터가 안 보인다")으로 남색을 한 단계 밝혔습니다.
+    expect(luminance(look.top)).toBeLessThan(0.26);
+    expect(luminance(look.top)).toBeGreaterThan(0.12);
     expect(look.stars).toBe(1);
     expect(look.lamps).toBe(1);
     expect(look.moonDisc).toBe(1);

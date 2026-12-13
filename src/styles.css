@@ -20745,3 +20745,518 @@ body.is-taerin-world {
   padding: 0 8px;
   font-size: 10px;
 }
+
+/* ==========================================================================
+   🎨 v3.8.0 — 아바타 계정 접기 · 2×2 버튼 · VRM 미리보기 · 편집기
+   ========================================================================== */
+
+/* 🔑 계정 한 줄 토글 — 평소엔 이 줄만, 누르면 아래로 카드가 펼쳐집니다 */
+.taerin-av-account-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.taerin-av-account-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid rgba(160, 150, 210, 0.4);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffffff 0%, #f6f2ff 100%);
+  color: #453c6b;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 6px 18px -14px rgba(90, 70, 160, 0.8);
+}
+
+.taerin-av-account-toggle-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-av-account-toggle-text b {
+  color: #6c4bd0;
+}
+
+.taerin-av-account-caret {
+  flex: none;
+  font-size: 11px;
+  color: #8a7fbf;
+}
+
+.taerin-av-account-wrap.is-open .taerin-av-account-toggle {
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+/* 🎲 랜덤 · ↩️ 처음으로 · 🧍 VRM · 지도로 — 390px 에서도 글자가 겹치지 않게 2×2 */
+.taerin-av-actions--mini {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.taerin-av-actions--mini .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 4px;
+  font-size: 11px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 🧍 미리보기 안의 VRM 3D — 2D 그림과 같은 자리를 차지합니다 */
+.taerin-av-preview--compact.is-vrm {
+  justify-content: stretch;
+  padding: 6px;
+  background: linear-gradient(180deg, #eef6ff 0%, #e2edff 100%);
+}
+
+.taerin-av-preview--compact.is-vrm::after {
+  display: none;
+}
+
+.taerin-av-preview.is-vrm .taerin-gear-preview {
+  height: 100%;
+  min-height: 176px;
+  border-radius: 14px;
+  background: transparent;
+}
+
+.taerin-av-preview.is-vrm .taerin-av-name {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  z-index: 2;
+}
+
+.taerin-av-gear .taerin-gear-preview {
+  height: 300px;
+}
+
+/* 🧩 v3.8.0 — 내 집 패널: 세로 아코디언 카드(누른 카드 바로 아래로 내용이 펼쳐짐) */
+.taerin-home-accordion {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+
+.taerin-home-acc {
+  border: 1px solid rgba(140, 150, 175, 0.3);
+  border-radius: 16px;
+  background: #fffdf8;
+  overflow: hidden;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.taerin-home-acc.is-open {
+  border-color: #e7bd6a;
+  box-shadow: 0 12px 26px -22px rgba(120, 90, 30, 0.9);
+}
+
+.taerin-home-acc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  background: #fffdf8;
+  color: #3c4a63;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.taerin-home-acc.is-open .taerin-home-acc-head {
+  background: #fff4e0;
+  color: #6b4a00;
+}
+
+.taerin-home-acc-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-home-acc-badge {
+  flex: none;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ffe1a8;
+  color: #7a5200;
+  font-size: 10.5px;
+  text-align: center;
+}
+
+.taerin-home-acc-caret {
+  flex: none;
+  font-size: 11px;
+  color: #9a8b6d;
+}
+
+.taerin-home-acc-body {
+  padding: 4px 10px 12px;
+  border-top: 1px dashed rgba(160, 140, 110, 0.35);
+  animation: taerin-acc-in 0.18s ease-out;
+}
+
+@keyframes taerin-acc-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 아코디언 안에서는 기존 바탕·테두리를 걷어 카드가 이중으로 보이지 않게 */
+.taerin-home-acc-body .taerin-home-panel,
+.taerin-home-acc-body .taerin-home-guestbook {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* ==========================================================================
+   🎨 v3.8.0 — 편집자 전용 편집 바 (편집자 + 전용 키 세션에만 그려집니다)
+   ========================================================================== */
+.taerin-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+}
+
+.taerin-editor-toggle {
+  position: fixed;
+  top: max(58px, calc(env(safe-area-inset-top) + 52px));
+  right: 8px;
+  z-index: 9001;
+  pointer-events: auto;
+  padding: 7px 12px;
+  border: 1px solid rgba(108, 75, 208, 0.5);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #5a3fb0;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px -12px rgba(60, 40, 120, 0.9);
+}
+
+.taerin-editor-toggle.is-on {
+  background: #6c4bd0;
+  color: #fff;
+  border-color: #6c4bd0;
+}
+
+.taerin-editor-panel {
+  position: fixed;
+  right: 8px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 9002;
+  pointer-events: auto;
+  width: min(360px, calc(100vw - 16px));
+  max-height: 64vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(108, 75, 208, 0.35);
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 18px 40px -22px rgba(50, 30, 100, 0.85);
+  font-size: 11.5px;
+  color: #3c3557;
+}
+
+.taerin-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.taerin-editor-row.is-tabs button {
+  flex: 1 1 auto;
+  padding: 7px 8px;
+  border: 1px solid rgba(120, 110, 170, 0.35);
+  border-radius: 10px;
+  background: #f7f4ff;
+  color: #4a3f76;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.taerin-editor-row.is-tabs button.is-on {
+  background: #6c4bd0;
+  border-color: #6c4bd0;
+  color: #fff;
+}
+
+.taerin-editor-row.is-tabs button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.taerin-editor-row.is-tabs .taerin-editor-close {
+  flex: 0 0 auto;
+  min-width: 30px;
+}
+
+.taerin-editor-row button {
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid rgba(120, 110, 170, 0.32);
+  border-radius: 9px;
+  background: #fbf9ff;
+  color: #40386a;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.taerin-editor-row button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.taerin-editor-row button.is-on,
+.taerin-editor-row button.is-primary {
+  background: #6c4bd0;
+  border-color: #6c4bd0;
+  color: #fff;
+}
+
+.taerin-editor-row button.is-danger {
+  color: #b23a48;
+  border-color: rgba(200, 90, 110, 0.5);
+  background: #fff5f6;
+}
+
+.taerin-editor-arrows {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1 1 150px;
+}
+
+.taerin-editor-arrows button {
+  min-width: 0;
+  padding: 5px 0;
+}
+
+.taerin-editor-step {
+  min-width: 44px;
+}
+
+.taerin-editor-key {
+  font-weight: 800;
+  color: #574a8a;
+}
+
+.taerin-editor-value {
+  min-width: 38px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #3a2f66;
+}
+
+.taerin-editor-gap {
+  flex: 1 1 auto;
+}
+
+.taerin-editor-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #5d5478;
+}
+
+.taerin-editor-hint.is-small {
+  font-size: 10.5px;
+  color: #7c7398;
+}
+
+.taerin-editor-hint b {
+  color: #5a3fb0;
+}
+
+.taerin-editor-palette {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.taerin-editor-palette button {
+  padding: 6px 4px;
+  border: 1px solid rgba(120, 110, 170, 0.3);
+  border-radius: 9px;
+  background: #fbf9ff;
+  color: #40386a;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taerin-editor-palette button.is-on {
+  background: #ffe9b8;
+  border-color: #e0b455;
+  color: #6b4a00;
+}
+
+.taerin-editor-prop {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 12px;
+  background: #f7f4ff;
+  border: 1px dashed rgba(108, 75, 208, 0.4);
+}
+
+.taerin-editor-row.is-footer {
+  padding-top: 6px;
+  border-top: 1px dashed rgba(120, 110, 170, 0.3);
+}
+
+.taerin-editor-toast {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: #eefaf1;
+  color: #24603a;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.taerin-editor-code {
+  position: fixed;
+  inset: 8px;
+  z-index: 9003;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(28, 24, 44, 0.96);
+  color: #f2eeff;
+}
+
+.taerin-editor-code header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.taerin-editor-code textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 200px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: #17131f;
+  color: #d9f5e2;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  resize: none;
+}
+
+.taerin-editor-code p {
+  margin: 0;
+  font-size: 11px;
+  color: #c9c2e6;
+}
+
+/* 편집 중 — 만질 수 있는 요소에 점선 윤곽선(요소별 규칙은 editorCss 가 얹습니다) */
+.is-editing [data-edit-id] {
+  outline: 1px dashed rgba(108, 75, 208, 0.75);
+  outline-offset: 2px;
+  touch-action: none;
+}
+
+/* 편집 바 — 손잡이(끌어서 옮기기) · 접기 */
+.taerin-editor-grip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 6px;
+  color: #6c6390;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.taerin-editor-grip em {
+  font-style: normal;
+  font-weight: 600;
+  color: #8a80ad;
+}
+
+.taerin-editor-fold {
+  margin-left: auto;
+  padding: 3px 8px;
+  border: 1px solid rgba(120, 110, 170, 0.3);
+  border-radius: 8px;
+  background: #f7f4ff;
+  color: #4a3f76;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.taerin-editor-panel.is-collapsed {
+  max-height: none;
+  width: min(280px, calc(100vw - 16px));
+}
+
+/* 🧩 v3.8.0 — 4패널 아코디언은 3D 방 **바로 아래**가 가장 먼저 오게 */
+.taerin-home-page > .taerin-home-accordion {
+  order: 2;
+}
+
+.taerin-home-page > .taerin-home-now,
+.taerin-home-page > .taerin-home-quick,
+.taerin-home-page > .taerin-home-tools {
+  order: 3;
+}

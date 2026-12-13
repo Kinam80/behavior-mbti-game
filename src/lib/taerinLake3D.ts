@@ -9,6 +9,8 @@
 
 import * as THREE from "three";
 import { buildAvatarFigure, type Figure } from "./taerinWorldArt";
+import { mountVrmAvatar } from "./taerinVrm";
+import { REST_VALUES } from "./taerinPoses";
 import type { AvatarParts } from "./taerinAvatar";
 import type { FishDef } from "./taerinFishing";
 
@@ -16,6 +18,8 @@ export interface LakeOptions {
   canvas: HTMLCanvasElement;
   avatar: AvatarParts;
   reducedMotion?: boolean;
+  /** 🧍 v3.8.0 — VRM 아바타 쓰기(기본 켜짐) */
+  vrm?: boolean;
 }
 
 export interface Lake3D {
@@ -161,6 +165,24 @@ export function createLake(options: LakeOptions): Lake3D {
   figure.root.position.set(0, 0.32, DECK_Z + 2.6);
   figure.root.rotation.y = Math.PI;
   scene.add(figure.root);
+
+  // 🧍 v3.8.0 — 낚시터에서도 마을과 같은 VRM 아바타(낚싯대는 VRM 오른손에).
+  const vrm = options.vrm === false
+    ? null
+    : mountVrmAvatar({
+        parent: figure.root,
+        gender: options.avatar.gender === "boy" ? "boy" : "girl",
+        delayMs: 300,
+        onReady: (rig) => {
+          figure.body.visible = false;
+          const hand = rig.rightHand();
+          if (!hand) return;
+          figure.arms[1].remove(rod);
+          hand.add(rod);
+          rod.position.set(0, 0.02, 0.02);
+          rod.scale.setScalar(0.85 / Math.max(0.001, rig.scale()));
+        },
+      });
 
   // 낚싯대 — 오른손에 쥐고 앞으로 뻗습니다.
   const rod = new THREE.Group();
@@ -327,6 +349,20 @@ export function createLake(options: LakeOptions): Lake3D {
 
     // 이름표 없이도 — 아바타 숨쉬기
     if (phase !== "reeling") figure.body.position.y = Math.sin(elapsed * 1.4) * 0.012;
+
+    /* 🧍 VRM — 낚싯대를 든 오른팔은 앞으로, 왼팔은 살짝 굽혀 받칩니다. */
+    if (vrm) {
+      const castLift = phase === "casting" ? 1 : phase === "ready" ? 0 : 0.85;
+      const reel = phase === "reeling" ? Math.sin(elapsed * (8)) * 0.12 : 0;
+      vrm.update({
+        swing: 0,
+        walking: false,
+        idle: elapsed,
+        pose: REST_VALUES,
+        poseWeight: 0,
+        rod: { raise: castLift, reel, left: phase === "reeling" ? 0.55 : 0.2 },
+      });
+    }
 
     // 링 퍼지기
     for (const entry of rings) {

@@ -9,6 +9,7 @@
 
 import * as THREE from "three";
 import { buildAvatarFigure, type Figure } from "./taerinWorldArt";
+import { mountVrmAvatar } from "./taerinVrm";
 import type { AvatarParts } from "./taerinAvatar";
 import { figurePose, poseById, REST_VALUES, blendPose } from "./taerinPoses";
 
@@ -292,6 +293,8 @@ export interface InteriorOptions {
   onDesk: (npc: InteriorNpc) => void;
   /** 가까운 NPC가 바뀔 때(화면 버튼 표시) */
   onNear?: (npc: InteriorNpc | null) => void;
+  /** 🧍 v3.8.0 — VRM 아바타 쓰기(기본 켜짐) */
+  vrm?: boolean;
 }
 
 export interface Interior3D {
@@ -455,6 +458,17 @@ export function createInterior(options: InteriorOptions): Interior3D {
 
   /* ---------- 아바타 ---------- */
   const figure = buildAvatarFigure(options.avatar, false);
+  /* 🧍 v3.8.0 — 건물 안에서도 마을과 같은 VRM 아바타. */
+  const vrm = options.vrm === false
+    ? null
+    : mountVrmAvatar({
+        parent: figure.root,
+        gender: options.avatar.gender === "boy" ? "boy" : "girl",
+        delayMs: 300,
+        onReady: () => {
+          figure.body.visible = false;
+        },
+      });
   const player = {
     x: -INTERIOR_HALF_X + 1.15,
     z: 0,
@@ -606,6 +620,17 @@ export function createInterior(options: InteriorOptions): Interior3D {
     } else {
       figure.body.rotation.x = 0;
       figure.body.position.z = 0;
+    }
+
+    /* 🧍 VRM — 걷기·앉기·눕기·포옹 값을 그대로 뼈에 겁니다. */
+    if (vrm) {
+      vrm.update({
+        swing: player.walking ? swing : 0,
+        walking: player.walking,
+        idle: elapsed,
+        pose: blendPose(REST_VALUES, (poseById(poseId) ?? poseById("stand")!).values, poseWeight),
+        poseWeight,
+      });
     }
 
     // 문으로 걸어 나가기

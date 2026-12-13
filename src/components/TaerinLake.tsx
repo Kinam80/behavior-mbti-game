@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TaerinExit } from "./TaerinExit";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
+import { readVrmEnabled } from "../lib/taerinVrm";
 import { createLake, type Lake3D } from "../lib/taerinLake3D";
 import {
   FISH,
@@ -60,7 +61,7 @@ export function TaerinLake() {
     if (!wrap || !canvas) return;
     let api: Lake3D;
     try {
-      api = createLake({ canvas, avatar });
+      api = createLake({ canvas, avatar, vrm: readVrmEnabled() });
     } catch {
       setNotice("3D 호수를 열지 못했어요 — 새로고침해 주세요");
       return;
@@ -173,13 +174,13 @@ export function TaerinLake() {
     <div className="taerin-lake" ref={wrapRef} data-phase={phase}>
       <canvas className="taerin-lake-canvas" ref={canvasRef} />
 
-      <header className="taerin-lake-top">
+      <header className="taerin-lake-top" data-edit-id="lake-top">
         <TaerinExit label="← 마을로" />
         <div className="taerin-lake-title">
           <b>🎣 호수 낚시터</b>
           <em>찌 던지기 · 입질 · 릴 손맛</em>
         </div>
-        <div className="taerin-lake-top-right">
+        <div className="taerin-lake-top-right" data-edit-id="lake-book">
           <TaerinVersionBadge className="is-menu" />
           <button type="button" className="taerin-lake-book-btn" onClick={() => setBookOpen(true)}>
             📖 도감 {book?.total ?? 0}
@@ -194,7 +195,7 @@ export function TaerinLake() {
       ) : null}
 
       {(phase === "bite" || phase === "reeling" || catchInfo) && (
-        <div className="taerin-lake-meters" aria-label="낚시 게이지">
+        <div className="taerin-lake-meters" aria-label="낚시 게이지" data-edit-id="lake-meters">
           {phase === "bite" ? (
             <div className="taerin-lake-bite">
               <span>입질!</span>
@@ -249,7 +250,9 @@ export function TaerinLake() {
         {actionLabel}
       </button>
 
-      <p className="taerin-lake-hint">{view.message}</p>
+      <p className="taerin-lake-hint" data-edit-id="lake-hint">
+        {view.message}
+      </p>
 
       {bookOpen ? (
         <div

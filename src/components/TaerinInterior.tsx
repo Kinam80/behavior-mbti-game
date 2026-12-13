@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { TaerinExit } from "./TaerinExit";
 import { interiorDef, createInterior, type Interior3D, type InteriorKind, type InteriorNpc } from "../lib/taerinInterior3D";
 import type { AvatarParts } from "../lib/taerinAvatar";
+import { readVrmEnabled } from "../lib/taerinVrm";
 
 export interface TaerinInteriorProps {
   kind: InteriorKind;
@@ -54,6 +55,7 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
         canvas,
         kind,
         avatar,
+        vrm: readVrmEnabled(),
         onExit,
         onDesk: (npc) => onDesk(npc.id),
         onNear: (npc) => setNear(npc),
@@ -168,8 +170,8 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
         onPointerCancel={onPointerUp}
       />
 
-      <header className="taerin-interior-top">
-        <TaerinExit label="← 나가기" onClick={onExit} />
+      <header className="taerin-interior-top" data-edit-id="interior-top">
+        <TaerinExit label="← 나가기" editId="interior-exit" onClick={onExit} />
         <div className="taerin-interior-title">
           <b>
             {def.emoji} {title || def.name}
@@ -178,12 +180,15 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
         </div>
       </header>
 
-      <p className="taerin-interior-hint">왼쪽 문으로 걸어가면 나가요 · NPC 앞에서 [말 걸기]</p>
+      <p className="taerin-interior-hint" data-edit-id="interior-hint">
+        왼쪽 문으로 걸어가면 나가요 · NPC 앞에서 [말 걸기]
+      </p>
 
       {near ? (
         <button
           type="button"
           className="taerin-interior-desk"
+          data-edit-id="interior-npc"
           onClick={() => apiRef.current?.interact()}
           aria-label={`${near.name} — ${near.action}`}
         >
@@ -193,7 +198,7 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
         </button>
       ) : null}
 
-      <div className="taerin-interior-pose" role="group" aria-label="자세">
+      <div className="taerin-interior-pose" role="group" aria-label="자세" data-edit-id="interior-pose">
         {(
           [
             { id: "stand", label: "서기", emoji: "🧍" },
@@ -215,6 +220,7 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
 
       <div
         className="taerin-interior-stick"
+        data-edit-id="interior-stick"
         ref={joyBase}
         onPointerDown={(event) => {
           (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);

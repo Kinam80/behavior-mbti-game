@@ -25,6 +25,8 @@ export interface TaerinExitProps {
   /** 화면 맨 위에 고정(스크롤해도 자리를 지킴) */
   floating?: boolean;
   title?: string;
+  /** 🎨 편집기에서 이 단추를 따로 고를 수 있게 하는 이름 */
+  editId?: string;
 }
 
 export function TaerinExit({
@@ -34,6 +36,7 @@ export function TaerinExit({
   className,
   floating = false,
   title,
+  editId,
 }: TaerinExitProps) {
   const classes = ["taerin-exit", floating ? "is-floating" : "", className ?? ""]
     .filter(Boolean)
@@ -41,13 +44,20 @@ export function TaerinExit({
   const aria = title ?? `${label.replace("←", "").trim()} — 이 화면에서 나가기`;
   if (onClick) {
     return (
-      <button type="button" className={classes} onClick={onClick} aria-label={aria} title={title ?? label}>
+      <button
+        type="button"
+        className={classes}
+        onClick={onClick}
+        aria-label={aria}
+        title={title ?? label}
+        {...(editId ? { "data-edit-id": editId } : {})}
+      >
         {label}
       </button>
     );
   }
   return (
-    <a className={classes} href={href} aria-label={aria} title={title ?? label}>
+    <a className={classes} href={href} aria-label={aria} title={title ?? label} {...(editId ? { "data-edit-id": editId } : {})}>
       {label}
     </a>
   );

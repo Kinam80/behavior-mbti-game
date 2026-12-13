@@ -41,6 +41,7 @@ import {
 import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
 import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, useRoute } from "./lib/router";
 import { useTaerinPresence } from "./lib/taerinPresence";
+import { TaerinEditorBar } from "./components/TaerinEditorBar";
 import { readChallengeFromLocation, type SharedChallenge } from "./lib/share";
 import {
   consumeAttempt,
@@ -406,6 +407,8 @@ export default function App() {
       {appExit ? <TaerinExit floating onClick={handleExitToVillage} title="테스트에서 나가 마을로" /> : null}
       {immersive ? null : <SiteHeader route={route} />}
       <div className="site-main">{renderContent()}</div>
+      {/* 🎨 편집자(`편집자` + 전용 키)에게만 보이는 편집 토글 — 다른 화면에는 그려지지 않습니다 */}
+      {route.startsWith("taerin") || inVillageView ? <TaerinEditorBar /> : null}
       {immersive ? null : <SiteFooter />}
     </div>
   );
