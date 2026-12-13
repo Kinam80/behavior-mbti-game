@@ -313,6 +313,21 @@ def main() -> int:
         check("친구창-우정퍼센트", "💞" in fw and "%" in fw)
         check("친구창-네버튼", all(word in fw for word in ("방 초대", "집 초대", "집으로", "귓속말")), fw[:200])
         page_a.screenshot(path=os.path.join(OUT, "friends-window.png"))
+
+        # 🏠 친구 집에 놀러 가기 — 서버가 집 공간을 열고, 집 화면에 함께 있는 사람 바가 뜹니다.
+        page_a.evaluate("() => document.querySelector('.taerin-fw-row button.is-home')?.click()")
+        try:
+            page_a.wait_for_function("() => location.hash.includes('taerin-home')", timeout=15000)
+            page_a.wait_for_timeout(2600)
+            visit = page_a.inner_text(".taerin-home-page")
+            check("친구집-방문-함께바", "친구" in visit and "함께" in visit, visit[:160])
+            page_a.screenshot(path=os.path.join(OUT, "friend-home.png"))
+            page_a.evaluate("() => document.querySelector('.taerin-exit')?.click()")
+            page_a.wait_for_timeout(1600)
+            check("친구집-나가기-마을복귀", "#/taerin" in page_a.evaluate("() => location.hash"), page_a.url)
+        except Exception as exc:  # noqa: BLE001
+            check("친구집-방문-함께바", False, str(exc)[:140])
+
         page_a.evaluate("() => document.querySelector('.taerin-fw .taerin-world-sheet-head button')?.click()")
         page_a.wait_for_timeout(400)
 

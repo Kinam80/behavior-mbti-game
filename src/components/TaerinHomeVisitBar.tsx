@@ -92,10 +92,13 @@ export function TaerinHomeVisitBar({ code, host, nickname, avatar, identity, onT
           identity,
         );
         if (stopped) return;
+        // 이 바는 **그 집 사람끼리의 말(파티)** 만 보여 줍니다 — 전체·귓속말은 마을 채팅창 몫.
+        const partyRows = poll.messages.filter((row) => row.channel === "party");
+        if (partyRows.length) {
+          setMessages((current) => mergeMessages(current, partyRows, 30));
+        }
         if (poll.messages.length) {
-          setMessages((current) => mergeMessages(current, poll.messages, 30));
-          const next = poll.messages.reduce((max, row) => Math.max(max, row.at), cursor.current);
-          cursor.current = next;
+          cursor.current = poll.messages.reduce((max, row) => Math.max(max, row.at), cursor.current);
         }
       } catch {
         /* 조용히 */
