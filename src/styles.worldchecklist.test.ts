@@ -105,12 +105,45 @@ describe("태린이 외곽 필드 — 양손 조작 배치 규칙(v3.5.1: 왼쪽
     expect(actions).toContain("align-items: flex-end");
   });
 
-  it("조이스틱은 크고(104px) 액션 버튼은 원형(88px) — 손가락이 모자라지 않게", () => {
+  it("조이스틱과 액션 버튼은 **같은 지름**(--tw-pad)이고 액션은 원형 (v3.5.3 좌우 대칭)", () => {
     const stick = css.slice(css.indexOf(".taerin-field-stick {"), css.indexOf(".taerin-field-stick-base {"));
-    expect(stick).toContain("width: 104px");
+    expect(stick).toContain("width: var(--tw-pad)");
     const action = css.slice(css.indexOf(".taerin-field-action {"), css.indexOf(".taerin-field-action.is-attack"));
-    expect(action).toContain("width: 88px");
+    expect(action).toContain("width: var(--tw-pad)");
     expect(action).toContain("border-radius: 50%");
+    // 한 곳에서 정한 지름을 두 화면이 같이 씁니다
+    expect(css).toContain("--tw-pad: 88px");
+    // 아래로 밀어내는 음수 여백이 남아 있으면 바닥이 어긋납니다
+    const actions = css.slice(css.indexOf(".taerin-field-actions {"), css.indexOf(".taerin-field-actions > *"));
+    expect(actions).not.toContain("margin-bottom: -8px");
+  });
+
+  it("마을 습격 — 조이스틱과 휘두르기는 같은 지름·같은 바닥 높이 (v3.5.3)", () => {
+    const base = css.slice(css.indexOf('[data-hud="battle"] .taerin-world-stick-base'), css.indexOf(".taerin-world.is-battle .taerin-world-attack"));
+    expect(base).toContain("width: var(--tw-pad)");
+    expect(base).toContain("height: var(--tw-pad)");
+    const attack = css.slice(css.indexOf(".taerin-world.is-battle .taerin-world-attack {"), css.indexOf(".taerin-world.is-battle .taerin-world-attack {") + 300);
+    expect(attack).toContain("width: var(--tw-pad)");
+    expect(attack).toContain("bottom: var(--tw-stick-bottom)");
+    const stick = css.slice(css.indexOf('[data-hud="battle"] .taerin-world-stick {'), css.indexOf('[data-hud="battle"] .taerin-world-stick {') + 300);
+    expect(stick).toContain("bottom: var(--tw-stick-bottom)");
+  });
+
+  it("내 HP 바는 좌우 컨트롤 사이 가로 정중앙 — margin auto, transform 미사용 (v3.5.3)", () => {
+    for (const cls of [".taerin-vitals.is-world {", ".taerin-vitals.is-field {"]) {
+      const block = css.slice(css.indexOf(cls), css.indexOf(cls) + 420);
+      expect(block, cls).toContain("margin: 0 auto");
+      expect(block, cls).toContain("max-width");
+      expect(block, cls).not.toContain("translateX");
+      expect(block, cls).not.toContain("left: 12px");
+    }
+    // 두 줄(게이지 줄 + 무기·갑옷 줄)로 커진 카드
+    const grid = css.slice(css.indexOf(".taerin-vitals {"), css.indexOf(".taerin-vitals {") + 900);
+    expect(grid).toContain('"heart bar hp"');
+    expect(grid).toContain('"gear gear gear"');
+    // 채팅창(장소 토글)과 겹치지 않는 자리
+    const world = css.slice(css.indexOf(".taerin-vitals.is-world {"), css.indexOf(".taerin-vitals.is-world {") + 420);
+    expect(world).toContain("bottom: calc(var(--tw-stick-bottom)");
   });
 
   it("대상에 따라 색이 바뀌는 다섯 종류가 있다(공격·채굴·채집·낚시·빈 곳)", () => {
@@ -234,15 +267,78 @@ describe("공통 나가기 · 상단 겹침 · 내 집 순서 (v3.5.0)", () => {
     expect(num("--tw-hud-toast")).toBeGreaterThan(num("--tw-hud-news"));
   });
 
-  it("390px 에서 위쪽 바가 모자라면 오른쪽 알약이 아랫줄로 내려간다(v3.5.1)", () => {
-    const top = css.slice(css.indexOf(".taerin-world-top {"), css.indexOf(".taerin-world-top {") + 600);
-    expect(top).toContain("flex-wrap: wrap");
-    expect(css).toContain(".taerin-world-top > .taerin-world-bar:last-child");
-    expect(css).toContain("margin-left: auto");
-    // 아랫줄 높이만큼 아래 배지들이 내려가도록 컴포넌트가 실제 높이를 잽니다.
-    expect(css).toContain("--tw-top-shift: 0px");
-    expect(world3d).toContain('"--tw-top-shift"');
-    expect(world3d).toContain("ResizeObserver");
+  it("상단 바는 어떤 폭에서도 한 줄 — 왼쪽 '나가기+☰ ▾' · 오른쪽 '걷기 속도+소리' (v3.5.3)", () => {
+    const top = css.slice(css.indexOf(".taerin-world-top {"), css.indexOf(".taerin-world-top {") + 700);
+    expect(top).toContain("flex-wrap: nowrap");
+    expect(top).not.toContain("flex-wrap: wrap");
+    // 왼쪽 칸은 세로(나가기 위 · ☰ ▾ 아래), 오른쪽 칸은 가로
+    const corner = css.slice(css.indexOf(".taerin-world-corner {"), css.indexOf(".taerin-world-corner {") + 300);
+    expect(corner).toContain("flex-direction: column");
+    expect(css).toContain(".taerin-world-corner.is-right");
+    // 펼친 메뉴보다 위 — ☰ ▾ 로 다시 닫을 수 있게
+    const topZ = css.slice(css.indexOf(".taerin-world-top {"), css.indexOf(".taerin-world-top {") + 400);
+    expect(topZ).toContain("z-index: 42");
+    // 평상시 상단에 남는 것은 네 개뿐 — 나머지 단추·배지는 메뉴 창 안
+    const bar = world3d.slice(world3d.indexOf('className="taerin-world-top"'), world3d.indexOf("taerin-world-menu-wrap"));
+    for (const gone of ['TaerinVersionBadge className="is-world"', "taerin-glass-stars", "📮", "👑", "📊", "🛡️", "🔗"]) {
+      expect(bar, gone).not.toContain(gone);
+    }
+    for (const kept of ["← 나가기", "☰", "taerin-world-speed", "🔊", "taerin-world-mini-toggle"]) {
+      expect(bar, kept).toContain(kept);
+    }
+  });
+
+  it("☰ ▾ 를 누르면 어두운 백드롭 위 2열 메뉴 창이 펼쳐지고 Esc·바깥·다시 누르기로 닫힌다 (v3.5.3)", () => {
+    const wrap = css.slice(css.indexOf(".taerin-world-menu-wrap {"), css.indexOf(".taerin-world-menu-wrap {") + 700);
+    expect(wrap).toContain("position: absolute");
+    expect(wrap).toContain("inset: 0");
+    expect(wrap).toContain("rgba(12, 18, 34, 0.52)");
+    expect(wrap).toContain("backdrop-filter: blur(");
+    const grid = css.slice(css.indexOf(".taerin-world-menu-grid {"), css.indexOf(".taerin-world-menu-grid {") + 300);
+    expect(grid).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+    expect(world3d).toContain("taerin-world-menu-toggle");
+    expect(world3d).toContain("setMenuOpen");
+    // 닫는 길 세 가지: 다시 ☰ ▾ · 백드롭 · Esc
+    expect(world3d).toContain("else if (menuOpen) setMenuOpen(false);");
+    expect(world3d).toContain("if (event.target === event.currentTarget) setMenuOpen(false);");
+    expect(world3d).toContain("const menuGo = useCallback");
+    // 메뉴 안에 나머지 기능이 모두 있다(⭐ 별·2D·버전·초대·방명록·안내·리그·관리자)
+    for (const label of [
+      "내 별",
+      "2D 보기",
+      "버전 {TAERIN_VERSION}",
+      "초대 링크",
+      "친구 초대 방",
+      "방명록 · 우체통",
+      "마을 안내",
+      "왕관 리그",
+      "방문자 통계",
+      "마을 관리실",
+    ]) {
+      expect(world3d, label).toContain(label);
+    }
+    expect(world3d).toContain('TaerinVersionBadge className="is-menu"');
+  });
+
+  it("가운데 배지는 날씨/시간이 맨 위, 습격 타이머가 그 아래 (v3.5.3 확정 순서)", () => {
+    const root = css.slice(css.indexOf(".taerin-world {"), css.indexOf(".taerin-world {") + 2600);
+    const num = (name: string) => Number((root.split(`${name}: `)[1] ?? "").split("px")[0] ?? 0) || 0;
+    expect(num("--tw-hud-weather")).toBeGreaterThan(0);
+    expect(num("--tw-hud-badge")).toBeGreaterThan(num("--tw-hud-weather"));
+    // 왼쪽 '나가기+☰ ▾' 칸(약 60px)보다 아래에서 시작 — 겹치지 않게
+    expect(num("--tw-hud-weather")).toBeGreaterThanOrEqual(60);
+    // 한 줄이므로 두 줄 밀림 변수는 0
+    expect(root).toContain("--tw-top-shift: 0px");
+  });
+
+  it("🗺️ 미니맵은 평상시 접힌 알약만, 누르면 카드가 펼쳐지고 한 번 더 누르면 큰 지도 (v3.5.3)", () => {
+    expect(world3d).toContain("taerin-world-mini-toggle");
+    expect(world3d).toContain("const [miniOpen, setMiniOpen] = useState(false)");
+    const card = css.slice(css.indexOf(".taerin-world-minimap {"), css.indexOf(".taerin-world-minimap {") + 500);
+    expect(card).toContain("position: static");
+    expect(card).not.toContain("position: absolute");
+    expect(css).toContain(".taerin-world-mini-close");
+    expect(world3d).toContain("setMapOpen(true)");
   });
 
   it("내 집은 머리글(나가기) → 3D 방 → 나머지 순서로 놓인다", () => {
@@ -279,7 +375,8 @@ describe("⚔️ 조이스틱·전투 HUD 전역 원칙 (v3.5.2)", () => {
     // 휘두르기 버튼은 오른쪽 아래(낮게) — top 으로 띄우지 않습니다.
     const attack = css.slice(css.indexOf(".taerin-world.is-battle .taerin-world-attack {"), css.indexOf(".taerin-world.is-battle .taerin-world-attack {") + 260);
     expect(attack).toContain("right: max(10px, calc(50% - 210px))");
-    expect(attack).toContain("bottom: calc(var(--tw-stick-bottom) + 2px)");
+    // v3.5.3: 조이스틱과 같은 바닥 높이(좌우 대칭)
+    expect(attack).toContain("bottom: var(--tw-stick-bottom)");
     expect(attack).toContain("top: auto");
   });
 

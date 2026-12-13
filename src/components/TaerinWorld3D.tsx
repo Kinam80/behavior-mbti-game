@@ -15,6 +15,7 @@ import { TaerinStatsPanel } from "./TaerinStatsPanel";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinExit } from "./TaerinExit";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
+import { TAERIN_VERSION } from "../lib/taerinVersion";
 import { TaerinCraftSheet, type CraftTab } from "./TaerinCraftSheet";
 import { TaerinDefensePanel, type DefenseTab } from "./TaerinDefense";
 import {
@@ -314,6 +315,12 @@ export function TaerinWorld3D({
   const [unread, setUnread] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  /* ☰ ▾ 마을 메뉴 (v3.5.3) — 상단 바에 두지 않은 기능은 모두 이 앞쪽 패널 안에 있습니다. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  /* 🗺️ 미니맵 접기/펼치기 (v3.5.3) — 평상시에는 작은 알약만 두어 하늘을 비웁니다. */
+  const [miniOpen, setMiniOpen] = useState(false);
+  /* 🏠 장소 바로가기 접기/펼치기 (v3.5.3) — 맨 아래는 채팅창, 그 위에 작은 토글만. */
+  const [dockOpen, setDockOpen] = useState(false);
   const [leagueOpen, setLeagueOpen] = useState(false);
   /* 📊 방문자 통계 · 🛡️ 마을 관리실 — 관리자에게만 단추가 보입니다 */
   const [statsOpen, setStatsOpen] = useState(false);
@@ -386,8 +393,6 @@ export function TaerinWorld3D({
   const [typing, setTyping] = useState(false);
   const [kbInset, setKbInset] = useState(0);
   /* 위쪽 바가 두 줄이 됐을 때 아래 배지들이 내려갈 거리(v3.5.1) */
-  const topBarRef = useRef<HTMLDivElement | null>(null);
-  const [topShift, setTopShift] = useState(0);
 
   /* 문 앞 안내 */
   const nearRef = useRef<string | null>(null);
@@ -1420,28 +1425,14 @@ export function TaerinWorld3D({
     };
   }, []);
 
-  /* 위쪽 유리 바가 좁은 폭에서 두 줄로 접히면(v3.5.1) 그만큼 아래 배지들이 내려가도록
-     실제 높이 차이를 --tw-top-shift 로 알려 줍니다 — 겹침 없이 모든 아이콘이 화면 안에. */
-  useEffect(() => {
-    const top = topBarRef.current;
-    if (!top) return;
-    const sync = () => {
-      const firstRow = top.querySelector<HTMLElement>(".taerin-world-bar");
-      const rowHeight = firstRow?.offsetHeight ?? 0;
-      const extra = Math.max(0, Math.round(top.offsetHeight - rowHeight));
-      setTopShift((previous) => (previous === extra ? previous : extra));
-    };
-    sync();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
-    observer?.observe(top);
-    window.addEventListener("resize", sync);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", sync);
-    };
-  }, []);
+  /* 위쪽 유리 바 (v3.5.3) — 이제 **두 줄로 접히지 않습니다**.
+     예전에는 바가 좁은 폭에서 아랫줄로 내려가며 --tw-top-shift 만큼 배지를 밀어냈지만,
+     지금은 평상시 네 개(나가기·☰ ▾·걷기 속도·소리)만 남아 어떤 폭에서도 한 줄입니다.
+     그래서 밀림을 재지 않고, 가운데 배지 칸(--tw-hud-weather · --tw-hud-badge)은
+     CSS 의 고정 칸으로만 잡습니다 — 좌표 검사는 scripts/check_layout_v353.py 가 합니다. */
 
   const closeAll = useCallback(() => {
+    setMenuOpen(false);
     setSheetOpen(false);
     setCraftOpen(false);
     setLeagueOpen(false);
@@ -1455,9 +1446,16 @@ export function TaerinWorld3D({
     setPanel(null);
   }, []);
 
+  /** ☰ ▾ 메뉴 항목 — 메뉴를 먼저 닫고 그 창을 엽니다(겹쳐 열리지 않게) */
+  const menuGo = useCallback((action: () => void) => {
+    setMenuOpen(false);
+    action();
+  }, []);
+
   useEffect(() => {
     if (
       !sheetOpen &&
+      !menuOpen &&
       !leagueOpen &&
       !mapOpen &&
       !profileOpen &&
@@ -1473,6 +1471,7 @@ export function TaerinWorld3D({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (chatOpen) setChatOpen(false);
+      else if (menuOpen) setMenuOpen(false);
       else if (panel) setPanel(null);
       else closeAll();
     };
@@ -1480,6 +1479,7 @@ export function TaerinWorld3D({
     return () => window.removeEventListener("keydown", onKey);
   }, [
     sheetOpen,
+    menuOpen,
     leagueOpen,
     mapOpen,
     profileOpen,
@@ -1881,6 +1881,7 @@ export function TaerinWorld3D({
     chatOpen ||
     typing ||
     Boolean(nearDoor) ||
+    menuOpen ||
     sheetOpen ||
     leagueOpen ||
     statsOpen ||
@@ -1925,10 +1926,10 @@ export function TaerinWorld3D({
     <div
       className={`taerin-world${ready ? " is-ready" : ""}${typing ? " is-typing" : ""}${
         kbInset ? " is-keyboard" : ""
-      }${waveRunning ? " is-battle" : ""}`}
+      }${waveRunning ? " is-battle" : ""}${dockOpen ? " is-dock" : ""}`}
       data-hud={waveRunning ? "battle" : "move"}
       ref={wrapRef}
-      style={{ "--tw-kb": `${kbInset}px`, "--tw-top-shift": `${topShift}px` } as React.CSSProperties}
+      style={{ "--tw-kb": `${kbInset}px` } as React.CSSProperties}
     >
       <canvas
         ref={canvasRef}
@@ -2030,19 +2031,62 @@ export function TaerinWorld3D({
         })}
       </div>
 
-      {/* 위쪽 유리 바 */}
-      <div className="taerin-world-top" ref={topBarRef}>
-        <div className="taerin-world-bar">
+      {/* 위쪽 유리 바 (v3.5.3) — 평상시에는 네 개만 보입니다.
+          왼쪽: ← 나가기 + 바로 아래 ☰ ▾(펼치기) / 오른쪽: 🚶 걷기 속도 · 🔊 소리 */}
+      <div className="taerin-world-top">
+        <div className="taerin-world-corner is-left">
           {/* 🚪 공통 나가기(v3.5.0) — 마을에서는 '테스트 홈'(2D 목록)으로 나갑니다. */}
           <TaerinExit
             label="← 나가기"
             onClick={onShowFlat}
             title={home ? "테스트 홈(2D 목록)으로 나가기" : "테스트 홈으로 나가기"}
           />
-          <button type="button" className="taerin-glass-btn is-compact" onClick={onShowFlat}>
-            <span aria-hidden="true">🗺️</span> 2D
+          {/* ☰ ▾ — 나가기 바로 아래. 마을의 나머지 기능은 이 메뉴 창 안에 있습니다. */}
+          <button
+            type="button"
+            className={`taerin-world-menu-toggle${menuOpen ? " is-open" : ""}`}
+            onClick={() => {
+              setMenuOpen((open) => !open);
+              hideHint();
+            }}
+            aria-expanded={menuOpen}
+            aria-haspopup="dialog"
+            aria-controls="taerin-world-menu"
+            aria-label={
+              menuOpen ? "마을 메뉴 접기" : "마을 메뉴 펼치기 — 별·2D·초대·방명록·마을 안내"
+            }
+            title="마을 메뉴"
+          >
+            <span aria-hidden="true">☰</span>
+            <span className="taerin-world-menu-caret" aria-hidden="true">▾</span>
           </button>
-          <TaerinVersionBadge className="is-world" />
+        </div>
+
+        <div className="taerin-world-corner is-right">
+        <div className="taerin-world-bar is-tools">
+          {/* 🚶 걷기 속도 — 누를 때마다 1 → 2 → 3 → 4 → 5단계 */}
+          <button
+            type="button"
+            className={`taerin-world-speed is-step-${walkStep}`}
+            onClick={() => {
+              const next = nextWalkStep(walkStep);
+              setWalkStep(next);
+              const option = walkSpeedOption(next);
+              hideHint();
+              showToast(`🚶 걷기 속도 ${option.label} · ${option.name}`);
+            }}
+            aria-label={`걷기 속도 ${walkOption.label}(${walkOption.name}) — 누르면 ${walkSpeedOption(nextWalkStep(walkStep)).label}로 바뀝니다`}
+            title={`걷기 속도 ${walkOption.label} · ${walkOption.name}`}
+          >
+            <span aria-hidden="true">🚶</span>
+            <b>{walkOption.label}</b>
+            <span className="taerin-world-speed-dots" aria-hidden="true">
+              {WALK_SPEED_STEPS.map((dot) => (
+                <i key={dot.step} className={dot.step <= walkStep ? "is-on" : ""} />
+              ))}
+            </span>
+          </button>
+          {/* 🔊 배경음악·발자국·비·바람 음량 — 누르면 0~100% 판 */}
           <button
             type="button"
             className={`taerin-glass-btn is-icon${panel === "sound" ? " is-live" : ""}`}
@@ -2050,98 +2094,258 @@ export function TaerinWorld3D({
             aria-pressed={panel === "sound"}
             aria-haspopup="dialog"
             aria-label={`마을 소리 음량 ${volumeLabel(worldVolume)}${worldMuted ? " (음소거)" : ""} — 눌러서 조절`}
-            title="마을 소리 음량"
+            title="배경음악·소리 볼륨"
           >
             {worldMuted || worldVolume === 0 ? "🔇" : "🔊"}
           </button>
-          <button
-            type="button"
-            className={`taerin-glass-btn is-icon${room.status === "joined" ? " is-live" : ""}`}
-            onClick={() => void openInvite()}
-            aria-label={room.status === "joined" ? "친구 초대 · 지금 방 보기" : "친구 초대 방 만들기"}
-            title="친구 초대"
-          >
-            💌
-            {room.status === "joined" ? (
-              <b className="taerin-glass-count">{room.state?.member_count ?? 1}</b>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            className="taerin-glass-btn is-icon"
-            onClick={() => void share()}
-            aria-label="친구에게 공유하기"
-            title="친구에게 공유하기"
-          >
-            🔗
-          </button>
         </div>
-        <div className="taerin-world-bar">
-          <button
-            type="button"
-            className="taerin-glass-btn is-icon"
-            onClick={() => setSheetOpen(true)}
-            aria-haspopup="dialog"
-            aria-label="마을 전체 목록"
-            title="마을 전체 목록"
-          >
-            ☰
-          </button>
-          {adminUnlocked ? (
+
+        {/* 🗺️ 미니맵 — 평상시에는 작은 알약만(하늘을 비웁니다). 누르면 지도가 펼쳐지고 다시 누르면 접힙니다. */}
+        <button
+          type="button"
+          className={`taerin-world-mini-toggle${miniOpen ? " is-open" : ""}`}
+          onClick={() => {
+            setMiniOpen((open) => !open);
+            hideHint();
+          }}
+          aria-expanded={miniOpen}
+          aria-controls="taerin-world-minimap"
+          aria-label={miniOpen ? "미니맵 접기" : "미니맵 펼치기"}
+          title="미니맵"
+        >
+          <span aria-hidden="true">🗺️</span> 미니맵
+          <span className="taerin-world-mini-caret" aria-hidden="true">
+            {miniOpen ? "▴" : "▾"}
+          </span>
+        </button>
+
+        {miniOpen ? (
+          <div className="taerin-world-mini">
             <button
               type="button"
-              className={`taerin-glass-btn is-icon${statsOpen ? " is-live" : ""}`}
-              onClick={() => setStatsOpen(true)}
-              aria-label="방문자 통계 보기 (관리자)"
+              id="taerin-world-minimap"
+              className={`taerin-world-minimap${mapOpen ? " is-open" : ""}`}
+              onClick={() => {
+                setMiniOpen(false);
+                setMapPick(null);
+                setMapOpen(true);
+                hideHint();
+              }}
+              aria-label="큰 마을 지도 열기"
               aria-haspopup="dialog"
-              title="방문자 통계"
+              title="한 번 더 누르면 큰 지도가 열려요"
             >
-              📊
+              <TaerinMapBoard compact dotRef={(element) => { miniDotRef.current = element; }} label="미니맵" />
+              <span className="taerin-world-minimap-hint" aria-hidden="true">
+                <span aria-hidden="true">🗺️</span> 크게 보기
+              </span>
             </button>
-          ) : null}
-          {adminUnlocked ? (
             <button
               type="button"
-              className="taerin-glass-btn is-icon"
-              onClick={() => setAdminOpen(true)}
-              aria-label="마을 관리실 열기 (관리자)"
-              aria-haspopup="dialog"
-              title="마을 관리실"
+              className="taerin-world-mini-close"
+              onClick={() => setMiniOpen(false)}
+              aria-label="미니맵 접기"
+              title="미니맵 접기"
             >
-              🛡️
+              ✕
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="taerin-glass-btn is-icon"
-            onClick={() => setLeagueOpen(true)}
-            aria-label="이번 주 왕관 리그 보기"
-            aria-haspopup="dialog"
-          >
-            👑
-          </button>
-          <button
-            type="button"
-            className="taerin-glass-btn taerin-glass-stars"
-            onClick={() => setWalletOpen(true)}
-            aria-label={`내 별 ${walletState.wallet?.stars ?? 0}개 · 출석부 열기`}
-            title="내 별 · 출석부"
-          >
-            <span aria-hidden="true">⭐</span>
-            <b>{walletState.wallet?.stars ?? 0}</b>
-          </button>
-          <button
-            type="button"
-            className="taerin-glass-btn is-icon"
-            onClick={() => setMailOpen(true)}
-            aria-label={unread ? `우체통 · 새 편지 ${unread}통` : "우체통"}
-            title="우체통"
-          >
-            📮
-            {unread ? <b className="taerin-glass-count">{unread}</b> : null}
-          </button>
+          </div>
+        ) : null}
         </div>
       </div>
+
+      {/* ☰ ▾ 마을 메뉴 (v3.5.3) — 뒷배경을 어둡게 물리고 앞쪽으로 펼쳐지는 2열 패널 */}
+      {menuOpen ? (
+        <div
+          className="taerin-world-menu-wrap"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setMenuOpen(false);
+          }}
+        >
+          <div
+            className="taerin-world-menu"
+            id="taerin-world-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label="마을 메뉴"
+          >
+            <header className="taerin-world-menu-head">
+              <div className="taerin-world-menu-title">
+                <h2>☰ 마을 메뉴</h2>
+                <p>
+                  {name ? `${name} 님` : "둘러보는 중"} · <TaerinVersionBadge className="is-menu" />
+                </p>
+              </div>
+              <button
+                type="button"
+                className="taerin-world-menu-close"
+                onClick={() => setMenuOpen(false)}
+                aria-label="메뉴 닫기"
+              >
+                ✕
+              </button>
+            </header>
+            <div className="taerin-world-menu-grid">
+              <button
+                type="button"
+                className="taerin-world-menu-item"
+                onClick={() => menuGo(() => setWalletOpen(true))}
+                aria-label={`내 별 ${walletState.wallet?.stars ?? 0}개 · 출석부 열기`}
+              >
+                <span className="taerin-world-menu-emoji" aria-hidden="true">⭐</span>
+                <span className="taerin-world-menu-text">
+                  <b>내 별 {walletState.wallet?.stars ?? 0}개</b>
+                  <em>출석부 · 상점</em>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="taerin-world-menu-item"
+                onClick={() => menuGo(onShowFlat)}
+              >
+                <span className="taerin-world-menu-emoji" aria-hidden="true">🗺️</span>
+                <span className="taerin-world-menu-text">
+                  <b>2D 보기</b>
+                  <em>목록 · 테스트 화면</em>
+                </span>
+              </button>
+              <div className="taerin-world-menu-item is-info" role="note">
+                <span className="taerin-world-menu-emoji" aria-hidden="true">🏷️</span>
+                <span className="taerin-world-menu-text">
+                  <b>버전 {TAERIN_VERSION}</b>
+                  <em>새로고침 확인</em>
+                </span>
+              </div>
+              <button
+                type="button"
+                className="taerin-world-menu-item"
+                onClick={() => menuGo(() => void share())}
+              >
+                <span className="taerin-world-menu-emoji" aria-hidden="true">🔗</span>
+                <span className="taerin-world-menu-text">
+                  <b>초대 링크</b>
+                  <em>친구에게 복사해 보내기</em>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="taerin-world-menu-item"
+                onClick={() => menuGo(() => void openInvite())}
+              >
+                <span className="taerin-world-menu-emoji" aria-hidden="true">💌</span>
+                <span className="taerin-world-menu-text">
+                  <b>친구 초대 방</b>
+                  <em>
+                    {room.status === "joined"
+                      ? `함께 걷는 중 ${room.state?.member_count ?? 1}명`
+                      : "방 코드로 함께 걷기"}
+                  </em>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="taerin-world-menu-item"
+                onClick={() => menuGo(() => setMailOpen(true))}
+                aria-label={unread ? `방명록 · 우체통 · 새 편지 ${unread}통` : "방명록 · 우체통"}
+              >
+                <span className="taerin-world-menu-emoji" aria-hidden="true">📮</span>
+                <span className="taerin-world-menu-text">
+                  <b>방명록 · 우체통</b>
+                  <em>{unread ? `새 편지 ${unread}통` : "편지 · 선물 확인"}</em>
+                </span>
+                {unread ? <b className="taerin-world-menu-count">{unread}</b> : null}
+              </button>
+              <button
+                type="button"
+                className="taerin-world-menu-item"
+                onClick={() => menuGo(() => setSheetOpen(true))}
+                aria-haspopup="dialog"
+              >
+                <span className="taerin-world-menu-emoji" aria-hidden="true">☰</span>
+                <span className="taerin-world-menu-text">
+                  <b>마을 안내</b>
+                  <em>구역 · 건물 · 퀘스트</em>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="taerin-world-menu-item"
+                onClick={() => menuGo(() => setLeagueOpen(true))}
+                aria-haspopup="dialog"
+              >
+                <span className="taerin-world-menu-emoji" aria-hidden="true">👑</span>
+                <span className="taerin-world-menu-text">
+                  <b>왕관 리그</b>
+                  <em>이번 주 왕 · 태린</em>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="taerin-world-menu-item"
+                onClick={() =>
+                  menuGo(() => {
+                    worldRef.current?.resetOrbit();
+                    showToast("🧭 시점을 처음으로 돌렸어요");
+                  })
+                }
+              >
+                <span className="taerin-world-menu-emoji" aria-hidden="true">🧭</span>
+                <span className="taerin-world-menu-text">
+                  <b>시점 처음으로</b>
+                  <em>카메라를 캐릭터 뒤로</em>
+                </span>
+              </button>
+              {hasAvatar ? (
+                <button
+                  type="button"
+                  className="taerin-world-menu-item"
+                  onClick={() => menuGo(() => setProfileOpen(true))}
+                  aria-haspopup="dialog"
+                >
+                  <span className="taerin-world-menu-emoji" aria-hidden="true">🧑‍🎨</span>
+                  <span className="taerin-world-menu-text">
+                    <b>내 캐릭터</b>
+                    <em>꾸민 모습 보기</em>
+                  </span>
+                </button>
+              ) : null}
+              {adminUnlocked ? (
+                <button
+                  type="button"
+                  className="taerin-world-menu-item is-admin"
+                  onClick={() => menuGo(() => setStatsOpen(true))}
+                  aria-label="방문자 통계 보기 (관리자)"
+                  aria-haspopup="dialog"
+                >
+                  <span className="taerin-world-menu-emoji" aria-hidden="true">📊</span>
+                  <span className="taerin-world-menu-text">
+                    <b>방문자 통계</b>
+                    <em>관리자 전용</em>
+                  </span>
+                </button>
+              ) : null}
+              {adminUnlocked ? (
+                <button
+                  type="button"
+                  className="taerin-world-menu-item is-admin"
+                  onClick={() => menuGo(() => setAdminOpen(true))}
+                  aria-label="마을 관리실 열기 (관리자)"
+                  aria-haspopup="dialog"
+                >
+                  <span className="taerin-world-menu-emoji" aria-hidden="true">🛡️</span>
+                  <span className="taerin-world-menu-text">
+                    <b>마을 관리실</b>
+                    <em>관리자 전용</em>
+                  </span>
+                </button>
+              ) : null}
+            </div>
+            <p className="taerin-world-menu-note">
+              바깥을 누르거나 <b>Esc</b>, 다시 <b>☰ ▾</b> 를 누르면 닫혀요.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* 🛡️ 10분 웨이브 — 보호막이면 평화, 아니면 다음 습격까지. 누르면 마을 방어 창 */}
       <button
@@ -2278,44 +2482,6 @@ export function TaerinWorld3D({
         />
       ) : null}
 
-      {/* 걷기 속도 — 누를 때마다 1 → 2 → 3 → 4 → 5단계 */}
-      <button
-        type="button"
-        className={`taerin-world-speed is-step-${walkStep}`}
-        onClick={() => {
-          const next = nextWalkStep(walkStep);
-          setWalkStep(next);
-          const option = walkSpeedOption(next);
-          hideHint();
-          showToast(`🚶 걷기 속도 ${option.label} · ${option.name}`);
-        }}
-        aria-label={`걷기 속도 ${walkOption.label}(${walkOption.name}) — 누르면 ${walkSpeedOption(nextWalkStep(walkStep)).label}로 바뀝니다`}
-        title={`걷기 속도 ${walkOption.label} · ${walkOption.name}`}
-      >
-        <span aria-hidden="true">🚶</span>
-        <b>{walkOption.label}</b>
-        <span className="taerin-world-speed-dots" aria-hidden="true">
-          {WALK_SPEED_STEPS.map((dot) => (
-            <i key={dot.step} className={dot.step <= walkStep ? "is-on" : ""} />
-          ))}
-        </span>
-      </button>
-
-      {/* 시점을 캐릭터 뒤로 되돌리기 */}
-      <button
-        type="button"
-        className="taerin-world-view"
-        onClick={() => {
-          worldRef.current?.resetOrbit();
-          hideHint();
-          showToast("🧭 시점을 처음으로 돌렸어요");
-        }}
-        aria-label="시점을 캐릭터 뒤로 되돌리기"
-        title="시점 처음으로"
-      >
-        🧭
-      </button>
-
       <p className={`taerin-world-hint${hintVisible && !nearDoor && !chatOpen && !typing && hasAvatar ? " is-shown" : ""}`} aria-hidden={!hintVisible}>
         밀면 둘러보기 · 두 손가락으로 벌리면 클로즈업 · 길을 누르면 걸어가기
       </p>
@@ -2437,24 +2603,6 @@ export function TaerinWorld3D({
         </form>
       </div>
 
-      {/* 오른쪽 위 미니맵 — 누르면 전체 지도가 열립니다 */}
-      <button
-        type="button"
-        className={`taerin-world-minimap${mapOpen ? " is-open" : ""}`}
-        onClick={() => {
-          setMapPick(null);
-          setMapOpen(true);
-          hideHint();
-        }}
-        aria-label="마을 지도 열기"
-        aria-haspopup="dialog"
-      >
-        <TaerinMapBoard compact dotRef={(element) => { miniDotRef.current = element; }} label="미니맵" />
-        <span className="taerin-world-minimap-hint" aria-hidden="true">
-          <span>🗺️</span> 지도
-        </span>
-      </button>
-
       {/* 아래 가운데 작은 조이스틱 — 카메라가 보는 방향으로 걷기 (하단 채팅창·카드 위로 비켜섭니다) */}
       {hasAvatar && !chatOpen && !typing ? (
         <WorldJoystick
@@ -2485,21 +2633,40 @@ export function TaerinWorld3D({
         </button>
       ) : null}
 
-      {/* 아래쪽 유리 독 */}
-      <nav className="taerin-world-dock" aria-label="바로 가기">
-        {DOCK.map((item) => (
-          <a
-            key={item.href}
-            href={item.href}
-            onClick={() => {
-              navigatingRef.current = true;
-            }}
-          >
-            <span aria-hidden="true">{item.emoji}</span>
-            <b>{item.label}</b>
-          </a>
-        ))}
-      </nav>
+      {/* 🏠 장소 바로가기 (v3.5.3) — 평상시에는 채팅창 바로 위의 작은 토글만, 누르면 5칸 독이 펼쳐집니다. */}
+      <button
+        type="button"
+        className={`taerin-world-dock-toggle${dockOpen ? " is-open" : ""}`}
+        onClick={() => {
+          setDockOpen((open) => !open);
+          hideHint();
+        }}
+        aria-expanded={dockOpen}
+        aria-controls="taerin-world-dock"
+        aria-label={dockOpen ? "장소 바로가기 접기" : "장소 바로가기 펼치기 — 내 집·휴게실·학교·독서실·아바타"}
+        title="장소 바로가기"
+      >
+        <span aria-hidden="true">🏠</span> 장소
+        <span className="taerin-world-dock-caret" aria-hidden="true">
+          {dockOpen ? "▴" : "▾"}
+        </span>
+      </button>
+      {dockOpen ? (
+        <nav className="taerin-world-dock" id="taerin-world-dock" aria-label="바로 가기">
+          {DOCK.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              onClick={() => {
+                navigatingRef.current = true;
+              }}
+            >
+              <span aria-hidden="true">{item.emoji}</span>
+              <b>{item.label}</b>
+            </a>
+          ))}
+        </nav>
+      ) : null}
 
       {sheetOpen ? (
         <div

@@ -794,29 +794,35 @@ export function TaerinField() {
               .map((tool) => ({ axe: "🪓", pickaxe: "⛏️", rod: "🎣", hand: "✋" })[tool] ?? "")
               .join(" ")}
           </span>
-          <button
-            type="button"
-            key={`bag-${lootPoke}`}
-            className={`taerin-glass-btn is-icon${lootPoke > 0 ? " is-poke" : ""}`}
-            onClick={() => {
-              setSheetTab("bag");
-              setSheetOpen(true);
-            }}
-            aria-label="가방 열기"
-          >
-            🎒
-          </button>
-          <button
-            type="button"
-            className="taerin-glass-btn is-icon"
-            onClick={() => {
-              setSheetTab("book");
-              setSheetOpen(true);
-            }}
-            aria-label="도감 열기"
-          >
-            📖
-          </button>
+          {/* 🎒·📖 는 v3.5.3 부터 **하단**(조이스틱·공격 버튼 위)에 있습니다.
+              3D 를 못 켜 2D 목록으로 떨어졌을 때(하단 HUD 없음)만 여기에 남겨 둡니다. */}
+          {flat ? (
+            <>
+              <button
+                type="button"
+                key={`bag-${lootPoke}`}
+                className={`taerin-glass-btn is-icon${lootPoke > 0 ? " is-poke" : ""}`}
+                onClick={() => {
+                  setSheetTab("bag");
+                  setSheetOpen(true);
+                }}
+                aria-label="가방 열기"
+              >
+                🎒
+              </button>
+              <button
+                type="button"
+                className="taerin-glass-btn is-icon"
+                onClick={() => {
+                  setSheetTab("book");
+                  setSheetOpen(true);
+                }}
+                aria-label="도감 열기"
+              >
+                📖
+              </button>
+            </>
+          ) : null}
           <TaerinVersionBadge className="is-field" />
         </div>
 
@@ -886,7 +892,22 @@ export function TaerinField() {
         {!flat ? (
           /* 양손 조작 — 왼쪽 아래는 이동, 오른쪽 아래는 상황별 액션 */
           <div className="taerin-field-hud">
-            <div className="taerin-field-stick">
+            <div className="taerin-field-side is-left">
+              {/* 🎒 가방 — 왼쪽 조이스틱 바로 위 (v3.5.3) */}
+              <button
+                type="button"
+                key={`bag-${lootPoke}`}
+                className={`taerin-field-tool${lootPoke > 0 ? " is-poke" : ""}`}
+                onClick={() => {
+                  setSheetTab("bag");
+                  setSheetOpen(true);
+                }}
+                aria-label="가방 열기"
+                title="가방"
+              >
+                🎒
+              </button>
+              <div className="taerin-field-stick">
               <div
                 ref={stickBaseRef}
                 className="taerin-field-stick-base"
@@ -908,6 +929,7 @@ export function TaerinField() {
                   ✥
                 </span>
               </div>
+              </div>
             </div>
 
             <div className="taerin-field-actions">
@@ -928,6 +950,19 @@ export function TaerinField() {
                   <b>{action.hint}</b>
                 )}
               </span>
+              {/* 📖 도감 — 오른쪽 공격 버튼 바로 위 (v3.5.3) */}
+              <button
+                type="button"
+                className="taerin-field-tool"
+                onClick={() => {
+                  setSheetTab("book");
+                  setSheetOpen(true);
+                }}
+                aria-label="도감 열기"
+                title="도감"
+              >
+                📖
+              </button>
               <button
                 type="button"
                 className={`taerin-field-action is-${action.tone}`}

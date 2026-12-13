@@ -9968,25 +9968,42 @@ body.is-taerin-world {
   --tw-gap: 6px;
   --tw-dock-h: 54px;
   --tw-chat-h: 46px;
+  --tw-dock-toggle-h: 26px;
+  /* ⚔️ 조이스틱·휘두르기 **같은 지름**(v3.5.3 사용자 확정 — 기존 공격 버튼 크기) */
+  --tw-pad: 88px;
   --tw-door-h: 54px;
   --tw-stick-h: 92px;
-  --tw-dock-bottom: calc(var(--tw-edge) + var(--tw-safe));
-  /* 위쪽 유리 바가 좁은 폭에서 두 줄로 접혔을 때의 추가 높이 — 컴포넌트가 실제 높이로 잽니다.
-     (v3.5.1: 390px 에서 오른쪽 알약이 화면 밖으로 잘리지 않게 아랫줄로 내리면서 생김) */
-  --tw-top-shift: 0px;
-  --tw-chat-bottom: calc(var(--tw-edge) + var(--tw-dock-h) + var(--tw-gap) + var(--tw-safe));
-  --tw-stick-bottom: calc(
-    var(--tw-edge) + var(--tw-dock-h) + var(--tw-gap) + var(--tw-chat-h) + var(--tw-gap) + var(--tw-safe)
+  /* --- 아래쪽 순서 (v3.5.3, 사용자 확정) ---
+   *  맨 아래: 💬 채팅 입력창 → 그 위: 🏠 장소 토글(접힘) → 펼치면 5칸 독 → 조이스틱·카드·안내
+   *  독을 펼치면 --tw-dock-expand(54px) 만큼 조이스틱이 함께 올라가 겹치지 않습니다. */
+  --tw-dock-expand: 0px;
+  --tw-chat-bottom: calc(var(--tw-edge) + var(--tw-safe));
+  --tw-dock-toggle-bottom: calc(
+    var(--tw-edge) + var(--tw-chat-h) + var(--tw-gap) + var(--tw-safe)
   );
-  /* --- 위쪽 HUD 세로 줄 (v3.5.2) — 습격 배지·날씨·함께 걷기·변신·긴급 속보·토스트가
-   * **절대 서로 겹치지 않도록** 한 곳에서만 간격을 정합니다.
-   * 2026-12-13 사진 6664: `⚔️ 습격 중! 00:27` 배지 위에 처치 토스트가 겹쳐 글자가 가려짐. */
-  --tw-hud-badge: 62px;
-  --tw-hud-weather: 96px;
-  --tw-hud-room: 128px;
-  --tw-hud-transform: 158px;
-  --tw-hud-news: 190px;
-  --tw-hud-toast: 226px;
+  --tw-dock-bottom: calc(
+    var(--tw-edge) + var(--tw-chat-h) + var(--tw-gap) + var(--tw-dock-toggle-h) + var(--tw-gap) + var(--tw-safe)
+  );
+  /* --- 위쪽 HUD 세로 줄 (v3.5.3) — 겹치지 않게 한 곳에서만 간격을 정합니다.
+   * 2026-12-13 사용자 확정 순서: **날씨/시간이 맨 위**, 그 **아래**에 습격 타이머.
+   *  ┌ 왼쪽: ← 나가기(30) + 4 + ☰ ▾(26) ≈ 60px / 오른쪽: 🚶+🔊 알약(40) → 🗺️ 미니맵 알약
+   *  ├ 1칸 ☀️ 날씨/시간              --tw-hud-weather: 80px
+   *  ├ 2칸 ⚔️ 다음 습격까지/습격 중!  --tw-hud-badge: 114px
+   *  └ 그 아래 함께 걷기 · ✨변신 · 🚨속보 · 토스트
+   * v3.5.3 상단 바는 어떤 폭에서도 한 줄 — 두 줄 밀림 변수(--tw-top-shift)는 항상 0 입니다. */
+  --tw-top-shift: 0px;
+  --tw-hud-weather: 80px;
+  --tw-hud-badge: 114px;
+  --tw-hud-room: 146px;
+  --tw-hud-transform: 176px;
+  --tw-hud-news: 208px;
+  --tw-hud-toast: 244px;
+  --tw-stick-bottom: calc(var(--tw-dock-bottom) + var(--tw-dock-expand));
+}
+
+/* 🏠 장소 독을 펼친 만큼 조이스틱·휘두르기·안내가 함께 올라갑니다 */
+.taerin-world.is-dock {
+  --tw-dock-expand: var(--tw-dock-h);
 }
 
 .taerin-world-canvas {
@@ -10119,26 +10136,42 @@ body.is-taerin-world {
 }
 
 /* --- 위쪽 유리 바 ---
-   2026-12-13 (v3.5.1) 390px 실기: 왼쪽 알약(271px) + 오른쪽 알약(200px) 이 390px 을 넘어
-   오른쪽 알약의 👑·⭐·📮 가 화면 밖으로 잘렸습니다. → 자리가 모자라면 오른쪽 알약이
-   아랫줄로 내려가되 오른쪽 모서리에 붙게 합니다(flex-wrap). 그만큼 아래 배지들은
-   --tw-top-shift 만큼 내려 겹치지 않습니다. */
+   2026-12-13 (v3.5.3, 사용자 확정) — 상단은 **한 줄**.
+   · 왼쪽: `← 나가기` + 바로 아래 `☰ ▾`(펼치기)      · 오른쪽: `🚶 걷기 속도` + `🔊 소리`
+   · 나머지(⭐·2D·초대·방명록·안내·리그·📊·🛡️)는 `☰ ▾` 를 누를 때 펼쳐지는 메뉴 창으로.
+   · 왼쪽 칸이 오른쪽 알약보다 높으므로(v3.5.1 의 두 줄 밀림과 같은 원리) 그 차이를
+     --tw-top-shift 로 재어 습격 배지·날씨·미니맵이 겹치지 않게 함께 내려 줍니다. */
 .taerin-world-top {
   position: absolute;
   left: 0;
   right: 0;
   top: calc(8px + env(safe-area-inset-top));
+  /* 메뉴 창(z 40)보다 위 — 펼친 뒤에도 `☰ ▾`·`← 나가기` 가 그대로 눌립니다. */
+  z-index: 42;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 6px;
-  row-gap: 6px;
   padding: 0 8px;
   pointer-events: none;
 }
 
-/* 아랫줄로 내려가도 오른쪽 모서리에 — 겹치지 않고 화면 안에 */
+/* 왼쪽 칸 — 나가기 위, ☰ ▾ 아래 (세로) */
+.taerin-world-corner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+/* 오른쪽 칸 — 걷기 속도 · 소리 (가로 한 줄) + 그 아래 🗺️ 미니맵 접기 알약 */
+.taerin-world-corner.is-right {
+  margin-left: auto;
+  align-items: flex-end;
+}
+
 .taerin-world-top > .taerin-world-bar:last-child {
   margin-left: auto;
 }
@@ -10182,6 +10215,253 @@ body.is-taerin-world {
   padding: 6px 8px;
   font-size: 13px;
   line-height: 1;
+}
+
+/* --- ☰ ▾ 마을 메뉴 단추 (나가기 바로 아래) --- */
+.taerin-world-menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 26px;
+  min-width: 46px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  color: #2f3852;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(16px) saturate(1.35);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  box-shadow: 0 10px 22px -18px rgba(30, 55, 95, 0.9);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.taerin-world-menu-toggle:hover,
+.taerin-world-menu-toggle:focus-visible,
+.taerin-world-menu-toggle.is-open {
+  background: rgba(255, 255, 255, 0.94);
+  outline: 2px solid rgba(139, 124, 255, 0.55);
+  outline-offset: 2px;
+}
+
+.taerin-world-menu-caret {
+  font-size: 9px;
+  opacity: 0.7;
+  transition: transform 0.16s ease;
+}
+
+.taerin-world-menu-toggle.is-open .taerin-world-menu-caret {
+  transform: translateY(1px) rotate(180deg);
+}
+
+/* --- ☰ ▾ 앞쪽 메뉴 창 (v3.5.3) — 어두운 백드롭 + 2열 그리드 --- */
+.taerin-world-menu-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  /* 나가기·☰ ▾ 칸(약 70px) 아래에서 시작해 단추를 가리지 않습니다. */
+  padding: calc(78px + env(safe-area-inset-top)) 12px 14px;
+  background: rgba(12, 18, 34, 0.52);
+  backdrop-filter: blur(7px) saturate(0.82);
+  -webkit-backdrop-filter: blur(7px) saturate(0.82);
+  animation: taerinMenuFade 0.16s ease both;
+}
+
+@keyframes taerinMenuFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.taerin-world-menu {
+  width: min(430px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 14px 14px calc(12px + env(safe-area-inset-bottom));
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 26px 60px -24px rgba(10, 20, 44, 0.8);
+  color: #2b3350;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  animation: taerinMenuIn 0.2s ease both;
+}
+
+@keyframes taerinMenuIn {
+  from {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.taerin-world-menu-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.taerin-world-menu-title h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.taerin-world-menu-title p {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 3px 0 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8b84a3;
+}
+
+.taerin-world-menu-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #4a5570;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 130, 160, 0.32);
+  background: #f4f5fb;
+  cursor: pointer;
+}
+
+.taerin-world-menu-close:hover,
+.taerin-world-menu-close:focus-visible {
+  background: #e9ebf7;
+}
+
+.taerin-world-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 11px;
+}
+
+.taerin-world-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 8px 10px;
+  text-align: left;
+  border-radius: 16px;
+  border: 1px solid rgba(120, 132, 176, 0.2);
+  background: linear-gradient(180deg, #f8f9ff 0%, #eef0fb 100%);
+  color: #2b3350;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.taerin-world-menu-item:hover,
+.taerin-world-menu-item:focus-visible {
+  background: linear-gradient(180deg, #ffffff 0%, #e5e8fb 100%);
+  outline: 2px solid rgba(139, 124, 255, 0.5);
+  outline-offset: 1px;
+}
+
+.taerin-world-menu-item:active {
+  transform: scale(0.98);
+}
+
+.taerin-world-menu-emoji {
+  flex: 0 0 auto;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.taerin-world-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.taerin-world-menu-text b {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taerin-world-menu-text em {
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: #7b85a3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 정보 칸(버전) — 누르는 단추가 아니라 보여 주기만 */
+.taerin-world-menu-item.is-info {
+  background: rgba(244, 246, 255, 0.9);
+  cursor: default;
+}
+
+.taerin-world-menu-item.is-info:hover {
+  background: rgba(244, 246, 255, 0.9);
+  outline: 0;
+}
+
+/* 관리자 전용 — 금빛 테두리로 구분 */
+.taerin-world-menu-item.is-admin {
+  border-color: rgba(226, 190, 120, 0.75);
+  background: linear-gradient(180deg, #fffaf0 0%, #fdf1d9 100%);
+}
+
+.taerin-world-menu-count {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #ffffff;
+  border-radius: 999px;
+  background: #e2568b;
+}
+
+.taerin-world-menu-note {
+  margin: 10px 2px 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: #9aa1ba;
+  text-align: center;
+}
+
+.taerin-world-menu-note b {
+  color: #6d76a0;
+}
+
+.taerin-version-badge.is-menu {
+  padding: 2px 6px;
+  font-size: 9px;
+  color: #6a72a0;
+  background: rgba(120, 132, 176, 0.14);
+  border-color: rgba(120, 132, 176, 0.24);
 }
 
 .taerin-glass-chip {
@@ -10249,10 +10529,69 @@ body.is-taerin-world {
   background: rgba(255, 255, 255, 0.72);
 }
 
-/* 키보드가 올라오면 독은 잠시 숨기고 채팅바만 키보드 위에 남깁니다 */
-.taerin-world.is-keyboard .taerin-world-dock {
+/* 🏠 장소 토글 — 채팅창 바로 위에 늘 붙어 있는 작은 알약 */
+.taerin-world-dock-toggle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--tw-dock-toggle-bottom);
+  z-index: 4;
+  width: max-content;
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: var(--tw-dock-toggle-h);
+  padding: 0 11px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #2f3852;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.66);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: 0 12px 26px -20px rgba(30, 50, 90, 0.9);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.taerin-world-dock-toggle:hover,
+.taerin-world-dock-toggle:focus-visible,
+.taerin-world-dock-toggle.is-open {
+  background: rgba(255, 255, 255, 0.94);
+  outline: 2px solid rgba(139, 124, 255, 0.5);
+  outline-offset: 2px;
+}
+
+.taerin-world-dock-caret {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+/* 키보드가 올라오면 독·토글은 잠시 숨기고 채팅바만 키보드 위에 남깁니다 */
+.taerin-world.is-keyboard .taerin-world-dock,
+.taerin-world.is-keyboard .taerin-world-dock-toggle {
   opacity: 0;
   pointer-events: none;
+}
+
+/* 펼쳐질 때 살짝 떠오르는 느낌 */
+.taerin-world-dock {
+  animation: taerinDockIn 0.18s ease both;
+}
+
+@keyframes taerinDockIn {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 
 .taerin-world-hint {
@@ -10285,11 +10624,79 @@ body.is-taerin-world {
   transform: translateX(-50%) translateY(0);
 }
 
-/* --- 미니맵 · 마을 지도 --- */
-.taerin-world-minimap {
+/* --- 미니맵 · 마을 지도 ---
+   v3.5.3: 평상시에는 `🗺️ 미니맵 ▾` 작은 알약만 보이고, 누르면 아래에 지도가 펼쳐집니다. */
+.taerin-world-mini-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #2f3852;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(16px) saturate(1.35);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  box-shadow: 0 10px 22px -18px rgba(30, 55, 95, 0.9);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.taerin-world-mini-toggle:hover,
+.taerin-world-mini-toggle:focus-visible,
+.taerin-world-mini-toggle.is-open {
+  background: rgba(255, 255, 255, 0.94);
+  outline: 2px solid rgba(139, 124, 255, 0.5);
+  outline-offset: 2px;
+}
+
+.taerin-world-mini-caret {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+.taerin-world-mini {
+  position: relative;
+  align-self: flex-end;
+  display: flex;
+  animation: taerinMenuFade 0.16s ease both;
+}
+
+/* 접기 단추 — 카드 오른쪽 위 모서리에 살짝 걸쳐 놓습니다 */
+.taerin-world-mini-close {
   position: absolute;
-  right: 10px;
-  top: calc(var(--tw-top-shift, 0px) + 56px + env(safe-area-inset-top));
+  top: -6px;
+  right: -6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #3c4664;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 14px -8px rgba(20, 40, 80, 0.9);
+  cursor: pointer;
+}
+
+.taerin-world-mini-close:hover,
+.taerin-world-mini-close:focus-visible {
+  background: #ffffff;
+  outline: 2px solid rgba(139, 124, 255, 0.5);
+  outline-offset: 1px;
+}
+
+.taerin-world-minimap {
+  position: static;
+  align-self: flex-end;
   display: flex;
   flex-direction: column;
   width: 78px;
@@ -10302,6 +10709,7 @@ body.is-taerin-world {
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
   box-shadow: 0 14px 30px -20px rgba(30, 50, 90, 0.9);
   cursor: pointer;
+  animation: taerinMenuFade 0.16s ease both;
 }
 
 .taerin-world-minimap > * {
@@ -10796,25 +11204,21 @@ body.is-taerin-world {
  * 3D 마을 — 걷기 속도 · 한마디(말풍선) · 문 앞 안내 · 캐릭터 창 · 현판
  * ------------------------------------------------------------------ */
 
-/* --- 걷기 속도 1·2·3단계 --- */
+/* --- 걷기 속도 1~5단계 — v3.5.3: 오른쪽 위 유리 알약 **안**의 칩(.taerin-world-bar.is-tools) --- */
 .taerin-world-speed {
-  position: absolute;
-  left: max(10px, calc(50% - 522px));
-  top: calc(var(--tw-top-shift, 0px) + 56px + env(safe-area-inset-top));
+  position: static;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 9px 6px 8px;
-  font-size: 11.5px;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 7px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: -0.01em;
   color: #2f3852;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.5);
-  backdrop-filter: blur(16px) saturate(1.35);
-  -webkit-backdrop-filter: blur(16px) saturate(1.35);
-  box-shadow: 0 12px 26px -18px rgba(30, 55, 95, 0.8);
+  background: rgba(255, 255, 255, 0.46);
   cursor: pointer;
 }
 
@@ -11653,7 +12057,7 @@ body.is-taerin-world {
   bottom: calc(var(--tw-stick-bottom) + var(--tw-stick-h) + 4px);
 }
 
-/* --- 시점 처음으로 --- */
+/* --- 시점 처음으로 (v3.5.3 부터는 ☰ ▾ 메뉴 안) --- */
 .taerin-world-view {
   position: absolute;
   left: max(10px, calc(50% - 522px));
@@ -15524,6 +15928,8 @@ body.is-taerin-world {
   background: #cfe9ff;
   color: #2f3852;
   touch-action: none;
+  /* ⚔️ 조이스틱·액션 버튼은 같은 지름(v3.5.3 — 기존 공격 버튼 크기) — 좌우 대칭 */
+  --tw-pad: 88px;
 }
 
 .taerin-field.is-loading {
@@ -15834,8 +16240,8 @@ body.is-taerin-world {
 
 .taerin-field-stick {
   flex: 0 0 auto;
-  width: 104px;
-  height: 104px;
+  width: var(--tw-pad);
+  height: var(--tw-pad);
   pointer-events: auto;
   touch-action: none;
 }
@@ -15877,9 +16283,49 @@ body.is-taerin-world {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
-  /* 오른쪽 아래 모서리로 바짝 — 3D 가운데 시야를 가리지 않게 조금 더 내립니다. */
-  margin-bottom: -8px;
+  /* 조이스틱과 **같은 바닥**에 맞춥니다(v3.5.3 좌우 대칭) — 예전 -8px 밀림 제거 */
+  margin-bottom: 0;
   pointer-events: none;
+}
+
+/* 하단 양쪽 칸 — 위: 🎒 가방 / 📖 도감, 아래: 조이스틱 / 공격 (v3.5.3) */
+.taerin-field-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.taerin-field-tool {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  font-size: 21px;
+  line-height: 1;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: 0 12px 24px -18px rgba(20, 40, 80, 0.95);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.taerin-field-tool:hover,
+.taerin-field-tool:focus-visible {
+  background: rgba(255, 255, 255, 0.95);
+  outline: 2px solid rgba(139, 124, 255, 0.5);
+  outline-offset: 2px;
+}
+
+.taerin-field-tool.is-poke {
+  animation: taerinLootPoke 0.42s ease-out;
 }
 
 .taerin-field-actions > * {
@@ -15892,8 +16338,8 @@ body.is-taerin-world {
   align-items: center;
   justify-content: center;
   gap: 1px;
-  width: 88px;
-  height: 88px;
+  width: var(--tw-pad);
+  height: var(--tw-pad);
   padding: 0;
   color: #ffffff;
   border: 2px solid rgba(255, 255, 255, 0.9);
@@ -18283,55 +18729,58 @@ body.is-taerin-world {
   transform: none;
   align-items: flex-start;
   opacity: 0.92;
+  /* 왼쪽 조이스틱·오른쪽 휘두르기 **같은 바닥 높이**(v3.5.3) */
+  bottom: var(--tw-stick-bottom);
 }
 
-.taerin-world.is-battle .taerin-world-stick {
-  bottom: calc(var(--tw-stick-bottom) + 2px);
+/* 습격 중 조이스틱 원 — 오른쪽 휘두르기와 같은 지름 */
+[data-hud="battle"] .taerin-world-stick-base {
+  width: var(--tw-pad);
+  height: var(--tw-pad);
 }
 
-/* 습격 중 휘두르기 — 오른쪽 아래, 채팅창 위 낮은 자리(엄지가 닿는 곳) */
+/* 습격 중 휘두르기 — 오른쪽 아래, 조이스틱과 **같은 지름·같은 바닥 높이**(v3.5.3 좌우 대칭) */
 .taerin-world.is-battle .taerin-world-attack {
   top: auto;
   right: max(10px, calc(50% - 210px));
-  bottom: calc(var(--tw-stick-bottom) + 2px);
-  width: 84px;
-  height: 84px;
+  bottom: var(--tw-stick-bottom);
+  width: var(--tw-pad);
+  height: var(--tw-pad);
 }
 
-@media (max-width: 420px) {
-  .taerin-world.is-battle .taerin-world-attack {
-    width: 76px;
-    height: 76px;
-    right: max(10px, calc(50% - 210px));
-    bottom: calc(var(--tw-stick-bottom) + 2px);
-  }
-}
-
-/* --- 내 HP 게이지 (마을·필드 공통) --- */
+/* --- 내 HP 게이지 (마을·필드 공통) ---
+ * 2026-12-13 v3.5.3 사용자 확정(사진 6666): 조이스틱(왼쪽)과 공격(오른쪽) **사이 가로 정중앙**,
+ * 채팅창 바로 위. 예전처럼 조이스틱 위에 치우치지 않게 하고, 높이·글자·게이지를 키워
+ * 두 줄(❤️ 게이지 · 수치 / ⚔️무기 · 🛡️갑옷)로 묵직하게 보여 줍니다. */
 .taerin-vitals {
   position: absolute;
   z-index: 17;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: auto minmax(56px, 1fr) auto;
+  grid-template-areas:
+    "heart bar hp"
+    "gear gear gear";
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px 5px 8px;
-  font-size: 11px;
+  gap: 4px 7px;
+  padding: 7px 11px 6px;
+  font-size: 12.5px;
   font-weight: 800;
   letter-spacing: -0.01em;
   color: #ffffff;
   white-space: nowrap;
-  border-radius: 999px;
+  border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.42);
-  background: rgba(22, 28, 46, 0.62);
+  background: rgba(22, 28, 46, 0.66);
   backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  box-shadow: 0 12px 26px -18px rgba(10, 20, 40, 0.95);
+  box-shadow: 0 14px 30px -18px rgba(10, 20, 40, 0.95);
   pointer-events: none;
 }
 
 .taerin-vitals b {
+  grid-area: hp;
   font-variant-numeric: tabular-nums;
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .taerin-vitals b em {
@@ -18341,15 +18790,17 @@ body.is-taerin-world {
 }
 
 .taerin-vitals-heart {
-  font-size: 13px;
+  grid-area: heart;
+  font-size: 15px;
   line-height: 1;
 }
 
 .taerin-vitals-bar {
+  grid-area: bar;
   position: relative;
   display: block;
-  width: 78px;
-  height: 8px;
+  width: auto;
+  height: 10px;
   overflow: hidden;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.22);
@@ -18378,17 +18829,19 @@ body.is-taerin-world {
 }
 
 .taerin-vitals-gear {
+  grid-area: gear;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 800;
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(255, 255, 255, 0.86);
 }
 
 .taerin-vitals-gear i {
   font-style: normal;
-  margin-left: 4px;
+  margin-left: 6px;
 }
 
 @keyframes taerinHpPulse {
@@ -18396,17 +18849,56 @@ body.is-taerin-world {
   50% { opacity: 0.55; }
 }
 
-/* 마을 — 왼쪽 아래, 습격 조이스틱 바로 위 */
+/* 마을 — 왼쪽 조이스틱과 오른쪽 휘두르기 사이 가로 정중앙, 채팅창(장소 토글) 바로 위.
+ * 좌우로 조이스틱(104px+10) · 휘두르기(76~88px+10) 자리를 비워 겹치지 않습니다.
+ * 독을 펼치면(--tw-dock-expand) 조이스틱과 함께 위로 올라갑니다(transform 미사용). */
 .taerin-vitals.is-world {
-  left: max(10px, calc(50% - 210px));
-  bottom: calc(var(--tw-stick-bottom) + 86px);
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin: 0 auto;
+  max-width: calc(100% - 232px);
+  bottom: calc(var(--tw-stick-bottom) + 6px);
 }
 
-/* 필드 — 왼쪽 아래, 필드 조이스틱(104px) 바로 위 */
+/* 필드 — 같은 규칙(가로 정중앙 · 조이스틱과 액션 버튼 사이 · 아래 HUD 바로 위) */
 .taerin-vitals.is-field {
-  left: 12px;
-  bottom: calc(12px + 104px + 8px + env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin: 0 auto;
+  max-width: min(214px, calc(100% - 232px));
+  bottom: calc(12px + env(safe-area-inset-bottom) + 10px);
   z-index: 12;
+}
+
+/* 아주 좁은 폭(≤360)에서는 글자를 한 단계 줄여 조이스틱·공격 버튼 사이에 꼭 들어가게 */
+@media (max-width: 360px) {
+  .taerin-vitals {
+    padding: 6px 9px 5px;
+    font-size: 11.5px;
+    gap: 3px 5px;
+  }
+
+  .taerin-vitals b {
+    font-size: 12px;
+  }
+
+  .taerin-vitals-gear {
+    font-size: 9.5px;
+  }
+
+  /* 320px 처럼 조이스틱·공격 사이가 100px 남짓이면 HP 바를 두 컨트롤 **위**로 올려
+     가로 전체를 쓰게 합니다(겹침 0). 390px 이상은 두 컨트롤 사이 가운데 그대로. */
+  .taerin-vitals.is-world {
+    max-width: calc(100% - 28px);
+    bottom: calc(var(--tw-stick-bottom) + var(--tw-pad) + 8px);
+  }
+
+  .taerin-vitals.is-field {
+    max-width: calc(100% - 28px);
+    bottom: calc(12px + env(safe-area-inset-bottom) + var(--tw-pad) + 8px);
+  }
 }
 
 /* --- 떠오르는 데미지 숫자 (`-28`, `💥 -42`, `💔 -8`) --- */
