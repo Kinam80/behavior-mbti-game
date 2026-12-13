@@ -20955,7 +20955,8 @@ body.is-taerin-world {
 
 .taerin-editor-toggle {
   position: fixed;
-  top: max(58px, calc(env(safe-area-inset-top) + 52px));
+  /* 미니맵 알약(390px 에서 y 40~66) 바로 아래 — 기존 HUD 를 가리지 않는 자리 */
+  top: max(72px, calc(env(safe-area-inset-top) + 62px));
   right: 8px;
   z-index: 9001;
   pointer-events: auto;

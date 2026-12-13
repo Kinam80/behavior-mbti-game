@@ -158,6 +158,20 @@ def main() -> int:
         check("마을-VRM-팔내림", arms_down(vrm["arms"]), vrm["arms"])
         page.screenshot(path=os.path.join(OUT, "world-vrm-390.png"))
 
+        # 🎨 토글은 기존 HUD(미니맵·속도·나가기·조이스틱·채팅창)를 가리지 않아야 합니다
+        clash = page.evaluate(
+            """() => {
+              const box = (sel) => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect() : null; };
+              const hit = (a, b) => a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+              const t = box('.taerin-editor-toggle');
+              const others = ['.taerin-world-mini-toggle', '.taerin-world-speed', '.taerin-world-menu-toggle',
+                              '.taerin-exit', '.taerin-world-friends-btn', '.taerin-world-chatbar',
+                              '.taerin-world-stick', '.taerin-world-dock-toggle'];
+              return others.filter((sel) => hit(t, box(sel)));
+            }"""
+        )
+        check("편집토글-HUD겹침없음", not clash, clash)
+
         page.click(".taerin-editor-toggle")
         page.wait_for_timeout(400)
         check("편집기-패널열림", page.locator(".taerin-editor-panel").count() == 1)
