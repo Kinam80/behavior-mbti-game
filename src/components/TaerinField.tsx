@@ -235,7 +235,7 @@ export function TaerinField() {
       const result = await huntMonster(who, zoneId, info.id, { boss: info.boss });
       setDrops(result.granted);
       const extra = result.stars_awarded > 0 ? ` · ⭐+${result.stars_awarded}` : "";
-      const bossTag = info.boss ? "👑 보스 처치! " : "";
+      const bossTag = info.boss && !info.name.startsWith("👑") ? "👑 보스 처치! " : "";
       showToast(
         result.granted.length
           ? `${bossTag}${info.name} 처치! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${extra}`
