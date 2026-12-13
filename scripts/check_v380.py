@@ -402,7 +402,7 @@ def main() -> int:
 
         page.goto(f"http://127.0.0.1:{PORT}/#/taerin-avatar", wait_until="domcontentloaded")
         page.wait_for_timeout(2600)
-        page.screenshot(path=os.path.join(OUT, "avatar-gear-390.png"))
+        page.screenshot(path=os.path.join(OUT, "avatar-look-390.png"))
         account_hidden = page.evaluate(
             "() => { const el = document.querySelector('#taerin-av-account-card'); return el ? (el.hasAttribute('hidden') || getComputedStyle(el).display === 'none') : true; }"
         )
@@ -417,7 +417,7 @@ def main() -> int:
             })"""
         )
         check("아바타-갑옷탭-미리보기1개", gear["gear"] >= 1 and gear["preview"] == 0, gear)
-        page.screenshot(path=os.path.join(OUT, "avatar-gear-tab-390.png"))
+        page.screenshot(path=os.path.join(OUT, "avatar-gear-390.png"))
         overlay = page.evaluate(
             """() => {
               const buttons = Array.from(document.querySelectorAll('.taerin-av-actions--mini .btn'));
