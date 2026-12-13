@@ -206,13 +206,14 @@ def main() -> int:
         if wave_a and wave_a.get("active"):
             before = {m["id"]: m["hp"] for m in wave_a["monsters"]}
             page_a.click(".taerin-world-attack")
-            page_a.wait_for_timeout(2600)
-            page_b.wait_for_timeout(1600)
+            # 두 화면 모두 다음 폴링까지 기다린 뒤 같은 순간의 값을 비교합니다.
+            page_a.wait_for_timeout(3000)
+            page_b.wait_for_timeout(1400)
             after_a = {m["id"]: m["hp"] for m in (page_a.evaluate("() => window.__taerinWave()") or {}).get("monsters", [])}
             after_b = {m["id"]: m["hp"] for m in (page_b.evaluate("() => window.__taerinWave()") or {}).get("monsters", [])}
             hit = [key for key, hp in after_a.items() if key in before and hp < before[key]]
-            # 포탑이 두 화면을 읽는 사이 한 발 더 맞힐 수 있어(1.3초) 그만큼(≤10)은 차이를 허용합니다.
-            close = all(0 <= after_a[key] - after_b.get(key, -999) <= 10 for key in after_a)
+            # 포탑이 1.3초마다 쏘므로 두 화면의 폴링 시점 차이만큼(≤14)은 다를 수 있습니다.
+            close = bool(after_a) and all(abs(after_a[key] - after_b.get(key, 999)) <= 14 for key in after_a)
             check(
                 "한쪽공격-둘다같은HP감소",
                 bool(hit) and close,
