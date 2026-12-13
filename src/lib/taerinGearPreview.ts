@@ -222,8 +222,9 @@ export function createGearPreview(
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 40);
   if (options.vrm) {
     // VRM 한 사람이 화면을 채우도록 조금 더 가까이 — 머리부터 발끝까지.
+    // 🐞 v3.8.1 — 시선을 살짝 낮춰(0.95 → 0.88) 발끝이 아래 이름표에 가리지 않게 합니다.
     camera.position.set(0, 1.25, 3.05);
-    camera.lookAt(0, 0.95, 0);
+    camera.lookAt(0, 0.88, 0);
   } else {
     camera.position.set(0, 1.35, 4.2);
     camera.lookAt(0, 0.95, 0);
