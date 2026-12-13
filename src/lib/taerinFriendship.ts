@@ -63,9 +63,11 @@ export function friendshipText(friend: Partial<FriendEntry> | FriendshipEntry | 
   return `💞 ${Math.round(power)}%`;
 }
 
-/** 100% 까지 남은 양 */
+/** 100% 까지 남은 양 — 소수점 찌꺼기가 화면에 새지 않게 반올림합니다. */
 export function friendshipLeft(friend: Partial<FriendEntry> | FriendshipEntry | null | undefined): number {
-  return Math.max(0, FRIENDSHIP_MAX - powerOf(friend));
+  const left = FRIENDSHIP_MAX - powerOf(friend);
+  if (left <= 0.5) return 0;
+  return Math.max(1, Math.round(left));
 }
 
 /** 48시간 소멸까지 남은 시간 문구 — "46시간 뒤 풀림" */

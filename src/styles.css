@@ -19474,7 +19474,8 @@ body.is-taerin-world {
 .taerin-world-friends-btn {
   position: absolute;
   left: max(12px, calc(50% - 198px));
-  bottom: calc(var(--tw-stick-bottom) + var(--tw-pad, 88px) + 10px);
+  /* 조이스틱 상자(높이 104px) **바로 위** — 겹치지 않게 8px 여유 */
+  bottom: calc(var(--tw-stick-bottom) + var(--tw-pad, 88px) + 24px);
   z-index: var(--tw-z-hud, 4);
   display: inline-flex;
   align-items: center;
