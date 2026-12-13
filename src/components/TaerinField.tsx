@@ -784,7 +784,10 @@ export function TaerinField() {
         <div className="taerin-field-top">
           {/* 🚪 공통 나가기(v3.5.0) — 필드 어디서든 맨 위 왼쪽 한 번에 마을로 */}
           <TaerinExit onClick={goVillage} />
-          <button type="button" className="taerin-field-zone" onClick={() => setZonePickerOpen(true)}>
+          <button type="button" className="taerin-field-zone" onClick={() => {
+            setSheetOpen(false);
+            setZonePickerOpen(true);
+          }}>
             <span aria-hidden="true">{zone?.emoji}</span>
             <b>{zone?.short ?? "외곽"}</b>
             <em>{zone?.difficulty ?? ""}</em>
@@ -803,6 +806,7 @@ export function TaerinField() {
                 key={`bag-${lootPoke}`}
                 className={`taerin-glass-btn is-icon${lootPoke > 0 ? " is-poke" : ""}`}
                 onClick={() => {
+                  setZonePickerOpen(false);
                   setSheetTab("bag");
                   setSheetOpen(true);
                 }}
@@ -814,6 +818,7 @@ export function TaerinField() {
                 type="button"
                 className="taerin-glass-btn is-icon"
                 onClick={() => {
+                  setZonePickerOpen(false);
                   setSheetTab("book");
                   setSheetOpen(true);
                 }}
@@ -899,6 +904,7 @@ export function TaerinField() {
                 key={`bag-${lootPoke}`}
                 className={`taerin-field-tool${lootPoke > 0 ? " is-poke" : ""}`}
                 onClick={() => {
+                  setZonePickerOpen(false);
                   setSheetTab("bag");
                   setSheetOpen(true);
                 }}
@@ -955,6 +961,7 @@ export function TaerinField() {
                 type="button"
                 className="taerin-field-tool"
                 onClick={() => {
+                  setZonePickerOpen(false);
                   setSheetTab("book");
                   setSheetOpen(true);
                 }}

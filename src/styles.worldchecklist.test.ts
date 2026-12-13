@@ -506,6 +506,14 @@ describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", (
     expect(pop).toContain("position: absolute");
   });
 
+
+  it("외곽 필드도 한 번에 한 창 — 가방/도감을 열면 지역 선택 창이 닫힌다", () => {
+    expect(field).toContain("setZonePickerOpen(false);");
+    const zone = field.slice(field.indexOf("taerin-field-zone"), field.indexOf("taerin-field-zone") + 300);
+    expect(zone).toContain("setSheetOpen(false);");
+    expect(zone).toContain("setZonePickerOpen(true)");
+  });
+
   it("15초마다 접속을 알리고, 친구가 새로 들어오면 알린다", () => {
     expect(world3d).toContain("pingFriends(");
     expect(world3d).toContain("window.setInterval(() => void tick(), 15000)");
