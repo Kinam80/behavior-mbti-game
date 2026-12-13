@@ -22,7 +22,6 @@ import {
   clearLair,
   completeWave,
   emptyDefenseState,
-  fallbackComposition,
   formatCountdown,
   formatDuration,
   loadDefenseState,
@@ -38,7 +37,6 @@ import {
   combatProfile,
   damageText,
   reduceDamage,
-  withWaveBoss,
 } from "../lib/taerinCombat";
 import { TaerinDamagePops, TaerinFaint, TaerinVitals, type DamagePop } from "./TaerinCombatHud";
 import {
@@ -71,16 +69,10 @@ import {
   recallAdminPass,
   recallAvatarName,
 } from "../lib/taerinAvatar";
-import {
-  CHAT_BUBBLE_MS,
-  CHAT_HISTORY_LIMIT,
-  appendChatLine,
-  cleanChatText,
-  makeChatLine,
-  type ChatLine,
-} from "../lib/taerinChat";
+import { CHAT_BUBBLE_MS, cleanChatText, makeChatLine, type ChatLine } from "../lib/taerinChat";
 import {
   EMPTY_FRIENDS,
+  visitFriendHome,
   FriendsError,
   addFriend as addFriendApi,
   fetchFriends,
@@ -102,12 +94,39 @@ import { EMOTES, EMOTE_HELP, parseEmoteCommand, type EmoteDef } from "../lib/tae
 import {
   DEFAULT_GATE_SIGN,
   canEditGate,
+  fetchGateSign,
   readGateSign,
   saveGateSign,
+  saveGateSignRemote,
   GATE_SUBTITLE_MAX,
   GATE_TITLE_MAX,
   type GateSign,
 } from "../lib/taerinGateSign";
+import { TaerinFriendsWindow } from "./TaerinFriendsWindow";
+import { TaerinChatChannels } from "./TaerinChatChannels";
+import { TaerinArcadeFrame } from "./TaerinArcadeFrame";
+import { TaerinForgeSheet } from "./TaerinForgeSheet";
+import {
+  VILLAGE_SYNC_MS,
+  attackMonster,
+  fetchVillage,
+  livingMonsters,
+  myContribution,
+  nearestMonster,
+  waveBadge,
+  type VillageWave,
+} from "../lib/taerinWorldSync";
+import {
+  CHAT_POLL_MS,
+  mergeMessages,
+  nextCursor,
+  pollWorldChat,
+  sendWorldChat,
+  whisperTargets,
+  type ChatChannel,
+  type WorldChatMessage,
+} from "../lib/taerinWorldChat";
+import { addFriendship, bestPresentBonus, friendshipText, pingFriendshipOnChat } from "../lib/taerinFriendship";
 import { fetchMailCount, myIdentity, setCachedWallet, type Identity } from "../lib/taerinEconomy";
 import { trackDailyAction } from "../lib/taerinDailyMbti";
 import {
@@ -153,6 +172,7 @@ import {
   isChatVisible,
   otherMembers,
   readPendingRoom,
+  readWorldSeat,
   rememberPendingRoom,
   roomCodeFromLocation,
   setRoomCodeInLocation,
@@ -406,8 +426,23 @@ export function TaerinWorld3D({
   /* 한마디(채팅) — 하단 독 바로 위에 늘 떠 있는 입력창. chatOpen 은 '동작 칩 펼침' */
   const [chatOpen, setChatOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const [chatLines, setChatLines] = useState<ChatLine[]>([]);
   const [say, setSay] = useState<ChatLine | null>(null);
+  /* 💬 v3.6.0 — 채팅 3채널. 위치 동기화와 떼어 낸 전용 주소로 오갑니다. */
+  const [chatChannel, setChatChannel] = useState<ChatChannel>("world");
+  const [chatTarget, setChatTarget] = useState("");
+  const [chatMessages, setChatMessages] = useState<WorldChatMessage[]>([]);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatOnline, setChatOnline] = useState<{ nickname: string; where: string; same_space: boolean }[]>([]);
+  const chatCursorRef = useRef(0);
+  const chatFriendshipAt = useRef(new Map<string, number>());
+  /* 🌍 v3.6.0 — 서버가 들고 있는 마을 공용 웨이브 */
+  const [villageWave, setVillageWave] = useState<VillageWave | null>(null);
+  const villageWaveRef = useRef<VillageWave | null>(null);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [arcadeOpen, setArcadeOpen] = useState(false);
+  const [forgeOpen, setForgeOpen] = useState(false);
+  /* ⚒️ 강화 능력치 — 전투 값에 더해 실제로 체감되게(v3.6.0) */
+  const [forgeSummary, setForgeSummary] = useState<{ attack: number; guard: number }>({ attack: 0, guard: 0 });
   /* 입력에 포커스가 오면(폰 키보드가 올라오면) 조이스틱·문 앞 카드가 비켜섭니다 */
   const [typing, setTyping] = useState(false);
   const [kbInset, setKbInset] = useState(0);
@@ -419,10 +454,10 @@ export function TaerinWorld3D({
 
   /* 입구 현판 — 주인은 글자를 고칠 수 있습니다 */
   const adminUnlocked = useMemo(() => canManageVillage(), []);
-  const [gateSign, setGateSign] = useState<GateSign>(() => readGateSign());
+  const [gateSign, setGateSign] = useState<GateSign>(() => readGateSign(undefined, recallAvatarName().trim()));
   const [gateEditOpen, setGateEditOpen] = useState(false);
-  const [gateTitleDraft, setGateTitleDraft] = useState(() => readGateSign().title);
-  const [gateSubtitleDraft, setGateSubtitleDraft] = useState(() => readGateSign().subtitle);
+  const [gateTitleDraft, setGateTitleDraft] = useState(() => readGateSign(undefined, recallAvatarName().trim()).title);
+  const [gateSubtitleDraft, setGateSubtitleDraft] = useState(() => readGateSign(undefined, recallAvatarName().trim()).subtitle);
 
   const miniDotRef = useRef<HTMLDivElement | null>(null);
   const bigDotRef = useRef<HTMLDivElement | null>(null);
@@ -496,6 +531,9 @@ export function TaerinWorld3D({
     setDockOpen(false);
     setChatOpen(false);
     setGuestPromptOpen(false);
+    setFriendsOpen(false);
+    setArcadeOpen(false);
+    setForgeOpen(false);
   }, []);
 
   const openLayer = useCallback(
@@ -520,6 +558,9 @@ export function TaerinWorld3D({
         | "defense"
         | "craft"
         | "guest"
+        | "friends"
+        | "arcade"
+        | "forge"
         | null,
     ) => {
       closeAll();
@@ -580,6 +621,15 @@ export function TaerinWorld3D({
           break;
         case "guest":
           setGuestPromptOpen(true);
+          break;
+        case "friends":
+          setFriendsOpen(true);
+          break;
+        case "arcade":
+          setArcadeOpen(true);
+          break;
+        case "forge":
+          setForgeOpen(true);
           break;
         default:
           break;
@@ -791,7 +841,6 @@ export function TaerinWorld3D({
   const showSay = useCallback((text: string) => {
     const line = makeChatLine(text, recallAvatarName().trim() || "나");
     if (!line.text) return;
-    setChatLines((previous) => appendChatLine(previous, line, CHAT_HISTORY_LIMIT));
     setSay(line);
     if (sayTimer.current !== null) window.clearTimeout(sayTimer.current);
     sayTimer.current = window.setTimeout(() => setSay(null), CHAT_BUBBLE_MS);
@@ -909,6 +958,104 @@ export function TaerinWorld3D({
     if (room.status === "joined") clearPendingRoom();
   }, [room.status]);
 
+  /* ---------------- 🌍 서버 공용 웨이브 (v3.6.0) ----------------
+   * 웨이브·몬스터 자리·HP 를 **서버에서만** 받습니다. 방에 있든 혼자 걷든 같은 마을이면
+   * 같은 몬스터·같은 HP 를 봅니다(한쪽에만 보이던 문제 해결). */
+  useEffect(() => {
+    if (!ready) return;
+    let stopped = false;
+    const tick = async () => {
+      try {
+        const wave = await fetchVillage();
+        if (stopped) return;
+        villageWaveRef.current = wave;
+        setVillageWave(wave);
+      } catch {
+        /* 서버에 닿지 않아도 화면은 살아 있어야 합니다 */
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), VILLAGE_SYNC_MS);
+    const onVisible = () => {
+      if (!document.hidden) void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [ready]);
+
+  /* 🪧 내 현판 — 서버(닉네임 기준)에 저장된 글자를 먼저 받아 겁니다(v3.6.0). */
+  useEffect(() => {
+    if (!hasAvatar || !friendIdentity) return;
+    let stopped = false;
+    void fetchGateSign(friendIdentity).then((remote) => {
+      if (stopped || !remote || !remote.custom) return;
+      setGateSign({ title: remote.title, subtitle: remote.subtitle });
+      worldRef.current?.setGateTitle(remote.title, remote.subtitle);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [friendIdentity, hasAvatar]);
+
+  /** 💬 파티 채팅 자리 — 방에 들어가 있을 때만 */
+  const chatSeat = useCallback((): { room: string; memberId: string; token: string } | null => {
+    if (room.status !== "joined" || !roomCode) return null;
+    const seat = readWorldSeat(roomCode);
+    if (!seat) return null;
+    return { room: roomCode, memberId: seat.memberId, token: seat.token };
+  }, [room.status, roomCode]);
+
+  /* ---------------- 💬 채팅 3채널 받기 (v3.6.0) ----------------
+   * 위치 동기화와 분리된 주소에서 2초마다 `since` 이후의 말만 받습니다.
+   * 같은 ms 의 말도 id 로 걸러 잃지 않습니다. */
+  useEffect(() => {
+    if (!hasAvatar || !friendIdentity) return;
+    let stopped = false;
+    const tick = async () => {
+      try {
+        const poll = await pollWorldChat(
+          { since: chatCursorRef.current, seat: chatSeat(), withOnline: true },
+          friendIdentity,
+        );
+        if (stopped) return;
+        setChatOnline(poll.online ?? []);
+        if (poll.messages.length) {
+          setChatMessages((current) => mergeMessages(current, poll.messages));
+          chatCursorRef.current = nextCursor(poll.messages, chatCursorRef.current);
+          // 💞 친구가 보낸 말이면 우정 파워가 오릅니다(친구마다 30초에 한 번만 부릅니다).
+          const now = Date.now();
+          const friends = friendsRef.current?.friends ?? [];
+          for (const row of poll.messages) {
+            if (row.mine || row.from === name) continue;
+            const friend = friends.find((entry) => entry.nickname === row.from && entry.online);
+            if (!friend) continue;
+            const last = chatFriendshipAt.current.get(friend.nickname) ?? 0;
+            if (now - last < 30000) continue;
+            chatFriendshipAt.current.set(friend.nickname, now);
+            void addFriendship(friend.nickname, "chat").catch(() => undefined);
+          }
+        }
+      } catch {
+        /* 잠깐 못 받아도 다음 차례에 이어 받습니다 */
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), CHAT_POLL_MS);
+    const onVisible = () => {
+      if (!document.hidden) void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [chatSeat, friendIdentity, hasAvatar]);
+
   /** 아바타가 없을 때는 먼저 만들도록 안내합니다. */
   const needAvatar = useCallback(() => {
     playTownSound("sparkle");
@@ -1002,6 +1149,68 @@ export function TaerinWorld3D({
     [friendIdentity, needAvatar, refreshFriends, room, roomCode, showToast],
   );
 
+  /** 🏠 친구를 **내 집**으로 초대 — 집 초대(kind home)는 방 코드 대신 내 닉네임을 실어 보냅니다. */
+  const inviteHomeNow = useCallback(
+    async (target: string) => {
+      if (!friendIdentity) {
+        needAvatar();
+        return;
+      }
+      setFriendBusy(`home:${target}`);
+      setFriendError("");
+      try {
+        const result = await sendFriendInvite(friendIdentity, target, "", "home");
+        showToast(result.message || `🏠 ${target} 님을 내 집으로 초대했어요`);
+        await refreshFriends();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "집 초대를 보내지 못했어요";
+        setFriendError(message);
+        showToast(`⚠️ ${message}`);
+      } finally {
+        setFriendBusy("");
+      }
+    },
+    [friendIdentity, needAvatar, refreshFriends, showToast],
+  );
+
+  /** 🏠 친구 집에 놀러 가기 — 서버가 그 집 공간을 열고 코드를 줍니다. */
+  const visitHomeNow = useCallback(
+    async (target: string) => {
+      if (!friendIdentity) {
+        needAvatar();
+        return;
+      }
+      setFriendBusy(`visit:${target}`);
+      setFriendError("");
+      try {
+        const result = await visitFriendHome(friendIdentity, target);
+        if (!result.code) throw new Error("친구 집 문이 열리지 않았어요");
+        playTownSound("sparkle");
+        showToast(result.message || `🏠 ${target} 님의 집으로 갑니다`);
+        navigatingRef.current = true;
+        window.location.hash = `#/taerin-home?who=${encodeURIComponent(result.host)}&room=${encodeURIComponent(result.code)}`;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "친구 집에 가지 못했어요";
+        setFriendError(message);
+        showToast(`⚠️ ${message}`);
+      } finally {
+        setFriendBusy("");
+      }
+    },
+    [friendIdentity, needAvatar, playTownSound, showToast],
+  );
+
+  /** 🤫 귓속말 — 채팅 창을 열고 그 사람을 상대로 정합니다. */
+  const openWhisperTo = useCallback(
+    (target: string) => {
+      setChatTarget(target.trim());
+      setChatChannel("whisper");
+      setFriendsOpen(false);
+      openLayer("chat");
+    },
+    [openLayer],
+  );
+
   const registerFriendNow = useCallback(async (rawTarget?: string) => {
     const target = (rawTarget ?? friendDraft).trim();
     if (!friendIdentity) {
@@ -1057,6 +1266,16 @@ export function TaerinWorld3D({
         const result = await respondInvite(friendIdentity, invite.id, true);
         setIncoming(null);
         await refreshFriends();
+        if (invite.kind === "home") {
+          // 🏠 집 초대 — 그 친구 집 공간을 열고 집 화면으로 갑니다(v3.6.0).
+          const home = await visitFriendHome(friendIdentity, invite.from);
+          if (!home.code) throw new FriendsError("친구 집 문이 열리지 않았어요");
+          navigatingRef.current = true;
+          playTownSound("sparkle");
+          showToast(home.message || `🏠 ${invite.from} 님의 집으로 갑니다`);
+          window.location.hash = `#/taerin-home?who=${encodeURIComponent(home.host)}&room=${encodeURIComponent(home.code)}`;
+          return;
+        }
         if (result.code) {
           if (room.status === "joined" && roomCode !== result.code) room.leave();
           setRoomCode(result.code);
@@ -1175,7 +1394,6 @@ export function TaerinWorld3D({
       const author = members.find((member) => member.id === id)?.nickname ?? "친구";
       const line = makeChatLine(bubble.text, author);
       if (!line.text) continue;
-      setChatLines((previous) => appendChatLine(previous, line, CHAT_HISTORY_LIMIT));
     }
   }, [friendBubbles, room.state]);
 
@@ -1259,6 +1477,16 @@ export function TaerinWorld3D({
         openCraft("process");
         return;
       }
+      if (action.kind === "forge") {
+        // ⚒️ 강화소 — 공동 작업실의 '⚒️ 제련소' 탭을 그대로 엽니다.
+        openCraft("forge");
+        return;
+      }
+      if (action.kind === "arcade") {
+        playTownSound("sparkle");
+        openLayer("arcade");
+        return;
+      }
       if (action.kind === "field") {
         navigatingRef.current = true;
         const step = doorStepFor(place);
@@ -1290,10 +1518,18 @@ export function TaerinWorld3D({
 
   /* ---------------- ⚔️ 내 HP · 타격감 · 보스 (v3.5.2) ---------------- */
   /** 무기·갑옷을 반영한 내 전투 값 */
-  const combatNow = useMemo(
-    () => combatProfile(defense.live ? defense.equipment : recallEquipment()),
-    [defense.live, defense.equipment],
-  );
+  const combatNow = useMemo(() => {
+    const base = combatProfile(defense.live ? defense.equipment : recallEquipment());
+    // ⚒️ 제련소 강화: 무기 = 공격, 방어구 = 방어(+HP·피해 감소)
+    const bonus = forgeSummary;
+    const friendship = bestPresentBonus(friendsRef.current?.friends ?? []).bonus;
+    return {
+      ...base,
+      attack: base.attack + bonus.attack + friendship.attack,
+      guard: base.guard + bonus.guard + friendship.defense,
+      maxHp: base.maxHp + bonus.guard * 20 + friendship.defense * 20,
+    };
+  }, [defense.live, defense.equipment, forgeSummary]);
   const [battleHp, setBattleHp] = useState(() => combatNow.maxHp);
   const battleHpRef = useRef(combatNow.maxHp);
   const [battleFaint, setBattleFaint] = useState(false);
@@ -1313,9 +1549,16 @@ export function TaerinWorld3D({
     [],
   );
 
-  /** 💫 습격 중 HP 0 — 잠시 기절하고 입구(아치문 밖)에서 HP를 채워 일어납니다. */
+  /**
+   * 💫 기절 — **외곽 사냥터(소굴 전투)에서만** 일어납니다.
+   * v3.6.0 형님 지시: *"마을 3D 공간(웨이브 포함)에서는 플레이어가 절대 죽지 않게."*
+   * 마을에서는 HP가 1 아래로 내려가지 않고, 기절·강제 이동도 없습니다.
+   */
   const faintNow = useCallback(() => {
-    if (battleFaintRef.current) return;
+    // 마을(3D 마을·내 집·습격·소굴)에서는 **절대 쓰러지지 않습니다** — HP 바닥은 1.
+    battleHpRef.current = Math.max(1, battleHpRef.current);
+    setBattleHp(battleHpRef.current);
+    return;
     battleFaintRef.current = true;
     setBattleFaint(true);
     const world = worldRef.current;
@@ -1350,7 +1593,8 @@ export function TaerinWorld3D({
     if (event.kind === "hurt") {
       if (battleFaintRef.current) return;
       const damage = reduceDamage(event.amount, combatRef.current.guard);
-      const next = Math.max(0, battleHpRef.current - damage);
+      // 마을(웨이브 포함)에서는 쓰러지지 않습니다 — HP 바닥은 1.
+      const next = Math.max(1, battleHpRef.current - damage);
       battleHpRef.current = next;
       setBattleHp(next);
       hurtAtRef.current = performance.now();
@@ -1482,6 +1726,20 @@ export function TaerinWorld3D({
         defenders: world.defense.defenders(),
       };
     };
+    /* v3.6.0 — 검사용 손잡이: 서버 공용 웨이브·내 HP·채팅 상태를 그대로 읽습니다. */
+    (window as unknown as { __taerinWave?: () => unknown }).__taerinWave = () => villageWaveRef.current;
+    (window as unknown as { __taerinHunt?: () => unknown }).__taerinHunt = () => ({
+      active: world.hunt.active(),
+      spots: world.hunt.spots(),
+      turrets: world.hunt.turretSpots(),
+      defense: world.defense.spots().length,
+    });
+    (window as unknown as { __taerinCombat?: () => unknown }).__taerinCombat = () => ({
+      hp: battleHpRef.current,
+      maxHp: combatRef.current.maxHp,
+      attack: combatRef.current.attack,
+      guard: combatRef.current.guard,
+    });
     (window as unknown as { __taerinHeroes?: () => unknown }).__taerinHeroes = () => ({
       active: world.heroes.active(),
       spots: world.heroes.spots(),
@@ -1555,125 +1813,86 @@ export function TaerinWorld3D({
       if (document.hidden) return;
       world.frame(dt);
 
-      /* 🛡️ 10분 웨이브 — 서버 시계(scheduleRef)에 맞춰 습격을 열고 닫습니다. */
+      /* 🌍 공용 웨이브 (v3.6.0) — 서버가 들고 있는 하나의 웨이브를 그대로 그립니다.
+       * 방에 있든 혼자 걷든 같은 마을이면 같은 몬스터·같은 HP.
+       * 웨이브가 끝나면 남은 몬스터·포탑을 3D 에서도 **즉시** 전부 지웁니다(잔존 0마리). */
       const guard = defenseRef.current;
-      // 서버 상태를 아직 못 받았거나 서버가 꺼져 있으면 **현지 시계로** 웨이브를 셉니다.
-      if (!scheduleRef.current) scheduleFromClock(localWaveClock());
-      const sched = scheduleRef.current;
-      if (sched) {
-        const nowMs = Date.now();
-        if (!guard.shield.active) {
-          // 이미 끝낸 웨이브는 같은 번호로 다시 열지 않습니다(30초 새로고침이 같은 창을 다시 볼 때).
-          if (
-            !waveActiveRef.current &&
-            nowMs >= sched.startAt &&
-            nowMs < sched.endsAt &&
-            !postedWaves.current.has(sched.waveNumber) &&
-            !lairBattleRef.current
-          ) {
-            const monsters = withWaveBoss(
-              sched.waveNumber === guard.clock.wave_number && guard.wave_monsters.length > 0
-                ? guard.wave_monsters
-                : fallbackComposition(sched.waveNumber),
-            );
-            world.defense.startWave(monsters, sched.waveNumber);
-            waveActiveRef.current = true;
-            setWaveRunning(true);
-            /*
-             * 습격은 방어선(z 0~8)에서 벌어집니다.
-             * 입구 아치문(z 17.4) 현판이 카메라와 전투 사이를 가리므로, 멀리 있으면
-             * **아치문을 지나 방어선 앞**까지 걸어갑니다(카메라도 함께 넘어와 시야가 트입니다).
-             */
-            const pose = world.playerPose();
-            // 방어선(z -4 ~ 2.5) 앞, 아치문 현판에 가리지 않는 자리로 데려갑니다.
-            const target = { x: Math.max(-2.2, Math.min(2.2, pose.x)), z: -7.0 };
-            const far = Math.hypot(pose.x - target.x, pose.z - target.z) > 9;
-            if (far) {
-              world.teleport(target.x, target.z);
-              showToast("🛡️ 습격! 방어선 앞으로 달려갔어요");
-            }
-            // 검을 든 손과 몬스터가 보이도록 조금 당겨 봅니다(끝나면 원래 배율로).
-            if (waveZoomRef.current === null) {
-              const now = world.zoomLevel();
-              waveZoomRef.current = now;
-              world.zoomBy(Math.max(0.4, Math.min(1, 0.62 / Math.max(0.01, now))));
-            }
-            const walking = far;
-            // 화면·검사 스크립트가 "언제 습격이 열렸고 어디로 걸어가는지" 알 수 있게 알립니다.
-            window.dispatchEvent(
-              new CustomEvent("taerin:wave-start", {
-                detail: { waveNumber: sched.waveNumber, monsters: monsters.length, pose, walking, target },
-              }),
-            );
-            showToast("⚔️ 습격이 시작됐어요! 오른쪽 아래 검으로 함께 막아요");
-            showNews("wave", `몬스터 ${monsters.length}마리가 마을로 몰려옵니다!`);
-            void refreshDefense();
+      const serverWave = villageWaveRef.current;
+      if (serverWave) {
+        const active = serverWave.active && !guard.shield.active;
+        if (active && !waveActiveRef.current) {
+          waveActiveRef.current = true;
+          setWaveRunning(true);
+          world.hunt.set({ active: true, monsters: serverWave.monsters, turrets: serverWave.turrets });
+          const pose = world.playerPose();
+          const target = { x: Math.max(-2.2, Math.min(2.2, pose.x)), z: -6.0 };
+          const far = Math.hypot(pose.x - target.x, pose.z - target.z) > 9;
+          if (far) {
+            world.teleport(target.x, target.z);
+            showToast("🛡️ 습격! 방어선 앞으로 달려갔어요");
           }
-          if (waveActiveRef.current && nowMs >= sched.endsAt) {
-            const kills = world.defense.kills();
-            world.defense.stopWave();
-            waveActiveRef.current = false;
-            setWaveRunning(false);
-            restoreWaveZoom();
-            postWaveRef.current(sched.waveNumber, kills);
+          if (waveZoomRef.current === null) {
+            const nowZoom = world.zoomLevel();
+            waveZoomRef.current = nowZoom;
+            world.zoomBy(Math.max(0.4, Math.min(1, 0.62 / Math.max(0.01, nowZoom))));
           }
-          /* 🦸 위기 자동 각성 — 몬스터가 코앞(3.4m)까지 오면 준비된 히어로가 나갑니다(습격당 한 번). */
-          if (waveActiveRef.current && autoAwakenRef.current && autoAwakenFor.current !== sched.waveNumber) {
-            const ready = heroesRef.current.heroes.find((entry) => entry.unlocked && entry.capable);
-            if (ready) {
-              const pose = world.playerPose();
-              const spots = world.defense.spots();
-              const nearest = spots.length
-                ? Math.min(...spots.map((spot) => Math.hypot(spot.x - pose.x, spot.z - pose.z)))
-                : Number.POSITIVE_INFINITY;
-              if (nearest <= 3.4) {
-                autoAwakenFor.current = sched.waveNumber;
-                summonRef.current(ready, true);
-              }
-            }
-          }
-        } else if (waveActiveRef.current) {
-          // 보호막이 켜지면 진행 중인 습격도 물러갑니다(보상 없음).
-          world.defense.stopWave();
+          const aliveCount = livingMonsters(serverWave).length;
+          showNews("wave", `몬스터 ${aliveCount}마리가 마을로 몰려옵니다!`);
+          showToast("⚔️ 습격이 시작됐어요 — 모두 같은 몬스터를 함께 칩니다");
+          window.dispatchEvent(
+            new CustomEvent("taerin:wave-start", {
+              detail: { waveNumber: serverWave.number, monsters: aliveCount, server: true },
+            }),
+          );
+        } else if (!active && waveActiveRef.current) {
           waveActiveRef.current = false;
           setWaveRunning(false);
           restoreWaveZoom();
+          // ⚔️ 잔존 0마리 — 서버 상태도 비었고, 3D 장면에서도 바로 지웁니다.
+          world.hunt.set(null);
+          world.defense.stopWave();
+          showToast("🕊️ 습격이 끝났어요 — 남은 몬스터도 모두 물러갔습니다");
         }
-        if (nowMs >= sched.endsAt) {
-          // 다음 10분으로 넘깁니다(서버 시계와 어긋나면 30초 주기 새로고침이 맞춰 줍니다).
-          const period = guard.clock.period || 600;
-          scheduleRef.current = {
-            waveNumber: sched.waveNumber + 1,
-            startAt: sched.startAt + period * 1000,
-            endsAt: sched.endsAt + period * 1000,
-          };
+        if (active) {
+          world.hunt.set({ active: true, monsters: serverWave.monsters, turrets: serverWave.turrets });
         }
-        // 상단 배지·변신 남은 시간
+        /* 🦸 위기 자동 각성 — 서버 몬스터가 코앞(3.4m)이면 준비된 히어로가 나갑니다(습격당 한 번). */
+        if (active && autoAwakenRef.current && autoAwakenFor.current !== serverWave.number) {
+          const ready = heroesRef.current.heroes.find((entry) => entry.unlocked && entry.capable);
+          if (ready) {
+            const pose = world.playerPose();
+            const nearest = nearestMonster(serverWave.monsters, pose.x, pose.z, 3.4);
+            if (nearest) {
+              autoAwakenFor.current = serverWave.number;
+              summonRef.current(ready, true);
+            }
+          }
+        }
+        // 상단 배지 — 서버 시계 그대로
         if (defenseBadgeRef.current) {
-          const left = Math.max(0, Math.round(((waveActiveRef.current ? sched.endsAt : sched.startAt) - nowMs) / 1000));
           const text = guard.shield.active
             ? `🕊️ 마을 평화 상태 · ${formatDuration(guard.shield.remaining_sec)}`
-            : waveActiveRef.current
-              ? `⚔️ 습격 중! ${formatCountdown(left)}`
-              : `🛡️ 다음 습격까지 ${formatCountdown(left)}`;
+            : waveBadge(serverWave);
           if (defenseBadgeRef.current.textContent !== text) defenseBadgeRef.current.textContent = text;
           const peace = guard.shield.active;
           defenseBadgeRef.current.classList.toggle("is-peace", peace);
-          defenseBadgeRef.current.classList.toggle("is-wave", waveActiveRef.current);
+          defenseBadgeRef.current.classList.toggle("is-wave", active);
         }
+      } else if (defenseBadgeRef.current) {
+        defenseBadgeRef.current.textContent = "🛡️ 공용 웨이브 확인 중…";
+      }
         if (transformPillRef.current) {
           const transform = guard.transform;
           if (transform.active) {
             const left = transform.paused || transform.until <= 0
               ? transform.remaining_sec
-              : Math.max(0, Math.round((transform.until * 1000 - nowMs) / 1000));
+              : Math.max(0, Math.round((transform.until * 1000 - Date.now()) / 1000));
             transformPillRef.current.textContent = `✨ ${transform.form?.name ?? "변신"} ${formatCountdown(left)}`;
             transformPillRef.current.hidden = false;
           } else {
             transformPillRef.current.hidden = true;
           }
         }
-      }
 
       const { width, height } = sizeRef.current;
       if (width > 0 && height > 0) world.syncLabels(width, height, applyBeat);
@@ -1916,6 +2135,11 @@ export function TaerinWorld3D({
     [hideHint, room, showSay],
   );
 
+  /**
+   * 💬 보내기 (v3.6.0) — 채팅은 위치 동기화와 **분리된 주소**로 갑니다.
+   * - 전체: 마을에 접속한 모든 사람 · 파티: 같은 방/친구 집 · 귓속말: 한 사람에게만
+   * - 위치 요청이 실패해도 말이 사라지지 않고, 내 말도 기록에 남습니다.
+   */
   const sendChat = useCallback(() => {
     const text = cleanChatText(draft);
     if (!text) {
@@ -1932,32 +2156,138 @@ export function TaerinWorld3D({
       showToast(`그 동작은 아직 없어요 · ${EMOTE_HELP}`);
       return;
     }
+    if (!friendIdentity) {
+      needAvatar();
+      return;
+    }
+    if (chatChannel === "party" && !chatSeat()) {
+      showToast("🎉 파티 대화는 같은 방/친구 집에 있을 때만 할 수 있어요");
+      return;
+    }
+    if (chatChannel === "whisper" && !chatTarget.trim()) {
+      showToast("🤫 귓속말 상대를 먼저 골라 주세요");
+      return;
+    }
+    const seat = chatSeat();
+    const channel = chatChannel;
+    const target = chatTarget.trim();
     setDraft("");
-    setChatOpen(false);
+    setChatBusy(true);
     playTownSound("sparkle");
-    showSay(text);
-    // 📺 오늘의 1일 행동 MBTI — 마을에서 한마디 나누면 '이웃' 행동 1회(서버 기록이 없는 행동).
+    if (channel !== "whisper") showSay(text);
     void trackDailyAction("social", 1);
-    // 초대 방에 함께 있으면 친구 머리 위에도 말풍선이 뜨도록 서버로 보냅니다.
-    if (room.status === "joined") room.say(text);
-  }, [draft, room, runEmote, showSay, showToast]);
+    void (async () => {
+      try {
+        const message = await sendWorldChat(
+          { channel, text, to: target, seat },
+          friendIdentity,
+        );
+        chatCursorRef.current = Math.max(chatCursorRef.current, message.at);
+        setChatMessages((current) => mergeMessages(current, [{ ...message, mine: true }]));
+        // 친구와 나눈 말이면 우정 파워가 오릅니다(서버가 쿨타임·보너스를 판정).
+        if (channel === "whisper") pingFriendshipOnChat(friendsRef.current?.friends, target);
+        else pingFriendshipOnChat(friendsRef.current?.friends, "");
+      } catch (error) {
+        showToast(error instanceof Error ? `⚠️ ${error.message}` : "⚠️ 말을 보내지 못했어요");
+      } finally {
+        setChatBusy(false);
+      }
+    })();
+  }, [
+    chatChannel,
+    chatSeat,
+    chatTarget,
+    draft,
+    friendIdentity,
+    needAvatar,
+    playTownSound,
+    runEmote,
+    showSay,
+    showToast,
+  ]);
 
-  /* ---------------- 현판 (주인만 고치기) ---------------- */
+  /** 같은 곳에 있는 친구와 우정 파워 올리기(사냥) — 실패는 조용히 */
+  const addFriendshipWithPresentFriends = useCallback(async () => {
+    const present = (friendsRef.current?.friends ?? []).filter((friend) => friend.online && friend.same_space);
+    for (const friend of present) {
+      try {
+        await addFriendship(friend.nickname, "hunt");
+      } catch {
+        /* 우정 파워는 실패해도 전투에 영향 없음 */
+      }
+    }
+  }, []);
+
+  /* ---------------- ⚔️ 공용 사냥 — 서버가 판정하는 한 대 (v3.6.0) ---------------- */
+  const huntAttack = useCallback(() => {
+    const world = worldRef.current;
+    const wave = villageWaveRef.current;
+    // 검을 휘두르는 3D 동작은 그대로(서버 몬스터와 별개로 손맛).
+    world?.defense.attack();
+    if (!wave?.active) return;
+    const pose = world?.playerPose();
+    const monster = pose ? nearestMonster(wave.monsters, pose.x, pose.z) : null;
+    if (!monster) {
+      showToast("⚔️ 가까이에 몬스터가 없어요 — 몬스터 쪽으로 걸어가 주세요");
+      return;
+    }
+    void (async () => {
+      try {
+        const result = await attackMonster(
+          monster.id,
+          combatNow.attack + bestPresentBonus(friendsRef.current?.friends ?? []).bonus.attack,
+        );
+        worldRef.current?.hunt.hit(monster.id, result.damage, result.crit);
+        const screen = worldRef.current?.screenOf(monster.x, 1.7, monster.z);
+        if (screen?.visible) addPop(screen.x, screen.y, damageText(result.damage, result.crit), result.crit, "hit", result.monster.boss);
+        villageWaveRef.current = result.wave;
+        setVillageWave(result.wave);
+        worldRef.current?.hunt.set({
+          active: result.wave.active,
+          monsters: result.wave.monsters,
+          turrets: result.wave.turrets,
+        });
+        playTownSound("sparkle");
+        if (result.killed) {
+          showToast(
+            result.monster.boss
+              ? `👑 ${result.monster.name} 처치! 모두 함께 막았어요`
+              : `⚔️ ${result.monster.name} 처치!`,
+          );
+          showNews("danger", `${monster.name}을(를) 쓰러뜨렸습니다!`);
+          // 함께 사냥한 친구와 우정이 오릅니다(서버가 같은 공간 2배로 판정).
+          pingFriendshipOnChat(friendsRef.current?.friends, "");
+          void addFriendshipWithPresentFriends();
+        }
+      } catch (error) {
+        showToast(error instanceof Error ? `⚠️ ${error.message}` : "⚠️ 공격하지 못했어요");
+      }
+    })();
+  }, [addFriendshipWithPresentFriends, addPop, combatNow.attack, playTownSound, showNews, showToast]);
+
+  /* ---------------- 현판 (v3.6.0: 유저마다 자기 현판) ---------------- */
   const openGate = useCallback(() => {
-    if (!canEditGate(adminUnlocked)) {
+    if (!canEditGate(hasAvatar)) {
       playTownSound("sparkle");
-      showToast(`🪧 ${gateSign.title} — 현판은 주인만 고칠 수 있어요`);
+      showToast(`🪧 ${gateSign.title} — 아바타를 만들면 내 현판을 고칠 수 있어요`);
       return;
     }
     setGateTitleDraft(gateSign.title);
     setGateSubtitleDraft(gateSign.subtitle);
     openLayer("gate");
-  }, [adminUnlocked, gateSign, showToast]);
+  }, [gateSign, hasAvatar, showToast]);
 
   const saveGate = useCallback(() => {
-    const next = saveGateSign(gateTitleDraft, gateSubtitleDraft);
+    const next = saveGateSign(gateTitleDraft, gateSubtitleDraft, undefined, name);
     setGateSign(next);
     worldRef.current?.setGateTitle(next.title, next.subtitle);
+    // 서버에도 닉네임 기준으로 저장 — 다른 기기에서 같은 닉네임으로 들어와도 그대로 걸립니다.
+    void saveGateSignRemote(next.title, next.subtitle, friendIdentity).then((remote) => {
+      if (remote) {
+        setGateSign(remote);
+        worldRef.current?.setGateTitle(remote.title, remote.subtitle);
+      }
+    });
     setGateEditOpen(false);
     playTownSound("sparkle");
     showToast("🪧 현판 글자를 바꿨어요");
@@ -2723,16 +3053,32 @@ export function TaerinWorld3D({
             type="button"
             className="taerin-world-attack"
             onClick={() => {
-              worldRef.current?.defense.attack();
+              huntAttack();
               hideHint();
             }}
-            aria-label="몬스터에게 검을 휘두르기"
+            aria-label="몬스터에게 검을 휘두르기 — 같은 방 친구와 함께 때립니다"
             title="검 휘두르기"
           >
             <span aria-hidden="true">⚔️</span>
             휘두르기
           </button>
-          {/* ❤️ 내 HP — 왼쪽 아래(조이스틱 위). HP 0 이면 기절하고 입구에서 회복 */}
+          {/* 🌍 공용 웨이브 — 같은 방 사람들이 **같은 몬스터**를 함께 칩니다(v3.6.0) */}
+          <div className="taerin-world-hunt" role="status" aria-live="polite">
+            <span className="taerin-world-hunt-tag">🌍 함께 사냥</span>
+            <b>남은 몬스터 {livingMonsters(villageWave).length}마리</b>
+            <em>
+              내 피해 {myContribution(villageWave, name).damage} · 처치 {myContribution(villageWave, name).kills}
+            </em>
+            {villageWave && villageWave.contributions.length > 1 ? (
+              <small>
+                {villageWave.contributions
+                  .slice(0, 3)
+                  .map((row) => `${row.nickname} ${row.damage}`)
+                  .join(" · ")}
+              </small>
+            ) : null}
+          </div>
+          {/* ❤️ 내 HP — 왼쪽 아래(조이스틱 위). 마을에서는 쓰러지지 않습니다(HP 바닥 1). */}
           <TaerinVitals
             hp={battleHp}
             maxHp={combatNow.maxHp}
@@ -2882,14 +3228,22 @@ export function TaerinWorld3D({
           if (!hasAvatar) needAvatar();
         }}
       >
-        {hasAvatar && chatOpen && chatLines.length ? (
-          <ul className="taerin-world-chat-log" aria-label="최근 한마디">
-            {chatLines.slice(-2).map((line) => (
-              <li key={line.id}>
-                <b>{line.author}</b> {line.text}
-              </li>
-            ))}
-          </ul>
+        {hasAvatar && chatOpen ? (
+          <TaerinChatChannels
+            channel={chatChannel}
+            onChannel={(next) => {
+              setChatChannel(next);
+              if (next === "whisper" && !chatTarget && myFriends[0]) setChatTarget(myFriends[0].nickname);
+            }}
+            target={chatTarget}
+            onTarget={setChatTarget}
+            targets={whisperTargets(chatOnline, myFriends, name)}
+            messages={chatMessages}
+            me={name}
+            partyReady={Boolean(chatSeat())}
+            partyPlace={room.state?.place ?? ""}
+            busy={chatBusy}
+          />
         ) : null}
         {hasAvatar && chatOpen ? (
           <div className="taerin-world-chat-chips">
@@ -2940,7 +3294,17 @@ export function TaerinWorld3D({
             onFocus={() => setTyping(true)}
             onBlur={() => setTyping(false)}
             readOnly={!hasAvatar}
-            placeholder={hasAvatar ? "한마디… (동작은 /인사 /춤)" : "아바타를 만들면 한마디 할 수 있어요"}
+            placeholder={
+              !hasAvatar
+                ? "아바타를 만들면 한마디 할 수 있어요"
+                : chatChannel === "whisper"
+                  ? chatTarget
+                    ? `🤫 ${chatTarget} 님에게 귓속말… (동작은 /인사 /춤)`
+                    : "🤫 귓속말할 상대를 고르고 한마디…"
+                  : chatChannel === "party"
+                    ? "🎉 같은 방 친구에게 한마디… (동작은 /인사 /춤)"
+                    : "🌍 마을 모두에게 한마디… (동작은 /인사 /춤)"
+            }
             aria-label={hasAvatar ? "한마디 입력" : "한마디 입력 — 아바타를 먼저 만들어요"}
             aria-disabled={!hasAvatar}
             maxLength={60}
@@ -2952,7 +3316,29 @@ export function TaerinWorld3D({
         </form>
       </div>
 
-      {/* 아래 가운데 작은 조이스틱 — 카메라가 보는 방향으로 걷기 (하단 채팅창·카드 위로 비켜섭니다) */}
+      {/* 👥 친구 (v3.6.0) — ☰ 메뉴를 거치지 않고 조이스틱 **바로 위**에서 한 번에 */}
+      {hasAvatar && !chatOpen && !typing ? (
+        <button
+          type="button"
+          className="taerin-world-friends-btn"
+          onClick={() => {
+            openLayer("friends");
+            hideHint();
+            void refreshFriends();
+          }}
+          aria-label="친구 창 열기 — 접속·우정 파워·방/집 초대·귓속말"
+          title="친구"
+        >
+          <span aria-hidden="true">👥</span> 친구
+          {onlineFriendCount > 0 ? <b className="taerin-world-friends-count">{onlineFriendCount}</b> : null}
+          {(() => {
+            const best = bestPresentBonus(myFriends);
+            return best.power > 0 ? <em className="taerin-world-friends-power">{friendshipText({ power: best.power })}</em> : null;
+          })()}
+        </button>
+      ) : null}
+
+      {/* 아래 왼쪽 조이스틱 — 카메라가 보는 방향으로 걷기 (하단 채팅창·카드 위로 비켜섭니다) */}
       {hasAvatar && !chatOpen && !typing ? (
         <WorldJoystick
           lifted={Boolean(nearDoor)}
@@ -3793,6 +4179,68 @@ export function TaerinWorld3D({
             >
               🔕 초대 안 받기
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 👥 친구 창 (v3.6.0) — 전역 최상위 레이어(모달 60 · 백드롭) */}
+      <TaerinFriendsWindow
+        open={friendsOpen}
+        state={friends}
+        me={name}
+        hasAvatar={hasAvatar}
+        busy={friendBusy}
+        error={friendError}
+        onClose={() => setFriendsOpen(false)}
+        onAddFriend={(nickname) => void registerFriendNow(nickname)}
+        onInviteRoom={(nickname) => void inviteFriendNow(nickname)}
+        onInviteHome={(nickname) => void inviteHomeNow(nickname)}
+        onVisitHome={(nickname) => void visitHomeNow(nickname)}
+        onWhisper={openWhisperTo}
+        onRemoveFriend={(nickname) => void dropFriendNow(nickname)}
+        onAcceptInvite={(inviteId) => {
+          const invite = (friends?.invites ?? []).find((entry) => entry.id === inviteId);
+          if (invite) void acceptIncoming(invite);
+        }}
+        onDeclineInvite={(inviteId) => {
+          const invite = (friends?.invites ?? []).find((entry) => entry.id === inviteId);
+          if (invite) void declineIncoming(invite);
+        }}
+        onToggleLock={(locked) => void toggleInviteLock(locked)}
+        locked={inviteLocked}
+      />
+
+      {/* 🕹️ 오락실 — play.hancum.com 을 화면 안에서. 위 `← 나가기` 로 바로 마을 복귀 */}
+      <TaerinArcadeFrame open={arcadeOpen} onClose={() => setArcadeOpen(false)} />
+
+      {/* ⚒️ 강화소 — 공동 작업실 제련소와 같은 창(제작+강화 한 곳) */}
+      {forgeOpen ? (
+        <div
+          className="taerin-world-sheet-wrap"
+          role="dialog"
+          aria-modal="true"
+          aria-label="강화소"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setForgeOpen(false);
+          }}
+        >
+          <div className="taerin-world-sheet taerin-forge-window">
+            <header className="taerin-world-sheet-head">
+              <h2>⚒️ 강화소 — 제련소</h2>
+              <button type="button" onClick={() => setForgeOpen(false)} aria-label="강화소 닫기">
+                ✕
+              </button>
+            </header>
+            <p className="taerin-world-sheet-lede">
+              무기·방어구를 달구어 강화해요. <b>🔨 공동 작업실</b>의 <b>⚒️ 제련소</b> 탭과 같은 창이에요.
+            </p>
+            <TaerinForgeSheet
+              identity={craftIdentity}
+              onToast={showToast}
+              onState={(next) => {
+                if (next) setForgeSummary({ attack: next.attack_bonus, guard: next.guard_bonus });
+              }}
+            />
           </div>
         </div>
       ) : null}

@@ -51,6 +51,10 @@ export interface WorldMember {
 
 export interface WorldRoomState {
   code: string;
+  /** v3.6.0 — "world" 마을 · "home" 친구 집 · "field" 외곽 */
+  place?: string;
+  /** 친구 집 주인 닉네임 */
+  host_nickname?: string;
   max_members: number;
   member_count: number;
   /** 이 응답을 만든 서버 시각(ms) */

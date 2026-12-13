@@ -28,6 +28,15 @@ export interface FriendEntry {
   /** 어디에 있는지 — "마을" · "방 AB12" · "내 집" */
   where: string;
   last_seen_sec: number;
+  /** 💞 v3.6.0 — 지금 같은 방/마을에 있는지 */
+  same_space?: boolean;
+  /** 💞 우정 파워 0~100 (%) */
+  power?: number;
+  max_power?: number;
+  bonus?: { attack: number; defense: number; full: boolean };
+  last_interaction_sec?: number;
+  /** 48시간 소멸까지 남은 초 */
+  reset_in_sec?: number;
 }
 
 export interface OnlineEntry {
@@ -54,6 +63,12 @@ export interface FriendsState {
   online: OnlineEntry[];
   invites: FriendInvite[];
   cooldown_sec: number;
+  friendship?: {
+    max: number;
+    reset_after_sec: number;
+    bonus_at_full: { attack: number; defense: number };
+    same_space_double: boolean;
+  };
 }
 
 export const EMPTY_FRIENDS: FriendsState = {
@@ -254,6 +269,30 @@ export async function respondInvite(
     message: typeof body.message === "string" ? body.message : "",
   };
 }
+
+export interface VisitHomeResult {
+  ok: boolean;
+  host: string;
+  code: string;
+  place: string;
+  message: string;
+}
+
+/** 🏠 친구 집 공간을 열고 코드를 받습니다 — 이 코드로 친구 집에 들어갑니다. */
+export async function visitFriendHome(identity: Identity, host: string): Promise<VisitHomeResult> {
+  const body = await request<Record<string, unknown>>("/home", {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key, host },
+  });
+  return {
+    ok: body.ok === true,
+    host: typeof body.host === "string" ? body.host : host,
+    code: typeof body.code === "string" ? body.code : "",
+    place: typeof body.place === "string" ? body.place : "home",
+    message: typeof body.message === "string" ? body.message : "",
+  };
+}
+
 
 export interface LockResult {
   locked: boolean;

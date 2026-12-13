@@ -148,6 +148,16 @@ function SchoolSetup({ onSeat }: { onSeat: (seat: Seat) => void }) {
         </label>
       </div>
 
+      {/* 🏫 v3.6.0 — 학년이 곧 학업 난이도. 학년 문제 풀은 서로 섞이지 않습니다. */}
+      <p className="school-grade-note" role="note">
+        📚 학업 난이도: <b>{grade <= 1 ? "1학년 기초" : grade === 2 ? "2학년 중급" : "3학년 심화"}</b> —{" "}
+        {grade <= 1
+          ? "처음 배우는 기초 문제만 나와요"
+          : grade === 2
+            ? "2학년 몫 문제만 나와요"
+            : "3학년 몫 심화 문제만 나와요"}
+      </p>
+
       <label className="setup-field">
         <span className="setup-label">내 이름</span>
         <input

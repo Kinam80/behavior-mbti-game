@@ -1,6 +1,7 @@
 import { TaerinExit } from "./TaerinExit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  STUDY_GRADE_OPTIONS,
   StudyError,
   answerQuestion,
   easierLevel,
@@ -44,6 +45,8 @@ export function TaerinStudy() {
   const [league, setLeague] = useState<League>(EMPTY_LEAGUE);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 🏫 v3.6.0 — 학년별 학업 난이도(0=계단식 · 1~3학년은 그 학년 문제만) */
+  const [grade, setGrade] = useState<number>(0);
   /** 답을 고른 뒤 해설을 보여 주는 동안 true */
   const [showingResult, setShowingResult] = useState(false);
   const alive = useRef(true);
@@ -98,7 +101,7 @@ export function TaerinStudy() {
     setError(null);
     try {
       rememberStudyNickname(cleanName);
-      const next = await startSession();
+      const next = await startSession(grade);
       setSession(next);
       setDisplayQuestion(next.question);
       setFinished(null);
@@ -109,7 +112,7 @@ export function TaerinStudy() {
     } finally {
       setBusy(false);
     }
-  }, [busy, cleanName]);
+  }, [busy, cleanName, grade]);
 
   const choose = useCallback(
     async (choice: number) => {
@@ -217,6 +220,28 @@ export function TaerinStudy() {
                   </li>
                 ) : null}
               </ul>
+
+              <div className="study-grade" role="group" aria-label="학년별 학업 난이도">
+                <span className="setup-label">학년별 난이도</span>
+                <div className="study-grade-row">
+                  {STUDY_GRADE_OPTIONS.map((option) => (
+                    <button
+                      key={option.grade}
+                      type="button"
+                      className={`study-grade-btn${grade === option.grade ? " is-on" : ""}`}
+                      aria-pressed={grade === option.grade}
+                      onClick={() => setGrade(option.grade)}
+                      title={option.desc}
+                    >
+                      <span aria-hidden="true">{option.emoji}</span> {option.name}
+                    </button>
+                  ))}
+                </div>
+                <p className="study-grade-note">
+                  {STUDY_GRADE_OPTIONS.find((option) => option.grade === grade)?.desc}
+                  {grade ? " — 학년 문제 풀이 섞이지 않아요." : ""}
+                </p>
+              </div>
 
               <label className="setup-field">
                 <span className="setup-label">명판에 올릴 이름</span>

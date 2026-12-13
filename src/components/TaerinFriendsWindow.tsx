@@ -1,0 +1,342 @@
+/**
+ * 👥 태린이 마을 — 친구 창(v3.6.0).
+ *
+ * 2026-12-13 형님 지시: *"☰ 메뉴를 거치지 말고 조이스틱 바로 위 `👥 친구` 버튼으로,
+ * 전역 최상위 레이어로 펼쳐져 각 친구마다 닉네임 · 접속 여부 · 우정 OO% ·
+ * [방 초대] · [집 초대] · [귓속말] 이 한눈에."*
+ *
+ * 친구 목록(`FriendsState`)에 서버가 실어 주는 `power`·`same_space` 를 그대로 씁니다.
+ */
+
+import { useMemo, useState } from "react";
+import {
+  EMPTY_FRIENDS,
+  kindLabel,
+  type FriendEntry,
+  type FriendsState,
+  type OnlineEntry,
+} from "../lib/taerinFriends";
+import {
+  FRIENDSHIP_MAX,
+  friendshipLeft,
+  friendshipResetText,
+  friendshipText,
+  bonusOf,
+  powerOf,
+} from "../lib/taerinFriendship";
+import { TaerinAvatarArt } from "./TaerinAvatarArt";
+
+export interface TaerinFriendsWindowProps {
+  open: boolean;
+  state: FriendsState | null;
+  me: string;
+  hasAvatar: boolean;
+  busy: string;
+  error: string;
+  onClose: () => void;
+  onAddFriend: (nickname: string) => void;
+  onInviteRoom: (nickname: string) => void;
+  onInviteHome: (nickname: string) => void;
+  onVisitHome: (nickname: string) => void;
+  onWhisper: (nickname: string) => void;
+  onRemoveFriend: (nickname: string) => void;
+  onAcceptInvite: (inviteId: string) => void;
+  onDeclineInvite: (inviteId: string) => void;
+  onToggleLock: (locked: boolean) => void;
+  locked: boolean;
+}
+
+function powerBar(power: number): React.CSSProperties {
+  const width = Math.max(0, Math.min(100, (power / FRIENDSHIP_MAX) * 100));
+  return { width: `${width}%` };
+}
+
+function FriendRow({
+  friend,
+  busy,
+  onInviteRoom,
+  onInviteHome,
+  onVisitHome,
+  onWhisper,
+  onRemoveFriend,
+}: {
+  friend: FriendEntry;
+  busy: string;
+  onInviteRoom: (nickname: string) => void;
+  onInviteHome: (nickname: string) => void;
+  onVisitHome: (nickname: string) => void;
+  onWhisper: (nickname: string) => void;
+  onRemoveFriend: (nickname: string) => void;
+}) {
+  const power = powerOf(friend);
+  const bonus = bonusOf(friend);
+  const full = power >= FRIENDSHIP_MAX;
+  return (
+    <li className={`taerin-fw-row${friend.online ? " is-online" : ""}`}>
+      <div className="taerin-fw-who">
+        <span
+          className={`taerin-friends-dot${friend.online ? " is-online" : ""}`}
+          aria-label={friend.online ? "접속 중" : "접속 안 함"}
+        />
+        <b>{friend.nickname}</b>
+        <em>{friend.online ? friend.where || "마을" : "오프라인"}</em>
+        {friend.same_space ? <span className="taerin-fw-same">같은 곳</span> : null}
+      </div>
+      <div
+        className={`taerin-fw-power${full ? " is-full" : ""}`}
+        role="group"
+        aria-label={`우정 파워 ${Math.round(power)}퍼센트`}
+        title={friendshipResetText(friend)}
+      >
+        <div className="taerin-fw-power-top">
+          <span>{friendshipText(friend)}</span>
+          <em>
+            {full
+              ? `⚔️ +${bonus.attack} · 🛡️ +${bonus.defense}`
+              : `${friendshipLeft(friend)}% 더 함께하면 +50`}
+          </em>
+        </div>
+        <div className="taerin-fw-bar" aria-hidden="true">
+          <i style={powerBar(power)} />
+        </div>
+      </div>
+      <div className="taerin-fw-actions">
+        <button
+          type="button"
+          className="is-invite"
+          onClick={() => onInviteRoom(friend.nickname)}
+          disabled={!friend.online || busy === friend.nickname}
+          title={friend.online ? "이 친구를 내 방으로 초대" : "접속 중일 때 초대할 수 있어요"}
+        >
+          방 초대
+        </button>
+        <button
+          type="button"
+          className="is-invite"
+          onClick={() => onInviteHome(friend.nickname)}
+          disabled={!friend.online || busy === `home:${friend.nickname}`}
+          title={friend.online ? "이 친구를 내 집으로 초대" : "접속 중일 때 초대할 수 있어요"}
+        >
+          집 초대
+        </button>
+        <button
+          type="button"
+          className="is-home"
+          onClick={() => onVisitHome(friend.nickname)}
+          disabled={!friend.online || busy === `visit:${friend.nickname}`}
+          title={friend.online ? "이 친구의 집에 놀러 가기" : "접속 중일 때 놀러 갈 수 있어요"}
+        >
+          집으로
+        </button>
+        <button
+          type="button"
+          className="is-whisper"
+          onClick={() => onWhisper(friend.nickname)}
+          disabled={!friend.online}
+          title="귓속말 보내기"
+        >
+          귓속말
+        </button>
+        <button
+          type="button"
+          className="is-drop"
+          onClick={() => onRemoveFriend(friend.nickname)}
+          aria-label={`${friend.nickname} 님을 친구 목록에서 지우기`}
+          title="친구 지우기"
+        >
+          ✕
+        </button>
+      </div>
+    </li>
+  );
+}
+
+export function TaerinFriendsWindow({
+  open,
+  state,
+  me,
+  hasAvatar,
+  busy,
+  error,
+  onClose,
+  onAddFriend,
+  onInviteRoom,
+  onInviteHome,
+  onVisitHome,
+  onWhisper,
+  onRemoveFriend,
+  onAcceptInvite,
+  onDeclineInvite,
+  onToggleLock,
+  locked,
+}: TaerinFriendsWindowProps) {
+  const [draft, setDraft] = useState("");
+  const friends = state?.friends ?? EMPTY_FRIENDS.friends;
+  const online = (state?.online ?? EMPTY_FRIENDS.online).filter((entry: OnlineEntry) => !entry.me);
+  const invites = state?.invites ?? EMPTY_FRIENDS.invites;
+  const onlineCount = friends.filter((entry) => entry.online).length;
+  const fullCount = useMemo(() => friends.filter((entry) => powerOf(entry) >= FRIENDSHIP_MAX).length, [friends]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="taerin-world-sheet-wrap taerin-fw-wrap"
+      role="dialog"
+      aria-modal="true"
+      aria-label="친구"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="taerin-world-sheet taerin-fw">
+        <header className="taerin-world-sheet-head">
+          <h2>👥 친구</h2>
+          <button type="button" onClick={onClose} aria-label="친구 창 닫기">
+            ✕
+          </button>
+        </header>
+        <p className="taerin-fw-lede">
+          접속 중 <b>{onlineCount}</b>/{friends.length}명 · 같은 곳 <b>{friends.filter((entry) => entry.same_space).length}</b>명 ·
+          우정 100% <b>{fullCount}</b>명
+          <br />
+          함께 사냥·제작·채팅을 하면 우정 파워가 오르고(같은 방/마을이면 2배), 100%면 <b>공격 +50 · 방어 +50</b>.
+        </p>
+
+        {invites.length ? (
+          <ul className="taerin-friends-invites" aria-label="받은 초대">
+            {invites.map((invite) => (
+              <li key={invite.id}>
+                <span className="taerin-friends-invite-who">
+                  💌 <b>{invite.from}</b> 님이 {kindLabel(invite.kind)}로 초대했어요
+                  {invite.code ? <em> {invite.code}</em> : null}
+                </span>
+                <span className="taerin-friends-invite-actions">
+                  <button
+                    type="button"
+                    className="is-primary"
+                    onClick={() => onAcceptInvite(invite.id)}
+                    disabled={busy === `invite:${invite.id}`}
+                  >
+                    바로 들어가기
+                  </button>
+                  <button type="button" onClick={() => onDeclineInvite(invite.id)}>
+                    거절
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        <form
+          className="taerin-friends-add"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const name = draft.trim();
+            if (!name) return;
+            onAddFriend(name);
+            setDraft("");
+          }}
+        >
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={hasAvatar ? "친구 닉네임으로 등록" : "아바타를 먼저 만들어 주세요"}
+            aria-label="친구 닉네임"
+            maxLength={12}
+            readOnly={!hasAvatar}
+          />
+          <button type="submit" disabled={!hasAvatar || busy === "__add__"}>
+            {busy === "__add__" ? "등록 중…" : "+ 친구 등록"}
+          </button>
+        </form>
+
+        {error ? (
+          <p className="taerin-friends-msg is-error" role="status">
+            {error}
+          </p>
+        ) : null}
+
+        <section className="taerin-fw-list" aria-label="내 친구">
+          <h3>
+            🤝 내 친구 <b>{friends.length}</b>
+          </h3>
+          {friends.length ? (
+            <ul>
+              {friends.map((friend) => (
+                <FriendRow
+                  key={friend.nickname}
+                  friend={friend}
+                  busy={busy}
+                  onInviteRoom={onInviteRoom}
+                  onInviteHome={onInviteHome}
+                  onVisitHome={onVisitHome}
+                  onWhisper={onWhisper}
+                  onRemoveFriend={onRemoveFriend}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="taerin-friends-empty">아직 친구가 없어요 — 닉네임을 적어 등록해 보세요.</p>
+          )}
+        </section>
+
+        <section className="taerin-fw-list" aria-label="지금 접속 중">
+          <h3>
+            🟢 지금 접속 중 <b>{online.length}</b>
+          </h3>
+          {online.length ? (
+            <ul>
+              {online.slice(0, 20).map((person) => (
+                <li key={person.nickname} className="taerin-fw-online">
+                  <span className="taerin-friends-dot is-online" aria-label="접속 중" />
+                  <b>{person.nickname}</b>
+                  <em>{person.where}</em>
+                  {person.friend ? (
+                    <button type="button" className="is-whisper" onClick={() => onWhisper(person.nickname)}>
+                      귓속말
+                    </button>
+                  ) : (
+                    <button type="button" className="is-friend" onClick={() => onAddFriend(person.nickname)}>
+                      + 친구
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="taerin-friends-empty">지금은 다른 사람이 없어요.</p>
+          )}
+        </section>
+
+        <div className="taerin-friends-lock">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={locked}
+            className={`taerin-friends-lock-btn${locked ? " is-locked" : ""}`}
+            onClick={() => onToggleLock(!locked)}
+          >
+            {locked ? "🔕 초대 안 받기 켜짐" : "🔔 초대 받기"}
+          </button>
+          <p>{me ? `${me} 님 · 친구 초대와 집 초대를 받을지 정합니다.` : "아바타를 만들면 친구를 맺을 수 있어요."}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 친구 아바타 자리(방·집 초대 목록에서 재사용) */
+export function FriendFaces({ members }: { members: { id: string; nickname: string; avatar: Parameters<typeof TaerinAvatarArt>[0]["parts"] }[] }) {
+  return (
+    <ul className="taerin-fw-faces">
+      {members.map((member) => (
+        <li key={member.id}>
+          <TaerinAvatarArt parts={member.avatar} className="taerin-invite-face" decorative />
+          <b>{member.nickname}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}

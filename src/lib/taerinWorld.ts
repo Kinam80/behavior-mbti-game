@@ -55,6 +55,7 @@ import {
   createDefenseLayer,
   type DefenseEvent,
 } from "./taerinDefense3D";
+import { createSharedHunt, type SharedWaveInput } from "./taerinSharedHunt3D";
 import type { DefenseLevels, Equipment, TransformForm, WaveMonster } from "./taerinDefense";
 import { combatProfile, playerStrike, type CombatProfile } from "./taerinCombat";
 import { createHeroLayer, type HeroEvent } from "./taerinHeroes3D";
@@ -234,6 +235,17 @@ export interface TaerinWorld {
     profile: () => CombatProfile;
     /** 지금 서 있는 방어 유닛(경찰·특공대·포탑) — 교전을 검사합니다 */
     defenders: () => { x: number; z: number; kind: keyof DefenseLevels; level: number }[];
+  };
+  /**
+   * 🌍 공용 웨이브(v3.6.0) — **서버가 준** 몬스터·포탑을 그대로 그립니다.
+   * 웨이브가 끝나면(`active:false`) 남은 몬스터를 즉시 전부 지웁니다.
+   */
+  hunt: {
+    set: (wave: SharedWaveInput | null) => void;
+    active: () => boolean;
+    spots: () => { id: string; x: number; z: number; hp: number; maxHp: number; boss: boolean; name: string }[];
+    turretSpots: () => { id: string; x: number; z: number }[];
+    hit: (id: string, damage: number, crit?: boolean) => { kind: string; hp: number; maxHp: number } | null;
   };
   /** 🛡️ 습격 때 방어선 앞으로 순간이동(카메라도 함께) — 마을 입구 현판에 가리지 않게 */
   teleport: (x: number, z: number) => void;
@@ -1307,6 +1319,10 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     return THREE.MathUtils.clamp(1 - best / 26, 0, 1);
   }
 
+  /* 🌍 v3.6.0 — 서버 공용 웨이브(몬스터·고정 포탑) 겹 */
+  const hunt = createSharedHunt();
+  scene.add(hunt.group);
+
   function frame(dt: number): void {
     const step = Math.min(0.05, Math.max(0.001, dt));
     elapsed += step;
@@ -1316,6 +1332,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     applyEmote();
     updateSwing(step);
     defenseLayer.frame(step, { x: player.x, z: player.z });
+    hunt.frame(step, { x: player.x, z: player.z });
     heroLayer.frame(step, { x: player.x, z: player.z });
     if (transformGroup) {
       transformPower = Math.min(1, transformPower + step * 2);
@@ -1582,6 +1599,13 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       guide.set(target ? { x: target.x, z: target.z } : null);
     },
     guideDistance: () => guide.distance({ x: player.x, z: player.z }),
+    hunt: {
+      set: (wave: SharedWaveInput | null) => hunt.set(wave),
+      active: () => hunt.active(),
+      spots: () => hunt.spots(),
+      turretSpots: () => hunt.turretSpots(),
+      hit: (id: string, damage: number, crit?: boolean) => hunt.hit(id, damage, crit),
+    },
     defense: {
       setLevels: (levels: DefenseLevels) => defenseLayer.setLevels(levels),
       startWave: (monsters: WaveMonster[], waveNumber: number, allyPoliceLevel?: number) =>

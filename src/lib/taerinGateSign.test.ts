@@ -54,8 +54,21 @@ describe("입구 현판 글자", () => {
     expect(readGateSign(storage).title).toBe("새 이름");
   });
 
-  it("현판은 주인(해금된 사람)만 고칩니다", () => {
+  it("v3.6.0 — 아바타가 있으면 누구나 자기 현판을 고칩니다", () => {
     expect(canEditGate(true)).toBe(true);
     expect(canEditGate(false)).toBe(false);
+  });
+
+  it("현판은 닉네임별로 따로 저장됩니다", () => {
+    const storage = memoryStorage();
+    saveGateSign("기남이의 길", "환영해요", storage, "권기남");
+    saveGateSign("친구의 길", "놀러 와요", storage, "친구");
+    expect(readGateSign(storage, "권기남").title).toBe("기남이의 길");
+    expect(readGateSign(storage, "친구").title).toBe("친구의 길");
+    // 닉네임 없이 읽으면 기본 글자
+    expect(readGateSign(storage).title).toBe(DEFAULT_GATE_SIGN.title);
+    // 예전 키에 저장된 글자는 닉네임별 값이 없을 때 그대로 이어집니다
+    storage.setItem(GATE_TITLE_KEY, "예전 현판");
+    expect(readGateSign(storage, "새사람").title).toBe("예전 현판");
   });
 });

@@ -1190,6 +1190,97 @@ function buildAvatarShop(): THREE.Group {
  * 집 안은 '쉬는 곳'으로 두고, 만드는 일은 이 건물에서 하도록 2026-12-12 에 옮겼습니다.
  * 지금은 외형·간판만 서 있고, 안쪽 제작 UI 는 2단계 채집과 함께 열립니다.
  */
+/** 🕹️ 오락실 (v3.6.0) — 네온 간판과 큰 화면, 바깥 조이스틱·의자 */
+function buildArcade(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  // 남보라 몸체·앞차양
+  parts.push(box(3.0, 2.2, 2.0, "#2d2a52", { y: 1.1 }));
+  parts.push(box(3.2, 0.26, 2.2, "#1e1c3a", { y: 0.13 }));
+  parts.push(box(3.2, 0.18, 0.5, "#39346b", { y: 2.2, z: 1.0 }));
+  // 네온 테두리
+  glow.push(box(3.04, 0.08, 2.04, "#59e6ff", { y: 2.28 }));
+  glow.push(box(0.1, 1.9, 0.06, "#ff6fd8", { x: -1.5, y: 1.1, z: 1.02 }));
+  glow.push(box(0.1, 1.9, 0.06, "#ff6fd8", { x: 1.5, y: 1.1, z: 1.02 }));
+  // 큰 화면 — 안쪽이 환하게
+  parts.push(box(1.5, 0.95, 0.08, "#141226", { y: 1.5, z: 1.02 }));
+  glow.push(box(1.34, 0.8, 0.05, "#7ff3ff", { y: 1.5, z: 1.07 }));
+  // 화면 속 픽셀 — 노란 점 세 개
+  for (const [px, py] of [[-0.42, 1.62], [-0.12, 1.62], [0.18, 1.62]]) {
+    parts.push(box(0.14, 0.14, 0.04, "#ffe066", { x: px, y: py, z: 1.1 }));
+  }
+  // 간판 — 🕹️ 대신 동그란 조이스틱 그림
+  parts.push(box(1.5, 0.52, 0.08, "#f7f4ea", { y: 2.6, z: 1.08 }));
+  parts.push(ball(0.18, "#e3456b", { x: -0.38, y: 2.62, z: 1.14 }, 9));
+  parts.push(box(0.08, 0.3, 0.08, "#3a3550", { x: -0.38, y: 2.4, z: 1.14 }));
+  parts.push(box(0.44, 0.12, 0.06, "#59e6ff", { x: 0.3, y: 2.62, z: 1.14 }));
+  parts.push(box(0.44, 0.12, 0.06, "#ffb44d", { x: 0.3, y: 2.44, z: 1.14 }));
+  // 문 — 열린 입구
+  parts.push(box(0.82, 1.15, 0.1, "#17152c", { x: 0.86, y: 0.6, z: 1.02 }));
+  glow.push(box(0.66, 0.95, 0.05, "#ffe9a8", { x: 0.86, y: 0.62, z: 1.06 }));
+  // 바깥 오락기·의자
+  parts.push(box(0.7, 1.0, 0.5, "#3b3570", { x: -1.9, y: 0.5, z: 1.3 }));
+  glow.push(box(0.5, 0.34, 0.04, "#7ff3ff", { x: -1.9, y: 0.78, z: 1.56 }));
+  parts.push(ball(0.09, "#e3456b", { x: -2.0, y: 0.6, z: 1.58 }, 8));
+  parts.push(box(0.5, 0.1, 0.4, "#2a2750", { x: -1.9, y: 0.28, z: 1.85 }));
+  // 줄지어 선 전구
+  for (let index = 0; index < 6; index += 1) {
+    glow.push(ball(0.07, index % 2 ? "#ffe066" : "#ff6fd8", { x: -1.4 + index * 0.56, y: 2.26, z: 1.12 }, 7));
+  }
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
+/** ⚒️ 강화소(대장간) (v3.6.0) — 돌벽·화덕 불빛·모루·망치·연기 */
+function buildForge(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+
+  // 돌 벽·받침
+  parts.push(box(2.9, 2.0, 2.0, "#8b8178", { y: 1.0 }));
+  parts.push(box(3.05, 0.24, 2.15, "#5f574f", { y: 0.12 }));
+  // 돌 이음새 — 작은 블록
+  for (const [bx, by] of [[-0.9, 0.6], [0.1, 1.1], [1.0, 0.5], [-0.4, 1.6], [0.8, 1.55]]) {
+    parts.push(box(0.42, 0.2, 0.06, "#766c62", { x: bx, y: by, z: 1.02 }));
+  }
+  // 지붕 — 어두운 판석
+  parts.push(part(gableRoof(3.3, 2.3, 0.75), "#4b443c", { y: 2.0 }));
+  // 화덕 입구 — 주황 불빛
+  parts.push(box(1.0, 0.9, 0.12, "#37332e", { x: -0.55, y: 0.62, z: 1.03 }));
+  glow.push(box(0.78, 0.66, 0.06, "#ff8a2b", { x: -0.55, y: 0.6, z: 1.09 }));
+  glow.push(box(0.36, 0.3, 0.05, "#ffd34d", { x: -0.55, y: 0.5, z: 1.13 }));
+  // 굴뚝·연기
+  parts.push(box(0.36, 1.1, 0.36, "#6f665c", { x: 0.95, y: 2.45, z: -0.5 }));
+  parts.push(ball(0.2, "#d9d4cc", { x: 1.0, y: 3.12, z: -0.5 }, 8));
+  parts.push(ball(0.26, "#e8e3da", { x: 1.2, y: 3.5, z: -0.5 }, 8));
+  // 모루(anvil) — 대 위의 쇠
+  parts.push(box(1.1, 0.14, 0.6, "#5a5149", { x: -1.55, y: 0.66, z: 1.25 }));
+  parts.push(box(0.9, 0.34, 0.42, "#3d3a42", { x: -1.55, y: 0.9, z: 1.25 }));
+  parts.push(box(0.5, 0.16, 0.24, "#2f2c33", { x: -1.55, y: 1.13, z: 1.25 }));
+  for (const x of [-1.95, -1.15]) parts.push(box(0.1, 0.55, 0.1, "#5a5149", { x, y: 0.3, z: 1.25 }));
+  // 망치 — 모루 옆에 세워 둔 큰 망치
+  parts.push(box(0.08, 0.9, 0.08, "#6b4a2f", { x: -0.95, y: 0.55, z: 1.5, rz: 0.24 }));
+  parts.push(box(0.34, 0.2, 0.2, "#59606e", { x: -0.82, y: 0.96, z: 1.5, rz: 0.24 }));
+  // 간판 — 모루와 망치
+  parts.push(box(1.4, 0.5, 0.08, "#f7f4ea", { y: 2.42, z: 1.08 }));
+  parts.push(box(0.5, 0.16, 0.05, "#3d3a42", { x: -0.3, y: 2.46, z: 1.13 }));
+  parts.push(box(0.42, 0.1, 0.05, "#3d3a42", { x: -0.3, y: 2.3, z: 1.13 }));
+  parts.push(box(0.06, 0.44, 0.05, "#6b4a2f", { x: 0.36, y: 2.42, z: 1.13, rz: 0.5 }));
+  parts.push(box(0.2, 0.12, 0.06, "#59606e", { x: 0.46, y: 2.56, z: 1.13, rz: 0.5 }));
+  // 튀는 불티
+  glow.push(ball(0.05, "#ffd34d", { x: -0.35, y: 1.05, z: 1.2 }, 6));
+  glow.push(ball(0.04, "#ff8a2b", { x: -0.72, y: 1.16, z: 1.22 }, 6));
+
+  group.add(mergeParts(parts, { flat: true }));
+  group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
 function buildWorkshop(): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
@@ -1640,6 +1731,14 @@ export function buildPlace(
       break;
     case "craft":
       group = buildWorkshop();
+      anchorY = 3.4;
+      break;
+    case "arcade":
+      group = buildArcade();
+      anchorY = 3.6;
+      break;
+    case "forge":
+      group = buildForge();
       anchorY = 3.4;
       break;
     default:

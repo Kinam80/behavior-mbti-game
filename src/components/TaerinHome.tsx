@@ -52,6 +52,7 @@ import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinShop } from "./TaerinShop";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinExit } from "./TaerinExit";
+import { TaerinHomeVisitBar } from "./TaerinHomeVisitBar";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { TaerinItemDetail } from "./TaerinItemDetail";
 import { loadCraftMaster, type CraftMaster } from "../lib/taerinCraft";
@@ -105,6 +106,14 @@ function readWho(): string {
   return (params.get("who") ?? "").trim();
 }
 
+/** 🏠 v3.6.0 — 친구 집 공간(초대 방) 코드 — `?who=친구&room=AB12` */
+function readVisitRoom(): string {
+  if (typeof window === "undefined") return "";
+  const hash = window.location.hash || "";
+  const query = hash.split("?")[1] ?? "";
+  return (new URLSearchParams(query).get("room") ?? "").trim().toUpperCase();
+}
+
 function goHome(nickname = ""): void {
   if (typeof window === "undefined") return;
   const name = nickname.trim();
@@ -131,6 +140,7 @@ export function TaerinHome() {
   const bgm = useBgm();
 
   const [who, setWho] = useState<string>(() => readWho());
+  const [visitRoom] = useState<string>(() => readVisitRoom());
   const [home, setHome] = useState<HomeState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -935,6 +945,21 @@ export function TaerinHome() {
           🏠 {isMine ? "내 집" : `${owner}의 집`}
         </h1>
       </header>
+
+      {/* 🏠 친구 집에 놀러 왔을 때 — 함께 있는 사람·아바타·채팅(v3.6.0) */}
+      {!isMine && visitRoom ? (
+        <TaerinHomeVisitBar
+          code={visitRoom}
+          host={owner}
+          nickname={identity?.nickname ?? ""}
+          avatar={avatar.parts}
+          identity={identity}
+          onToast={setVisitNotice}
+          onLeave={() => {
+            window.location.hash = "#/taerin";
+          }}
+        />
+      ) : null}
 
       <div className="taerin-home-quick">
         {transformLeft > 0 ? (

@@ -21,8 +21,9 @@ import {
   type GuideTarget,
 } from "../lib/taerinCraft";
 import { TaerinItemDetail } from "./TaerinItemDetail";
+import { TaerinForgeSheet } from "./TaerinForgeSheet";
 
-export type CraftTab = "process" | "build" | "snack" | "bag" | "book";
+export type CraftTab = "process" | "build" | "forge" | "snack" | "bag" | "book";
 
 export interface TaerinCraftSheetProps {
   open: boolean;
@@ -40,6 +41,8 @@ export interface TaerinCraftSheetProps {
 const TABS: { id: CraftTab; label: string; emoji: string }[] = [
   { id: "process", label: "1차 가공", emoji: "⚙️" },
   { id: "build", label: "가구·전자", emoji: "🛋️" },
+  // ⚒️ v3.6.0 — 제작과 강화를 한 곳에서: 공동 작업실 안의 '제련소' 탭
+  { id: "forge", label: "⚒️ 제련소", emoji: "" },
   { id: "snack", label: "간식", emoji: "🍬" },
   { id: "bag", label: "가방", emoji: "🎒" },
   { id: "book", label: "도감", emoji: "📖" },
@@ -255,6 +258,10 @@ export function TaerinCraftSheet({
                   </p>
                   <ul className="taerin-recipe-list">{buildRecipes.map(recipeRow)}</ul>
                 </>
+              ) : null}
+
+              {tab === "forge" ? (
+                <TaerinForgeSheet identity={identity} embedded onToast={onToast} />
               ) : null}
 
               {tab === "snack" ? (

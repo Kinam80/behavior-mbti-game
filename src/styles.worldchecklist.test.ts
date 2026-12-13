@@ -432,10 +432,10 @@ describe("⚔️ 조이스틱·전투 HUD 전역 원칙 (v3.5.2)", () => {
  *  ⑤ 전역 단일 활성 레이어(연 창만 최상위), ⑥ 닉네임 친구·접속자·인앱 초대.
  */
 describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", () => {
-  it("버전 배지는 v3.5.4", async () => {
+  it("버전 배지는 v3.6.0", async () => {
     const version = await import("./lib/taerinVersion");
-    expect(version.TAERIN_VERSION).toBe("v3.5.4");
-    expect(version.TAERIN_VERSION_NOTE).toContain("v3.5.4");
+    expect(version.TAERIN_VERSION).toBe("v3.6.0");
+    expect(version.TAERIN_VERSION_NOTE).toContain("v3.6.0");
   });
 
   it("🏠 장소 ▾ 는 채팅창 위 **왼쪽**에 붙는다", () => {

@@ -12,9 +12,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recallAvatarName } from "../lib/taerinAvatar";
 import { loadStoredAvatar } from "../lib/taerinAvatar";
 import { fetchWallet, myIdentity, setCachedWallet, EconomyError, type Identity } from "../lib/taerinEconomy";
+import { harvestNode } from "../lib/taerinWorldSync";
 import {
   fetchCraftState,
-  gatherNode,
   huntMonster,
   loadCraftMaster,
   parseFieldQuery,
@@ -569,17 +569,34 @@ export function TaerinField() {
     });
     playTownSound("sparkle");
     try {
-      const result = await gatherNode(identity, zoneId, node.id);
-      setDrops(result.granted);
+      // 🌍 v3.6.0 — 필드 노드도 **공용**입니다. 누가 캐면 12~20초 동안 모두에게 사라집니다.
+      const result = await harvestNode(zoneId, node.id, identity);
+      const label = (itemId: string) => master?.items?.find((entry) => entry.id === itemId);
+      const granted = result.granted.map((entry) => {
+        const found = label(entry.item);
+        return {
+          item: entry.item,
+          qty: entry.qty,
+          emoji: found?.emoji ?? "📦",
+          name: found?.name ?? entry.item,
+          rare: false,
+        };
+      });
+      setDrops(granted);
       const word = { axe: "채집", hand: "채집", pickaxe: "채굴", rod: "낚시" }[node.tool];
-      showToast(`${node.emoji} ${node.name} ${word}! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}`);
-      cooldownsRef.current[`node:${node.id}`] = result.cooldown;
+      showToast(`${node.emoji} ${node.name} ${word}! ${granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}`);
+      // 공용 노드 상태(다른 사람이 캔 자리 포함)를 그대로 쿨타임에 반영합니다.
+      const shared = new Map(result.nodes.map((row) => [row.id, row.remaining_sec]));
+      for (const [id, remaining] of shared) {
+        if (remaining > 0) cooldownsRef.current[`node:${id}`] = remaining;
+      }
+      cooldownsRef.current[`node:${node.id}`] = result.nodes.find((row) => row.id === node.id)?.remaining_sec ?? node.respawn;
       worldRef.current?.setCooldowns(cooldownsRef.current);
       // 나무가 쓰러지고 돌이 깨지며, 드롭이 바닥에 톡 떨어진 뒤 몸으로 빨려 들어옵니다
       worldRef.current?.harvest(
         "node",
         node.id,
-        result.granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
+        granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
       );
       await refreshState(identity);
       void syncWallet(identity);

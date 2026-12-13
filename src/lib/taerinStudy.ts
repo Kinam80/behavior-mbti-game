@@ -154,9 +154,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 }
 
-export async function startSession(): Promise<StudyState> {
-  return request<StudyState>("/sessions", { method: "POST", body: JSON.stringify({}) });
+/**
+ * 연습 시작 — `grade` 0 = 계단식(Lv.1→Lv.4), 1~3 = 그 학년 문제만(섞이지 않음, v3.6.0).
+ */
+export async function startSession(grade = 0): Promise<StudyState> {
+  return request<StudyState>("/sessions", { method: "POST", body: JSON.stringify({ grade }) });
 }
+
+/** 학년별 학업 난이도 — 화면 선택기 */
+export const STUDY_GRADE_OPTIONS = [
+  { grade: 0, name: "계단식", emoji: "🪜", desc: "Lv.1 → Lv.4 로 올라가요" },
+  { grade: 1, name: "1학년", emoji: "🌱", desc: "Lv.1 기초 문제만" },
+  { grade: 2, name: "2학년", emoji: "🌿", desc: "Lv.2 중급 문제만 · 점수 1.2배" },
+  { grade: 3, name: "3학년", emoji: "🌳", desc: "Lv.3 심화 문제만 · 점수 1.5배" },
+] as const;
 
 export async function answerQuestion(sessionId: string, choice: number): Promise<StudyState> {
   return request<StudyState>(`/sessions/${encodeURIComponent(sessionId)}/answer`, {

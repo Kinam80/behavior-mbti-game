@@ -34,6 +34,10 @@ export type PlaceAction =
   | { kind: "map" }
   /** 🔨 공동 작업실 — 가구·전자제품 제작 창을 엽니다 */
   | { kind: "craft" }
+  /** ⚒️ 강화소 — 공동 작업실의 제련소(장비 강화) 탭을 엽니다 (v3.6.0) */
+  | { kind: "forge" }
+  /** 🕹️ 오락실 — 외부 웹게임(play.hancum.com)을 화면 안에서 엽니다 (v3.6.0) */
+  | { kind: "arcade"; url: string }
   /** 마을 외곽 3D 필드로 들어가기 (숲·돌산·유적) */
   | { kind: "field"; zone: "forest" | "mountain" | "ruins" }
   /** 아직 길이 나지 않은 자리 — `message` 를 주면 그 건물만의 안내를 띄웁니다 */
@@ -256,6 +260,34 @@ export const WORLD_PLACES: WorldPlace[] = [
     // 문이 길(동쪽)을 보고 있어, 길에서 집 앞으로 바로 마주 서게 합니다.
     door: { dx: 2.95, dz: 0.2 },
   },
+  /* ---------------- 🕹️ 오락실 · ⚒️ 강화소 (v3.6.0) ----------------
+   * 기존 건물 사이(color·lounge 6 ↔ study·school -5)의 빈 한 줄(z≈0.4)에 좌우 짝으로 섭니다.
+   * 오락실은 외부 웹게임(play.hancum.com), 강화소는 공동 작업실의 ⚒️ 제련소 탭으로 이어집니다. */
+  {
+    id: "arcade",
+    name: "오락실",
+    emoji: "🕹️",
+    desc: "play.hancum.com 웹게임으로 놀러 가요",
+    side: "left",
+    x: -11.6,
+    z: 0.6,
+    labelY: 3.9,
+    action: { kind: "arcade", url: "https://play.hancum.com/" },
+    // 좁은 사이 줄이라 충돌 상자를 건물 몸통만큼만 — 문 앞 자리(2.5m)가 앞뒤 건물과 겹치지 않게.
+    blocker: { ox: 0, oz: 0, hw: 1.4, hd: 1.2 },
+  },
+  {
+    id: "forge",
+    name: "강화소",
+    emoji: "⚒️",
+    desc: "무기·방어구를 달구어 강화해요",
+    side: "right",
+    x: 11.6,
+    z: 0.6,
+    labelY: 3.7,
+    action: { kind: "forge" },
+    blocker: { ox: 0, oz: 0, hw: 1.4, hd: 1.2 },
+  },
   {
     id: "hill",
     name: "서술형 언덕",
@@ -419,8 +451,13 @@ export const ZONE_GROUPS: ZoneGroup[] = [
   },
   {
     title: "🔨 만드는 곳",
-    note: "채집 재료로 가구를 만드는 공방",
-    ids: ["craft"],
+    note: "채집 재료로 가구를 만들고 장비를 강화해요",
+    ids: ["craft", "forge"],
+  },
+  {
+    title: "🕹️ 노는 곳",
+    note: "친구와 함께하는 오락실",
+    ids: ["arcade"],
   },
   {
     title: "🌲 마을 외곽",

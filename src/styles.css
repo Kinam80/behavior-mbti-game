@@ -19464,3 +19464,288 @@ body.is-taerin-world {
     padding: 0 5px;
   }
 }
+
+
+/* ==================================================================
+ * v3.6.0 — 👥 친구 버튼 · 친구 창 · 💬 3채널 · 🌍 공용 사냥 · 🕹️ 오락실 · ⚒️ 제련소
+ * ================================================================== */
+
+/* --- 👥 친구: 조이스틱 **바로 위**(같은 왼쪽 정렬) --------------------------- */
+.taerin-world-friends-btn {
+  position: absolute;
+  left: max(12px, calc(50% - 198px));
+  bottom: calc(var(--tw-stick-bottom) + var(--tw-pad, 88px) + 10px);
+  z-index: var(--tw-z-hud, 4);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.82);
+  color: #1f3457;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgba(20, 32, 60, 0.18);
+  backdrop-filter: blur(14px) saturate(1.3);
+  cursor: pointer;
+}
+.taerin-world-friends-btn:hover { background: rgba(255, 255, 255, 0.94); }
+.taerin-world-friends-btn b.taerin-world-friends-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #2f7cf6;
+  color: #fff;
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
+}
+.taerin-world-friends-btn em.taerin-world-friends-power {
+  font-style: normal;
+  font-size: 10.5px;
+  color: #c2387a;
+  font-weight: 800;
+}
+/* 필드의 🎒 가방(다른 화면)과 겹치지 않게: 필드 HUD 는 자기 자리(`.taerin-field-*`)를 씁니다. */
+.taerin-field .taerin-world-friends-btn { display: none; }
+
+/* --- 👥 친구 창 --------------------------------------------------------- */
+.taerin-fw { width: min(460px, calc(100vw - 28px)); max-height: min(86vh, 720px); overflow: auto; }
+.taerin-fw-lede { margin: 0 0 10px; font-size: 12px; line-height: 1.55; color: #3c4a63; }
+.taerin-fw-list { margin-top: 12px; }
+.taerin-fw-list h3 { margin: 0 0 6px; font-size: 12.5px; color: #24304a; }
+.taerin-fw-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.taerin-fw-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(120, 150, 200, 0.22);
+}
+.taerin-fw-row.is-online { border-color: rgba(60, 190, 120, 0.42); background: rgba(236, 252, 243, 0.9); }
+.taerin-fw-who { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #22304a; }
+.taerin-fw-who em { font-style: normal; font-size: 10.5px; color: #6b7a92; }
+.taerin-fw-same {
+  font-size: 10px;
+  font-weight: 800;
+  color: #1c7a52;
+  background: rgba(90, 220, 160, 0.26);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+.taerin-fw-power { display: grid; gap: 3px; }
+.taerin-fw-power-top { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #7a3a68; font-weight: 800; }
+.taerin-fw-power-top em { font-style: normal; font-weight: 700; color: #5b6a84; font-size: 10.5px; }
+.taerin-fw-power.is-full .taerin-fw-power-top { color: #b1176b; }
+.taerin-fw-bar { height: 7px; border-radius: 999px; background: rgba(120, 140, 175, 0.25); overflow: hidden; }
+.taerin-fw-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff8fb8, #ff4f9a); transition: width 0.4s ease; }
+.taerin-fw-power.is-full .taerin-fw-bar i { background: linear-gradient(90deg, #ffd24d, #ff7ac6); }
+.taerin-fw-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.taerin-fw-actions button {
+  border: 1px solid rgba(120, 150, 200, 0.4);
+  background: rgba(255, 255, 255, 0.9);
+  color: #24304a;
+  border-radius: 9px;
+  padding: 4px 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-fw-actions button.is-invite { border-color: rgba(64, 130, 240, 0.5); color: #1d5fc4; }
+.taerin-fw-actions button.is-home { border-color: rgba(240, 150, 64, 0.55); color: #a95a10; }
+.taerin-fw-actions button.is-whisper { border-color: rgba(170, 90, 220, 0.5); color: #7b31b8; }
+.taerin-fw-actions button.is-drop { color: #a53b3b; border-color: rgba(200, 90, 90, 0.4); }
+.taerin-fw-actions button:disabled { opacity: 0.42; cursor: default; }
+.taerin-fw-online { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #22304a; }
+.taerin-fw-online em { font-style: normal; font-size: 10.5px; color: #6b7a92; }
+.taerin-fw-online button { margin-left: auto; border-radius: 9px; padding: 3px 8px; font-size: 10.5px; font-weight: 800; border: 1px solid rgba(120, 150, 200, 0.4); background: rgba(255,255,255,0.9); color: #24304a; }
+.taerin-fw-faces { list-style: none; display: flex; gap: 8px; margin: 6px 0; padding: 0; }
+.taerin-fw-faces li { display: grid; justify-items: center; font-size: 10.5px; }
+
+/* --- 💬 채팅 3채널 ------------------------------------------------------ */
+.taerin-chat-channels { display: grid; gap: 6px; padding: 6px 8px 2px; }
+.taerin-chat-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.taerin-chat-tab {
+  border: 1px solid rgba(120, 150, 200, 0.35);
+  background: rgba(255, 255, 255, 0.82);
+  color: #33425c;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-chat-tab.is-on { background: #2f7cf6; border-color: #2f7cf6; color: #fff; }
+.taerin-chat-tab.is-whisper.is-on { background: #8b3fd0; border-color: #8b3fd0; }
+.taerin-chat-tab.is-party.is-on { background: #e8811f; border-color: #e8811f; }
+.taerin-chat-tab:disabled { opacity: 0.4; cursor: default; }
+.taerin-chat-place { font-size: 10px; color: #7a879c; }
+.taerin-chat-whisper-to { position: relative; display: inline-flex; }
+.taerin-chat-target {
+  border: 1px dashed rgba(139, 63, 208, 0.6);
+  background: rgba(250, 244, 255, 0.95);
+  color: #6c2ba8;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-chat-target.is-set { border-style: solid; }
+.taerin-chat-targets {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  min-width: 168px;
+  max-height: 190px;
+  overflow: auto;
+  display: grid;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(120, 150, 200, 0.4);
+  box-shadow: 0 12px 28px rgba(20, 32, 60, 0.25);
+  z-index: var(--tw-z-popover, 50);
+}
+.taerin-chat-targets button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  background: none;
+  padding: 5px 7px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: #24304a;
+  cursor: pointer;
+  text-align: left;
+}
+.taerin-chat-targets button:hover { background: rgba(47, 124, 246, 0.1); }
+.taerin-chat-targets button.is-friend { font-weight: 800; }
+.taerin-chat-targets em { font-style: normal; color: #7a879c; font-size: 10px; }
+.taerin-chat-targets-empty { padding: 6px; font-size: 10.5px; color: #7a879c; }
+.taerin-chat-empty { margin: 0; padding: 2px 2px 4px; font-size: 10.5px; color: #7a879c; }
+.taerin-chat-busy { font-size: 10px; color: #7a879c; }
+.taerin-world-chat-log.is-multi { list-style: none; margin: 0; padding: 2px 2px 0; display: grid; gap: 2px; max-height: 108px; overflow: auto; }
+.taerin-world-chat-log.is-multi li { display: flex; align-items: baseline; gap: 4px; font-size: 10.5px; color: #22304a; }
+.taerin-world-chat-log.is-multi li.is-mine { justify-content: flex-end; }
+.taerin-chat-badge { font-size: 9px; font-weight: 800; border-radius: 6px; padding: 0 4px; background: rgba(47, 124, 246, 0.14); color: #235fae; }
+.taerin-world-chat-log.is-multi li.is-party .taerin-chat-badge { background: rgba(232, 129, 31, 0.16); color: #a5590e; }
+.taerin-world-chat-log.is-multi li.is-whisper .taerin-chat-badge { background: rgba(139, 63, 208, 0.16); color: #6c2ba8; }
+.taerin-chat-arrow { font-style: normal; font-size: 9.5px; color: #7a879c; }
+.taerin-chat-text { word-break: break-all; }
+
+/* --- 🌍 공용 사냥 HUD --------------------------------------------------- */
+.taerin-world-hunt {
+  position: absolute;
+  left: max(12px, calc(50% - 198px));
+  bottom: calc(var(--tw-stick-bottom) + var(--tw-pad, 88px) + var(--tw-stick-h, 0px) + 34px);
+  z-index: var(--tw-z-hud, 4);
+  display: grid;
+  gap: 1px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(24, 20, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f4f1ff;
+  font-size: 10.5px;
+  max-width: 210px;
+  backdrop-filter: blur(10px);
+}
+.taerin-world-hunt b { font-size: 12px; }
+.taerin-world-hunt em { font-style: normal; color: #ffd9a8; }
+.taerin-world-hunt small { color: #c9c2e6; font-size: 9.5px; }
+.taerin-world-hunt-tag { font-size: 9.5px; color: #9fe4ff; font-weight: 800; }
+
+/* --- 🕹️ 오락실 -------------------------------------------------------- */
+.taerin-arcade {
+  position: fixed;
+  inset: 0;
+  z-index: var(--tw-z-alert, 70);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: #0d1020;
+}
+.taerin-arcade-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(16, 20, 36, 0.96);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  color: #eef2ff;
+}
+.taerin-arcade-exit {
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-arcade-title { display: grid; gap: 0; min-width: 0; }
+.taerin-arcade-title b { font-size: 12.5px; }
+.taerin-arcade-title em { font-style: normal; font-size: 10px; color: #9aa6c4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taerin-arcade-away { margin-left: auto; color: #8fd3ff; font-size: 11px; font-weight: 800; text-decoration: none; }
+.taerin-arcade-body { position: relative; min-height: 0; }
+.taerin-arcade-frame { width: 100%; height: 100%; border: 0; background: #fff; }
+.taerin-arcade-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  background: #0d1020;
+  color: #dfe6ff;
+  font-size: 12px;
+  text-align: center;
+  padding: 20px;
+}
+.taerin-arcade-loading span { font-size: 34px; }
+.taerin-arcade-blocked { max-width: 340px; line-height: 1.6; color: #ffd9a8; }
+.taerin-arcade-blocked a { color: #8fd3ff; }
+
+/* --- ⚒️ 제련소 --------------------------------------------------------- */
+.taerin-forge { display: grid; gap: 8px; }
+.taerin-forge.is-embedded { padding: 2px 0 6px; }
+.taerin-forge-lede { margin: 0; font-size: 11.5px; line-height: 1.6; color: #3c4a63; }
+.taerin-forge-empty { font-size: 12px; color: #6b7a92; }
+.taerin-forge-sum { display: flex; gap: 12px; font-size: 11.5px; font-weight: 800; color: #8a4a12; }
+.taerin-forge-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.taerin-forge-item {
+  display: grid;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #fffdf8, #f3ece1);
+  border: 1px solid rgba(160, 120, 70, 0.28);
+  color: #24304a;
+}
+.taerin-forge-item.is-locked { opacity: 0.62; }
+.taerin-forge-item.is-max { border-color: rgba(230, 170, 60, 0.8); box-shadow: 0 0 0 2px rgba(255, 208, 100, 0.25) inset; }
+.taerin-forge-head { display: flex; align-items: center; gap: 7px; }
+.taerin-forge-emoji { font-size: 20px; }
+.taerin-forge-title { display: grid; flex: 1; min-width: 0; }
+.taerin-forge-title b { font-size: 12.5px; }
+.taerin-forge-title em { font-style: normal; font-size: 10px; color: #7a6a55; }
+.taerin-forge-level { font-size: 11px; font-weight: 900; color: #a5590e; }
+.taerin-forge-level.is-hi { color: #b1176b; }
+.taerin-forge-stats { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: #4a4335; }
+.taerin-forge-chance { margin-left: auto; color: #1c7a52; font-weight: 800; }
+.taerin-forge-cost { font-size: 10.5px; color: #6b5b45; }
+.taerin-forge-btn { width: 100%; font-size: 11.5px; }
+.taerin-forge-msg { margin: 0; font-size: 11.5px; }
+.taerin-forge-msg.is-good { color: #1c7a52; }
+.taerin-forge-msg.is-error { color: #b1261f; }
+.taerin-forge-card { display: grid; gap: 6px; }
+.taerin-forge-card-head { display: flex; align-items: center; justify-content: space-between; }
+.taerin-forge-card-head h3 { margin: 0; font-size: 13px; }
+.taerin-forge-card-head button { border: 0; background: rgba(120, 150, 200, 0.16); border-radius: 8px; padding: 3px 8px; cursor: pointer; }
+.taerin-forge-window { width: min(560px, calc(100vw - 24px)); max-height: min(88vh, 780px); overflow: auto; }
