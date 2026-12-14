@@ -768,21 +768,30 @@ export function saveVrmScale(value: number): void {
   }
 }
 
+/**
+ * 🧍 v3.9.6 — VRM 아바타는 **유일한 기본 아바타**입니다 (2026-12-14 사용자 확정).
+ *
+ * 예전에는 `🧍 VRM 켜짐/꺼짐` 토글(`taerin:avatar:vrm`)이 있어서, 끄면 로폴리(블록형) 인형이
+ * 기본으로 나오는 사람도 있었고 마을·내 집·사냥터·낚시터가 서로 다른 몸을 쓸 수 있었습니다.
+ * 이제 토글은 없앴고, 이 함수는 **항상 true** 입니다(다른 화면 코드를 그대로 두기 위해 이름만 남깁니다).
+ * 블록형 인형(`buildAvatarFigure`)은 VRM 로드가 **실패했을 때만** 대신 보입니다.
+ */
 export function readVrmEnabled(): boolean {
+  return true;
+}
+
+/** 예전 토글의 흔적을 지웁니다 — 저장된 "꺼짐" 값이 남아 있어도 무시합니다(이제 항상 켜짐). */
+export function clearVrmEnabledSetting(): void {
   try {
-    const raw = localStorage.getItem(VRM_KEY);
-    return raw === null ? true : raw === "1";
+    localStorage.removeItem(VRM_KEY);
   } catch {
-    return true;
+    /* 저장소를 못 쓰면 그냥 넘어갑니다 */
   }
 }
 
-export function saveVrmEnabled(on: boolean): void {
-  try {
-    localStorage.setItem(VRM_KEY, on ? "1" : "0");
-  } catch {
-    /* 저장 못 해도 이번 화면은 그대로 */
-  }
+/** @deprecated v3.9.6 — VRM 은 항상 켜짐입니다. 저장만 하지 않고 넘어갑니다. */
+export function saveVrmEnabled(_on: boolean): void {
+  clearVrmEnabledSetting();
 }
 
 /**

@@ -95,7 +95,7 @@ describe("🎨 v3.9.3 — VRM 옷: 몸 위 네모 박스 0개", () => {
     // 몸통에 붙이던 자리(chestFrame)로 옷 장식을 달지 않습니다
     expect(vrmLookRaw).not.toContain("attach(chestFrame");
     const styleBlock = vrmLookRaw.slice(
-      vrmLookRaw.indexOf("const OUTFIT_STYLES"),
+      vrmLookRaw.indexOf("const OUTFIT_SPECS"),
       vrmLookRaw.indexOf("/* ---------------- 머리 소품"),
     );
     expect(styleBlock).not.toContain("deco.");
@@ -106,9 +106,10 @@ describe("🎨 v3.9.3 — VRM 옷: 몸 위 네모 박스 0개", () => {
   });
 
   it("남는 소품은 머리·등·손뿐입니다", () => {
-    expect(vrmLookRaw).toContain("head:${parts.accessory}");
-    expect(vrmLookRaw).toContain("back:${parts.back}");
-    expect(vrmLookRaw).toContain("hand:${parts.hand}");
+    expect(vrmLookRaw).toContain("`${PROP_PREFIX[slot]}:${id}`");
+    expect(vrmLookRaw).toContain('accessory: HEAD_PROPS');
+    expect(vrmLookRaw).toContain('back: BACK_PROPS');
+    expect(vrmLookRaw).toContain('hand: HAND_PROPS');
   });
 });
 

@@ -45,7 +45,8 @@ describe("성별 아바타", () => {
     const boy = withGender(girl, "boy");
     expect(boy.gender).toBe("boy");
     expect(boy.hair).toBe("short");
-    expect(boy.outfit).toBe("hoodie");
+    // 👕 v3.9.6 — 기본 아바타는 여자·남자 모두 **흰 티 + 바지**(사용자 확정)
+    expect(boy.outfit).toBe("tee");
     expect(girl.gender).toBe("girl");
     expect(girl.hair).toBe("long");
   });

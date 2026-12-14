@@ -22200,3 +22200,471 @@ body.is-taerin-world {
   background: #efeaff;
   box-shadow: inset 0 0 0 1px rgba(139, 124, 255, 0.35);
 }
+
+/* ==========================================================================
+   🎨 v3.9.6 — 아바타 꾸미기 카드 + 풀스크린 스튜디오 (VRoid 참고)
+   ========================================================================== */
+
+/* 메인 화면의 큰 진입 카드 — 랜덤·처음으로·VRM 토글·옷장 2상자를 대신합니다 */
+.taerin-av-studio-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 8px 0 2px;
+  padding: 12px 14px;
+  border: 1px solid rgba(139, 124, 255, 0.34);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f0ff 100%);
+  color: #352c5e;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 14px 26px -22px rgba(90, 70, 160, 0.9);
+}
+
+.taerin-av-studio-card:active {
+  transform: translateY(1px);
+}
+
+.taerin-av-studio-emoji {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #efe9ff;
+  font-size: 20px;
+}
+
+.taerin-av-studio-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.taerin-av-studio-text b {
+  font-size: 13.5px;
+  color: #3b2f74;
+}
+
+.taerin-av-studio-text em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: #6c6790;
+}
+
+.taerin-av-studio-go {
+  flex: none;
+  font-size: 20px;
+  color: #8b7cff;
+}
+
+/* 스튜디오를 여는 동안 메인 미리보기는 잠깐 쉼(캔버스 두 개 금지) */
+.taerin-av-preview-rest {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 176px;
+  border-radius: 14px;
+  color: #7a7691;
+  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+/* --- 풀스크린 스튜디오 --- */
+.taerin-studio {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: #23272f;
+  animation: taerin-studio-in 0.18s ease-out;
+}
+
+@keyframes taerin-studio-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.taerin-studio-top {
+  position: relative;
+  flex: 0 0 52%;
+  min-height: 0;
+  background: linear-gradient(180deg, #f8fafd 0%, #eef2f8 100%);
+}
+
+.taerin-studio-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.taerin-studio-stage .taerin-gear-preview {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: transparent;
+}
+
+.taerin-studio-stage .taerin-gear-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 좌상단 ✕ · 우상단 ✓ — 사진(6778)처럼 크고 단정하게 */
+.taerin-studio-close,
+.taerin-studio-check {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.taerin-studio-close {
+  left: 10px;
+  color: #59606e;
+}
+
+.taerin-studio-check {
+  right: 10px;
+  color: #c8ccd4;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.taerin-studio-check.is-dirty {
+  color: #2f80ed;
+}
+
+.taerin-studio-check:disabled {
+  opacity: 0.5;
+}
+
+.taerin-studio-close:active {
+  background: rgba(90, 100, 120, 0.1);
+}
+
+.taerin-studio-name {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 14px -12px rgba(20, 30, 60, 0.9);
+  font-size: 11px;
+  font-weight: 800;
+  color: #3a3f4c;
+}
+
+.taerin-studio-name em {
+  font-style: normal;
+  font-weight: 700;
+  color: #6d7484;
+}
+
+/* 오른쪽 아래 회전 보조 — 단정한 두 버튼만 */
+.taerin-studio-tools {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.taerin-studio-tool {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(120, 130, 150, 0.24);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  color: #5c6373;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -14px rgba(20, 30, 60, 0.9);
+}
+
+.taerin-studio-tool.is-on {
+  background: #eaf2ff;
+  border-color: #9dc2f5;
+  color: #2f80ed;
+}
+
+.taerin-studio-bottom {
+  position: relative;
+  flex: 1 1 48%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: -14px;
+  padding: 6px 0 0;
+  border-radius: 18px 18px 0 0;
+  background: #ffffff;
+  box-shadow: 0 -10px 24px -18px rgba(20, 30, 60, 0.5);
+  z-index: 2;
+}
+
+.taerin-studio-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.taerin-studio-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.taerin-studio-tab {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #8a8f9c;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.taerin-studio-tab.is-on {
+  background: #eef0f4;
+  color: #23272f;
+}
+
+.taerin-studio-tab.is-locked {
+  color: #b3b8c2;
+}
+
+.taerin-studio-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0 10px 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.taerin-studio-group {
+  margin: 0 0 8px;
+}
+
+.taerin-studio-group-title {
+  margin: 2px 0 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #9aa0ad;
+}
+
+/* 카드 그리드 — 390px 에서 4열(사진 6778 과 같은 결) */
+.taerin-studio-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.taerin-studio-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 4px 4px 5px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #f5f6f9;
+  font: inherit;
+  color: #3a3f4c;
+  cursor: pointer;
+}
+
+.taerin-studio-card.is-selected {
+  border-color: #2f80ed;
+  background: #eef5ff;
+}
+
+.taerin-studio-card.is-locked {
+  opacity: 0.55;
+}
+
+.taerin-studio-card.is-set {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.taerin-studio-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 9px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.taerin-studio-svg {
+  width: 84%;
+  height: 84%;
+}
+
+.taerin-studio-swatch {
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(20, 30, 60, 0.14);
+}
+
+.taerin-studio-swatch.is-bg {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.taerin-studio-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.taerin-studio-lockmark {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font-size: 10px;
+}
+
+.taerin-studio-label {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.taerin-studio-card.is-set .taerin-studio-thumb {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  aspect-ratio: auto;
+}
+
+.taerin-studio-card.is-set .taerin-studio-label {
+  text-align: left;
+  font-size: 10.5px;
+}
+
+.taerin-studio-sets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.taerin-studio-note {
+  margin: 2px 0 8px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #6b7280;
+}
+
+.taerin-studio-lock-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.taerin-studio-lock-row input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgba(140, 150, 175, 0.4);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.taerin-studio-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px max(9px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(20, 30, 60, 0.06);
+  background: #ffffff;
+}
+
+.taerin-studio-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.3;
+  color: #6b7280;
+}
+
+.taerin-studio-reset {
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(140, 150, 175, 0.36);
+  border-radius: 999px;
+  background: #ffffff;
+  color: #5c6373;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@media (min-width: 720px) {
+  .taerin-studio {
+    left: 50%;
+    right: auto;
+    width: 520px;
+    margin-left: -260px;
+  }
+}

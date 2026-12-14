@@ -51,12 +51,30 @@ function click(text: string) {
   act(() => button.click());
 }
 
-function openTaerinBox() {
-  const tab = Array.from(container.querySelectorAll<HTMLButtonElement>(".taerin-av-tab")).find((item) =>
-    item.textContent?.includes("태린 전용 옷장"),
+/** 🎨 v3.9.6 — 메인 화면의 [🎨 아바타 꾸미기] 카드를 눌러 스튜디오를 엽니다 */
+function openStudio() {
+  const card = container.querySelector<HTMLButtonElement>(".taerin-av-studio-card");
+  if (!card) throw new Error("아바타 꾸미기 카드를 찾지 못했습니다");
+  act(() => card.click());
+}
+
+/** 스튜디오의 카테고리 탭(옷·머리·얼굴·소품·배경·태린 전용) */
+function openCategory(label: string) {
+  const tab = Array.from(container.querySelectorAll<HTMLButtonElement>(".taerin-studio-tab")).find((item) =>
+    item.textContent?.includes(label),
   );
-  if (!tab) throw new Error("태린 전용 옷장 탭을 찾지 못했습니다");
+  if (!tab) throw new Error(`스튜디오 탭을 찾지 못했습니다: ${label}`);
   act(() => tab.click());
+}
+
+/** 스튜디오의 아이템 카드(이름 = title) */
+function studioCard(title: string) {
+  return container.querySelector<HTMLButtonElement>(`.taerin-studio-card[title="${title}"]`);
+}
+
+function openTaerinBox() {
+  openStudio();
+  openCategory("태린 전용");
 }
 
 function typeInto(input: HTMLInputElement, value: string) {
@@ -72,43 +90,51 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 describe("내 아바타 꾸미기", () => {
-  it("아바타 화면이 열리고 파츠를 고르면 미리보기가 바뀐다", () => {
+  it("아바타 화면에서 [🎨 아바타 꾸미기]를 열어 파츠를 고르면 미리보기가 바뀐다", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({}, 404)));
     renderAt("#/taerin-avatar");
 
     expect(container.textContent).toContain("내 아바타");
     expect(document.title).toContain("아바타");
+    // 🧍 v3.9.6 — VRM 토글은 없앴습니다(VRM 이 유일한 기본 아바타)
+    expect(container.querySelector('[data-edit-id="av-vrm"]')).toBeNull();
 
-    // v3.7.0 — 카테고리 탭: 머리 탭에서 긴 생머리
-    click("머리");
+    // 🎨 메인 화면의 진입 카드 → 풀스크린 스튜디오
+    openStudio();
+    expect(container.querySelector(".taerin-studio")).not.toBeNull();
+    expect(container.querySelector('[data-edit-id="av-studio-close"]')?.textContent).toContain("✕");
+    expect(container.querySelector('[data-edit-id="av-studio-apply"]')?.textContent).toContain("✓");
+
+    // 카테고리 탭 — 머리
+    openCategory("머리");
     expect(container.textContent).toContain("머리 모양");
-    const longChip = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="긴 생머리"]');
-    expect(longChip?.getAttribute("aria-pressed")).toBe("true");
-    container.querySelector<HTMLButtonElement>('.taerin-av-cats button:nth-child(3)')?.click();
-    expect(container.textContent).toContain("교복");
+    const longCard = studioCard("긴 생머리");
+    expect(longCard?.getAttribute("aria-pressed")).toBe("true");
 
-    const twinChip = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="트윈테일"]');
-    act(() => twinChip?.click());
-    expect(twinChip?.getAttribute("aria-pressed")).toBe("true");
-    expect(longChip?.getAttribute("aria-pressed")).toBe("false");
+    const twinCard = studioCard("트윈테일");
+    act(() => twinCard?.click());
+    expect(twinCard?.getAttribute("aria-pressed")).toBe("true");
+    expect(longCard?.getAttribute("aria-pressed")).toBe("false");
 
     /* 🎨 v3.9.1 — 누르는 순간은 **미리보기(draft)** 만 바뀝니다(아직 저장 전). */
     expect(window.localStorage.getItem("taerin:avatar:config")).toBeNull();
-    expect(container.querySelector(".taerin-av-savebar")?.textContent).toContain("미리보기 중");
+    expect(container.querySelector(".taerin-studio-hint")?.textContent).toContain("입혀 보는 중");
 
-    // [↩️ 되돌리기] 는 마지막으로 적용한 모습으로
-    click("↩️ 되돌리기");
-    const reverted = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="긴 생머리"]');
-    expect(reverted?.getAttribute("aria-pressed")).toBe("true");
+    // ✕ 는 저장하지 않고 원래(마지막 적용) 옷으로
+    act(() => container.querySelector<HTMLButtonElement>('[data-edit-id="av-studio-close"]')?.click());
+    expect(container.querySelector(".taerin-studio")).toBeNull();
+    openStudio();
+    openCategory("머리");
+    expect(studioCard("긴 생머리")?.getAttribute("aria-pressed")).toBe("true");
     expect(window.localStorage.getItem("taerin:avatar:config")).toBeNull();
 
-    // 다시 고르고 [✅ 적용하기] 를 눌러야 브라우저에 남고, 지도에서도 같은 모습이 쓰인다
-    act(() => twinChip?.click());
-    click("✅ 적용하기");
+    // 다시 고르고 ✓ 를 눌러야 브라우저에 남는다
+    act(() => studioCard("트윈테일")?.click());
+    act(() => container.querySelector<HTMLButtonElement>('[data-edit-id="av-studio-apply"]')?.click());
+    expect(container.querySelector(".taerin-studio")).toBeNull();
     expect(container.querySelector(".taerin-av-toast")?.textContent).toContain("적용했어요");
     const saved = JSON.parse(window.localStorage.getItem("taerin:avatar:config") ?? "{}");
     expect(saved.parts.hair).toBe("twin");
-    expect(container.querySelector(".taerin-av-savebar")?.textContent).not.toContain("미리보기 중");
   });
 
   it("태린 전용 파츠는 잠겨 있고, 접속 키로 열린다", async () => {
@@ -117,7 +143,9 @@ describe("내 아바타 꾸미기", () => {
     renderAt("#/taerin-avatar");
     openTaerinBox();
 
-    const crown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
+    // 잠긴 채로도 전용 카드는 보입니다(눌러도 착용되지 않고 안내만)
+    const crown = container.querySelector<HTMLButtonElement>('.taerin-studio-card[title="왕관"]');
+    expect(crown).not.toBeNull();
     expect(crown?.className).toContain("is-locked");
 
     act(() => crown?.click());
@@ -133,7 +161,7 @@ describe("내 아바타 꾸미기", () => {
     });
 
     expect(container.querySelector(".taerin-av-status")?.textContent).toContain("열었어요");
-    const openedCrown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
+    const openedCrown = container.querySelector<HTMLButtonElement>('.taerin-studio-card[title="왕관"]');
     expect(openedCrown?.className).not.toContain("is-locked");
     expect(window.localStorage.getItem("taerin:avatar:admin")).toBe("1");
   });
@@ -199,10 +227,10 @@ describe("내 아바타 꾸미기", () => {
     });
 
     openTaerinBox();
-    const crown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
+    const crown = container.querySelector<HTMLButtonElement>('.taerin-studio-card[title="왕관"]');
     expect(crown?.className).not.toContain("is-locked");
     expect(crown?.getAttribute("aria-pressed")).toBe("true");
-    expect(container.textContent).toContain("태린 전용 열림");
+    expect(container.textContent).toContain("태린 전용 옷장이 열렸어요");
   });
 
   it("지도 위에 내 아바타가 이름표와 함께 걷는다", () => {
@@ -250,7 +278,7 @@ describe("내 아바타 꾸미기", () => {
     expect(container.querySelector(".taerin-av-status")?.textContent).toContain("저장했어요");
     // 서버가 태린 전용으로 확인해 주면 전용 옷장도 함께 열린다
     openTaerinBox();
-    expect(container.textContent).toContain("태린 전용 열림");
+    expect(container.textContent).toContain("태린 전용 옷장이 열렸어요");
   });
 
   it("맨 위에 지금 내 아바타가 보이고, 확인을 거쳐 삭제한다", async () => {
@@ -324,7 +352,8 @@ describe("내 아바타 꾸미기", () => {
     );
     renderAt("#/taerin-avatar");
     openTaerinBox();
-    expect(container.textContent).toContain("태린 전용 열림");
+    expect(container.textContent).toContain("태린 전용 옷장이 열렸어요");
+    act(() => container.querySelector<HTMLButtonElement>('[data-edit-id="av-studio-close"]')?.click());
 
     click("🔄 다른 아바타로 변경");
     const inputs = container.querySelectorAll<HTMLInputElement>(".taerin-av-field input");
@@ -341,43 +370,56 @@ describe("내 아바타 꾸미기", () => {
     });
 
     expect(container.querySelector(".taerin-av-who")?.textContent).toContain("관리자");
-    expect(container.textContent).not.toContain("태린 전용 열림");
-    expect(container.querySelector(".taerin-av-box--taerin")?.textContent).toContain("잠겨 있어요");
-    const crown = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="왕관"]');
+    expect(container.textContent).not.toContain("태린 전용 옷장이 열렸어요");
+    openTaerinBox();
+    expect(container.textContent).toContain("잠겨 있어요");
+    const crown = container.querySelector<HTMLButtonElement>('.taerin-studio-card[title="왕관"]');
     expect(crown?.className).toContain("is-locked");
     expect(window.localStorage.getItem("taerin:avatar:name")).toBe("관리자");
     expect(window.localStorage.getItem("taerin:avatar:admin")).toBe("0");
   });
 
-  it("옷장 두 상자가 바로 보이고, 한복·왕관은 태린 전용 상자에만 있다", () => {
+  it("아바타 꾸미기 스튜디오 — 정리된 카테고리 탭과 카드 그리드, 전용 파츠는 전용 탭에만 있다", () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({}, 404)));
     renderAt("#/taerin-avatar");
+    openStudio();
 
-    const tabs = container.querySelectorAll<HTMLButtonElement>(".taerin-av-tab");
-    expect(tabs).toHaveLength(2);
-    expect(tabs[0].textContent).toContain("모두의 옷장");
-    expect(tabs[1].textContent).toContain("태린 전용 옷장");
-    expect(tabs[1].textContent).toContain("잠김");
+    // 카테고리 탭 6개 — 옷 · 머리 · 얼굴 · 소품 · 배경 · 태린 전용
+    const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>(".taerin-studio-tab")).map((tab) =>
+      (tab.textContent ?? "").trim(),
+    );
+    expect(tabs).toHaveLength(6);
+    expect(tabs[0]).toContain("옷");
+    expect(tabs[1]).toContain("머리");
+    expect(tabs[tabs.length - 1]).toContain("태린 전용");
 
-    // 처음에는 모두의 옷장 상자가 열려 있다
-    const common = container.querySelector(".taerin-av-box--common");
-    expect(common?.textContent).toContain("모두의 옷장 · 꾸미기 상자");
-    expect(common?.querySelector('.taerin-av-chip[title="개량 한복"]')).toBeNull();
-    expect(common?.querySelector('.taerin-av-chip[title="왕관"]')).toBeNull();
-    click("머리");
-    expect(common?.querySelector('.taerin-av-chip[title="긴 생머리"]')).not.toBeNull();
+    // 기본 활성 탭은 [옷] — 기본 옷 · 교복 · 체육복 카드가 4열 그리드에 있습니다
+    expect(container.querySelector(".taerin-studio-tab")?.getAttribute("aria-selected")).toBe("true");
+    const grid = container.querySelector(".taerin-studio-grid");
+    expect(grid).not.toBeNull();
+    expect(studioCard("기본 옷")).not.toBeNull();
+    expect(studioCard("교복")).not.toBeNull();
+    expect(studioCard("체육복")).not.toBeNull();
+    // 전용 파츠는 이 탭에 없습니다
+    expect(studioCard("개량 한복")).toBeNull();
+    expect(studioCard("왕관")).toBeNull();
 
-    // 태린 전용 상자를 누르면 잠긴 채로 아이템이 보인다(착용 불가)
-    openTaerinBox();
-    const taerin = container.querySelector(".taerin-av-box--taerin");
-    expect(taerin?.textContent).toContain("태린 전용 옷장");
-    expect(taerin?.querySelector('.taerin-av-chip[title="개량 한복"]')).not.toBeNull();
-    expect(taerin?.querySelector('.taerin-av-chip[title="왕관"]')).not.toBeNull();
-    expect(taerin?.textContent).toContain("잠겨 있어요");
-    expect(taerin?.querySelector('.taerin-av-chip[title="왕관"]')?.className).toContain("is-locked");
+    // 옷 색 칸도 같은 방식(스와치 카드)
+    expect(container.textContent).toContain("옷 색");
+
+    openCategory("머리");
+    expect(studioCard("긴 생머리")).not.toBeNull();
+
+    // 태린 전용 탭 — 잠긴 채로 전용 파츠가 보이고 착용은 안 됩니다
+    openCategory("태린 전용");
+    expect(container.textContent).toContain("잠겨 있어요");
+    expect(studioCard("개량 한복")).not.toBeNull();
+    expect(studioCard("왕관")?.className).toContain("is-locked");
+    expect(studioCard("개량 한복")?.className).toContain("is-locked");
   });
 });
 
+describe("🏅 왕관 리그 · 명판 배지", () => {
   it("독서실의 우주 대스타면 내 캐릭터 머리 위에 별이 뜬다", async () => {
     window.localStorage.setItem("taerin:avatar:name", "태린");
     vi.stubGlobal(
@@ -438,6 +480,8 @@ describe("내 아바타 꾸미기", () => {
 
     expect(container.querySelector(".taerin-player-star")).toBeNull();
   });
+});
+
 describe("왕관 리그", () => {
   const league: League = {
     week: { key: "2026-12-07", label: "이번 주", start: "2026-12-07", end: "2026-12-13", is_current: true },

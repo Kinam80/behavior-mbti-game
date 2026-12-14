@@ -53,6 +53,7 @@ import {
 import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
 import { blendPose, figurePose, poseById, REST_VALUES, type PoseValues } from "./taerinPoses";
 import { mountVrmAvatar, aimInHand, readVrmScale, type VrmRig } from "./taerinVrm";
+import type { VrmLookState } from "./taerinVrmLook";
 import { SWING_HIT_AT, SWING_SECONDS, swingArmRadians, swingPose } from "./taerinSwing";
 import { buildEditorProp, propDef, type WorldPropKind } from "./taerinProps3D";
 import {
@@ -245,7 +246,7 @@ export interface TaerinWorld {
   setPose: (id: string) => boolean;
   pose: () => string;
   /** 🧍 VRM 아바타가 로드됐는지(검사·화면 안내) */
-  vrmState: () => { loaded: boolean; scale: number };
+  vrmState: () => { loaded: boolean; scale: number; look: VrmLookState | null };
   /** 🎨 VRM 아바타 크기 배율 실시간 조절(편집기) */
   setVrmScale: (mult: number) => void;
   vrmScale: () => number;
@@ -2097,7 +2098,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     playEmote,
     setPose,
     pose: () => poseId,
-    vrmState: () => ({ loaded: Boolean(vrm?.ready()), scale: vrm?.scale() ?? 0 }),
+    vrmState: () => ({ loaded: Boolean(vrm?.ready()), scale: vrm?.scale() ?? 0, look: vrm?.look() ?? null }),
     setVrmScale: (mult: number) => {
       if (!Number.isFinite(mult) || mult <= 0) return;
       vrm?.setScale(mult);

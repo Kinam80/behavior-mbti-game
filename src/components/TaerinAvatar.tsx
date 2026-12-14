@@ -2,20 +2,22 @@
  * 🧑‍🎨 내 아바타 꾸미기 — 지도 위에서 걸어다니는 내 캐릭터 만들기.
  *
  * - 로그인 없이 **닉네임 + 자기만의 접속 키**로 저장하고, 다른 기기에서 그 키로 불러옵니다.
- * - 위에서부터 **지금 내 아바타 · 이름·접속 키 → 컴팩트 미리보기 + 성별 → 옷장 2상자** 순서라
- *   스크롤을 거의 하지 않고 꾸미기 상자까지 보입니다.
- *   1. 👕 모두의 옷장 · 꾸미기 상자 — 누구나 쓰는 머리·옷·얼굴·소품
- *   2. 👑 태린 전용 옷장 · 소품 상자 — `태린` + 접속 키로 들어오면 열립니다. 다른 사람에게는
- *      잠긴 채로 보이고 착용할 수 없습니다(키는 서버에서만 확인 — 이 코드에는 값이 없습니다).
- * - 아바타를 **지우거나 다른 아바타로 바꾸는** 버튼이 맨 위 카드에 있습니다.
+ * - 🎨 v3.9.6 (2026-12-14 사용자 확정) — 화면이 이렇게 바뀌었습니다:
+ *   1. 위: 지금 내 아바타 · 계정(접힌 한 줄) · **3D VRM 미리보기 + 성별/지도로**
+ *   2. 바로 아래: **[🎨 아바타 꾸미기] 카드** 하나 — 누르면 풀스크린 스튜디오
+ *      (상단 3D + 좌상단 ✕ / 우상단 ✓, 하단 카테고리 탭 + 4열 카드 그리드)
+ *   3. 스튜디오에서 고른 조합은 **미리보기(draft)** 이고, **✓** 를 눌러야 기기·서버에 저장됩니다.
+ *      ✕ 는 저장하지 않고 마지막으로 적용한 모습으로 되돌립니다.
+ * - 옛 랜덤 · 처음으로 · VRM 토글 · 옷장 2상자는 스튜디오 안으로 합쳤습니다.
+ * - VRM 은 **유일한 기본 아바타**입니다(토글 없음). 블록형 인형은 로드 실패 때만 보입니다.
  */
 
 import { TaerinExit } from "./TaerinExit";
 import { setEditorSession } from "../lib/taerinEditor";
 import { fetchCloset } from "../lib/taerinHearts";
-import { readVrmEnabled, saveVrmEnabled } from "../lib/taerinVrm";
 import { broadcastVrmLook } from "../lib/taerinVrmLook";
 import { TaerinGearPreview } from "./TaerinGearPreview";
+import { TaerinAvatarStudio } from "./TaerinAvatarStudio";
 import { fetchWallet, type Identity } from "../lib/taerinEconomy";
 import { fetchHearts } from "../lib/taerinHearts";
 import {
@@ -24,22 +26,17 @@ import {
   fetchDefenseState,
   type DefenseState,
 } from "../lib/taerinDefense";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AvatarBackdrop, TaerinAvatarArt } from "./TaerinAvatarArt";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AvatarBackdrop } from "./TaerinAvatarArt";
 import {
   AVATAR_KEY_MIN,
-  AVATAR_OPTIONS,
-  AVATAR_OUTFIT_SETS,
-  AVATAR_SECTIONS,
-  DARK_BACKGROUNDS,
   AvatarError,
   BACKGROUND_GRADIENTS,
+  DARK_BACKGROUNDS,
   GENDER_PRESETS,
   type AvatarConfig,
-  type AvatarOption,
   type AvatarParts,
   type AvatarSlot,
-  applyOutfitSet,
   changeAvatarKey,
   clearStoredAvatar,
   defaultAvatar,
@@ -49,7 +46,6 @@ import {
   isAdminUnlocked,
   loadAvatarFromServer,
   loadStoredAvatar,
-  randomAvatar,
   recallAdminKeySession,
   recallAvatarKey,
   recallAvatarName,
@@ -79,13 +75,6 @@ interface Status {
   text: string;
 }
 
-/** 성별 칸을 뺀 나머지 — 모두의 옷장 상자에 들어가는 칸들 */
-const COMMON_SECTIONS = AVATAR_SECTIONS.filter((section) => section.slot !== "gender");
-/** 태린 전용 파츠가 있는 칸 — 전용 옷장 상자에 들어갑니다(옷·소품). */
-const TAERIN_SECTIONS = AVATAR_SECTIONS.filter((section) =>
-  AVATAR_OPTIONS[section.slot].some((option) => option.admin),
-);
-
 export function TaerinAvatarScreen() {
   /** 확정 저장된 아바타 — 기기(localStorage)·서버와 같은 값입니다. */
   const [config, setConfig] = useState<AvatarConfig>(() => loadStoredAvatar());
@@ -105,7 +94,6 @@ export function TaerinAvatarScreen() {
   const [name, setName] = useState<string>(() => recallAvatarName());
   const [passKey, setPassKey] = useState<string>(() => recallAvatarKey());
   const [adminKey, setAdminKey] = useState<string>(() => recallAdminKeySession());
-  const [adminInput, setAdminInput] = useState("");
   /** 다른 아바타로 바꾸는 중 — 닉네임·접속 키를 새로 넣고 전환합니다. */
   const [switching, setSwitching] = useState(false);
   /** 🔑 계정/로그인 카드 — 평소엔 한 줄로 접어 두고, 누르면 펼칩니다(v3.8.0). */
@@ -132,13 +120,10 @@ export function TaerinAvatarScreen() {
   const [recoverySaved, setRecoverySaved] = useState("");
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
-  /** 옷장 두 상자 중 지금 열어 본 상자 */
-  const [activeBox, setActiveBox] = useState<"common" | "taerin">("common");
-  /* v3.7.0 — 카테고리 탭: 고른 칸만 보여 주고, 미리보기는 위에 붙여 둡니다. */
-  const [avCategory, setAvCategory] = useState<"hair" | "face" | "outfit" | "item" | "bg">("outfit");
+  /** 🎨 v3.9.6 — 아바타 꾸미기 스튜디오(풀스크린)가 열려 있는지 */
+  const [studioOpen, setStudioOpen] = useState(false);
   /** 🛒 상점에서 산 코디 — 옷장·가방에 있으면 그 파츠가 열립니다. */
   const [ownedCosmetics, setOwnedCosmetics] = useState<Set<string>>(new Set());
-  const [vrmOn, setVrmOn] = useState<boolean>(() => readVrmEnabled());
   /* ⚔️ v3.7.0 — 일반 의상 ↔ 무기·갑옷 */
   const [mode, setMode] = useState<"look" | "gear">("look");
   const [defense, setDefense] = useState<DefenseState | null>(null);
@@ -147,24 +132,6 @@ export function TaerinAvatarScreen() {
   const [money, setMoney] = useState({ stars: 0, dark: 0, hearts: 0, friend: 0 });
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<"save" | "load" | "unlock" | "delete" | null>(null);
-  /** 상자를 누르면 그 상자가 화면에 보이도록 살짝 내려 줍니다(눌러도 무반응처럼 보이지 않게). */
-  const boxesRef = useRef<HTMLDivElement | null>(null);
-  const firstBox = useRef(true);
-
-  useEffect(() => {
-    if (firstBox.current) {
-      firstBox.current = false;
-      return;
-    }
-    const box = boxesRef.current;
-    if (!box) return;
-    window.setTimeout(() => {
-      if (typeof box.scrollIntoView === "function") {
-        box.scrollIntoView({ block: "start", behavior: "smooth" });
-      }
-    }, 30);
-  }, [activeBox]);
-
   useEffect(() => {
     if (!identity) {
       setOwnedCosmetics(new Set());
@@ -252,28 +219,15 @@ export function TaerinAvatarScreen() {
     setDraft((current) => withGender(current, value));
   }, []);
 
-  /** ✨ 특별 세트 — 옷·소품·배경을 한 번에 (머리·얼굴은 그대로) */
-  const applySet = useCallback((setId: string) => {
-    const set = AVATAR_OUTFIT_SETS.find((item) => item.id === setId);
-    if (!set) return;
-    setDraft((current) => applyOutfitSet(current, set));
-    setStatus({ tone: "ok", text: `${set.emoji} ${set.label} 세트를 입어 봤어! 마음에 들면 [✅ 적용하기]를 눌러 줘.` });
-  }, []);
-
-  const handleRandom = useCallback(() => {
-    const next = randomAvatar(unlocked);
-    setDraft(next.parts);
-    setStatus({ tone: "ok", text: "🎲 새로 골라 봤어! 마음에 들면 [✅ 적용하기], 아니면 또 눌러 봐." });
-  }, [unlocked]);
-
   const handleReset = useCallback(() => {
     const next = defaultAvatar();
     setDraft(next.parts);
     setStatus({ tone: "ok", text: "처음 모습으로 돌아왔어. 저장하려면 [✅ 적용하기]를 눌러 줘." });
   }, []);
 
-  const handleUnlock = useCallback(async () => {
-    const value = adminInput.trim();
+  /** 👑 태린 전용 옷장 열기 — 키를 인자로 받습니다(스튜디오의 [태린 전용] 탭도 같은 길). */
+  const handleUnlockWith = useCallback(async (raw: string) => {
+    const value = raw.trim();
     if (!value) {
       setStatus({ tone: "warn", text: "태린이 접속 키를 넣어 주세요." });
       return;
@@ -289,12 +243,12 @@ export function TaerinAvatarScreen() {
       setAdminUnlocked(true);
       setAdminKey(value);
       rememberAdminKeySession(value);
-      setAdminInput("");
       setStatus({ tone: "ok", text: "👑 태린 전용 옷과 소품을 열었어요!" });
     } finally {
       setBusy(null);
     }
-  }, [adminInput]);
+  }, []);
+
 
   const handleSave = useCallback(async () => {
     const nickname = name.trim();
@@ -401,7 +355,6 @@ export function TaerinAvatarScreen() {
     setSwitching(true);
     setName("");
     setPassKey("");
-    setAdminInput("");
     setStatus({
       tone: "ok",
       text: "바꿀 아바타의 닉네임과 접속 키를 넣고 [📥 불러오기] 하면 그 아바타로 바뀌어요. 새로 만들 거면 [💾 저장]!",
@@ -454,7 +407,6 @@ export function TaerinAvatarScreen() {
       setSwitching(false);
       applyAdminState(false);
       setEditorSession(false);
-      setAdminInput("");
       setBusy(null);
       setStatus({ tone: "ok", text: note });
     }
@@ -660,57 +612,6 @@ export function TaerinAvatarScreen() {
     setDraft(config.parts);
     setStatus({ tone: "ok", text: "↩️ 되돌렸어요 — 마지막으로 적용한 모습이에요." });
   }, [config.parts]);
-
-  /* ---------------- 상자 안의 파츠 칩 ---------------- */
-  const renderChips = (slot: AvatarSlot, options: AvatarOption[]) => (
-    <div className="taerin-av-chips" role="group" aria-label={AVATAR_SECTIONS.find((s) => s.slot === slot)?.title}>
-      {options.map((option) => {
-        const locked =
-          (Boolean(option.admin) && !unlocked) ||
-          (Boolean(option.shop) && !ownedCosmetics.has(`${slot}:${option.id}`));
-        const selected = parts[slot] === option.id;
-        return (
-          <button
-            type="button"
-            key={option.id}
-            className={[
-              "taerin-av-chip",
-              selected ? "is-selected" : "",
-              option.color ? "is-color" : "",
-              locked ? "is-locked" : "",
-              option.admin ? "is-admin" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            aria-pressed={selected}
-            title={option.label}
-            onClick={() => {
-              if (locked) {
-                setStatus({
-                  tone: "warn",
-                  text: option.shop
-                    ? "🛒 상점에서 사면 열려요 — 내 집 옷장에서 갈아입을 수 있어요."
-                    : "태린 전용 소품이에요. 태린 전용 옷장에 접속 키를 넣으면 열려요.",
-                });
-                return;
-              }
-              update(slot, option.id);
-            }}
-          >
-            {option.color ? (
-              <span className="taerin-av-swatch" style={{ background: option.color }} aria-hidden="true" />
-            ) : null}
-            <span className="taerin-av-chip-label">{option.label}</span>
-            {locked ? (
-              <span className="taerin-av-lock" aria-hidden="true">
-                🔒
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
-  );
 
   return (
     <div className="app-shell taerin-shell">
@@ -1106,7 +1007,7 @@ export function TaerinAvatarScreen() {
         <section className="taerin-av-hero" aria-label="아바타 미리보기와 성별">
           <div
             data-edit-id="av-preview"
-            className={`taerin-av-preview taerin-av-preview--compact${darkStage ? " is-dark" : ""}${vrmOn ? " is-vrm" : ""}`}
+            className={`taerin-av-preview taerin-av-preview--compact is-vrm${darkStage ? " is-dark" : ""}`}
             style={{
               background: `linear-gradient(180deg, ${gradient[0]} 0%, ${gradient[1]} 100%)`,
             }}
@@ -1114,9 +1015,13 @@ export function TaerinAvatarScreen() {
             {/* 🎨 v3.9.1 — 배경(별빛·벚꽃·오로라 …)은 VRM 이 켜져 있어도 **뒤에 그대로** 깔립니다.
                 캔버스를 투명하게 두어 [배경] 탭을 누르면 즉시 바뀝니다. */}
             <AvatarBackdrop background={parts.background} className="taerin-av-backdrop" />
-            {vrmOn ? (
-              /* 🧍 VRM 이 켜져 있으면 2D 그림 대신 **실제 VRM 3D 캐릭터 한 사람**만 보입니다.
-                 🐞 v3.8.1 — `key` 로 캔버스를 새로 만들지 않습니다. 파츠를 골라도 이 캔버스와 VRM 이 그대로 살아 있습니다. */
+            {/* 🧍 v3.9.6 — VRM 이 **유일한 기본 아바타**입니다(토글 없음). 스튜디오를 열면
+                무거운 캔버스를 두 개 띄우지 않도록 이 미리보기는 잠깐 쉬게 합니다. */}
+            {studioOpen ? (
+              <div className="taerin-av-preview-rest" aria-hidden="true">
+                <span>🎨 꾸미는 중…</span>
+              </div>
+            ) : (
               <TaerinGearPreview
                 parts={parts}
                 vrm
@@ -1128,8 +1033,6 @@ export function TaerinAvatarScreen() {
                   }
                 }
               />
-            ) : (
-              <TaerinAvatarArt parts={parts} className="taerin-av-figure" label="내 아바타" />
             )}
             <span className="taerin-av-name">
               {previewName}
@@ -1157,37 +1060,32 @@ export function TaerinAvatarScreen() {
               ))}
             </div>
             <div className="taerin-av-actions taerin-av-actions--mini" data-edit-id="av-actions">
-              <button type="button" className="btn btn--ghost" data-edit-id="av-random" onClick={handleRandom}>
-                🎲 랜덤
-              </button>
-              <button type="button" className="btn btn--ghost" data-edit-id="av-reset" onClick={handleReset}>
-                ↩️ 처음으로
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                data-edit-id="av-vrm"
-                aria-pressed={vrmOn}
-                onClick={() => {
-                  const next = !vrmOn;
-                  setVrmOn(next);
-                  saveVrmEnabled(next);
-                  setStatus({
-                    tone: "ok",
-                    text: next
-                      ? "🧍 VRM 고퀄 아바타를 켰어요 — 마을에서 1~2초 뒤 바뀝니다(로딩 중엔 지금 모습)."
-                      : "🙂 로폴리 아바타로 보여 줄게요 — 가볍고 빠릅니다.",
-                  });
-                }}
-              >
-                🧍 VRM {vrmOn ? "켜짐" : "꺼짐"}
-              </button>
               <a className="btn" href="#/taerin" data-edit-id="av-map">
                 지도로 →
               </a>
             </div>
           </div>
         </section>
+        ) : null}
+
+        {/* 🎨 v3.9.6 — 랜덤·처음으로·VRM 토글·옷장 2상자를 **이 카드 하나로** 모았습니다 */}
+        {mode === "look" ? (
+          <button
+            type="button"
+            className="taerin-av-studio-card"
+            data-edit-id="av-studio-open"
+            onClick={() => {
+              setStudioOpen(true);
+              setStatus(null);
+            }}
+          >
+            <span className="taerin-av-studio-emoji" aria-hidden="true">🎨</span>
+            <span className="taerin-av-studio-text">
+              <b>아바타 꾸미기</b>
+              <em>옷·머리·소품을 3D 로 바로 입어 보기</em>
+            </span>
+            <span className="taerin-av-studio-go" aria-hidden="true">›</span>
+          </button>
         ) : null}
 
         {/* 🎨 v3.9.1 — 미리보기 → [✅ 적용하기] 확정 저장 줄. 옷장 칩을 내려가며 골라도 화면에 붙어 있습니다. */}
@@ -1228,7 +1126,7 @@ export function TaerinAvatarScreen() {
           <section className="taerin-av-panel taerin-av-gear" aria-label="무기와 갑옷">
             <TaerinGearPreview
               parts={parts}
-              vrm={vrmOn}
+              vrm
               equipment={
                 defense?.equipment ?? {
                   weapon: null,
@@ -1290,162 +1188,41 @@ export function TaerinAvatarScreen() {
           </section>
         ) : null}
 
-        {/* 3) 옷장 2상자 — 상자 이름이 둘 다 바로 보이고, 눌러서 열어 봅니다 */}
-        <div className="taerin-av-boxes" ref={boxesRef} hidden={mode === "gear"} data-edit-id="av-boxes">
-          <div className="taerin-av-tabs" role="tablist" aria-label="옷장 두 상자">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeBox === "common"}
-              className={`taerin-av-tab${activeBox === "common" ? " is-selected" : ""}`}
-              onClick={() => setActiveBox("common")}
-            >
-              <b>👕 모두의 옷장</b>
-              <em>꾸미기 상자</em>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeBox === "taerin"}
-              className={`taerin-av-tab taerin-av-tab--taerin${activeBox === "taerin" ? " is-selected" : ""}${unlocked ? " is-open" : ""}`}
-              onClick={() => setActiveBox("taerin")}
-            >
-              <b>👑 태린 전용 옷장</b>
-              <em>{unlocked ? "소품 상자 · 열림" : "소품 상자 · 🔒 잠김"}</em>
-            </button>
-          </div>
-
-          {/* 상자 1 · 모두의 옷장 — 누구나 쓰는 기본 파츠 */}
-          {activeBox === "common" ? (
-            <section
-              className="taerin-av-panel taerin-av-box taerin-av-box--common"
-              aria-label="모두의 옷장 · 꾸미기 상자"
-            >
-              <h2 className="taerin-av-box-title">👕 모두의 옷장 · 꾸미기 상자</h2>
-              <p className="taerin-av-box-note">누구나 쓸 수 있는 머리·옷·얼굴·소품이에요.</p>
-              <div className="taerin-av-cats" role="tablist" aria-label="꾸미기 카테고리">
-                {(
-                  [
-                    { id: "hair", label: "머리", emoji: "💇", slots: ["hair", "hairColor"] },
-                    { id: "face", label: "얼굴", emoji: "😊", slots: ["eyes", "mouth", "skin"] },
-                    { id: "outfit", label: "옷", emoji: "👕", slots: ["outfit", "outfitColor"] },
-                    { id: "item", label: "소품", emoji: "🎀", slots: ["accessory", "back", "hand"] },
-                    { id: "bg", label: "배경", emoji: "🌈", slots: ["background"] },
-                  ] as const
-                ).map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={avCategory === entry.id}
-                    className={avCategory === entry.id ? "is-on" : ""}
-                    onClick={() => setAvCategory(entry.id)}
-                  >
-                    <span aria-hidden="true">{entry.emoji}</span> {entry.label}
-                  </button>
-                ))}
-              </div>
-
-              {COMMON_SECTIONS.map((section) => {
-                const slots =
-                  avCategory === "hair"
-                    ? ["hair", "hairColor"]
-                    : avCategory === "face"
-                      ? ["eyes", "mouth", "skin"]
-                      : avCategory === "outfit"
-                        ? ["outfit", "outfitColor"]
-                        : avCategory === "item"
-                          ? ["accessory", "back", "hand"]
-                          : ["background"];
-                const active = slots.includes(section.slot);
-                const options = AVATAR_OPTIONS[section.slot].filter((option) => !option.admin);
-                // 태린 전용 파츠만 있는 칸(날개·손 소품)은 모두의 옷장에서 숨깁니다 — '없음' 하나뿐이라
-                if (!options.length || (options.length === 1 && options[0].id === "none")) return null;
-                return (
-                  <div className="taerin-av-row" key={section.slot} hidden={!active}>
-                    <div className="taerin-av-row-head">
-                      <span className="taerin-av-row-title">{section.title}</span>
-                      {section.hint ? <span className="taerin-av-row-hint">{section.hint}</span> : null}
-                    </div>
-                    {renderChips(section.slot, options)}
-                  </div>
-                );
-              })}
-            </section>
-          ) : (
-            /* 상자 2 · 태린 전용 옷장 — 태린 + 접속 키로 열립니다 */
-            <section
-              className={`taerin-av-panel taerin-av-box taerin-av-box--taerin${unlocked ? " is-open" : ""}`}
-              aria-label="태린 전용 옷장 · 소품 상자"
-            >
-              <h2 className="taerin-av-box-title">
-                👑 태린 전용 옷장 · 소품 상자
-                {unlocked ? <span className="taerin-av-box-open">태린 전용 열림</span> : null}
-              </h2>
-              {unlocked ? (
-                <p className="taerin-av-box-note">
-                  공주 드레스 · 아이돌 · 마법소녀 · 개량 한복, 보석 티아라 · 고양이 귀 · 날개 · 요술봉이 열렸어!
-                  위의 ✨ 세트를 누르면 한 번에 입혀 볼 수 있어.
-                  {adminOwned && !adminKey ? " 이 기기에서는 접속 키를 다시 넣지 않아도 저장돼." : ""}
-                </p>
-              ) : (
-                <>
-                  <p className="taerin-av-box-note">
-                    태린 전용 옷장 — 지금은 잠겨 있어요. 태린 접속 키를 넣으면 열려요.
-                  </p>
-                  <div className="taerin-av-unlock">
-                    <input
-                      type="password"
-                      value={adminInput}
-                      maxLength={32}
-                      placeholder="태린 접속 키"
-                      aria-label="태린 접속 키"
-                      onChange={(event) => setAdminInput(event.target.value)}
-                    />
-                    <button type="button" className="btn" onClick={handleUnlock} disabled={busy !== null}>
-                      {busy === "unlock" ? "확인 중…" : "열기"}
-                    </button>
-                  </div>
-                </>
-              )}
-              {unlocked ? (
-                <div className="taerin-av-sets" aria-label="특별 세트 한 번에 입기">
-                  <div className="taerin-av-row-head">
-                    <span className="taerin-av-row-title">✨ 한 번에 입어 보기</span>
-                    <span className="taerin-av-row-hint">옷·소품·배경이 함께 바뀌어요</span>
-                  </div>
-                  <div className="taerin-av-set-row">
-                    {AVATAR_OUTFIT_SETS.map((set) => (
-                      <button
-                        type="button"
-                        key={set.id}
-                        className="taerin-av-set"
-                        title={`${set.label} 세트`}
-                        onClick={() => applySet(set.id)}
-                      >
-                        <em aria-hidden="true">{set.emoji}</em>
-                        <b>{set.label}</b>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {TAERIN_SECTIONS.map((section) => {
-                const options = AVATAR_OPTIONS[section.slot].filter((option) => option.admin);
-                if (!options.length) return null;
-                return (
-                  <div className="taerin-av-row" key={section.slot}>
-                    <div className="taerin-av-row-head">
-                      <span className="taerin-av-row-title">{section.title}</span>
-                      <span className="taerin-av-row-hint">태린 전용</span>
-                    </div>
-                    {renderChips(section.slot, options)}
-                  </div>
-                );
-              })}
-            </section>
-          )}
-        </div>
+        {/* 🎨 v3.9.6 — 아바타 꾸미기 스튜디오: 상단 3D VRM + 좌상단 ✕ / 우상단 ✓, 하단 카테고리·카드 */}
+        {studioOpen ? (
+          <TaerinAvatarStudio
+            parts={draft}
+            saved={config.parts}
+            nickname={previewName}
+            unlocked={unlocked}
+            adminOwned={adminOwned}
+            ownedCosmetics={ownedCosmetics}
+            equipment={
+              defense?.equipment ?? {
+                weapon: null,
+                armor: null,
+                bonus: { atk: 0, guard: 0, dark: 0, contribution: 0 },
+              }
+            }
+            busy={busy !== null}
+            onPick={update}
+            onApply={() => {
+              void handleApply();
+              setStudioOpen(false);
+            }}
+            onClose={() => {
+              /* ✕ — 저장하지 않고 원래(마지막 적용) 옷으로 되돌립니다 */
+              setDraft(config.parts);
+              setStudioOpen(false);
+              setStatus({ tone: "ok", text: "닫았어요 — 저장하지 않고 원래 옷으로 돌아왔어요." });
+            }}
+            onReset={handleReset}
+            onNotice={(text) => setStatus({ tone: "warn", text })}
+            onUnlock={(key) => {
+              void handleUnlockWith(key);
+            }}
+          />
+        ) : null}
 
         <p className="taerin-foot">태린이 만들고, 아빠가 같이 다듬었어요 🌷</p>
       </div>

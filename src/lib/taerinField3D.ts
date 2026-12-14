@@ -23,6 +23,7 @@ import { createHpBarSprite, type HpBar } from "./taerinCombat3D";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
 import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 import { aimInHand, mountVrmAvatar, readVrmEnabled, type VrmRig } from "./taerinVrm";
+import type { VrmLookState } from "./taerinVrmLook";
 import { REST_VALUES } from "./taerinPoses";
 import {
   blobShadow,
@@ -160,6 +161,8 @@ export interface TaerinField {
     hands: { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
     toolAim: { x: number; y: number; z: number } | null;
     bodyVisible: boolean;
+    /** 👕 v3.9.6 — 지금 입은 옷(그림 map 포함) — 옷이 유지되는지 검사합니다 */
+    look: VrmLookState | null;
     /** ⚔️ v3.9.3 — 두 팔이 몸 앞(+)/뒤(-) 몇 도인지(휘두르기 검사) */
     armRaise: { left: number; right: number } | null;
     /** ⚔️ v3.9.3 — 검사용: 프레임마다 잰 팔 각도의 최소·최대 (resetArmPeak 로 초기화) */
@@ -2182,6 +2185,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           return { x: Number(dir.x.toFixed(3)), y: Number(dir.y.toFixed(3)), z: Number(dir.z.toFixed(3)) };
         })(),
         bodyVisible: figure.body.visible,
+        look: vrm?.look() ?? null,
         armRaise: vrm?.armRaise() ?? null,
         armPeak: armPeak ? { min: Number(armPeak.min.toFixed(1)), max: Number(armPeak.max.toFixed(1)) } : null,
         actionSent: { armX: Number(actionPose.armX.toFixed(3)), playing: actionPose.playing },

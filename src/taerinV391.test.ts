@@ -27,17 +27,22 @@ describe("🎨 v3.9.1 — VRM 재질 이름으로 머리·옷 색을 바꾼다",
     expect(lookRaw).toContain("VrmLookMaterial");
   });
 
-  it("옷 스타일마다 3D 포인트(교복 칼라 · 후드 · 코트 자락 · 원피스 스커트 …)를 단다", () => {
+  it("옷 스타일마다 천(그림)과 재질감을 선언한 명세표가 있다 — OUTFIT_SPECS", () => {
     for (const style of ["sailor", "hoodie", "coat", "dress", "gym", "denim", "cardigan", "hanbok", "princess"]) {
       expect(lookRaw).toContain(`${style}: {`);
     }
-    expect(lookRaw).toContain("OUTFIT_STYLES");
+    // 👕 v3.9.6 — 옷은 명세표(OUTFIT_SPECS) 한 곳에서만 정의합니다
+    expect(lookRaw).toContain("OUTFIT_SPECS");
+    expect(lookRaw).toContain("clothOf(");
   });
 
   it("소품은 실제 뼈(머리·등·손)에 붙이고, 뼈 축이 달라도 모델 축으로 맞춘다", () => {
-    expect(lookRaw).toContain('bone("head")');
-    expect(lookRaw).toContain('bone("spine")');
-    expect(lookRaw).toContain('frameAt(host.model, host.bones[name], "bone")');
+    // 👒 v3.9.6 — 소품도 PROP_SPECS 한 곳에서 "어느 뼈에 붙일지"만 선언합니다
+    expect(lookRaw).toContain("PROP_SPECS");
+    expect(lookRaw).toContain('bone: "head"');
+    expect(lookRaw).toContain('bone: "spine"');
+    expect(lookRaw).toContain('bone: "rightHand"');
+    expect(lookRaw).toContain('frameAt(host.model, host.bones[name], origin)');
     expect(lookRaw).toContain("local.decompose(");
   });
 

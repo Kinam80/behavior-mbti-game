@@ -39,6 +39,11 @@ export interface GearPreview {
   resize: (width: number, height: number) => void;
   setParts: (parts: AvatarParts) => void;
   setEquipment: (equipment: Equipment, weaponLook?: string, armorLook?: string) => void;
+  /** 🎨 v3.9.6 — 꾸미기 스튜디오의 `↻ 자동 회전` / `↺ 회전 초기화` */
+  setSpin: (on: boolean) => void;
+  resetSpin: () => void;
+  /** 🎨 v3.9.6 — 제자리에서 정면을 보게 고정(회전 초기화) */
+  setStill: (on: boolean) => void;
   dispose: () => void;
 }
 
@@ -258,6 +263,10 @@ export function createGearPreview(
   let raf = 0;
   let last = performance.now();
   let alive = true;
+  /** 🎨 v3.9.6 — 스튜디오의 자동 회전 스위치 */
+  let spinning = false;
+  /** 🎨 v3.9.6 — ↺ 회전 초기화: 흔들리지 않고 정면에 섭니다 */
+  let still = false;
 
   /** 🐞 WebGL 컨텍스트를 잃으면 화면이 통째로 비므로, 화면(React)에 알려 2D 그림으로 넘깁니다. */
   const onContextLost = (event: Event): void => {
@@ -271,8 +280,16 @@ export function createGearPreview(
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    yaw += dt * 0.45;
-    stage.rotation.y = Math.sin(yaw) * 0.75;
+    yaw += dt * (spinning ? 1.15 : 0.45);
+    if (still) {
+      /* 회전 초기화 — 정면에서 멈춥니다 */
+      stage.rotation.y = 0;
+    } else if (spinning) {
+      /* 천천히 한 바퀴 — 옷의 앞·뒤·옆을 다 볼 수 있게 */
+      stage.rotation.y = yaw;
+    } else {
+      stage.rotation.y = Math.sin(yaw) * 0.75;
+    }
     figure.body.position.y = Math.sin(now / 900) * 0.012;
     rig?.update({ swing: 0, walking: false, idle: now / 1000, pose: REST_VALUES, poseWeight: 0 });
     renderer.render(scene, camera);
@@ -307,6 +324,25 @@ export function createGearPreview(
 
   return {
     frame: () => undefined,
+    setSpin(on: boolean): void {
+      spinning = on;
+      still = false;
+      if (!on) yaw = 0;
+    },
+    setStill(on: boolean): void {
+      still = on;
+      if (on) {
+        spinning = false;
+        yaw = 0;
+        stage.rotation.y = 0;
+      }
+    },
+    resetSpin(): void {
+      spinning = false;
+      still = true;
+      yaw = 0;
+      stage.rotation.y = 0;
+    },
     resize(width: number, height: number): void {
       if (width <= 0 || height <= 0) return;
       renderer.setSize(width, height, false);

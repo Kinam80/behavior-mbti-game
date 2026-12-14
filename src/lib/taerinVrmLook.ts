@@ -1,35 +1,47 @@
 /**
- * 🎨 태린이 마을 — VRM 실시간 꾸미기 (v3.9.1 · v3.9.3 개편).
+ * 🎨 태린이 마을 — VRM 꾸미기 **단일 명세표(선언형) 구조** (v3.9.6).
  *
- * 정리: 2026-12-14 사용자 요청
- *   "옷·머리·소품을 눌러도 VRM 아바타가 그대로다. 누르면 실제로 머리색·옷·소품이 바뀌어야 하고,
- *    [✅ 적용하기] 를 눌렀을 때만 저장돼야 한다."
+ * ## 이 파일의 규칙 — 여기만 고치면 전 화면이 따라옵니다
  *
- * ## 무엇을 하나
- * 먼저 `node scripts/vrm-inspect.mjs` 로 두 `.vrm` 의 실제 이름을 확인했습니다(추측 금지).
- * - 머리카락: `F00_000_Hair_00_HAIR` · `F00_000_Hair_00_HAIR_1` · `F00_000_00_HairBack_00_HAIR` (여)
- *   `M00_000_Hair_00_HAIR` (남)
- * - 상의: `F00_006_01_Tops_01_CLOTH` / `M00_006_01_Tops_01_CLOTH`
- * - 하의: `F00_001_01_Bottoms_01_CLOTH` / `M00_001_01_Bottoms_01_CLOTH`
- * - 신발: `F00_001_01_Shoes_01_CLOTH` / `M00_007_01_Shoes_01_CLOTH`
- * - 사람 뼈(VRM 0.x humanBones): `J_Bip_C_Hips · Spine · Chest · UpperChest · Neck · Head`,
- *   `J_Bip_L/R_UpperArm · LowerArm · Hand`, `J_Bip_L/R_Foot · ToeBase`
- * 그래서 **머티리얼 이름 규칙**(HAIR / Tops / Bottoms / Shoes)과 **뼈 이름**(BONE_ALIASES)으로 붙입니다.
+ * 2026-12-14 사용자 지시:
+ *   "옷·모자 등 파츠들이 많아지니까 구조를 단순화·최적화해야 돼. 이번에 체육복으로 구조를 확실히
+ *    잡으면 전부 적용하고, 앞으로 의상·소품 등 파츠만 넣으면 바로 적용 가능하게.
+ *    뒤죽박죽 파츠 온·오프가 걸려 있고 찾지도 못하고 일부만 적용되는 구조를 막아야 해."
  *
- * ## 규칙 (다시 깨지 않게)
- * 1. 색은 그 머티리얼의 **색만** 바꿉니다 — 텍스처(로고·주름)는 그대로 살립니다.
- * 2. 🐞 **v3.9.3 — VRM 몸통 위에 네모 박스를 덧씌우지 않습니다.**
- *    2026-12-14 사진 `6770`: 후드 위에 코트 자락 박스가 떠 "초록 네모 상자"로 보였습니다.
- *    옷 스타일은 **상의·하의·신발의 색 + 재질감(roughness·metalness·glow)** 으로만 구분합니다.
- * 3. 몸에 붙이는 3D 소품은 **얼굴(머리)·등(날개)·손(무기·소품)** 뿐 — 몸통·허리에는 아무것도 안 붙입니다.
- *    소품은 **실제 뼈**에 붙어 걸을 때 같이 움직이고, 뼈의 월드 회전을 읽어 모델 축(+Y 위 · -Z 앞)으로 맞춥니다.
- * 4. 마을·내 집·건물 안·낚시터·미리보기가 모두 `mountVrmAvatar()` 를 쓰므로, 여기 `applyVrmLook()` 를
- *    그 안에서 부르면 **전 화면이 같은 옷**이 됩니다.
- * 5. 적용 전 미리보기(draft)는 `parts` 인자로만 들어옵니다 — 저장은 화면(`TaerinAvatar`)이 [✅ 적용하기]에서 합니다.
+ * 그래서 꾸미기 적용은 **오직 한 경로**입니다:
+ *
+ * ```
+ * 마을 · 내 집 · 건물 안 · 사냥터 · 낚시터 · 미리보기
+ *        └ mountVrmAvatar()  →  rig.applyLook(parts)  →  applyVrmLook(host, parts)
+ *                                                          ├ 1) resetCloth()   ← 이전 옷·그림·소품을 전부 비움(잔재 0)
+ *                                                          ├ 2) OUTFIT_SPECS   ← 상의·하의·신발 천(그림) 선언표
+ *                                                          └ 3) PROP_SPECS     ← 머리·등·손 소품 선언표
+ * ```
+ *
+ * - **새 옷을 넣을 때**: `AVATAR_OPTIONS.outfit` 에 한 줄 + `OUTFIT_SPECS` 에 한 칸.
+ * - **새 모자·소품을 넣을 때**: `AVATAR_OPTIONS.accessory`(또는 back·hand) 에 한 줄 + `PROP_SPECS` 에 한 칸.
+ *   `applyVrmLook()` 은 명세표를 **돌면서** 그리므로, 적용 코드는 고칠 곳이 없습니다.
+ * - 명세표에 없는 파츠는 **기본값(흰 티·바지)** 으로 떨어집니다 — "일부만 적용되는" 상태가 생기지 않습니다.
+ *
+ * ## VRM 실물 이름 (추측 금지 — `node scripts/vrm-inspect.mjs` 로 확인)
+ * - 머리: `F00_000_Hair_00_HAIR` · `F00_000_Hair_00_HAIR_1` · `F00_000_00_HairBack_00_HAIR`(여),
+ *   `M00_000_Hair_00_HAIR`(남)
+ * - 상의 `*_006_01_Tops_01_CLOTH` · 하의 `*_001_01_Bottoms_01_CLOTH` · 신발 `*_00*_01_Shoes_01_CLOTH`
+ * - 뼈(VRM 0.x humanBones): Hips · Spine · Chest · UpperChest · Neck · Head,
+ *   L/R UpperArm·LowerArm·Hand, L/R Foot·ToeBase
+ *
+ * ## 지켜야 할 선 (다시 깨지 않게)
+ * 1. 🐞 **v3.9.6 — 옷은 색이 아니라 `map`(천 그림)을 갈아 끼웁니다.** 예전에는 VRM 에 구워진
+ *    후드티 그림 위에 색만 곱해서 체육복을 골라도 남색 후드티로 보였습니다(사진 `6787`).
+ *    원본 그림은 `material.userData.origMap` 에 보관하고, 적용할 때마다 `resetCloth()` 로 되돌립니다.
+ * 2. 🐞 **v3.9.3 — 몸통 위에 네모 박스를 덧씌우지 않습니다**(사진 `6770`: 초록 네모 상자).
+ * 3. 소품은 **얼굴(머리)·등(척추)·손** 뼈에만 붙습니다 — 몸통·허리에는 아무것도 안 붙입니다.
+ * 4. 저장은 화면(`TaerinAvatar`)이 [✓]에서 합니다 — 이 파일은 "지금 보이는 조합"만 입힙니다.
  */
 
 import * as THREE from "three";
 import { AVATAR_OPTIONS, loadStoredAvatar, type AvatarParts, type AvatarSlot } from "./taerinAvatar";
+import { clothTexture, debugQuadrantTexture, shadeHex, type ClothDesign, type ClothKind, type ClothPattern } from "./taerinClothTexture";
 
 /**
  * VRM 인스턴스가 들고 있는 재질 한 벌(이름 → 클론된 재질).
@@ -44,6 +56,10 @@ export interface VrmLookMaterial {
     emissiveIntensity?: number;
     roughness?: number;
     metalness?: number;
+    /** 🎨 v3.9.6 — 천 그림을 갈아 끼우는 자리 */
+    map?: THREE.Texture | null;
+    needsUpdate?: boolean;
+    userData?: Record<string, unknown>;
   };
 }
 
@@ -57,23 +73,32 @@ export interface VrmLookHost {
   materials: VrmLookMaterial[];
 }
 
+/** 옷 종류 — 재질 이름 규칙과 1:1 */
+export type ClothSlot = ClothKind;
+
 /** 화면·검사가 읽는 꾸미기 결과 */
 export interface VrmLookState {
   hairColor: string;
   hairHex: string;
   outfit: string;
   outfitColor: string;
-  /** 🐞 v3.9.3 — 실제로 칠한 상의·하의·신발 색(검사용 — 옷을 바꾸면 이 값이 바뀝니다) */
+  /** 실제로 입힌 상의·하의·신발 천 색(검사용 — 옷을 바꾸면 이 값이 바뀝니다) */
   topsHex: string;
   bottomsHex: string;
   shoesHex: string;
   /** 이름 규칙으로 실제 칠한 재질 수(HAIR·Tops·Bottoms·Shoes) — 0 이면 옷이 안 바뀐 것 */
   painted: { hair: number; tops: number; bottoms: number; shoes: number };
-  /** 실제로 붙은 소품·장식 수 */
+  /** 🎨 v3.9.6 — 천 그림(map)을 실제로 갈아 끼웠는지 — 검사용 */
+  maps: { tops: boolean; bottoms: boolean; shoes: boolean };
+  /** 🎨 v3.9.6 — 어떤 그림을 입었는지(`tops:sport` 등) — 검사·안내용 */
+  designs: { tops: string; bottoms: string; shoes: string };
+  /** 실제로 붙은 소품 수 */
   decor: number;
-  /** 🐞 검사용 — 옷·소품이 정말 붙었는지 이름 목록 */
+  /** 검사용 — 붙은 소품 이름(`head:ribbon` 등) */
   decorNames: string[];
-  /** 모델 크기(모델 단위) — 배치를 맞추는 데 씁니다 */
+  /** 명세표에 없어 기본값으로 떨어진 파츠(검사·디버그용 — 정상이면 빈 배열) */
+  unknown: string[];
+  /** 모델 크기(모델 단위) */
   measure: VrmLookMeasure;
 }
 
@@ -97,9 +122,15 @@ function optionColor(slot: AvatarSlot, id: string, fallback: string): string {
 
 /** 색을 밝게/어둡게 (0.8 = 조금 어둡게, 1.2 = 밝게) */
 export function shade(hex: string, factor: number): string {
+  return shadeHex(hex, factor);
+}
+
+/** 너무 어두운 색은 살짝 끌어올려 — 체육복 트랙탑이 검정으로 보이지 않게 */
+function vivid(hex: string): string {
   const color = new THREE.Color(hex);
-  color.multiplyScalar(factor);
-  return `#${color.getHexString()}`;
+  const luma = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  if (luma >= 0.22) return hex;
+  return `#${color.lerp(new THREE.Color("#3f86e8"), 0.62).getHexString()}`;
 }
 
 /* ---------------- 3D 장식 만들기 도구 ---------------- */
@@ -212,8 +243,8 @@ interface Frame {
 /**
  * 뼈에 붙는 홀더.
  *
- * - `origin: "model"` — 홀더의 원점을 **모델 원점(발밑)** 에 둡니다. 옷·머리 장식은
- *   `measure.shoulderY`·`topY` 같은 **모델 좌표**를 그대로 쓰므로 이게 맞습니다.
+ * - `origin: "model"` — 홀더의 원점을 **모델 원점(발밑)** 에 둡니다. 머리 장식은
+ *   `measure.topY` 같은 **모델 좌표**를 그대로 쓰므로 이게 맞습니다.
  * - `origin: "bone"` — 원점을 **뼈 자체**에 둡니다. 손 소품(우산·가방)은 손을 기준으로 붙입니다.
  *
  * 두 경우 모두 홀더의 축은 **모델 축**(+Y 위 · -Z 앞)이라, 뼈의 축이 모델마다 달라도
@@ -281,267 +312,368 @@ function measureModel(host: VrmLookHost): VrmLookMeasure {
     chestY: chest?.y ?? headY - 0.32,
     hipsY: hips?.y ?? local.min.y + 0.78,
     shoulderSpan: shoulder && shoulderRight ? Math.abs(shoulderRight.x - shoulder.x) : 0.32,
-    /* 몸 앞면(z) — 모델이 -Z 를 보므로 상자의 **가장 앞** 값입니다.
-       옷이 두꺼운 모델이라 안쪽에 붙이면 몸에 파묻혀 안 보입니다(첫 구현에서 교복 칼라가 안 보였습니다). */
+    /* 몸 앞면(z) — 모델이 -Z 를 보므로 상자의 **가장 앞** 값입니다. */
     torsoFront: local.min.z * 0.94,
   };
 }
 
-/* ---------------- 옷 스타일 → 색·재질 (몸 위 장식 없음) ---------------- */
+/* ==================================================================
+ * 1) 옷 명세표 — OUTFIT_SPECS
+ *    한 칸 = 옷 한 벌. 상의·하의·신발의 **천(그림)** 과 재질감만 선언합니다.
+ *    새 옷은 여기에 한 칸 추가하면 `applyVrmLook()` 이 자동으로 입힙니다.
+ * ================================================================== */
 
-/**
- * 옷 스타일 하나가 바꾸는 것 — **상의·하의·신발의 색과 재질감**뿐입니다.
- *
- * 🐞 v3.9.3 — 2026-12-14 사용자 제보(사진 `6770`): VRM 이 이미 입고 있는 후드 위에
- * `BoxGeometry` 네모 판(코트 자락·멜빵·스커트)을 덧씌워, 초록 네모 상자가 몸 앞뒤로 떠 있었습니다.
- * VRM 은 옷이 한 벌 구워져 있어 메쉬를 갈아입힐 수 없으므로, **구워진 옷의 색·재질만** 바꿉니다
- * (교복=매끈한 흰 상의 + 진한 하의, 후드=무광, 정장=살짝 광택 …). 몸통에 겹치는 3D 장식은 0개입니다.
- */
-interface OutfitLook {
-  /** 상의 색 */
-  tops: (color: string) => string;
-  /** 하의 색 */
-  bottoms: (color: string) => string;
-  /** 신발 색 */
-  shoes: (color: string) => string;
+interface ClothPart {
+  /** 천 기본색 — 고른 옷 색을 받아 정합니다 */
+  base: (color: string) => string;
+  /** 무늬 — plain · sport(체육복) · pleat(주름) · sneaker */
+  pattern?: ClothPattern;
+  /** 밑단·커프·허리 밴드 색 */
+  band?: (color: string) => string;
+  /** 목깃 색 */
+  collar?: (color: string) => string;
+  /** 옆 줄 스트라이프 색(두 줄) */
+  stripes?: (color: string) => string[];
+  /** 운동화 밑창·포인트 색 */
+  accent?: (color: string) => string;
+}
+
+interface OutfitSpec {
   /** 재질 거칠기(0 = 거울, 1 = 무광) */
   roughness: number;
   /** 금속 광택 */
   metalness: number;
-  /** 옷이 스스로 빛나는 정도(아이돌·마법소녀만) */
-  glow?: number;
+  tops: ClothPart;
+  bottoms: ClothPart;
+  shoes: ClothPart;
 }
 
-const OUTFIT_STYLES: Record<string, OutfitLook> = {
+/** 옷 색을 받아 기본 천(흰 티)로 — 명세표에 없는 옷이 떨어지는 자리 */
+const TEE_SPEC: OutfitSpec = {
+  roughness: 0.78,
+  metalness: 0.02,
+  tops: { base: () => "#f9fafc", band: () => "#eef1f6", collar: () => "#e9edf4" },
+  bottoms: { base: () => "#3d465a", band: () => "#333b4c" },
+  shoes: { base: () => "#fdfefe", accent: () => "#dde4ee" },
+};
+
+const OUTFIT_SPECS: Record<string, OutfitSpec> = {
+  /* 👕 v3.9.6 — 기본 옷: 깔끔한 흰 티 + 단정한 바지 + 흰 운동화 (사용자 확정) */
+  tee: TEE_SPEC,
   sailor: {
-    // 교복 — 흰 저고리 + 진한 하의, 매끈한 천
-    tops: () => "#f7f4ec",
-    bottoms: (color) => shade(color, 0.62),
-    shoes: () => "#3a3448",
+    // 교복 — 흰 저고리 + 진한 주름 하의
     roughness: 0.48,
     metalness: 0.06,
+    tops: { base: () => "#f8f6ef", band: () => "#efece2", collar: (color) => shade(color, 0.52) },
+    bottoms: { base: (color) => shade(color, 0.62), band: (color) => shade(color, 0.5), pattern: "pleat" },
+    shoes: { base: () => "#3a3448", accent: () => "#2a2536" },
   },
   hoodie: {
-    // 후드 — 고른 색 그대로, 무광 면 소재
-    tops: (color) => color,
-    bottoms: (color) => shade(color, 0.72),
-    shoes: () => "#efe9df",
+    // 후드 — 고른 색 그대로, 무광 면 소재 (그림은 새로 그립니다 — 후드티 그림이 남지 않게)
     roughness: 0.88,
     metalness: 0.02,
+    tops: { base: (color) => color, band: (color) => shade(color, 0.86), collar: (color) => shade(color, 0.8) },
+    bottoms: { base: (color) => shade(color, 0.72), band: (color) => shade(color, 0.62) },
+    shoes: { base: () => "#efe9df", accent: () => "#d8d1c5" },
   },
   cardigan: {
     // 가디건 — 살짝 밝은 상의 + 어두운 하의, 털실 느낌
-    tops: (color) => shade(color, 1.12),
-    bottoms: (color) => shade(color, 0.5),
-    shoes: () => "#5b4a3a",
     roughness: 0.92,
     metalness: 0.01,
+    tops: { base: (color) => shade(color, 1.12), band: (color) => shade(color, 1.02), collar: (color) => shade(color, 0.92) },
+    bottoms: { base: (color) => shade(color, 0.5), band: (color) => shade(color, 0.42) },
+    shoes: { base: () => "#5b4a3a", accent: () => "#463829" },
   },
   denim: {
-    // 데님 — 상하의를 같은 청록 계열로, 살짝 거친 질감
-    tops: (color) => shade(color, 0.96),
-    bottoms: (color) => shade(color, 0.82),
-    shoes: () => "#efe9df",
+    // 데님 — 상하의를 같은 청록 계열로
     roughness: 0.8,
     metalness: 0.03,
+    tops: { base: (color) => shade(color, 0.96), band: (color) => shade(color, 0.86) },
+    bottoms: { base: (color) => shade(color, 0.82), band: (color) => shade(color, 0.7) },
+    shoes: { base: () => "#efe9df", accent: () => "#d6cfc2" },
   },
   overalls: {
     // 멜빵 — 흰 셔츠 + 고른 색 바지
-    tops: () => "#f2eee2",
-    bottoms: (color) => color,
-    shoes: () => "#ffffff",
     roughness: 0.7,
     metalness: 0.02,
+    tops: { base: () => "#f2eee2", band: () => "#e6e1d3", collar: () => "#dcd7c8" },
+    bottoms: { base: (color) => color, band: (color) => shade(color, 0.86) },
+    shoes: { base: () => "#ffffff", accent: () => "#e4e4e4" },
   },
   dress: {
-    // 원피스 — 상하의를 한 톤으로, 부드러운 천
-    tops: () => "#fbf5ea",
-    bottoms: (color) => color,
-    shoes: () => "#f6efe3",
+    // 원피스 — 밝은 상의 + 고른 색 주름 하의
     roughness: 0.55,
     metalness: 0.02,
+    tops: { base: () => "#fbf5ea", band: () => "#f2ebdd", collar: () => "#ece3d2" },
+    bottoms: { base: (color) => color, band: (color) => shade(color, 0.86), pattern: "pleat" },
+    shoes: { base: () => "#f6efe3", accent: () => "#e3d9c9" },
   },
   coat: {
     // 코트 — 상하의를 같은 색 계열로, 살짝 광택 있는 울
-    tops: (color) => color,
-    bottoms: (color) => shade(color, 0.6),
-    shoes: () => "#3a3448",
     roughness: 0.42,
     metalness: 0.1,
+    tops: { base: (color) => color, band: (color) => shade(color, 0.84), collar: (color) => shade(color, 0.7) },
+    bottoms: { base: (color) => shade(color, 0.6), band: (color) => shade(color, 0.52) },
+    shoes: { base: () => "#3a3448", accent: () => "#2a2536" },
   },
+  /* 🏃 체육복 — 산뜻한 트랙탑 + 흰/노란 두 줄 스트라이프 + 체육복 바지 + 운동화 */
   gym: {
-    // 체육복 — 고른 색 상의 + 진한 하의, 무광
-    tops: (color) => color,
-    bottoms: (color) => shade(color, 0.55),
-    shoes: () => "#ffffff",
     roughness: 0.9,
     metalness: 0.02,
+    tops: {
+      base: (color) => vivid(color),
+      band: (color) => shade(vivid(color), 0.82),
+      collar: () => "#ffffff",
+      stripes: () => ["#ffffff", "#ffe066"],
+      pattern: "sport",
+    },
+    bottoms: {
+      base: (color) => shade(vivid(color), 0.88),
+      band: (color) => shade(vivid(color), 0.7),
+      stripes: () => ["#ffffff", "#ffe066"],
+    },
+    shoes: { base: () => "#ffffff", accent: (color) => shade(vivid(color), 0.78) },
   },
   varsity: {
-    // 야구 점퍼 — 흰 몸판 + 고른 색 소매 느낌(하의를 진하게)
-    tops: () => "#eff0f2",
-    bottoms: (color) => shade(color, 0.62),
-    shoes: () => "#ffffff",
+    // 야구 점퍼 — 흰 몸판 + 고른 색 소매
     roughness: 0.62,
     metalness: 0.05,
+    tops: {
+      base: () => "#eff0f2",
+      band: (color) => shade(color, 0.8),
+      collar: (color) => shade(color, 0.7),
+      stripes: (color) => [shade(color, 0.95), shade(color, 0.8)],
+    },
+    bottoms: { base: (color) => shade(color, 0.62), band: (color) => shade(color, 0.54) },
+    shoes: { base: () => "#ffffff", accent: () => "#e0e4ea" },
   },
   suit: {
     // 정장 — 어두운 상하의에 살짝 광택
-    tops: (color) => shade(color, 0.92),
-    bottoms: (color) => shade(color, 0.68),
-    shoes: () => "#2a2632",
     roughness: 0.32,
     metalness: 0.2,
+    tops: { base: (color) => shade(color, 0.92), band: (color) => shade(color, 0.84), collar: () => "#ffffff" },
+    bottoms: { base: (color) => shade(color, 0.68), band: (color) => shade(color, 0.6) },
+    shoes: { base: () => "#2a2632", accent: () => "#1e1a26" },
   },
   princess: {
-    // 공주 드레스 — 밝은 상의 + 고른 색 하의, 비단 느낌
-    tops: (color) => shade(color, 1.14),
-    bottoms: (color) => color,
-    shoes: () => "#f8eef6",
+    // 공주 드레스 — 밝은 상의 + 고른 색 주름 하의, 비단 느낌
     roughness: 0.38,
     metalness: 0.12,
-    glow: 0.06,
+    tops: { base: (color) => shade(color, 1.14), band: (color) => shade(color, 1.04), collar: () => "#ffffff" },
+    bottoms: { base: (color) => color, band: (color) => shade(color, 0.9), pattern: "pleat" },
+    shoes: { base: () => "#f8eef6", accent: () => "#e6d6e4" },
   },
   idol: {
     // 아이돌 — 반짝이는 무대 의상
-    tops: (color) => shade(color, 1.02),
-    bottoms: (color) => color,
-    shoes: () => "#f5eefc",
     roughness: 0.3,
     metalness: 0.24,
-    glow: 0.1,
+    tops: { base: (color) => shade(color, 1.02), band: (color) => shade(color, 0.9), collar: () => "#ffffff" },
+    bottoms: { base: (color) => color, band: (color) => shade(color, 0.86) },
+    shoes: { base: () => "#f5eefc", accent: () => "#e2d6f2" },
   },
   magical: {
-    // 마법소녀 — 흰 상의 + 고른 색 하의, 은은한 빛
-    tops: () => "#fdf8ff",
-    bottoms: (color) => color,
-    shoes: () => "#fdf1ff",
+    // 마법소녀 — 흰 상의 + 고른 색 주름 하의
     roughness: 0.34,
     metalness: 0.16,
-    glow: 0.14,
+    tops: { base: () => "#fdf8ff", band: (color) => shade(color, 1.1), collar: (color) => shade(color, 1.02) },
+    bottoms: { base: (color) => color, band: (color) => shade(color, 0.88), pattern: "pleat" },
+    shoes: { base: () => "#fdf1ff", accent: () => "#ebd9f2" },
   },
   hanbok: {
-    // 개량 한복 — 저고리는 밝게, 치마는 고른 색, 은은한 천
-    tops: (color) => shade(color, 1.1),
-    bottoms: (color) => color,
-    shoes: () => "#f7e9de",
+    // 개량 한복 — 저고리는 밝게, 치마는 고른 색
     roughness: 0.58,
     metalness: 0.05,
+    tops: { base: (color) => shade(color, 1.1), band: (color) => shade(color, 1.0), collar: () => "#fdf8f2" },
+    bottoms: { base: (color) => color, band: (color) => shade(color, 0.86), pattern: "pleat" },
+    shoes: { base: () => "#f7e9de", accent: () => "#e4d4c6" },
   },
 };
 
+/** 스타일 하나의 천 종류를 그림 디자인으로 */
+function clothOf(kind: ClothKind, part: ClothPart, color: string): ClothDesign {
+  const base = part.base(color);
+  return {
+    kind,
+    pattern: part.pattern ?? (kind === "shoes" ? "sneaker" : "plain"),
+    base,
+    band: part.band?.(color) ?? shade(base, 0.88),
+    collar: part.collar?.(color),
+    stripes: part.stripes?.(color),
+    accent: part.accent?.(color) ?? shade(base, 0.85),
+  };
+}
 
-/* ---------------- 머리 소품 ---------------- */
+/* ==================================================================
+ * 2) 소품 명세표 — PROP_SPECS
+ *    한 칸 = 소품 하나. **어느 뼈에 붙일지 + 어떻게 그릴지**만 선언합니다.
+ *    새 모자·날개·손 소품은 여기에 한 칸 추가하면 자동으로 붙습니다.
+ * ================================================================== */
+
+type PropSlot = "accessory" | "back" | "hand";
+type BoneKey = "head" | "spine" | "rightHand" | "leftHand";
+
+interface PropSpec {
+  /** 붙일 뼈 */
+  bone: BoneKey;
+  /** 그림 — 모델 좌표(발밑 원점) 기준 */
+  draw: (deco: Decor, measure: VrmLookMeasure) => void;
+  /** 손 소품은 손 뼈 축에 눕지 않게 **모델 축으로 세웁니다** */
+  align?: boolean;
+}
 
 /**
- * 머리 위(정수리) 기준 위치 — 모자·리본을 같은 자리에 올립니다.
- * 🐞 홀더 원점이 **모델 원점(발밑)** 이므로 `y` 는 모델 좌표(정수리 높이)입니다.
- *   (예전엔 머리 뼈 기준 오프셋(0.25)이라 리본이 발치에 붙었습니다.)
+ * 머리 위(정수리) 기준 — 모자·리본을 같은 자리에 올립니다.
+ * 홀더 원점이 **모델 원점(발밑)** 이므로 `y` 는 모델 좌표(정수리 높이)입니다.
  */
 function headAnchor(measure: VrmLookMeasure): { y: number; radius: number } {
   const radius = Math.max(0.1, (measure.topY - measure.headY) * 0.52);
   return { y: measure.topY - 0.03, radius };
 }
 
-const HEAD_ITEMS: Record<string, (deco: Decor, measure: VrmLookMeasure) => void> = {
-  ribbon: (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    deco.sphere(0.022, "#f2789a", [-radius * 0.55, y + 0.01, radius * 0.2], [1, 1, 1]);
-    deco.cone(0.04, 0.09, "#f2789a", [-radius * 0.82, y + 0.02, radius * 0.2], [0, 0, 1.25]);
-    deco.cone(0.04, 0.09, "#f2789a", [-radius * 0.28, y + 0.02, radius * 0.2], [0, 0, -1.25]);
+/* ---------------- 머리 소품 ---------------- */
+
+const HEAD_PROPS: Record<string, PropSpec> = {
+  ribbon: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      deco.sphere(0.022, "#f2789a", [-radius * 0.55, y + 0.01, radius * 0.2], [1, 1, 1]);
+      deco.cone(0.04, 0.09, "#f2789a", [-radius * 0.82, y + 0.02, radius * 0.2], [0, 0, 1.25]);
+      deco.cone(0.04, 0.09, "#f2789a", [-radius * 0.28, y + 0.02, radius * 0.2], [0, 0, -1.25]);
+    },
   },
-  glasses: (deco, measure) => {
-    const head = measure.topY - measure.headY;
-    const y = measure.headY + head * 0.42;
-    const front = -head * 0.62;
-    for (const side of [-1, 1]) {
-      deco.torus(0.038, 0.007, "#4a3f3a", [side * 0.045, y, front], [0, 0, 0]);
-      deco.box([0.03, 0.006, 0.006], "#4a3f3a", [side * 0.085, y + 0.004, front * 0.78]);
-    }
-    deco.box([0.026, 0.007, 0.006], "#4a3f3a", [0, y, front]);
+  glasses: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const head = measure.topY - measure.headY;
+      const y = measure.headY + head * 0.42;
+      const front = -head * 0.62;
+      for (const side of [-1, 1]) {
+        deco.torus(0.038, 0.007, "#4a3f3a", [side * 0.045, y, front], [0, 0, 0]);
+        deco.box([0.03, 0.006, 0.006], "#4a3f3a", [side * 0.085, y + 0.004, front * 0.78]);
+      }
+      deco.box([0.026, 0.007, 0.006], "#4a3f3a", [0, y, front]);
+    },
   },
-  headphones: (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    deco.torus(radius * 0.9, 0.014, "#3f3a52", [0, y - radius * 0.35, 0], [0, 0, 0]);
-    for (const side of [-1, 1]) {
-      deco.cyl(0.045, 0.045, 0.03, "#5a5372", [side * radius * 0.95, y - radius * 0.55, 0], [0, 0, Math.PI / 2]);
-    }
+  headphones: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      deco.torus(radius * 0.9, 0.014, "#3f3a52", [0, y - radius * 0.35, 0], [0, 0, 0]);
+      for (const side of [-1, 1]) {
+        deco.cyl(0.045, 0.045, 0.03, "#5a5372", [side * radius * 0.95, y - radius * 0.55, 0], [0, 0, Math.PI / 2]);
+      }
+    },
   },
-  beret: (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    deco.sphere(radius * 0.92, "#c94f5a", [0.012, y - 0.045, 0.005], [1.12, 0.5, 1.06]);
-    deco.sphere(0.011, "#8f2f38", [0.012, y - 0.005, 0.005], [1, 1.5, 1]);
-    deco.plate([radius * 0.42, 0.016, 0.045], "#b9414c", [radius * 0.42, y - 0.075, 0], [0, 0, 0.22]);
+  beret: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      deco.sphere(radius * 0.92, "#c94f5a", [0.012, y - 0.045, 0.005], [1.12, 0.5, 1.06]);
+      deco.sphere(0.011, "#8f2f38", [0.012, y - 0.005, 0.005], [1, 1.5, 1]);
+      deco.plate([radius * 0.42, 0.016, 0.045], "#b9414c", [radius * 0.42, y - 0.075, 0], [0, 0, 0.22]);
+    },
   },
-  cap: (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    deco.sphere(radius, "#4f6f9c", [0, y, 0], [1.05, 0.62, 1.05]);
-    deco.plate([radius * 0.95, 0.016, radius * 0.85], "#3d5b84", [0, y - 0.035, -radius * 0.62], [0.1, 0, 0]);
+  cap: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      deco.sphere(radius, "#4f6f9c", [0, y, 0], [1.05, 0.62, 1.05]);
+      deco.plate([radius * 0.95, 0.016, radius * 0.85], "#3d5b84", [0, y - 0.035, -radius * 0.62], [0.1, 0, 0]);
+    },
   },
-  sunglasses: (deco, measure) => {
-    const head = measure.topY - measure.headY;
-    const y = measure.headY + head * 0.42;
-    const front = -head * 0.62;
-    for (const side of [-1, 1]) {
-      deco.plate([0.06, 0.04, 0.012], "#26222e", [side * 0.046, y, front]);
-    }
-    deco.box([0.022, 0.007, 0.008], "#26222e", [0, y, front]);
+  sunglasses: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const head = measure.topY - measure.headY;
+      const y = measure.headY + head * 0.42;
+      const front = -head * 0.62;
+      for (const side of [-1, 1]) deco.plate([0.06, 0.04, 0.012], "#26222e", [side * 0.046, y, front]);
+      deco.box([0.022, 0.007, 0.008], "#26222e", [0, y, front]);
+    },
   },
-  "flower-crown": (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    const colors = ["#ff9ec4", "#ffe08a", "#b7a6f5", "#8fd6c4", "#ffb3a0"];
-    for (let index = 0; index < 8; index += 1) {
-      const angle = (index / 8) * Math.PI * 2;
-      deco.sphere(0.017, colors[index % colors.length], [Math.cos(angle) * radius * 0.95, y - 0.02, Math.sin(angle) * radius * 0.95]);
-    }
+  "flower-crown": {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      const colors = ["#ff9ec4", "#ffe08a", "#b7a6f5", "#8fd6c4", "#ffb3a0"];
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (index / 8) * Math.PI * 2;
+        deco.sphere(0.017, colors[index % colors.length], [Math.cos(angle) * radius * 0.95, y - 0.02, Math.sin(angle) * radius * 0.95]);
+      }
+    },
   },
-  beanie: (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    deco.sphere(radius, "#e0748a", [0, y - 0.01, 0], [1.05, 0.8, 1.05]);
-    deco.torus(radius * 0.98, 0.018, "#c95f75", [0, y - 0.055, 0], [Math.PI / 2, 0, 0]);
-    deco.sphere(0.022, "#fff1f4", [0, y + 0.075, 0], [1, 1, 1]);
+  beanie: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      deco.sphere(radius, "#e0748a", [0, y - 0.01, 0], [1.05, 0.8, 1.05]);
+      deco.torus(radius * 0.98, 0.018, "#c95f75", [0, y - 0.055, 0], [Math.PI / 2, 0, 0]);
+      deco.sphere(0.022, "#fff1f4", [0, y + 0.075, 0], [1, 1, 1]);
+    },
   },
-  crown: (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    deco.cyl(radius * 0.72, radius * 0.78, 0.05, "#f2c94c", [0, y + 0.01, 0], [0, 0, 0], { segments: 16 });
-    for (let index = 0; index < 5; index += 1) {
-      const angle = (index / 5) * Math.PI * 2;
-      deco.cone(0.022, 0.06, "#f2c94c", [Math.cos(angle) * radius * 0.7, y + 0.06, Math.sin(angle) * radius * 0.7]);
-    }
-    for (const side of [-1, 1]) deco.sphere(0.014, "#ff6f91", [side * radius * 0.35, y + 0.02, -radius * 0.6]);
-    deco.sphere(0.016, "#7fd0ff", [0, y + 0.02, -radius * 0.78]);
+  crown: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      deco.cyl(radius * 0.72, radius * 0.78, 0.05, "#f2c94c", [0, y + 0.01, 0], [0, 0, 0], { segments: 16 });
+      for (let index = 0; index < 5; index += 1) {
+        const angle = (index / 5) * Math.PI * 2;
+        deco.cone(0.022, 0.06, "#f2c94c", [Math.cos(angle) * radius * 0.7, y + 0.06, Math.sin(angle) * radius * 0.7]);
+      }
+      for (const side of [-1, 1]) deco.sphere(0.014, "#ff6f91", [side * radius * 0.35, y + 0.02, -radius * 0.6]);
+      deco.sphere(0.016, "#7fd0ff", [0, y + 0.02, -radius * 0.78]);
+    },
   },
-  tiara: (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    deco.torus(radius * 0.62, 0.012, "#f5d76e", [0, y + 0.005, 0], [Math.PI / 2 - 0.15, 0, 0]);
-    deco.star(0.026, "#ffeaa0", [0, y + 0.04, -radius * 0.55]);
-    for (const side of [-1, 1]) deco.sphere(0.012, "#8fd6f5", [side * radius * 0.34, y + 0.02, -radius * 0.42]);
+  tiara: {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      deco.torus(radius * 0.62, 0.012, "#f5d76e", [0, y + 0.005, 0], [Math.PI / 2 - 0.15, 0, 0]);
+      deco.star(0.026, "#ffeaa0", [0, y + 0.04, -radius * 0.55]);
+      for (const side of [-1, 1]) deco.sphere(0.012, "#8fd6f5", [side * radius * 0.34, y + 0.02, -radius * 0.42]);
+    },
   },
-  "star-band": (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    deco.torus(radius * 0.95, 0.012, "#f5a7d2", [0, y - 0.02, 0], [Math.PI / 2 - 0.1, 0, 0]);
-    for (let index = 0; index < 3; index += 1) {
-      const angle = -0.6 + index * 0.6;
-      deco.star(0.022, "#ffe9a8", [Math.sin(angle) * radius, y + 0.015, -Math.cos(angle) * radius]);
-    }
+  "star-band": {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      deco.torus(radius * 0.95, 0.012, "#f5a7d2", [0, y - 0.02, 0], [Math.PI / 2 - 0.1, 0, 0]);
+      for (let index = 0; index < 3; index += 1) {
+        const angle = -0.6 + index * 0.6;
+        deco.star(0.022, "#ffe9a8", [Math.sin(angle) * radius, y + 0.015, -Math.cos(angle) * radius]);
+      }
+    },
   },
-  "cat-ears": (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    for (const side of [-1, 1]) {
-      deco.cone(0.05, 0.11, "#3b3340", [side * radius * 0.62, y + 0.045, 0], [0, 0, side * -0.32]);
-      deco.cone(0.028, 0.06, "#ffb7cf", [side * radius * 0.62, y + 0.04, -0.008], [0, 0, side * -0.32]);
-    }
+  "cat-ears": {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      for (const side of [-1, 1]) {
+        deco.cone(0.05, 0.11, "#3b3340", [side * radius * 0.62, y + 0.045, 0], [0, 0, side * -0.32]);
+        deco.cone(0.028, 0.06, "#ffb7cf", [side * radius * 0.62, y + 0.04, -0.008], [0, 0, side * -0.32]);
+      }
+    },
   },
-  "bunny-ears": (deco, measure) => {
-    const { y, radius } = headAnchor(measure);
-    for (const side of [-1, 1]) {
-      deco.sphere(0.03, "#fbeaf1", [side * radius * 0.36, y + 0.13, 0], [0.8, 3.1, 0.6], {});
-      deco.sphere(0.018, "#ffc0d6", [side * radius * 0.36, y + 0.13, -0.012], [0.7, 2.6, 0.5], {});
-    }
+  "bunny-ears": {
+    bone: "head",
+    draw: (deco, measure) => {
+      const { y, radius } = headAnchor(measure);
+      for (const side of [-1, 1]) {
+        deco.sphere(0.03, "#fbeaf1", [side * radius * 0.36, y + 0.13, 0], [0.8, 3.1, 0.6], {});
+        deco.sphere(0.018, "#ffc0d6", [side * radius * 0.36, y + 0.13, -0.012], [0.7, 2.6, 0.5], {});
+      }
+    },
   },
 };
 
 /* ---------------- 등 뒤(날개) ---------------- */
+
+const BACK_PROPS: Record<string, PropSpec> = {
+  angel: { bone: "spine", draw: (deco, measure) => buildBack(deco, measure, "angel") },
+  fairy: { bone: "spine", draw: (deco, measure) => buildBack(deco, measure, "fairy") },
+  butterfly: { bone: "spine", draw: (deco, measure) => buildBack(deco, measure, "butterfly") },
+};
 
 function buildBack(deco: Decor, measure: VrmLookMeasure, id: string): void {
   const wingY = measure.chestY + 0.05;
@@ -560,6 +692,15 @@ function buildBack(deco: Decor, measure: VrmLookMeasure, id: string): void {
 }
 
 /* ---------------- 손 소품 ---------------- */
+
+const HAND_PROPS: Record<string, PropSpec> = {
+  umbrella: { bone: "rightHand", align: true, draw: (deco) => buildHand(deco, "umbrella") },
+  balloon: { bone: "rightHand", align: true, draw: (deco) => buildHand(deco, "balloon") },
+  flower: { bone: "rightHand", align: true, draw: (deco) => buildHand(deco, "flower") },
+  book: { bone: "rightHand", align: true, draw: (deco) => buildHand(deco, "book") },
+  bag: { bone: "rightHand", align: true, draw: (deco) => buildHand(deco, "bag") },
+  wand: { bone: "rightHand", align: true, draw: (deco) => buildHand(deco, "wand") },
+};
 
 function buildHand(deco: Decor, id: string): void {
   const y = 0.0;
@@ -593,7 +734,19 @@ function buildHand(deco: Decor, id: string): void {
   }
 }
 
-/* ---------------- 적용 ---------------- */
+/** 슬롯 → 명세표. `applyVrmLook()` 은 이 표만 봅니다. */
+const PROP_SPECS: Record<PropSlot, Record<string, PropSpec>> = {
+  accessory: HEAD_PROPS,
+  back: BACK_PROPS,
+  hand: HAND_PROPS,
+};
+
+/** 소품 이름 앞에 붙는 이름표 — 검사·디버그가 `head:ribbon` 처럼 읽습니다 */
+const PROP_PREFIX: Record<PropSlot, string> = { accessory: "head", back: "back", hand: "hand" };
+
+/* ==================================================================
+ * 3) 적용 — Clean Reset & Apply
+ * ================================================================== */
 
 interface MountedDecor {
   frames: Frame[];
@@ -602,6 +755,7 @@ interface MountedDecor {
 
 const mounted = new WeakMap<THREE.Object3D, MountedDecor>();
 
+/** 붙여 둔 소품을 **전부** 뗍니다(이전 파츠가 남지 않게) */
 function clearDecor(host: VrmLookHost): void {
   const previous = mounted.get(host.root);
   if (!previous) return;
@@ -611,13 +765,63 @@ function clearDecor(host: VrmLookHost): void {
 }
 
 /**
- * 🐞 v3.9.3 — 손 소품을 **몸 기준 위(+Y)로 세웁니다.**
- *
- * 손 뼈는 모델마다·자세마다 축이 달라, 그대로 붙이면 우산·풍선·마법봉이 **옆으로 누워** 버립니다
- * (실측: 우산 캐노피가 엉덩이 옆에서 방패처럼 보였습니다).
- * 세상 기준으로 맞추면 몸이 돌 때 소품만 따로 서 있어 어색하므로, **모델 축에 맞춰** 세웁니다
- * (= 머리 장식과 같은 규칙). 손 **위치**는 그대로 두고 **방향만** 바로 세웁니다.
+ * 재질을 **원래 상태로** 되돌립니다 — 그림(원본 후드티)·색·재질감·발광까지.
+ * 적용할 때마다 이걸 먼저 부르므로 "이전 옷이 남는" 상태가 생기지 않습니다.
  */
+export function resetCloth(host: VrmLookHost): number {
+  let restored = 0;
+  for (const entry of host.materials) {
+    const material = entry.material;
+    const userData = (material.userData ??= {});
+    if ("origMap" in userData) material.map = (userData.origMap as THREE.Texture | null) ?? null;
+    if ("origColor" in userData) material.color?.set(userData.origColor as string);
+    if ("origRoughness" in userData && typeof material.roughness === "number") {
+      material.roughness = Number(userData.origRoughness);
+    }
+    if ("origMetalness" in userData && typeof material.metalness === "number") {
+      material.metalness = Number(userData.origMetalness);
+    }
+    if (material.emissive) material.emissiveIntensity = 0.05;
+    material.needsUpdate = true;
+    restored += 1;
+  }
+  return restored;
+}
+
+/** 원본 그림으로 되돌립니다(기본 옷·검사용) */
+export function restoreOriginalCloth(host: VrmLookHost): number {
+  return resetCloth(host);
+}
+
+/**
+ * 천 그림을 재질에 입힙니다 — `color` 는 흰색(그림 그대로 보이게).
+ * 원본 그림·색·재질감은 **처음 한 번만** 보관합니다(되돌릴 기준).
+ */
+function paintCloth(material: VrmLookMaterial["material"], design: ClothDesign, spec: OutfitSpec): boolean {
+  const userData = (material.userData ??= {});
+  if (!("origMap" in userData)) userData.origMap = material.map ?? null;
+  if (!("origColor" in userData)) userData.origColor = `#${material.color?.getHexString() ?? "ffffff"}`;
+  if (!("origRoughness" in userData)) userData.origRoughness = material.roughness ?? 1;
+  if (!("origMetalness" in userData)) userData.origMetalness = material.metalness ?? 0;
+
+  const original = (userData.origMap as THREE.Texture | null | undefined) ?? null;
+  /* 🔍 UV 확인용 — `localStorage['taerin:debug:cloth'] = 'quad'` 이면 네 칸(빨강·초록·파랑·노랑)을 입혀
+     텍스처 좌표가 몸의 어디에 붙는지 눈으로 봅니다(설계·검사용, 평소엔 꺼져 있습니다). */
+  const debugMode = typeof localStorage !== "undefined" ? localStorage.getItem("taerin:debug:cloth") : null;
+  const debug =
+    debugMode === "quad" || debugMode === "cols" ? debugQuadrantTexture(original, debugMode === "cols" ? "cols" : "quad") : null;
+  const texture = debug ?? clothTexture(design, original);
+  if (!texture) return false;
+  material.map = texture;
+  material.color?.set("#ffffff");
+  if (typeof material.roughness === "number") material.roughness = spec.roughness;
+  if (typeof material.metalness === "number") material.metalness = spec.metalness;
+  if (material.emissive) material.emissiveIntensity = 0.02;
+  material.needsUpdate = true;
+  return true;
+}
+
+/** 🐞 손 소품을 **모델 축으로** 세웁니다(손 뼈 축이 모델마다 달라 우산이 눕던 문제) */
 function alignToModel(group: THREE.Object3D, bone: THREE.Object3D, model: THREE.Object3D): void {
   bone.updateWorldMatrix(true, false);
   model.updateMatrixWorld(true);
@@ -628,132 +832,119 @@ function alignToModel(group: THREE.Object3D, bone: THREE.Object3D, model: THREE.
   group.quaternion.copy(boneWorld.invert().multiply(modelWorld));
 }
 
-function attach(frame: Frame | null, deco: Decor, name: string, store: MountedDecor): void {
-  if (!frame) return;
-  frame.group.add(deco.group);
-  frame.bone.userData.taerinDecor = name;
-  store.decos.push(deco);
-}
-
-/** 🎨 파츠(머리색·옷·소품·날개·손)를 VRM 에 실제로 입힙니다. */
+/**
+ * 🎨 파츠를 VRM 에 입힙니다 — **한 번에 하나의 파이프라인**.
+ *
+ * 1) 이전 옷 그림·소품을 전부 비웁니다(`clearDecor` + `resetCloth`).
+ * 2) 재질 이름(HAIR/Tops/Bottoms/Shoes)으로 옷 그림을 입힙니다(OUTFIT_SPECS).
+ * 3) 슬롯(accessory/back/hand)마다 PROP_SPECS 한 칸을 찾아 뼈에 붙입니다.
+ */
 export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookState {
-  /* 🐞 측정보다 **먼저** 지난 장식을 뗍니다. 남겨 두고 재면 왕관·날개까지 상자에 들어가
-     정수리 위치가 점점 높아지고, 장식이 머리 위로 날아갑니다(첫 구현에서 실제로 그랬습니다). */
+  /* 1) 완전 초기화 — 남은 소품을 먼저 떼고(측정 전에!), 옷 재질도 원래대로 */
   clearDecor(host);
+  resetCloth(host);
   const measure = measureModel(host);
+
   const hairHex = optionColor("hairColor", parts.hairColor, "#6b4a35");
   const outfitHex = optionColor("outfitColor", parts.outfitColor, "#2f3d66");
+  const unknown: string[] = [];
+  const spec = OUTFIT_SPECS[parts.outfit];
+  if (!spec) unknown.push(["outfit", String(parts.outfit), "no-spec"].join(":"));
+  const outfit = spec ?? TEE_SPEC;
 
-  // 1) 재질 색 — 이름 규칙으로 찾습니다(위 문서 참고).
-  const paint = (
-    material: VrmLookMaterial["material"],
-    hex: string,
-    look?: OutfitLook,
-    glow = 0,
-  ): void => {
-    material.color?.set(hex);
-    /* 🎨 v3.9.3 — 옷 스타일은 **재질감**으로도 구분합니다(교복=매끈 · 후드=무광 · 정장=광택).
-       네모 박스를 덧씌우지 않아도 스타일이 눈에 다르게 보입니다. */
-    if (look) {
-      if (typeof material.roughness === "number") material.roughness = look.roughness;
-      if (typeof material.metalness === "number") material.metalness = look.metalness;
-    }
-    const strength = glow > 0 ? glow : look?.glow ?? 0;
-    if (strength > 0 && material.emissive) {
-      material.emissive.set(hex);
-      material.emissiveIntensity = strength;
-    } else if (material.emissive && glow === 0) {
-      material.emissiveIntensity = 0.02;
-    }
+  /* 2) 옷 — 상의·하의·신발의 천 그림 */
+  const designs = {
+    tops: clothOf("tops", outfit.tops, outfitHex),
+    bottoms: clothOf("bottoms", outfit.bottoms, outfitHex),
+    shoes: clothOf("shoes", outfit.shoes, outfitHex),
   };
-  const style = OUTFIT_STYLES[parts.outfit];
-  const topsHex = style ? style.tops(outfitHex) : outfitHex;
-  const bottomsHex = style ? style.bottoms(outfitHex) : shade(outfitHex, 0.6);
-  const shoesHex = style ? style.shoes(outfitHex) : "#3a3448";
   const painted = { hair: 0, tops: 0, bottoms: 0, shoes: 0 };
+  const maps = { tops: false, bottoms: false, shoes: false };
   for (const entry of host.materials) {
     const name = entry.name;
+    const material = entry.material;
     if (/HAIR/i.test(name)) {
-      paint(entry.material, hairHex, undefined, 0.06);
+      material.color?.set(hairHex);
+      if (typeof material.roughness === "number") material.roughness = 0.62;
+      if (typeof material.metalness === "number") material.metalness = 0.05;
+      if (material.emissive) {
+        material.emissive.set(hairHex);
+        material.emissiveIntensity = 0.06;
+      }
       painted.hair += 1;
     } else if (/Tops/i.test(name)) {
-      paint(entry.material, topsHex, style);
       painted.tops += 1;
+      maps.tops = paintCloth(material, designs.tops, outfit) || maps.tops;
     } else if (/Bottoms/i.test(name)) {
-      paint(entry.material, bottomsHex, style);
       painted.bottoms += 1;
+      maps.bottoms = paintCloth(material, designs.bottoms, outfit) || maps.bottoms;
     } else if (/Shoes/i.test(name)) {
-      paint(entry.material, shoesHex, style);
       painted.shoes += 1;
+      maps.shoes = paintCloth(material, designs.shoes, outfit) || maps.shoes;
     }
     // 피부(_SKIN)·얼굴(_FACE)은 모델 그대로 — 얼굴이 어색해지지 않게 건드리지 않습니다.
   }
 
-  /* 2) 몸 위에 두는 장식은 **얼굴·등·손 소품만** — 몸통(가슴·허리)에는 아무것도 덧씌우지 않습니다.
-     (2026-12-14 사진 `6770`: 코트 자락·멜빵 박스가 몸 앞뒤로 둥 떠 있었습니다.) */
+  /* 3) 소품 — 명세표를 돌면서 붙입니다(새 소품은 표에 한 칸만 추가) */
   const store: MountedDecor = { frames: [], decos: [] };
   const decoNames: string[] = [];
-  const bone = (name: string) => frameAt(host.model, host.bones[name]);
+  const frameFor = (name: BoneKey, origin: "model" | "bone" = "model"): Frame | null =>
+    frameAt(host.model, host.bones[name], origin);
+  const frames = new Map<BoneKey, Frame | null>();
 
-  const headFrame = bone("head");
-  if (headFrame) store.frames.push(headFrame);
-  const chestFrame = bone("upperChest") ?? bone("chest");
-  if (chestFrame) store.frames.push(chestFrame);
-  const spineFrame = bone("spine");
-  if (spineFrame) store.frames.push(spineFrame);
-  const hipsFrame = bone("hips");
-  if (hipsFrame) store.frames.push(hipsFrame);
-  const handFrame = (name: "rightHand" | "leftHand") =>
-    frameAt(host.model, host.bones[name], "bone");
-  const rightHandFrame = handFrame("rightHand");
-  if (rightHandFrame) store.frames.push(rightHandFrame);
-  const leftHandFrame = handFrame("leftHand");
-  if (leftHandFrame) store.frames.push(leftHandFrame);
-
-  // 옷 스타일 포인트 — 🐞 v3.9.3: 몸통 네모 박스는 없앴습니다(옷은 위 1)의 재질로만).
-
-  // 머리 소품
-  const headItem = parts.accessory !== "none" ? HEAD_ITEMS[parts.accessory] : undefined;
-  if (headItem && headFrame) {
-    const deco = new Decor();
-    headItem(deco, measure);
-    attach(headFrame, deco, `head:${parts.accessory}`, store);
-    decoNames.push(`head:${parts.accessory}`);
-  }
-
-  // 등 뒤 날개
-  if (parts.back !== "none" && spineFrame) {
-    const deco = new Decor();
-    buildBack(deco, measure, parts.back);
-    attach(spineFrame, deco, `back:${parts.back}`, store);
-    decoNames.push(`back:${parts.back}`);
-  }
-
-  // 손 소품 — 오른손(없으면 왼손)
-  if (parts.hand !== "none") {
-    const frame = rightHandFrame ?? leftHandFrame;
-    if (frame) {
-      const deco = new Decor();
-      buildHand(deco, parts.hand);
-      attach(frame, deco, `hand:${parts.hand}`, store);
-      // 🐞 손 뼈 축에 눕지 않게 세상 기준으로 세웁니다(우산·풍선·마법봉).
-      alignToModel(deco.group, frame.bone, host.model);
-      decoNames.push(`hand:${parts.hand}`);
+  for (const slot of Object.keys(PROP_SPECS) as PropSlot[]) {
+    const id = parts[slot];
+    if (!id || id === "none") continue;
+    const prop = PROP_SPECS[slot][id];
+    if (!prop) {
+      unknown.push(`${slot}:${id}`);
+      continue;
     }
+    const origin = prop.bone === "rightHand" || prop.bone === "leftHand" ? "bone" : "model";
+    if (!frames.has(prop.bone)) frames.set(prop.bone, frameFor(prop.bone, origin));
+    let frame = frames.get(prop.bone) ?? null;
+    /* 손 소품 — 오른손이 없으면 왼손에 */
+    if (!frame && (prop.bone === "rightHand" || prop.bone === "leftHand")) {
+      const fallback: BoneKey = prop.bone === "rightHand" ? "leftHand" : "rightHand";
+      if (!frames.has(fallback)) frames.set(fallback, frameFor(fallback, "bone"));
+      frame = frames.get(fallback) ?? null;
+    }
+    if (!frame) {
+      unknown.push(`${slot}:${id}:no-bone`);
+      continue;
+    }
+    const deco = new Decor();
+    prop.draw(deco, measure);
+    frame.group.add(deco.group);
+    if (prop.align || prop.bone === "rightHand" || prop.bone === "leftHand") alignToModel(deco.group, frame.bone, host.model);
+    frame.bone.userData.taerinDecor = `${PROP_PREFIX[slot]}:${id}`;
+    store.decos.push(deco);
+    decoNames.push(`${PROP_PREFIX[slot]}:${id}`);
   }
 
+  for (const frame of frames.values()) {
+    if (frame) store.frames.push(frame);
+  }
   mounted.set(host.root, store);
+
   const state: VrmLookState = {
     hairColor: parts.hairColor,
     hairHex,
     outfit: parts.outfit,
     outfitColor: parts.outfitColor,
-    topsHex,
-    bottomsHex,
-    shoesHex,
+    topsHex: designs.tops.base,
+    bottomsHex: designs.bottoms.base,
+    shoesHex: designs.shoes.base,
     painted,
+    maps,
+    designs: {
+      tops: `${designs.tops.kind}:${designs.tops.pattern}`,
+      bottoms: `${designs.bottoms.kind}:${designs.bottoms.pattern}`,
+      shoes: `${designs.shoes.kind}:${designs.shoes.pattern}`,
+    },
     decor: decoNames.length,
     decorNames: decoNames,
+    unknown,
     measure,
   };
   (host.root.userData as { taerinLook?: VrmLookState }).taerinLook = state;
@@ -762,6 +953,24 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
 
 export function readVrmLookState(root: THREE.Object3D): VrmLookState | null {
   return (root.userData as { taerinLook?: VrmLookState }).taerinLook ?? null;
+}
+
+/** 🎨 v3.9.6 — 꾸미기 카드 썸네일이 쓸 색(상의·하의·스트라이프) */
+export function outfitSwatch(outfit: string, colorHex: string): { tops: string; bottoms: string; stripes: string[] } {
+  const spec = OUTFIT_SPECS[outfit] ?? TEE_SPEC;
+  const tops = clothOf("tops", spec.tops, colorHex);
+  const bottoms = clothOf("bottoms", spec.bottoms, colorHex);
+  return { tops: tops.base, bottoms: bottoms.base, stripes: tops.stripes ?? [] };
+}
+
+/** 명세표에 있는 옷 목록(검사·안내용) */
+export function outfitSpecIds(): string[] {
+  return Object.keys(OUTFIT_SPECS);
+}
+
+/** 명세표에 있는 소품 목록(검사·안내용) */
+export function propSpecIds(slot: PropSlot): string[] {
+  return Object.keys(PROP_SPECS[slot]);
 }
 
 /* ---------------- 지금 저장된 파츠 / 즉시 알림 ---------------- */
@@ -778,7 +987,7 @@ export function onVrmLookChange(listener: (parts: AvatarParts) => void): () => v
   return () => lookListeners.delete(listener);
 }
 
-/** [✅ 적용하기] 로 확정 저장했을 때 — 이미 떠 있는 모든 VRM 이 새로고침 없이 바로 갈아입습니다. */
+/** [✓ 적용] 으로 확정 저장했을 때 — 이미 떠 있는 모든 VRM 이 새로고침 없이 바로 갈아입습니다. */
 export function broadcastVrmLook(parts: AvatarParts): void {
   for (const listener of Array.from(lookListeners)) listener(parts);
 }

@@ -126,6 +126,8 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "pout", label: "삐죽" },
   ],
   outfit: [
+    /* 👕 v3.9.6 — 기본 옷: 깔끔한 흰 티 + 단정한 바지 + 흰 운동화(2026-12-14 사용자 확정) */
+    { id: "tee", label: "기본 옷" },
     { id: "sailor", label: "교복" },
     { id: "hoodie", label: "스트릿 후드" },
     { id: "cardigan", label: "프레피 가디건" },
@@ -222,8 +224,9 @@ export const AVATAR_DEFAULT_PARTS: AvatarParts = {
   hairColor: "brown",
   eyes: "sparkle",
   mouth: "smile",
-  outfit: "sailor",
+  outfit: "tee",
   outfitColor: "navy",
+  // 👕 v3.9.6 — 기본 아바타는 **흰 티 + 바지**(사용자 확정). 옷 색은 흰 티에 어울리는 남색
   accessory: "none",
   back: "none",
   hand: "none",
@@ -236,8 +239,8 @@ export const AVATAR_DEFAULT_PARTS: AvatarParts = {
  * 애써 꾸민 파츠를 덮어쓰지 않습니다.
  */
 export const GENDER_PRESETS: Record<"girl" | "boy", { hair: string; outfit: string; label: string }> = {
-  girl: { hair: "long", outfit: "sailor", label: "여자" },
-  boy: { hair: "short", outfit: "hoodie", label: "남자" },
+  girl: { hair: "long", outfit: "tee", label: "여자" },
+  boy: { hair: "short", outfit: "tee", label: "남자" },
 };
 
 /** 남자에게 특히 잘 어울리는 머리 — 꾸미기 안내 문구에 씁니다. */
