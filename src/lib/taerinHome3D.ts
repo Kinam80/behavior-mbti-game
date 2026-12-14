@@ -1476,12 +1476,18 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     inScene: boolean;
     /** 👕 v3.9.6 — 지금 입은 옷(그림 map 포함) — 옷이 유지되는지 검사합니다 */
     look: unknown;
+    /** 🪑 v3.9.7 — 지금 자세(stand·sit·lie·hug) */
+    pose: string;
+    walking: boolean;
   } => ({
     vrm: Boolean(vrm),
     vrmReady: Boolean(vrm?.ready()),
     bodyVisible: figure.body.visible,
     inScene: Boolean(figure.root.parent),
     look: vrm?.look() ?? null,
+    /* 🪑 v3.9.7 — 지금 자세(검사용) */
+    pose: poseId,
+    walking: player.walking,
   });
   (window as unknown as { __taerinHomeAvatar?: () => unknown }).__taerinHomeAvatar = avatarProbe;
   const start = {

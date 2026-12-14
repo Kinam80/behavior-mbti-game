@@ -153,7 +153,10 @@ class MockApi:
                     "floor": "wood",
                     "bgm": "",
                     "furniture": [
-                        {"item": "chair-basic", "x": 4, "y": 6, "rot": 0},
+                        {"item": "chair-basic", "x": 7, "y": 8, "rot": 0},
+                        {"item": "chair-basic", "x": 8, "y": 8, "rot": 0},
+                        {"item": "chair-basic", "x": 7, "y": 7, "rot": 0},
+                        {"item": "chair-basic", "x": 2, "y": 8, "rot": 0},
                         {"item": "bed-basic", "x": 1, "y": 1, "rot": 0},
                     ],
                     "visit_allowed": True,
@@ -442,7 +445,24 @@ def seat_run(browser, base: str, out: str) -> None:
         page.wait_for_function("() => Boolean(window.__taerinHomeAvatar)", timeout=30000)
         page.wait_for_timeout(2600)
         page.screenshot(path=os.path.join(out, "397-10-home-default.png"))
-        check("③내집-기본화면 앉기칩 없음", page.locator('[data-edit-id="seat-chip"]').count() == 0, None)
+        # 아바타가 의자 근처(모의 집)에서 시작 — 앉기 칩이 떠야 합니다.
+        home_chip = page.locator('[data-edit-id="seat-chip"]')
+        home_chip.wait_for(timeout=6000)
+        check(
+            "③내집-의자 근처에서 앉기칩",
+            home_chip.count() == 1 and home_chip.get_attribute("data-seat-state") == "sit",
+            home_chip.inner_text() if home_chip.count() else None,
+        )
+        if home_chip.count():
+            home_chip.click()
+            page.wait_for_timeout(900)
+            page.screenshot(path=os.path.join(out, "397-10b-home-sitting.png"))
+            stand = page.locator('[data-edit-id="seat-chip"]')
+            check(
+                "③내집-앉으면 일어서기",
+                stand.count() == 1 and stand.get_attribute("data-seat-state") == "stand",
+                stand.inner_text() if stand.count() else None,
+            )
         home_text = page.evaluate("() => document.body.innerText")
         check("③내집-상시 눕기버튼 없음", page.locator(".taerin-home-3d-bar button", has_text="눕기").count() == 0, home_text[:120])
     except Exception as error:  # noqa: BLE001 — 이 환경에서 3D 방이 안 열리면 검사 대상이 아님
