@@ -124,8 +124,10 @@ import { TaerinChatChannels } from "./TaerinChatChannels";
 import { TaerinChannelBadge } from "./TaerinChannelBadge";
 import {
   channelNotice,
+  channelNumberFromCode,
   clearChannelSeat,
   enterChannel,
+  isChannelCode,
   fetchChannels,
   moveChannel,
   readChannelPick,
@@ -1518,6 +1520,15 @@ export function TaerinWorld3D({
           return;
         }
         if (result.code) {
+          // 🌐 v3.9.9 — 초대 코드가 **채널**(CH3)이면 그 번호 채널로 옮깁니다("우리 3채널에서 만나자").
+          if (!inviteCode && isChannelCode(result.code)) {
+            const number = channelNumberFromCode(result.code);
+            await changeChannel(number);
+            openLayer(null);
+            showToast(`🌐 ${result.from} 님이 부른 ${number}채널로 갔어요`);
+            playTownSound("sparkle");
+            return;
+          }
           if (room.status === "joined" && roomCode !== result.code) room.leave();
           setRoomCode(result.code);
           setRoomCodeInLocation(result.code);
@@ -1534,7 +1545,17 @@ export function TaerinWorld3D({
         setFriendBusy("");
       }
     },
-    [friendIdentity, openLayer, playTownSound, refreshFriends, room, roomCode, showToast],
+    [
+      changeChannel,
+      friendIdentity,
+      inviteCode,
+      openLayer,
+      playTownSound,
+      refreshFriends,
+      room,
+      roomCode,
+      showToast,
+    ],
   );
 
   const declineIncoming = useCallback(
