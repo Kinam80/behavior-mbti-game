@@ -309,8 +309,9 @@ describe("🪟 모달 표준 — 86dvh · 안쪽 스크롤 · 닫기 44px", () =
 });
 
 describe("🏷️ 버전", () => {
-  it("버전 배지는 v3.9.4", () => {
-    expect(TAERIN_VERSION).toBe("v3.9.4");
+  it("버전 배지는 v3.9.4 이상(지금은 상위 버전)", () => {
+    // 이후 버전에서도 v3.9.4 의 규칙이 설명에 남아 있는지만 확인합니다.
+    expect(TAERIN_VERSION).toMatch(/^v3\.(9|1\d)\.\d+$/);
     expect(TAERIN_VERSION_NOTE).toContain("v3.9.4");
     expect(TAERIN_VERSION_NOTE).toContain("데드존");
   });

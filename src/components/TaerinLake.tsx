@@ -32,6 +32,8 @@ export function TaerinLake() {
   const apiRef = useRef<Lake3D | null>(null);
   const stateRef = useRef<FishingState>(newFishing());
   const pullingRef = useRef(false);
+  /** 🎣 v3.9.5 — 물고기를 낚아 올린 직후의 누름을 "다시 던지기"로 오해하지 않게 */
+  const landedAt = useRef(0);
   const lastPhase = useRef(stateRef.current.phase);
   const landedFor = useRef(0);
   const [view, setView] = useState<FishingState>(stateRef.current);
@@ -39,6 +41,8 @@ export function TaerinLake() {
   const [book, setBook] = useState<FishBook | null>(null);
   const [catchInfo, setCatchInfo] = useState<{ name: string; emoji: string; kg: number; stars: number; message: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** 🎣 v3.9.5 — 입질 순간 찌 위에 뜨는 `!` (찌의 화면 좌표) */
+  const [bang, setBang] = useState<{ x: number; y: number; key: number } | null>(null);
   const identity = useRef(myIdentity()).current;
   const avatar = useRef(loadStoredAvatar().parts).current;
 
@@ -76,6 +80,8 @@ export function TaerinLake() {
       ...api.state(),
       ...stateRef.current,
       book: book?.total ?? 0,
+      /** 🎣 v3.9.5 — 검사용: 입질 `!` 가 뜬 자리(찌의 화면 좌표) */
+      bang: api.bobberScreen(),
     });
 
     const timer = window.setInterval(() => {
@@ -89,13 +95,27 @@ export function TaerinLake() {
         if (next.phase === "bite") {
           api.bite();
           playTownSound("sparkle");
+          /* 🎣 v3.9.5 — 찌가 있는 자리에 느낌표 `!` 를 띄웁니다(물결 링과 함께).
+             찌가 화면 밖으로 살짝 나갔을 때도 `!` 는 화면 안쪽에 머물게 자리를 다듬습니다. */
+          const spot = api.bobberScreen();
+          const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+          setBang({
+            x: clamp(spot.x, 26, window.innerWidth - 26),
+            y: clamp(spot.y, 96, window.innerHeight - 108),
+            key: Date.now(),
+          });
         } else if (next.phase === "landed" && next.caught) {
+          setBang(null);
+          landedAt.current = performance.now();
           api.land(next.caught);
           playTownSound("sparkle");
           void onLanded(next);
         } else if (next.phase === "missed") {
+          setBang(null);
           api.reset();
           playTownSound("sparkle");
+        } else if (next.phase === "reeling" || next.phase === "casting" || next.phase === "waiting") {
+          setBang(null);
         }
       } else if (next.phase === "reeling") {
         api.setReel(pullingRef.current, next.tension, next.progress);
@@ -137,6 +157,8 @@ export function TaerinLake() {
     stateRef.current = next;
     setView(next);
     setCatchInfo(null);
+    setBang(null);
+    setNotice(null);
     landedFor.current = 0;
     apiRef.current?.cast((Math.random() * 2 - 1) * 7);
     playTownSound("sparkle");
@@ -146,7 +168,10 @@ export function TaerinLake() {
     const next = strikeState(stateRef.current, performance.now());
     stateRef.current = next;
     setView(next);
-    if (next.phase === "reeling") playTownSound("sparkle");
+    if (next.phase === "reeling") {
+      setBang(null);
+      playTownSound("sparkle");
+    }
   };
 
   const startPull = () => {
@@ -194,6 +219,28 @@ export function TaerinLake() {
         </p>
       ) : null}
 
+      {/* 🎣 v3.9.5 — 입질 순간: 찌 위에 느낌표 `!` + 화면 어디를 눌러도 낚아채집니다. */}
+      {phase === "bite" ? (
+        <>
+          <button
+            type="button"
+            className="taerin-lake-tap"
+            aria-label="입질 — 낚아채기"
+            onClick={doStrike}
+          />
+          {bang ? (
+            <span
+              key={bang.key}
+              className="taerin-lake-bang"
+              style={{ left: `${bang.x}px`, top: `${bang.y}px` }}
+              aria-hidden="true"
+            >
+              !
+            </span>
+          ) : null}
+        </>
+      ) : null}
+
       {(phase === "bite" || phase === "reeling" || catchInfo) && (
         <div className="taerin-lake-meters" aria-label="낚시 게이지" data-edit-id="lake-meters">
           {phase === "bite" ? (
@@ -237,6 +284,9 @@ export function TaerinLake() {
         onClick={() => {
           if (phase === "bite") doStrike();
           else if (phase === "reeling") return;
+          // 🎣 v3.9.5 — 릴을 잡고 있다가 낚아 올린 손을 떼면 click 이 한 번 더 옵니다.
+          // 그때 기대고 있던 "찌 던지기"가 바로 나가 잡은 물고기 카드를 지우지 않게 막습니다.
+          else if (phase === "landed" && performance.now() - landedAt.current < 900) return;
           else doCast();
         }}
         onPointerDown={() => {

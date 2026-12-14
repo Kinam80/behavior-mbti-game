@@ -1874,6 +1874,10 @@ export function TaerinWorld3D({
      * 실제 크롬에서 "아바타가 걸어갔는지 · 몬스터가 몇 마리 남았는지"를 재기 위해 둡니다.
      */
     (window as unknown as { __taerinPose?: () => unknown }).__taerinPose = () => world.playerPose();
+    /* 🎥 v3.9.5 — 검사(E2E)용: 플레이어를 특정 자리로 옮겨 카메라 가림 보정을 재기 위해 둡니다. */
+    (window as unknown as { __taerinTeleport?: (x: number, z: number) => void }).__taerinTeleport = (x, z) => {
+      world.teleport(x, z);
+    };
     (window as unknown as { __taerinVrm?: () => unknown }).__taerinVrm = () => world.vrmState();
     (window as unknown as { __taerinVrmArms?: () => unknown }).__taerinVrmArms = () => world.vrmArms();
     (window as unknown as { __taerinVrmHands?: () => unknown }).__taerinVrmHands = () => world.vrmHands();
@@ -1904,6 +1908,8 @@ export function TaerinWorld3D({
     /* 🕹️ v3.9.4 — 검사용: 조이스틱 입력·시점 각도(데드존·회전 한계·멀티터치 확인) */
     (window as unknown as { __taerinTouch?: () => unknown }).__taerinTouch = () => ({
       ...world.touchState(),
+      /** 🎥 v3.9.5 — 건물 가림 보정 정도(1 = 그대로, 작을수록 당겨짐) */
+      cameraClear: world.cameraClearance(),
       stick: (() => {
         const base = document.querySelector(".taerin-world-stick-base");
         const knob = document.querySelector(".taerin-world-stick-knob");
@@ -2163,11 +2169,13 @@ export function TaerinWorld3D({
         __taerinPerf?: () => unknown;
         __taerinVrm?: () => unknown;
         __taerinTouch?: () => unknown;
+        __taerinTeleport?: (x: number, z: number) => void;
         __taerinOpenLayer?: (name: string) => void;
       };
       delete globals.__taerinPerf;
       delete globals.__taerinVrm;
       delete globals.__taerinTouch;
+      delete globals.__taerinTeleport;
       delete globals.__taerinOpenLayer;
       if (!navigatingRef.current) savePosition(world.playerPosition());
       world.dispose();

@@ -28,6 +28,8 @@ export interface Lake3D {
   resize: (width: number, height: number) => void;
   cast: (targetX: number) => void;
   bite: () => void;
+  /** 🎣 v3.9.5 — 찌의 화면 좌표 — 입질 순간 `!` 를 찌 위에 띄웁니다 */
+  bobberScreen: () => { x: number; y: number; visible: boolean };
   setReel: (pulling: boolean, tension: number, progress: number) => void;
   land: (fish: FishDef) => void;
   miss: () => void;
@@ -263,6 +265,9 @@ export function createLake(options: LakeOptions): Lake3D {
   const cameraBase = camera.position.clone();
 
   let phase = "ready";
+  /** 🎣 v3.9.5 — 찌의 화면 좌표를 재기 위한 캔버스 크기 */
+  let viewWidth = canvas.clientWidth || 390;
+  let viewHeight = canvas.clientHeight || 640;
   let elapsed = 0;
   let bobberFrom = new THREE.Vector3();
   let bobberTo = new THREE.Vector3(0, WATER_Y, -4);
@@ -389,10 +394,17 @@ export function createLake(options: LakeOptions): Lake3D {
 
     // 링 퍼지기
     for (const entry of rings) {
+      // 음수 age 는 잠시 기다렸다가 퍼지는 예약된 링입니다(물결이 연달아 나가게).
+      if (entry.age < 0) {
+        entry.age = entry.age + dt;
+        entry.mesh.visible = false;
+        continue;
+      }
+      entry.mesh.visible = true;
       entry.age = Math.min(2, entry.age + dt);
       const k = entry.age;
-      entry.mesh.scale.setScalar(0.5 + k * 4);
-      (entry.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.75 * (1 - k));
+      entry.mesh.scale.setScalar(0.5 + k * 4.6);
+      (entry.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.8 * (1 - k));
     }
 
     bobber.visible = phase !== "ready";
@@ -436,6 +448,8 @@ export function createLake(options: LakeOptions): Lake3D {
     frame: () => undefined,
     resize(width: number, height: number): void {
       if (width <= 0 || height <= 0) return;
+      viewWidth = width;
+      viewHeight = height;
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -449,7 +463,24 @@ export function createLake(options: LakeOptions): Lake3D {
     bite(): void {
       phase = "bite";
       biteStart = performance.now();
+      // 🎣 v3.9.5 — 물결 링을 겹쳐 퍼뜨립니다(물 위에서도 "지금이다"가 보이게).
       spawnRing(bobber.position.x, bobber.position.z);
+      const queued = rings.find((entry) => entry.age >= 1);
+      if (queued) {
+        queued.age = -0.26;
+        queued.mesh.position.set(bobber.position.x, 0.07, bobber.position.z);
+        queued.mesh.scale.setScalar(0.5);
+        (queued.mesh.material as THREE.MeshBasicMaterial).opacity = 0.75;
+      }
+    },
+    bobberScreen(): { x: number; y: number; visible: boolean } {
+      const point = bobber.position.clone().project(camera);
+      const visible = bobber.visible && point.z < 1 && Math.abs(point.x) < 1.4 && Math.abs(point.y) < 1.4;
+      return {
+        x: Math.round((point.x * 0.5 + 0.5) * viewWidth),
+        y: Math.round((-point.y * 0.5 + 0.5) * viewHeight),
+        visible,
+      };
     },
     setReel(nextPulling: boolean, nextTension: number, nextProgress: number): void {
       phase = "reeling";

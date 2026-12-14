@@ -28,6 +28,7 @@ import {
   type WorldPlace,
 } from "./taerinWorldPlaces";
 import {
+  cameraClearance,
   slideStep,
   type Blockers,
   type CircleBlocker,
@@ -279,6 +280,8 @@ export interface TaerinWorld {
     pitch: number;
     zoom: number;
   };
+  /** 🎥 v3.9.5 — 건물 가림 보정 정도(1 = 그대로, 작을수록 카메라가 캐릭터 쪽으로 당겨짐) */
+  cameraClearance: () => number;
   /** 🧍 v3.9.0 — VRM 발이 바닥에 닿는지(실기 검사용): 발밑 경계와 지금 바닥 높이 */
   vrmFoot: () => {
     ready: boolean;
@@ -1350,6 +1353,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   const followTarget = new THREE.Vector3();
   const desiredEye = new THREE.Vector3();
+  /** 🎥 v3.9.5 — 건물 가림 보정으로 지금 당겨진 정도(1 = 그대로) */
+  let camClear = 1;
   function updateCamera(dt: number): void {
     // 🕹️ v3.9.4 — 시점 회전도 지수 감속으로 따라갑니다(손가락이 끊겨도 뚝 끊기지 않게).
     easeOrbit(orbit, orbitGoal, dt);
@@ -1364,10 +1369,26 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       CAMERA_LOOK_HEIGHT,
       player.z - Math.cos(orbit.yaw) * lead,
     );
+    /* 🎥 v3.9.5 — 캐릭터와 카메라 사이에 건물이 끼면 그 건물 **앞까지만** 당깁니다.
+       가릴 때는 빠르게(약 60ms) 당기고, 비켜서면 천천히(약 300ms) 원래 거리로 돌아갑니다. */
+    const eyeFull = Math.sin(orbit.pitch) * orbitDist;
+    const camDist = orbitDist * camClear;
+    const clearance = cameraClearance(
+      { x: followTarget.x, y: followTarget.y, z: followTarget.z },
+      {
+        x: followTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+        y: followTarget.y + eyeFull,
+        z: followTarget.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+      },
+      PLACE_BLOCKERS,
+    );
+    const pullFast = 1 - Math.exp(-18 * dt);
+    const releaseSlow = 1 - Math.exp(-3.4 * dt);
+    camClear += (clearance - camClear) * (clearance < camClear ? pullFast : releaseSlow);
     desiredEye.set(
-      followTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
-      followTarget.y + Math.sin(orbit.pitch) * orbitDist,
-      followTarget.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
+      followTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * camDist,
+      followTarget.y + Math.sin(orbit.pitch) * camDist,
+      followTarget.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * camDist,
     );
     camera.position.lerp(desiredEye, k);
     lookTarget.lerp(followTarget, k);
@@ -1904,6 +1925,11 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     };
   }
 
+  /** 🎥 v3.9.5 — 검사용: 건물 가림 보정 정도 */
+  function cameraClearanceState(): number {
+    return Number(camClear.toFixed(3));
+  }
+
   /** 두 손가락 핀치·마우스 휠 — 1보다 작으면 카메라가 가까이(클로즈업), 크면 멀리. */
   function zoomBy(factor: number): void {
     if (!Number.isFinite(factor) || factor <= 0) return;
@@ -2053,6 +2079,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     zoomLevel,
     setMoveIntent,
     touchState,
+    cameraClearance: cameraClearanceState,
     setFriends,
     setCrowd,
     nudge,

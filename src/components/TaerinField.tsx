@@ -133,7 +133,7 @@ export function TaerinField() {
   nearRef.current = near;
   const busyRef = useRef(busy);
   busyRef.current = busy;
-  const runActionRef = useRef<() => void>(() => {});
+  const runActionRef = useRef<(auto?: boolean) => void>(() => {});
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -235,20 +235,23 @@ export function TaerinField() {
     try {
       // 👑 보스 — 서버가 보스 보너스를 줄 수 있게 함께 알립니다(모르는 서버는 무시).
       const result = await huntMonster(who, zoneId, info.id, { boss: info.boss });
-      setDrops(result.granted);
-      const extra = result.stars_awarded > 0 ? ` · ⭐+${result.stars_awarded}` : "";
+      /* 🎯 v3.9.5 — 서버가 예상과 다른 모양(빈 응답·필드 누락)을 돌려줘도 화면이 멈추지 않게. */
+      const granted = Array.isArray(result?.granted) ? result.granted : [];
+      const starsAwarded = Number(result?.stars_awarded) || 0;
+      setDrops(granted);
+      const extra = starsAwarded > 0 ? ` · ⭐+${starsAwarded}` : "";
       const bossTag = info.boss && !info.name.startsWith("👑") ? "👑 보스 처치! " : "";
       showToast(
-        result.granted.length
-          ? `${bossTag}${info.name} 처치! ${result.granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${extra}`
+        granted.length
+          ? `${bossTag}${info.name} 처치! ${granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${extra}`
           : `${bossTag}${info.name} 처치! 이번엔 아무것도 떨어지지 않았어요${extra}`,
       );
-      cooldownsRef.current[`monster:${info.id}`] = result.cooldown;
+      cooldownsRef.current[`monster:${info.id}`] = Number(result?.cooldown) || 0;
       world?.setCooldowns(cooldownsRef.current);
       world?.harvest(
         "monster",
         info.id,
-        result.granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
+        granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
       );
       await refreshState(who);
       void syncWallet(who);
@@ -321,18 +324,43 @@ export function TaerinField() {
         return {
           id: monster.id,
           name: monster.name,
-          x: monster.x,
-          z: monster.z,
+          x: state?.x ?? monster.x,
+          z: state?.z ?? monster.z,
           hp: state?.hp ?? 0,
           maxHp: state?.maxHp ?? 0,
           boss: state?.boss ?? false,
         };
       });
+      /* 🎯 v3.9.5 — 노드 좌표·쿨타임도 넘겨 "정면 보정으로 채집이 닿는지"를 실기에서 잽니다. */
+      const nodes = (zone?.nodes ?? []).map((node) => ({
+        id: node.id,
+        name: node.name,
+        tool: node.tool,
+        x: node.x,
+        z: node.z,
+        readyIn: world.nodeReadyIn(node.id),
+      }));
       // 🕹️ v3.9.4 — touch: 조이스틱 입력·시점 각도(데드존·회전 한계 검사)
-      return { pose, near: world.near(), bossId: world.bossId(), monsters, vrm: world.vrmState(), touch: world.touchState() };
+      // 🎯 v3.9.5 — assist: 정면 부채꼴 자동 보정 대상, fx: 타격감 상태(검사용)
+      return {
+        pose,
+        near: world.near(),
+        assist: world.assistTarget(),
+        fx: world.fxState(),
+        nodes,
+        bossId: world.bossId(),
+        monsters,
+        vrm: world.vrmState(),
+        touch: world.touchState(),
+      };
     };
     /* ⚔️ v3.9.3 — 검사용: 프레임마다 잰 팔 각도(최소·최대)를 0 으로 되돌립니다. */
     (window as unknown as { __taerinFieldResetArm?: () => void }).__taerinFieldResetArm = () => world.resetArmPeak();
+    /* 🎯 v3.9.5 — 검사용: 관성까지 0으로 그 자리에 서기(자동 보정 거리 창을 정확히 재기 위해) */
+    (window as unknown as { __taerinFieldStop?: () => void }).__taerinFieldStop = () => world.stop();
+    /* 🎯 v3.9.5 — 검사용: 자리만 옮기기(보정 사거리 창을 정확히 만들기 위해) */
+    (window as unknown as { __taerinFieldTeleport?: (x: number, z: number) => void }).__taerinFieldTeleport = (x, z) =>
+      world.teleport(x, z);
     (window as unknown as { __taerinFieldArmProbe?: (rad: number) => unknown }).__taerinFieldArmProbe = (rad: number) =>
       world.probeArm(rad);
 
@@ -592,7 +620,10 @@ export function TaerinField() {
       // 🌍 v3.6.0 — 필드 노드도 **공용**입니다. 누가 캐면 12~20초 동안 모두에게 사라집니다.
       const result = await harvestNode(zoneId, node.id, identity);
       const label = (itemId: string) => master?.items?.find((entry) => entry.id === itemId);
-      const granted = result.granted.map((entry) => {
+      /* 🎯 v3.9.5 — 서버가 빈 응답·필드 누락을 돌려줘도 채집 화면이 멈추지 않게 기본값을 씁니다. */
+      const grantedRows = Array.isArray(result?.granted) ? result.granted : [];
+      const nodeRows = Array.isArray(result?.nodes) ? result.nodes : [];
+      const granted = grantedRows.map((entry) => {
         const found = label(entry.item);
         return {
           item: entry.item,
@@ -606,11 +637,11 @@ export function TaerinField() {
       const word = { axe: "채집", hand: "채집", pickaxe: "채굴", rod: "낚시" }[node.tool];
       showToast(`${node.emoji} ${node.name} ${word}! ${granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}`);
       // 공용 노드 상태(다른 사람이 캔 자리 포함)를 그대로 쿨타임에 반영합니다.
-      const shared = new Map(result.nodes.map((row) => [row.id, row.remaining_sec]));
+      const shared = new Map(nodeRows.map((row) => [row.id, row.remaining_sec]));
       for (const [id, remaining] of shared) {
         if (remaining > 0) cooldownsRef.current[`node:${id}`] = remaining;
       }
-      cooldownsRef.current[`node:${node.id}`] = result.nodes.find((row) => row.id === node.id)?.remaining_sec ?? node.respawn;
+      cooldownsRef.current[`node:${node.id}`] = nodeRows.find((row) => row.id === node.id)?.remaining_sec ?? node.respawn;
       worldRef.current?.setCooldowns(cooldownsRef.current);
       // 나무가 쓰러지고 돌이 깨지며, 드롭이 바닥에 톡 떨어진 뒤 몸으로 빨려 들어옵니다
       worldRef.current?.harvest(
@@ -670,26 +701,41 @@ export function TaerinField() {
     playTownSound("sparkle");
   };
 
-  /** 오른쪽 액션 버튼과 스페이스바가 함께 쓰는 한 번의 동작 */
-  const runAction = () => {
-    const found = nearRef.current;
+  /** 오른쪽 액션 버튼과 스페이스바가 함께 쓰는 한 번의 동작
+   *  `auto` = 버튼을 누르고 있을 때(자동 연타) — 안내 토스트를 울리지 않습니다. */
+  const runAction = (auto = false) => {
     if (!recallAvatarName().trim()) {
-      showToast("먼저 내 아바타를 만들어 주세요 — 마을에서 만들 수 있어요");
+      if (!auto) showToast("먼저 내 아바타를 만들어 주세요 — 마을에서 만들 수 있어요");
       return;
     }
     if (busyRef.current) return;
+    let found: NearInfo | null = nearRef.current;
+    /* 🎯 v3.9.5 — 가까운 대상이 없어도 정면 ±60° 안에 있으면 그쪽으로 손이 닿습니다. */
+    if (!found) {
+      const assist = worldRef.current?.assistTarget() ?? null;
+      if (assist) {
+        found = {
+          kind: assist.kind,
+          id: assist.id,
+          name: "",
+          emoji: "",
+          distance: assist.distance,
+          readyIn: 0,
+        };
+      }
+    }
     if (found && found.kind === "node") {
-      const node = zone?.nodes.find((entry) => entry.id === found.id);
+      const node = zone?.nodes.find((entry) => entry.id === found!.id);
       if (!node) return;
       if (found.readyIn > 0) {
-        showToast(`${node.emoji} ${node.name} — ${found.readyIn}초 뒤에 다시 캘 수 있어요`);
+        if (!auto) showToast(`${node.emoji} ${node.name} — ${found.readyIn}초 뒤에 다시 캘 수 있어요`);
         return;
       }
       void doGather(node);
       return;
     }
     if (found && found.kind === "monster") {
-      const monster = zone?.monsters.find((entry) => entry.id === found.id);
+      const monster = zone?.monsters.find((entry) => entry.id === found!.id);
       if (monster) doHunt(monster);
       return;
     }
@@ -698,6 +744,42 @@ export function TaerinField() {
     playTownSound("sparkle");
   };
   runActionRef.current = runAction;
+
+  /* ---------------- 🎯 v3.9.5 — 누르고 있으면 계속 (hold-to-attack) ----------------
+   * 짧게 두드리면 한 번(지금까지와 같음), 260ms 이상 누르고 있으면 150ms 간격으로
+   * 쿨타임마다 자동 공격·채집이 이어집니다. 손을 떼거나 화면을 벗어나면 즉시 멈춥니다. */
+  const HOLD_DELAY_MS = 260;
+  const HOLD_EVERY_MS = 150;
+  const holdDelay = useRef<number | null>(null);
+  const holdTimer = useRef<number | null>(null);
+  const holdFiredAt = useRef(0);
+  const stopHold = useCallback(() => {
+    if (holdDelay.current !== null) {
+      window.clearTimeout(holdDelay.current);
+      holdDelay.current = null;
+    }
+    if (holdTimer.current !== null) {
+      window.clearInterval(holdTimer.current);
+      holdTimer.current = null;
+    }
+  }, []);
+  const startHold = useCallback(() => {
+    stopHold();
+    holdDelay.current = window.setTimeout(() => {
+      holdFiredAt.current = performance.now();
+      runActionRef.current(true);
+      holdTimer.current = window.setInterval(() => {
+        holdFiredAt.current = performance.now();
+        runActionRef.current(true);
+      }, HOLD_EVERY_MS);
+    }, HOLD_DELAY_MS);
+  }, [stopHold]);
+  useEffect(() => stopHold, [stopHold]);
+  /** 짧은 두드림 — 누르고 있던 것이 이미 동작했으면 클릭이 한 번 더 겹치지 않게 합니다. */
+  const tapAction = () => {
+    if (performance.now() - holdFiredAt.current < 420) return;
+    runAction();
+  };
 
   const goZone = (nextZone: string) => {    setZonePickerOpen(false);
     setZoneId(nextZone);
@@ -1025,7 +1107,13 @@ export function TaerinField() {
               <button
                 type="button"
                 className={`taerin-field-action is-${action.tone}`}
-                onClick={runAction}
+                onClick={tapAction}
+                onPointerDown={startHold}
+                onPointerUp={stopHold}
+                onPointerLeave={stopHold}
+                onPointerCancel={stopHold}
+                onLostPointerCapture={stopHold}
+                onContextMenu={(event) => event.preventDefault()}
                 disabled={!hasAvatar}
                 title={actionCaption(action, near)}
                 aria-label={`${action.label}${near ? ` — ${near.name}` : ""}`}

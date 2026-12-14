@@ -15,6 +15,7 @@ import {
   type StudyState,
 } from "../lib/taerinStudy";
 import { EMPTY_LEAGUE, fetchLeague, type League } from "../lib/taerinBoards";
+import { recallAvatarName } from "../lib/taerinAvatar";
 import { claimAchievement, claimBuildingStar } from "../lib/taerinEconomy";
 import { LeagueBadges } from "./TaerinBadges";
 import { TaerinLeagueBoard } from "./TaerinLeague";
@@ -33,7 +34,9 @@ const CHOICE_MARKS = ["①", "②", "③", "④", "⑤"];
 
 export function TaerinStudy() {
   const [phase, setPhase] = useState<Phase>("intro");
-  const [nickname, setNickname] = useState<string>(() => recallStudyNickname());
+  // 📚 v3.9.5 — 독서실에서 처음 푸는 사람도 바로 시작하게, 저장된 이름이 없으면
+  // 마을 아바타 이름을 그대로 씁니다(폰에서 이름을 다시 치지 않게).
+  const [nickname, setNickname] = useState<string>(() => recallStudyNickname() || recallAvatarName());
   const [session, setSession] = useState<StudyState | null>(null);
   /**
    * 화면에 보이는 문제 — 서버는 답을 받자마자 **다음 문제**를 함께 내려 주기 때문에,

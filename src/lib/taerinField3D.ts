@@ -15,6 +15,7 @@ import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
 import { SWING_HIT_AT, swingArmRadians, swingPose } from "./taerinSwing";
+import { pickAimTarget, stepInSpot, type AimPick } from "./taerinAim";
 import { TOOL_ROLL, TOOL_TILT, buildFieldTool } from "./taerinFieldTools";
 import { buildGearWeapon } from "./taerinDefense3D";
 import { COMBAT, hpRatio, monsterMaxHp, monsterRawDamage } from "./taerinCombat";
@@ -94,6 +95,8 @@ export interface TaerinField {
   frame: (dt: number) => void;
   resize: (width: number, height: number) => void;
   setMoveIntent: (right: number, forward: number) => void;
+  /** 🎯 v3.9.5 — 검사(E2E)용: 그 자리에 딱 서기(관성까지 0으로) */
+  stop: () => void;
   /** 🕹️ v3.9.4 — 지금 이동 입력·시점 각도(데드존·회전 한계 검사용) */
   touchState: () => {
     intent: { right: number; forward: number };
@@ -109,6 +112,10 @@ export interface TaerinField {
   walkTo: (x: number, z: number) => void;
   hitTest: (ndcX: number, ndcY: number) => FieldHit | null;
   near: () => NearInfo | null;
+  /** 🎯 v3.9.5 — 정면 ±60° 부채꼴 안에서 지금 때릴 수 있는 가장 가까운 대상(자동 조준) */
+  assistTarget: () => AimPick | null;
+  /** 🎯 v3.9.5 — 타격 연출 상태(검사용): 히트 스톱·카메라 흔들림·보정 횟수 */
+  fxState: () => { hitStop: number; lastHitStop: number; shake: number; sparks: number; assists: number };
   setCooldowns: (map: Record<string, number>) => void;
   setGuide: (target: { x: number; z: number } | null) => void;
   guideDistance: () => number;
@@ -129,8 +136,10 @@ export interface TaerinField {
   reviveMonster: (id: string) => void;
   /** 👑 지금 이 구역의 보스 id (없으면 null) */
   bossId: () => string | null;
-  /** 몬스터 한 마리의 지금 HP */
-  monsterState: (id: string) => { hp: number; maxHp: number; boss: boolean } | null;
+  /** 몬스터 한 마리의 지금 HP (x·z 는 어슬렁거리는 **실제** 자리) */
+  monsterState: (id: string) => { hp: number; maxHp: number; boss: boolean; x: number; z: number } | null;
+  /** 🎯 v3.9.5 — 채집 노드의 남은 쿨타임(초) — 검사용 */
+  nodeReadyIn: (id: string) => number;
   /**
    * 채집·사냥 성공 — 대상이 쓰러지거나 쏙 사라지고(나무는 그루터기만),
    * 드롭 아이템이 바닥에 톡 떨어진 뒤 아바타 몸으로 빨려 들어옵니다.
@@ -554,6 +563,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     phase: 0,
     swing: 0,
     target: null as { x: number; z: number } | null,
+    /** 걸어가다 멈추는 거리 — 평소 0.16m, 공격하며 다가갈 때는 한 칼 닿는 거리 */
+    stopAt: 0.16,
     intent: new THREE.Vector2(),
   };
   const lookTarget = new THREE.Vector3(player.x, CAMERA_LOOK_HEIGHT, player.z - CAMERA_LEAD);
@@ -1284,6 +1295,18 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const pendingHarvest: { kind: "node" | "monster"; id: string; drops: LootDrop[] }[] = [];
   equipTool("sword");
 
+  /* ---------------- 🎯 v3.9.5 — 타격감(히트 스톱 · 카메라 흔들림 · 자동 보정) ---------------- */
+  /** 히트 스톱 남은 시간(초) — 내려치는 순간 35~50ms 만큼 세상을 거의 멈춥니다. */
+  let hitStop = 0;
+  /** 마지막으로 걸린 히트 스톱 길이 — E2E 가 읽습니다. */
+  let lastHitStop = 0;
+  /** 카메라 미세 흔들림 크기 — 한 대 맞힐 때 잠깐 튀고 지수로 잦아듭니다. */
+  let shake = 0;
+  /** 터진 스파크 묶음 수 — E2E 가 읽습니다(파티클이 실제로 떴는지). */
+  let sparkBursts = 0;
+  /** 자동 조준으로 때린 횟수 — E2E 가 읽습니다. */
+  let assistHits = 0;
+
   /* ---------------- 파티클 — 스파크·돌가루·나뭇잎·물방울 ---------------- */
   type ParticleKind = "spark" | "dust" | "leaf" | "water";
   const particleGeometry: Record<ParticleKind, THREE.BufferGeometry> = {
@@ -1340,6 +1363,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
 
   function spawnBurst(kind: ParticleKind, at: { x: number; y: number; z: number }, count: number): void {
     if (reducedMotion) return;
+    sparkBursts += 1;
     let spawned = 0;
     for (const particle of particles) {
       if (spawned >= count) break;
@@ -1640,7 +1664,11 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     entry.hp = Math.max(0, entry.hp - damage);
     entry.hitAt = elapsed;
     entry.flash = 0.26;
-    entry.knock = 0.42;
+    // 🎯 v3.9.5 — 더 크게 튕겨 나가고(넉백), 맞는 순간 세상이 아주 잠깐 멈칫합니다.
+    entry.knock = crit ? 0.62 : 0.5;
+    hitStop = crit ? COMBAT.hitStopCrit : COMBAT.hitStop;
+    lastHitStop = hitStop;
+    shake = Math.min(0.3, (crit ? COMBAT.hitShake * 1.7 : COMBAT.hitShake));
     entry.hpBar?.set(hpRatio(entry.hp, entry.maxHp), entry.boss);
     const killed = entry.hp <= 0;
     if (killed) entry.beaten = true;
@@ -1672,7 +1700,13 @@ export function createTaerinField(options: FieldOptions): TaerinField {
             ? "water"
             : "spark";
     spawnBurst(kind, at, swipe.id === "mine" ? 12 : 9);
-    if (swipe.id === "mine" || swipe.id === "chop") spawnBurst("spark", at, 3);
+    if (swipe.id === "mine" || swipe.id === "chop") {
+      spawnBurst("spark", at, 3);
+      // 🎯 v3.9.5 — 곡괭이·도끼는 손맛이 느껴지게 아주 짧게 멈칫 + 살짝 흔들림
+      hitStop = Math.max(hitStop, 0.03);
+      lastHitStop = hitStop;
+      shake = Math.max(shake, 0.07);
+    }
     flashRing(at, kind === "water" ? "#bfe7ff" : kind === "leaf" ? "#a8d47a" : kind === "dust" ? "#e2d6bd" : "#fff0b8");
     if (swipe.target) shakeTarget(swipe.target);
     /* ⚔️ 몬스터를 베었다면 — 이 순간에 실제로 HP가 깎입니다(무기 한 방 + 치명타). */
@@ -1796,7 +1830,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       const dx = player.target.x - player.x;
       const dz = player.target.z - player.z;
       const distance = Math.hypot(dx, dz);
-      if (distance < 0.16) player.target = null;
+      if (distance < Math.max(0.16, player.stopAt)) player.target = null;
       else {
         const ease = Math.min(1, distance / 0.9);
         wantX = (dx / distance) * WALK_SPEED * ease;
@@ -1848,7 +1882,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     figure.root.rotation.y = player.heading;
   }
 
-  function updateCamera(dt: number): void {
+  function updateCamera(dt: number, shakeDt: number = dt): void {
     // 🕹️ v3.9.4 — 시점 회전을 지수 감속으로 부드럽게(손가락이 끊겨도 뚝 끊기지 않게)
     easeOrbit(orbit, orbitGoal, dt);
     const k = 1 - Math.exp(-4.2 * dt);
@@ -1866,6 +1900,16 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     );
     camera.position.lerp(eye, k);
     lookTarget.lerp(follow, k);
+    /* 🎯 v3.9.5 — 맞히는 순간의 아주 작은 카메라 흔들림(데스크톱·폰 같은 값).
+       흔들림은 화면이 아니라 카메라 자리에만 더하고, 다음 프레임에 제자리로 돌아갑니다. */
+    if (shake > 0.0005) {
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake * 0.7;
+      camera.position.z += (Math.random() - 0.5) * shake;
+      shake *= Math.max(0, 1 - Math.min(1, shakeDt * 14));
+    } else {
+      shake = 0;
+    }
     camera.lookAt(lookTarget);
     camera.position.y += Math.sin(player.phase) * 0.012 * player.swing;
   }
@@ -1996,6 +2040,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       if (vulnerable && hurtCool <= 0 && !entry.beaten && entry.readyIn <= 0 && nextGap <= COMBAT.monsterReach && entry.hitCool <= 0) {
         entry.hitCool = entry.boss ? COMBAT.bossHitGap : COMBAT.monsterHitGap;
         hurtCool = 0.9;
+        // 🎯 v3.9.5 — 맞을 때도 화면이 살짝 흔들립니다(내가 맞은 게 보이게)
+        shake = Math.max(shake, 0.19);
         onPlayerHurt?.({
           name: entry.boss ? `👑 ${entry.monster.name}` : entry.monster.name,
           amount: monsterRawDamage(entry.monster.hp, entry.boss),
@@ -2058,6 +2104,29 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         if (entry.flash > 0 || entry.beaten) hpBar.set(entry.hp / entry.maxHp, entry.boss);
       }
     }
+  }
+
+  /**
+   * 🎯 v3.9.5 — 지금 때릴 수 있는 **정면 부채꼴(±60°) 안의 가장 가까운 대상**.
+   * 폰에서 조이스틱을 미세하게 맞추지 못해도 한 칸 앞의 나무·몬스터에 손이 닿게 합니다.
+   * (`near()` 는 배지·버튼 이름을 정하고, 이것은 "살짝 향해 때리기" 보정입니다.)
+   */
+  function assistTarget(): AimPick | null {
+    const spots = [
+      ...nodeEntries
+        .filter((entry) => !entry.harvested && entry.readyIn <= 0)
+        .map((entry) => ({ kind: "node" as const, id: entry.node.id, x: entry.node.x, z: entry.node.z })),
+      ...monsterEntries
+        .filter((entry) => !entry.harvested && !entry.beaten && entry.hp > 0 && entry.readyIn <= 0)
+        .map((entry) => ({
+          kind: "monster" as const,
+          id: entry.monster.id,
+          x: entry.group.position.x,
+          z: entry.group.position.z,
+          hp: entry.hp,
+        })),
+    ];
+    return pickAimTarget({ x: player.x, z: player.z, heading: player.heading }, spots);
   }
 
   function near(): NearInfo | null {
@@ -2135,10 +2204,17 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       return { before, after: vrm.armRaise() };
     },
     frame(dt) {
-      elapsed += dt;
-      hurtCool = Math.max(0, hurtCool - dt);
-      updatePlayer(dt);
-      updateAction(dt);
+      /* 🎯 v3.9.5 — 히트 스톱: 내려치는 순간 40ms 동안 세상을 15% 속도로 늦춥니다.
+         프레임을 건너뛰지 않고 시간만 늦춰 그리므로 60fps 가 그대로 유지됩니다. */
+      let step = dt;
+      if (hitStop > 0) {
+        hitStop = Math.max(0, hitStop - dt);
+        step = dt * 0.15;
+      }
+      elapsed += step;
+      hurtCool = Math.max(0, hurtCool - step);
+      updatePlayer(step);
+      updateAction(step);
       /* 🧍 VRM — 걷기 스윙과 동작을 뼈에 겁니다(다리·팔이 함께 움직입니다). */
       if (vrm?.ready()) {
         vrm.update({
@@ -2160,10 +2236,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           }
         }
       }
-      updateCamera(dt);
-      updateDecor(dt);
-      updateParticles(dt);
-      updateLoot(dt);
+      updateCamera(dt, step);
+      updateDecor(step);
+      updateParticles(step);
+      updateLoot(step);
       // 갈아 낀 도구가 작게 튀어나오며 나타납니다
       const equippedTool = toolMeshes.get(equipped);
       if (equippedTool?.visible) {
@@ -2171,7 +2247,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         const k = Math.min(1, Math.max(0, (elapsed - equipAt) / 0.22));
         equippedTool.scale.setScalar(base * (0.82 + 0.18 * easeInOut(k)));
       }
-      guide.update(dt, { x: player.x, z: player.z });
+      guide.update(step, { x: player.x, z: player.z });
       renderer.render(scene, camera);
     },
     resize(width, height) {
@@ -2210,11 +2286,24 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     monsterState: (id: string) => {
       const entry = monsterEntries.find((candidate) => candidate.monster.id === id);
       if (!entry) return null;
-      return { hp: entry.hp, maxHp: entry.maxHp, boss: entry.boss };
+      return {
+        hp: entry.hp,
+        maxHp: entry.maxHp,
+        boss: entry.boss,
+        x: entry.group.position.x,
+        z: entry.group.position.z,
+      };
     },
+    nodeReadyIn: (id: string) => nodeEntries.find((candidate) => candidate.node.id === id)?.readyIn ?? 0,
     setMoveIntent(right, forward) {
       player.intent.set(right, forward);
       if (Math.abs(right) + Math.abs(forward) > 0.01) player.target = null;
+    },
+    stop() {
+      player.intent.set(0, 0);
+      player.target = null;
+      player.vx = 0;
+      player.vz = 0;
     },
     orbit(dx, dy) {
       addOrbit(orbitGoal, dx, dy, {
@@ -2244,8 +2333,17 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       orbitDistTarget = baseDist() * zoomFactor;
     },
     playerPose: () => ({ x: player.x, z: player.z, heading: player.heading, walking: player.swing > 0.15 }),
+    assistTarget,
+    fxState: () => ({
+      hitStop: Number(hitStop.toFixed(3)),
+      lastHitStop: Number(lastHitStop.toFixed(3)),
+      shake: Number(shake.toFixed(3)),
+      sparks: sparkBursts,
+      assists: assistHits,
+    }),
     walkTo(x, z) {
       player.target = clampField(x, z);
+      player.stopAt = 0.16;
     },
     hitTest(ndcX, ndcY) {
       pointer.set(ndcX, ndcY);
@@ -2310,13 +2408,26 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     },
     action(id, target) {
       const seconds = ACTION_SECONDS[id] ?? 0.5;
+      /* 🎯 v3.9.5 — 대상 없이 누른 공격·휘두르기도 **정면 부채꼴 안에 대상이 있으면**
+         그쪽으로 살짝 돌아가 때립니다(헛스윙 스트레스 줄이기). */
+      let aim = target ?? null;
+      if (!aim && (id === "attack" || id === "swing")) {
+        const assisted = assistTarget();
+        if (assisted) {
+          aim = { x: assisted.x, z: assisted.z, kind: assisted.kind, id: assisted.id };
+        }
+      }
+      /* 🎯 보정으로 때린 횟수 — 평소 사거리(4.4m) 밖의 몬스터에 손이 닿은 경우입니다(검사용). */
+      if (aim && aim.kind === "monster" && Math.hypot(aim.x - player.x, aim.z - player.z) > NEAR_MONSTER) {
+        assistHits += 1;
+      }
       /* ⚔️ v3.9.3 — 연타해도 팔이 0에서 뚝 끊기지 않게.
          지금 스윙이 돌고 있으면 바로 t=0 으로 되돌리지 않고 **한 번 예약**해 두었다가,
          이번 스윙이 0° 로 돌아오는 순간 이어서 다음 스윙을 시작합니다. */
       if (swipe.id) {
-        swipe.queued = { id, target: target ?? null };
-        if (target) {
-          player.heading = Math.atan2(target.x - player.x, target.z - player.z);
+        swipe.queued = { id, target: aim };
+        if (aim) {
+          player.heading = Math.atan2(aim.x - player.x, aim.z - player.z);
         }
         return;
       }
@@ -2326,15 +2437,22 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       swipe.hitAt = seconds * (id === "fish" ? 0.55 : SWING_HIT_AT);
       swipe.hitDone = false;
       swipe.queued = null;
-      swipe.target = target ?? null;
-      if (target) {
-        player.heading = Math.atan2(target.x - player.x, target.z - player.z);
-        figure.root.rotation.y = player.heading;
-      }
-      // 걸어가며 미끄러지듯 때리지 않게 — 그 자리에 서서 휘뒑립니다
+      swipe.target = aim;
+      // 걸어가며 미끄러지듯 때리지 않게 — 그 자리에 서서 휘두릅니다
       player.target = null;
       player.vx = 0;
       player.vz = 0;
+      player.stopAt = 0.16;
+      if (aim) {
+        player.heading = Math.atan2(aim.x - player.x, aim.z - player.z);
+        figure.root.rotation.y = player.heading;
+        /* 대상이 한 칼 닿는 거리보다 멀면 앞으로 살짝 디딥니다(순간이동 아님). */
+        const stepIn = stepInSpot({ x: player.x, z: player.z }, aim);
+        if (stepIn) {
+          player.target = clampField(stepIn.x, stepIn.z);
+          player.stopAt = 0.16;
+        }
+      }
     },
     acting: () => swipe.id !== null,
     harvest,

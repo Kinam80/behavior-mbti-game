@@ -177,7 +177,7 @@ describe("⚔️ v3.9.3 — 휘두르기", () => {
 
   it("사냥터도 같은 곡선을 쓰고, 연타는 예약했다가 이어서 시작합니다", () => {
     expect(fieldRaw).toContain("swingPose(swipe.t, swipe.dur, heavy)");
-    expect(fieldRaw).toContain("swipe.queued = { id, target: target ?? null }");
+    expect(fieldRaw).toContain("swipe.queued = { id, target: aim };");
     expect(fieldRaw).toContain("const next = swipe.queued;");
     expect(SWING_SECONDS.attack).toBeGreaterThanOrEqual(0.48);
   });

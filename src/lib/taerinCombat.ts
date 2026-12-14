@@ -64,6 +64,15 @@ export const COMBAT = {
   invulnSeconds: 3,
   /** 필드 보스가 죽고 다시 나오기까지(초) */
   bossRespawn: 60,
+  /**
+   * 🎯 v3.9.5 — 타격감
+   * - `hitStop`: 내려치는 순간 세상이 멈칫하는 시간(초). 35~50ms 가 모바일 액션 게임의 표준입니다.
+   * - `hitStopCrit`: 치명타는 조금 더 길게.
+   * - `hitShake`: 그 순간 카메라가 흔들리는 크기(월드 단위, 지수로 잦아듭니다).
+   */
+  hitStop: 0.04,
+  hitStopCrit: 0.06,
+  hitShake: 0.13,
 } as const;
 
 /** 장비 → 내 전투 값. 서버가 닿지 않아도 기억해 둔 장비로 같은 값을 냅니다. */

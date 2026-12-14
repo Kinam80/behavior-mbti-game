@@ -96,3 +96,55 @@ export function nearestBlocked(blockers: Blockers, x: number, z: number): string
   }
   return null;
 }
+
+/* ------------------------------------------------------------------
+ * 🎥 v3.9.5 — 카메라 건물 가림 보완
+ * 
+ * 2026-12-14 사용자 요청(2단계 후속): "마을에서 카메라와 캐릭터 사이에 건물이 끼어
+ * 시야가 가릴 때 살짝 앞으로 당겨 주는 가벼운 보정(또는 건물 반투명/여유 거리)".
+ * 
+ * 건물을 반투명으로 만드는 대신 **카메라를 건물 앞으로 당기는** 쪽을 골랐습니다.
+ * - 반투명은 건물 재질(쓰는 중인 재질 공용)을 바꿔야 해서 다른 화면(마을·필드·방)에
+ *   영향을 줄 위험이 있고, 폰에서는 투명 정렬 비용도 큽니다.
+ * - 거리만 줄이는 이 방식은 순수 계산 한 번이라 60fps 에 부담이 없고, 되돌아올 때도
+ *   부드럽게 풀립니다.
+ * ------------------------------------------------------------------ */
+
+/** 시야를 가리는 건물로 볼 높이(m) — 이보다 위로 지나가는 카메라 선은 가리지 않습니다. */
+export const CAMERA_BLOCK_HEIGHT = 4.8;
+
+/**
+ * 눈(캐릭터) → 카메라(eye) 로 가는 선이 건물을 지나면 **가리지 않는 거리 비율**(0.1~1)을 돌려줍니다.
+ * 1 이면 그대로, 작을수록 카메라를 캐릭터 쪽으로 당깁니다.
+ */
+export function cameraClearance(
+  from: { x: number; y: number; z: number },
+  to: { x: number; y: number; z: number },
+  rects: readonly RectBlocker[],
+  options: { height?: number; pad?: number; step?: number; margin?: number } = {},
+): number {
+  const height = options.height ?? CAMERA_BLOCK_HEIGHT;
+  const pad = options.pad ?? 0.26;
+  const step = Math.max(0.2, options.step ?? 0.42);
+  const margin = options.margin ?? 0.06;
+  const spanX = to.x - from.x;
+  const spanY = to.y - from.y;
+  const spanZ = to.z - from.z;
+  const length = Math.hypot(spanX, spanZ);
+  if (length < 0.01 || !rects.length) return 1;
+  const steps = Math.max(1, Math.ceil(length / step));
+  for (let index = 1; index <= steps; index += 1) {
+    const t = index / steps;
+    const y = from.y + spanY * t;
+    if (y >= height) continue;
+    const x = from.x + spanX * t;
+    const z = from.z + spanZ * t;
+    for (const rect of rects) {
+      if (insideRect(rect, x, z, pad)) {
+        return Math.min(1, Math.max(0.1, t - margin));
+      }
+    }
+  }
+  return 1;
+}
+
