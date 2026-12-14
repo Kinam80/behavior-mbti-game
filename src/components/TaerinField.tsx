@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recallAvatarName } from "../lib/taerinAvatar";
+import { readStick, stickTravel } from "../lib/taerinInput";
 import { loadStoredAvatar } from "../lib/taerinAvatar";
 import { fetchWallet, myIdentity, setCachedWallet, EconomyError, type Identity } from "../lib/taerinEconomy";
 import { harvestNode } from "../lib/taerinWorldSync";
@@ -406,6 +407,9 @@ export function TaerinField() {
     };
     const onDown = (event: PointerEvent) => {
       if (event.button !== undefined && event.button !== 0) return;
+      // 🕹️ v3.9.4 — 시점 회전은 **한 손가락만** 받습니다. 두 번째 손가락(오른손 다른 곳)이
+      // 캔버스를 스치면 첫 손가락의 회전이 끊기던 문제를 막습니다.
+      if (pointer.id !== -1) return;
       pointer.id = event.pointerId;
       pointer.x = event.clientX;
       pointer.y = event.clientY;
@@ -444,10 +448,17 @@ export function TaerinField() {
       event.preventDefault();
       world.zoomBy(event.deltaY > 0 ? 1.08 : 0.94);
     };
+    /** 캡처가 풀릴 때(창 가림·전화) — 탭으로 오해해 걷지 않도록 id 만 놓습니다. */
+    const onLost = (event: PointerEvent) => {
+      if (pointer.id !== event.pointerId) return;
+      pointer.id = -1;
+      pointer.moved = false;
+    };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
     canvas.addEventListener("pointercancel", onUp);
+    canvas.addEventListener("lostpointercapture", onLost);
     canvas.addEventListener("wheel", onWheel, { passive: false });
 
     /* 키보드 — WASD·방향키. 입력창에 포커스가 있으면 무시합니다. */
@@ -505,6 +516,7 @@ export function TaerinField() {
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onUp);
+      canvas.removeEventListener("lostpointercapture", onLost);
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp, true);
@@ -729,7 +741,7 @@ export function TaerinField() {
     setDetail(null);
   };
 
-  /* 조이스틱 */
+  /* 조이스틱 — 🕹️ v3.9.4: 데드존 9%(최소 3px) · 최대 반경 클램프 · smoothstep · pointerId 하나만 추적 */
   const joystick = useRef<{ id: number | null }>({ id: null });
   const knobRef = useRef<HTMLSpanElement | null>(null);
   const stickBaseRef = useRef<HTMLDivElement | null>(null);
@@ -737,16 +749,18 @@ export function TaerinField() {
     const base = stickBaseRef.current;
     if (!base) return;
     const rect = base.getBoundingClientRect();
-    const radius = Math.max(18, rect.width * 0.34);
-    let dx = event.clientX - (rect.left + rect.width / 2);
-    let dy = event.clientY - (rect.top + rect.height / 2);
-    const length = Math.hypot(dx, dy);
-    if (length > radius) {
-      dx = (dx / length) * radius;
-      dy = (dy / length) * radius;
+    const travel = stickTravel(rect.width, knobRef.current?.offsetWidth || 0);
+    const read = readStick(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+      travel,
+      event.clientX,
+      event.clientY,
+    );
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate(-50%, -50%) translate(${read.knobX}px, ${read.knobY}px)`;
     }
-    if (knobRef.current) knobRef.current.style.transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px)`;
-    worldRef.current?.setMoveIntent(dx / radius, -dy / radius);
+    worldRef.current?.setMoveIntent(read.right, read.forward);
   };
   const releaseStick = () => {
     joystick.current.id = null;
@@ -944,16 +958,29 @@ export function TaerinField() {
                 role="application"
                 aria-label="이동 조이스틱"
                 onPointerDown={(event) => {
+                  // 두 번째 손가락이 조이스틱으로 미끄러져 와도 잡고 있던 손가락을 그대로 따릅니다.
+                  if (joystick.current.id !== null && joystick.current.id !== event.pointerId) return;
                   joystick.current.id = event.pointerId;
-                  event.currentTarget.setPointerCapture(event.pointerId);
+                  event.currentTarget.setPointerCapture?.(event.pointerId);
                   moveStick(event);
                 }}
                 onPointerMove={(event) => {
                   if (joystick.current.id !== event.pointerId) return;
                   moveStick(event);
                 }}
-                onPointerUp={releaseStick}
-                onPointerCancel={releaseStick}
+                onPointerUp={(event) => {
+                  if (joystick.current.id !== event.pointerId) return;
+                  releaseStick();
+                }}
+                onPointerCancel={(event) => {
+                  if (joystick.current.id !== event.pointerId) return;
+                  releaseStick();
+                }}
+                onLostPointerCapture={(event) => {
+                  // 창이 가려지거나 전화가 와서 캡처가 풀려도 캐릭터가 계속 걷지 않게
+                  if (joystick.current.id !== event.pointerId) return;
+                  releaseStick();
+                }}
               >
                 <span ref={knobRef} className="taerin-field-stick-knob" aria-hidden="true">
                   ✥

@@ -212,16 +212,34 @@ export function livingMonsters(wave: VillageWave | null): ServerMonster[] {
   return wave.monsters.filter((monster) => !monster.dead && !monster.breached);
 }
 
-/** 웨이브 배지 문구 — 평화면 다음 습격까지, 습격 중이면 남은 시간 */
+/**
+ * 웨이브 배지 문구 — 평화면 다음 습격까지, 습격 중이면 남은 시간.
+ *
+ * 🕹️ v3.9.4 — 서버(또는 가짜 API)가 빈 응답을 주면 `remaining_sec`·`next_wave_sec` 이
+ * `undefined` 라서 `Math.round(undefined)` 가 `NaN` → 화면에 `다음 습격까지 NaN:NaN` 이
+ * 보였습니다(3.9.3 테스트 중 실제로 목격). 이제는 `--:--` 로 두고, 값이 하나라도
+ * 없으면 문구 자체를 "확인 중"으로 바꿔 숫자를 지어내지 않습니다.
+ */
 export function waveBadge(wave: VillageWave | null): string {
   if (!wave) return "🛡️ 공용 웨이브 확인 중…";
-  if (wave.active) return `⚔️ 습격 중! ${clockText(wave.remaining_sec)}`;
-  return `🛡️ 다음 습격까지 ${clockText(wave.next_wave_sec)}`;
+  if (wave.active) {
+    const left = clockText(wave.remaining_sec);
+    return left === NO_CLOCK ? "⚔️ 습격 중!" : `⚔️ 습격 중! ${left}`;
+  }
+  const next = clockText(wave.next_wave_sec);
+  return next === NO_CLOCK ? "🛡️ 다음 습격까지 --:--" : `🛡️ 다음 습격까지 ${next}`;
 }
 
-export function clockText(seconds: number): string {
+/** 시간을 읽을 수 없을 때 보이는 글자 — 0 으로 지어내지 않습니다. */
+export const NO_CLOCK = "--:--";
+
+/** 초 → `MM:SS`. 숫자가 아니면 `--:--` (NaN·undefined 방어) */
+export function clockText(seconds: number | null | undefined): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return NO_CLOCK;
   const safe = Math.max(0, Math.round(seconds));
-  return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
+  const minutes = Math.floor(safe / 60);
+  const rest = safe % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
 /** 이번 웨이브에서 내가 넣은 피해·처치 */

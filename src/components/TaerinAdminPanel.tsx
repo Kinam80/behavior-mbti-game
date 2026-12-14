@@ -320,13 +320,13 @@ export function TaerinAdminPanel({ open, pass, onClose, onPassChanged }: TaerinA
             <div className="taerin-admin-stats">
               <div>
                 <em>신고</em>
-                <b>{overview?.reports.open ?? 0}</b>
-                <small>전체 {overview?.reports.total ?? 0}</small>
+                <b>{overview?.reports?.open ?? 0}</b>
+                <small>전체 {overview?.reports?.total ?? 0}</small>
               </div>
               <div>
                 <em>제재</em>
-                <b>{overview?.sanctions.banned ?? 0}</b>
-                <small>침묵 {overview?.sanctions.muted ?? 0}</small>
+                <b>{overview?.sanctions?.banned ?? 0}</b>
+                <small>침묵 {overview?.sanctions?.muted ?? 0}</small>
               </div>
               <div>
                 <em>지갑</em>

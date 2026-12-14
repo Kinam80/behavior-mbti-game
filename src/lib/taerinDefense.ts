@@ -339,7 +339,8 @@ export const WAVE_ANCHOR_TS = 1767193200;
  * 이제는 단말 시계로 10분마다(00·10·20·30·40·50분) 정확히 세고, 서버가 닿으면 그 값으로 맞춥니다.
  */
 export function localWaveClock(nowMs: number = Date.now()): WaveClock {
-  const ts = nowMs / 1000;
+  // 🕹️ v3.9.4 — 빈 값/NaN 이 들어와도 단말 시계로 폴백합니다(웨이브 번호가 NaN 이 되지 않게).
+  const ts = (typeof nowMs === "number" && Number.isFinite(nowMs) ? nowMs : Date.now()) / 1000;
   const index = Math.floor((ts - WAVE_ANCHOR_TS) / WAVE_PERIOD_SEC);
   const start = WAVE_ANCHOR_TS + index * WAVE_PERIOD_SEC;
   const into = ts - start;
@@ -389,7 +390,8 @@ export function emptyDefenseState(): DefenseState {
     lair: { cleared_today: false, day: "", rewards: { party: { dark: 6, items: {} }, solo: { dark: 4, items: {} } } },
     materials: [],
     owned: {},
-    badge: "🛡️ 다음 습격까지 10:00",
+    // 🕹️ v3.9.4 — 서버가 닿기 전에도 `10:00` 에 멈춘 글자 대신 **단말 시계**로 셉니다.
+    badge: `🛡️ 다음 습격까지 ${formatCountdown(localWaveClock().next_wave_sec)}`,
     today: { waves: 0, kills: 0, dark: 0 },
     live: false,
   };
@@ -489,6 +491,7 @@ function normalizeState(raw: unknown): DefenseState {
   if (!raw || typeof raw !== "object") return empty;
   const body = raw as Partial<DefenseState> & { defenses?: unknown };
   const levels = (body.levels ?? empty.levels) as DefenseLevels;
+  const clockSafe = body.clock ?? localWaveClock();
   const lines = Array.isArray(body.defenses) && body.defenses.length === 3
     ? (body.defenses as DefenseLine[]).map((line) => ensureLine(line, levels[line.id] ?? 0))
     : FALLBACK_DEFENSE_LINES.map((line) => decorateLine(line, levels[line.id] ?? 0));
@@ -503,9 +506,10 @@ function normalizeState(raw: unknown): DefenseState {
     lair: body.lair ?? empty.lair,
     materials: body.materials ?? [],
     owned: body.owned ?? {},
-    clock: body.clock ?? empty.clock,
-    wave_monsters: body.wave_monsters?.length ? body.wave_monsters : fallbackComposition(body.clock?.wave_number ?? 0),
-    badge: body.badge ?? empty.badge,
+    clock: clockSafe,
+    wave_monsters: body.wave_monsters?.length ? body.wave_monsters : fallbackComposition(clockSafe.wave_number ?? 0),
+    // 🕹️ v3.9.4 — 빈 응답이 와도 `NaN:NaN` 대신 현지 시계로 다시 셉니다.
+    badge: sanitizeWaveBadge(body.badge, clockSafe, body.shield ?? empty.shield),
     today: body.today ?? empty.today,
     live: true,
   } as DefenseState;
@@ -669,16 +673,24 @@ export async function fetchDefenseShop(): Promise<ShopPayload> {
  * 화면 도우미 — 시간·장비·보호막
  * ------------------------------------------------------------------ */
 
-/** `520` → `08:40` */
-export function formatCountdown(seconds: number): string {
+/**
+ * 숫자가 아닌 값(빈 응답·`undefined`·`NaN`)이 왔을 때 화면에 보이는 글자.
+ * 🕹️ v3.9.4 — `Math.floor(NaN)` 이 `NaN` 이라 타이머가 `NaN:NaN` 으로 보였습니다.
+ */
+export const NO_CLOCK = "--:--";
+
+/** `520` → `08:40` (숫자가 아니면 `--:--`) */
+export function formatCountdown(seconds: number | null | undefined): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return NO_CLOCK;
   const total = Math.max(0, Math.floor(seconds));
   const minutes = Math.floor(total / 60);
   const rest = total % 60;
   return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
-/** `5400` → `1시간 30분`, `240` → `4분` */
-export function formatDuration(seconds: number): string {
+/** `5400` → `1시간 30분`, `240` → `4분` (숫자가 아니면 `--:--`) */
+export function formatDuration(seconds: number | null | undefined): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return NO_CLOCK;
   const total = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
@@ -699,11 +711,14 @@ export interface WaveTimeline {
 }
 
 export function timelineFromClock(clock: WaveClock, atMs: number = Date.now()): WaveTimeline {
-  const nextWaveAt = atMs + Math.max(0, clock.next_wave_sec) * 1000;
+  const now = typeof atMs === "number" && Number.isFinite(atMs) ? atMs : Date.now();
+  const sec = (value: unknown, fallback: number) =>
+    typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : fallback;
+  const nextWaveAt = now + sec(clock?.next_wave_sec, WAVE_PERIOD_SEC) * 1000;
   return {
-    waveNumber: clock.wave_number,
-    active: clock.active,
-    activeUntil: clock.active ? atMs + Math.max(0, clock.ends_in) * 1000 : 0,
+    waveNumber: sec(clock?.wave_number, 0),
+    active: Boolean(clock?.active),
+    activeUntil: clock?.active ? now + sec(clock?.ends_in, 0) * 1000 : 0,
     nextWaveAt,
   };
 }
@@ -711,7 +726,9 @@ export function timelineFromClock(clock: WaveClock, atMs: number = Date.now()): 
 /** 남은 초 — 습격 중이면 끝까지, 아니면 다음 습격까지 */
 export function secondsLeft(timeline: WaveTimeline, nowMs: number): number {
   const target = timeline.active ? timeline.activeUntil : timeline.nextWaveAt;
-  return Math.max(0, Math.round((target - nowMs) / 1000));
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  if (!Number.isFinite(target)) return 0;
+  return Math.max(0, Math.round((target - now) / 1000));
 }
 
 /** 상단 배지 문구 — 보호막이면 평화, 아니면 습격 카운트다운 */
@@ -721,6 +738,24 @@ export function badgeText(state: DefenseState, timeline: WaveTimeline, nowMs: nu
   }
   if (timeline.active) return `⚔️ 습격 중! ${formatCountdown(secondsLeft(timeline, nowMs))}`;
   return `🛡️ 다음 습격까지 ${formatCountdown(secondsLeft(timeline, nowMs))}`;
+}
+
+/**
+ * 🕹️ v3.9.4 — 서버가 준 배지 글자에서 `NaN:NaN`·`undefined` 를 지웁니다.
+ *
+ * 2026-12-14 v3.9.3 테스트: 가짜 API 가 빈 응답을 주자 상단에 `다음 습격까지 NaN:NaN` 이
+ * 그대로 보였습니다. 서버 글자를 그대로 믿지 않고, 숫자가 깨졌으면 **현지 시계로 다시 셉니다**.
+ */
+export function sanitizeWaveBadge(
+  raw: unknown,
+  clock: WaveClock | null | undefined,
+  shield?: { active?: boolean; remaining_sec?: number } | null,
+): string {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (text && !/(NaN|undefined|Infinity|null)/.test(text)) return text;
+  if (shield?.active) return `🕊️ 마을 평화 상태 · ${formatDuration(shield.remaining_sec)}`;
+  if (clock?.active) return `⚔️ 습격 중! ${formatCountdown(clock.ends_in)}`;
+  return `🛡️ 다음 습격까지 ${formatCountdown(clock?.next_wave_sec)}`;
 }
 
 /* ------------------------------------------------------------------ *

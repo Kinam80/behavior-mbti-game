@@ -12,6 +12,7 @@
  */
 
 import * as THREE from "three";
+import { addOrbit, easeOrbit, type OrbitGoal } from "./taerinInput";
 import {
   CLOUD_SPOTS,
   CROSSWALK_Z,
@@ -270,6 +271,14 @@ export interface TaerinWorld {
   guideDistance: () => number;
   /** ⚡ v3.9.0 — 지금 화질(pixelRatio)·초당 프레임·폰 여부 (검사·안내용) */
   perf: () => { pixelRatio: number; fps: number; mobile: boolean; cap: number };
+  /** 🕹️ v3.9.4 — 지금 이동 입력·시점 각도(데드존·회전 한계 검사용) */
+  touchState: () => {
+    intent: { right: number; forward: number };
+    magnitude: number;
+    yaw: number;
+    pitch: number;
+    zoom: number;
+  };
   /** 🧍 v3.9.0 — VRM 발이 바닥에 닿는지(실기 검사용): 발밑 경계와 지금 바닥 높이 */
   vrmFoot: () => {
     ready: boolean;
@@ -373,8 +382,15 @@ export interface WorldOptions {
  * - pitch: 상하 시점. 땅 아래로 내려가지 않게 최소값을 둡니다.
  */
 const ORBIT_DEFAULT_PITCH = 0.32;
-const ORBIT_MIN_PITCH = 0.06;
-const ORBIT_MAX_PITCH = 1.15;
+/**
+ * 🕹️ v3.9.4 — 위아래 시점의 상·하한.
+ * 하한을 0.06(3°)에서 0.14(8°)로 올렸습니다 — 예전에는 시점을 끝까지 내리면 카메라가
+ * 사람 눈높이에 붙어 **건물·울타리 뒤가 통째로 가렸습니다**. 이제는 항상 조금 위에서
+ * 내려다보므로 벽 뒤에 서도 발밑과 길이 보입니다. 상한은 1.10(63°) — 더 올리면
+ * 거의 수직이라 캐릭터가 점처럼 보였습니다.
+ */
+const ORBIT_MIN_PITCH = 0.14;
+const ORBIT_MAX_PITCH = 1.1;
 /** 세로로 긴 폰 화면은 조금 더 멀리서 — 넓어진 길 양옆 건물까지 한눈에 */
 const ORBIT_DIST = { portrait: 23.5, wide: 21.0 };
 /** 줌 한계 — 너무 가까이(바닥 뚫기)도, 너무 멀리도 가지 않게 */
@@ -432,7 +448,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const camera = new THREE.PerspectiveCamera(fovFor(startAspect), startAspect, 0.1, 320);
 
   /* ---------------- 시점(360도 회전 · 핀치 줌) ---------------- */
-  const orbit = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
+  const orbit: OrbitGoal = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
+  /** 🕹️ v3.9.4 — 손가락이 만든 목표 각도. 실제 각도(orbit)는 여기로 부드럽게 따라갑니다. */
+  const orbitGoal: OrbitGoal = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
   const baseDistFor = (aspect: number) => (aspect < 0.75 ? ORBIT_DIST.portrait : ORBIT_DIST.wide);
   let zoomFactor = 1;
   let orbitDist = baseDistFor(startAspect);
@@ -1333,6 +1351,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const followTarget = new THREE.Vector3();
   const desiredEye = new THREE.Vector3();
   function updateCamera(dt: number): void {
+    // 🕹️ v3.9.4 — 시점 회전도 지수 감속으로 따라갑니다(손가락이 끊겨도 뚝 끊기지 않게).
+    easeOrbit(orbit, orbitGoal, dt);
     const k = 1 - Math.exp(-4.2 * dt);
     // 줌도 목표 거리로 부드럽게 미끄러집니다(핀치·휠이 툭 튀지 않게).
     orbitDist += (orbitDistTarget - orbitDist) * (1 - Math.exp(-9 * dt));
@@ -1851,17 +1871,37 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   /* ---------------- 360도 시점 · 조이스틱·키보드 이동 ---------------- */
   function orbitBy(dx: number, dy: number): void {
     // 오른쪽으로 밀면 시점이 오른쪽으로 돌아가고, 위아래로 밀면 시점이 올라갔다 내려옵니다.
-    orbit.yaw -= dx * ORBIT_KEY_SPEED;
-    orbit.pitch = THREE.MathUtils.clamp(
-      orbit.pitch + dy * ORBIT_PITCH_SPEED,
-      ORBIT_MIN_PITCH,
-      ORBIT_MAX_PITCH,
-    );
+    // 목표 각도에 쌓고, 실제 회전은 updateCamera 가 부드럽게 따라갑니다(상·하한은 여기서 자름).
+    addOrbit(orbitGoal, dx, dy, {
+      yawSpeed: ORBIT_KEY_SPEED,
+      pitchSpeed: ORBIT_PITCH_SPEED,
+      minPitch: ORBIT_MIN_PITCH,
+      maxPitch: ORBIT_MAX_PITCH,
+    });
   }
 
   function resetOrbit(): void {
     orbit.yaw = 0;
     orbit.pitch = ORBIT_DEFAULT_PITCH;
+    orbitGoal.yaw = orbit.yaw;
+    orbitGoal.pitch = orbit.pitch;
+  }
+
+  /** 🕹️ v3.9.4 — 검사(E2E)용: 지금 이동 입력·시점 각도를 그대로 읽습니다. */
+  function touchState(): {
+    intent: { right: number; forward: number };
+    magnitude: number;
+    yaw: number;
+    pitch: number;
+    zoom: number;
+  } {
+    return {
+      intent: { right: player.intent.x, forward: player.intent.y },
+      magnitude: player.intent.length(),
+      yaw: orbit.yaw,
+      pitch: orbit.pitch,
+      zoom: zoomFactor,
+    };
   }
 
   /** 두 손가락 핀치·마우스 휠 — 1보다 작으면 카메라가 가까이(클로즈업), 크면 멀리. */
@@ -2012,6 +2052,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     zoomBy,
     zoomLevel,
     setMoveIntent,
+    touchState,
     setFriends,
     setCrowd,
     nudge,

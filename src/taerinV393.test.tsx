@@ -227,8 +227,9 @@ describe("🎮 v3.9.3 — 가구 아이콘(쿠션 폴백 금지)", () => {
 });
 
 describe("🏷️ v3.9.3 — 버전", () => {
-  it("화면 버전과 설명이 v3.9.3 입니다", () => {
-    expect(TAERIN_VERSION).toBe("v3.9.3");
+  it("v3.9.3 의 작업이 설명에 남아 있습니다", () => {
+    // 버전 배지 자체는 v3.9.4 로 올라갔고, v3.9.3 의 작업은 설명에 그대로 남습니다.
+    expect(TAERIN_VERSION).toMatch(/^v3\.9\.\d+$/);
     expect(TAERIN_VERSION_NOTE).toContain("v3.9.3");
     expect(TAERIN_VERSION_NOTE).toContain("꾹");
   });

@@ -9,6 +9,7 @@
  */
 
 import * as THREE from "three";
+import { addOrbit, easeOrbit, type OrbitGoal } from "./taerinInput";
 import type { AvatarParts } from "./taerinAvatar";
 import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
@@ -93,6 +94,14 @@ export interface TaerinField {
   frame: (dt: number) => void;
   resize: (width: number, height: number) => void;
   setMoveIntent: (right: number, forward: number) => void;
+  /** 🕹️ v3.9.4 — 지금 이동 입력·시점 각도(데드존·회전 한계 검사용) */
+  touchState: () => {
+    intent: { right: number; forward: number };
+    magnitude: number;
+    yaw: number;
+    pitch: number;
+    zoom: number;
+  };
   orbit: (dx: number, dy: number) => void;
   resetOrbit: () => void;
   zoomBy: (factor: number) => void;
@@ -187,8 +196,13 @@ export interface FieldOptions {
 }
 
 const ORBIT_DEFAULT_PITCH = 0.37;
-const ORBIT_MIN_PITCH = 0.08;
-const ORBIT_MAX_PITCH = 1.12;
+/**
+ * 🕹️ v3.9.4 — 외곽 필드도 위아래 시점에 상·하한을 둡니다.
+ * 하한 0.08(4.6°)은 카메라가 눈높이까지 내려와 나무·바위 뒤가 가렸습니다 → 0.15(8.6°).
+ * 상한 1.12 → 1.08 — 거의 수직으로 내려다보는 각도는 캐릭터가 점처럼 보여 뺐습니다.
+ */
+const ORBIT_MIN_PITCH = 0.15;
+const ORBIT_MAX_PITCH = 1.08;
 const ORBIT_DIST = { portrait: 19.0, wide: 17.5 };
 /**
  * 기본 카메라 배율 — 2026-12-12 사용자 피드백: "아바타가 행동하는 게 안 보인다".
@@ -521,7 +535,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const startAspect = aspectOf(canvas.clientWidth || 390, canvas.clientHeight || 844);
   const camera = new THREE.PerspectiveCamera(fovFor(startAspect), startAspect, 0.1, 220);
 
-  const orbit = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
+  const orbit: OrbitGoal = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
+  /** 🕹️ v3.9.4 — 손가락이 만든 목표 각도(실제 각도가 여기로 부드럽게 따라갑니다) */
+  const orbitGoal: OrbitGoal = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
   const baseDist = () => (startAspect < 0.75 ? ORBIT_DIST.portrait : ORBIT_DIST.wide);
   const startZoom = () => (startAspect < 0.75 ? ORBIT_START_ZOOM.portrait : ORBIT_START_ZOOM.wide);
   let orbitDist = baseDist() * startZoom();
@@ -1833,6 +1849,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   }
 
   function updateCamera(dt: number): void {
+    // 🕹️ v3.9.4 — 시점 회전을 지수 감속으로 부드럽게(손가락이 끊겨도 뚝 끊기지 않게)
+    easeOrbit(orbit, orbitGoal, dt);
     const k = 1 - Math.exp(-4.2 * dt);
     orbitDist += (orbitDistTarget - orbitDist) * (1 - Math.exp(-9 * dt));
     const lead = CAMERA_LEAD * Math.min(1, zoomFactor);
@@ -2199,15 +2217,28 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       if (Math.abs(right) + Math.abs(forward) > 0.01) player.target = null;
     },
     orbit(dx, dy) {
-      orbit.yaw -= dx * 0.006;
-      orbit.pitch = Math.min(ORBIT_MAX_PITCH, Math.max(ORBIT_MIN_PITCH, orbit.pitch + dy * 0.0045));
+      addOrbit(orbitGoal, dx, dy, {
+        yawSpeed: 0.006,
+        pitchSpeed: 0.0045,
+        minPitch: ORBIT_MIN_PITCH,
+        maxPitch: ORBIT_MAX_PITCH,
+      });
     },
     resetOrbit() {
       orbit.yaw = 0;
       orbit.pitch = ORBIT_DEFAULT_PITCH;
+      orbitGoal.yaw = orbit.yaw;
+      orbitGoal.pitch = orbit.pitch;
       zoomFactor = startZoom();
       orbitDistTarget = baseDist() * zoomFactor;
     },
+    touchState: () => ({
+      intent: { right: player.intent.x, forward: player.intent.y },
+      magnitude: player.intent.length(),
+      yaw: orbit.yaw,
+      pitch: orbit.pitch,
+      zoom: zoomFactor,
+    }),
     zoomBy(factor) {
       zoomFactor = Math.min(1.6, Math.max(0.4, zoomFactor * factor));
       orbitDistTarget = baseDist() * zoomFactor;

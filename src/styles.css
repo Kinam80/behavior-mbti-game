@@ -21990,3 +21990,79 @@ body.is-taerin-world {
   background: #ffe3e0;
   border-color: rgba(200, 110, 100, 0.7);
 }
+
+/* ==================================================================== *
+ * 🕹️ v3.9.4 — 모달 · 팝오버 모바일 표준 (390×844 이하 작은 폰까지)
+ *
+ * 2026-12-14 사용자 요청: "상점·작업실·마을 방어·친구·관리실·편집기 창이 작은 폰에서도
+ * 위 제목·닫기 단추가 잘리지 않고, 안에서 스크롤되고, 바깥을 눌러 닫히고, 손가락이
+ * 닿는 단추는 40px 이상이어야 한다."
+ *
+ * 원칙
+ * - 높이는 **dvh**(주소창을 뺀 실제 보이는 높이) 기준 86% 까지만 — 100vh 는 아이폰
+ *   사파리에서 주소창 밑으로 제목이 밀려 잘렸습니다.
+ * - 스크롤은 **창 전체가 아니라 내용 상자**에서(`overflow-y:auto`) — 제목·닫기 단추는
+ *   `position: sticky; top: 0` 으로 늘 화면 위에 남습니다.
+ * - 닫기 단추는 보이는 크기는 그대로 두고 **투명한 히트 영역**(`::after`, inset -6px)으로
+ *   44×44px 를 확보합니다 — 배치가 흔들리지 않습니다.
+ * ==================================================================== */
+
+.taerin-world-sheet,
+.taerin-craft-sheet,
+.taerin-craft-sheet.is-detail,
+.taerin-admin,
+.taerin-defense-sheet {
+  /* 순서 중요: dvh 를 모르는 브라우저는 아래 vh 로, 아는 브라우저는 dvh 로 */
+  max-height: 86vh;
+  max-height: min(86dvh, 720px);
+}
+
+.taerin-world-sheet,
+.taerin-craft-body,
+.taerin-admin,
+.taerin-editor-panel {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* 제목·닫기 줄은 스크롤해도 위에 남습니다(관리실·편집기는 창 자체가 스크롤 상자) */
+.taerin-admin-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: -14px -14px 10px;
+  padding: 14px 14px 8px;
+  background: #141924;
+  border-radius: 22px 22px 0 0;
+}
+
+.taerin-editor-row.is-tabs {
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  padding: 6px 0;
+  background: rgba(255, 255, 255, 0.98);
+}
+
+/* 닫기 단추 — 보이는 크기는 그대로, 손가락이 닿는 영역만 44px 로 */
+.taerin-world-sheet-head button,
+.taerin-sheet-close,
+.taerin-admin-close,
+.taerin-editor-close {
+  position: relative;
+}
+
+.taerin-world-sheet-head button::after,
+.taerin-sheet-close::after,
+.taerin-admin-close::after,
+.taerin-editor-close::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 999px;
+}
+
+/* 편집기 단추도 손가락으로 누를 수 있게 — 30px → 34px 높이 */
+.taerin-editor-row button {
+  min-height: 34px;
+}

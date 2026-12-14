@@ -16,6 +16,7 @@ import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinExit } from "./TaerinExit";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
 import { getEditorState, readPropEdits, setWorldHandle, syncProps } from "../lib/taerinEditor";
+import { readStick, stickTravel } from "../lib/taerinInput";
 import type { WorldPropKind } from "../lib/taerinProps3D";
 import { TAERIN_VERSION } from "../lib/taerinVersion";
 import { TaerinCraftSheet, type CraftTab } from "./TaerinCraftSheet";
@@ -268,6 +269,9 @@ export interface TaerinWorld3DProps {
  * 아래 가운데의 작은 조이스틱 — 카메라가 보는 방향 기준으로 걷습니다(화면 드래그는 시점 회전).
  * 평소에는 희미한 유리로 두고, 손가락으로 밀고 있을 때만 또렷해집니다.
  * 문 앞에 서서 '들어가기' 카드가 뜨면(`lifted`) 카드 위로 살짝 비켜 섭니다.
+ *
+ * 🕹️ v3.9.4 — 모바일 표준: 데드존 9%(최소 3px) · 최대 반경 클램프 · 데드존 밖은 smoothstep,
+ * `pointerId` 하나만 추적해 두 번째 손가락이 조이스틱을 훔치지 못하게 합니다.
  */
 function WorldJoystick({
   onMove,
@@ -293,16 +297,16 @@ function WorldJoystick({
     const base = baseRef.current;
     if (!base) return;
     const rect = base.getBoundingClientRect();
-    const radius = Math.max(18, rect.width * 0.34);
-    let dx = event.clientX - (rect.left + rect.width / 2);
-    let dy = event.clientY - (rect.top + rect.height / 2);
-    const length = Math.hypot(dx, dy);
-    if (length > radius) {
-      dx = (dx / length) * radius;
-      dy = (dy / length) * radius;
-    }
-    place(dx, dy);
-    onMove(dx / radius, -dy / radius);
+    const travel = stickTravel(rect.width, knobRef.current?.offsetWidth || 0);
+    const read = readStick(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+      travel,
+      event.clientX,
+      event.clientY,
+    );
+    place(read.knobX, read.knobY);
+    onMove(read.right, read.forward);
   };
 
   const release = () => {
@@ -323,9 +327,11 @@ function WorldJoystick({
         role="application"
         aria-label="이동 조이스틱 — 밀면 그 방향으로 걸어요"
         onPointerDown={(event) => {
+          // 두 번째 손가락이 미끄러져 들어와도 잡고 있던 손가락을 그대로 따릅니다.
+          if (activeId.current !== null && activeId.current !== event.pointerId) return;
           activeId.current = event.pointerId;
           setPressing(true);
-          event.currentTarget.setPointerCapture(event.pointerId);
+          event.currentTarget.setPointerCapture?.(event.pointerId);
           apply(event);
         }}
         onPointerMove={(event) => {
@@ -336,7 +342,15 @@ function WorldJoystick({
           if (activeId.current !== event.pointerId) return;
           release();
         }}
-        onPointerCancel={release}
+        onPointerCancel={(event) => {
+          if (activeId.current !== event.pointerId) return;
+          release();
+        }}
+        onLostPointerCapture={(event) => {
+          // 캡처가 풀리면(창이 가려지거나 전화가 오면) 0으로 — 손을 떼지 못해도 캐릭터가 계속 걷지 않게
+          if (activeId.current !== event.pointerId) return;
+          release();
+        }}
       >
         <span ref={knobRef} className="taerin-world-stick-knob" aria-hidden="true">
           ✥
@@ -362,6 +376,11 @@ export function TaerinWorld3D({
   const worldRef = useRef<TaerinWorld | null>(null);
   /** 💓 v3.9.0 — 지금 돌고 있는 폴링 루프들(검사용 상태·모달에서 쉼) */
   const pollLoops = useRef<PollLoop[]>([]);
+  /**
+   * 🕹️ v3.9.4 — `openLayer("craft")` 가 자기 자신을 다시 불러 **스택이 넘치던** 재귀를 막습니다.
+   * (공방 창은 재료·레시피를 먼저 불러와야 그려지므로 `openCraft` 를 그대로 부릅니다.)
+   */
+  const openCraftRef = useRef<(tab?: CraftTab) => void>(() => undefined);
   /** 🪟 v3.9.0 — 모달/큰 창이 화면을 덮었는지(3D 를 초당 15장으로 줄임) */
   const overlayOpenRef = useRef(false);
   const labelRefs = useRef(new Map<string, HTMLElement>());
@@ -624,7 +643,8 @@ export function TaerinWorld3D({
           setPanel("sound");
           break;
         case "sheet":
-          openLayer("sheet");
+          // 🕹️ v3.9.4 — 예전엔 자기 자신을 다시 불러(openLayer("sheet")) 스택이 넘쳤습니다.
+          setSheetOpen(true);
           break;
         case "league":
           setLeagueOpen(true);
@@ -657,7 +677,7 @@ export function TaerinWorld3D({
           setDefenseOpen(true);
           break;
         case "craft":
-          openLayer("craft");
+          openCraftRef.current("process");
           break;
         case "guest":
           setGuestPromptOpen(true);
@@ -1572,6 +1592,8 @@ export function TaerinWorld3D({
     [hideHint, refreshCraftState],
   );
 
+  openCraftRef.current = openCraft;
+
   /** [📍 길 안내] — 마을 안 건물(공방·상점)은 화살표로, 채집터는 3D 필드로 데려갑니다. */
   const goGuide = useCallback((target: GuideTarget) => {
     setCraftOpen(false);
@@ -1879,6 +1901,21 @@ export function TaerinWorld3D({
         defenders: world.defense.defenders(),
       };
     };
+    /* 🕹️ v3.9.4 — 검사용: 조이스틱 입력·시점 각도(데드존·회전 한계·멀티터치 확인) */
+    (window as unknown as { __taerinTouch?: () => unknown }).__taerinTouch = () => ({
+      ...world.touchState(),
+      stick: (() => {
+        const base = document.querySelector(".taerin-world-stick-base");
+        const knob = document.querySelector(".taerin-world-stick-knob");
+        if (!(base instanceof HTMLElement)) return null;
+        const rect = base.getBoundingClientRect();
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          travel: Math.round(stickTravel(rect.width, knob instanceof HTMLElement ? knob.offsetWidth : 0)),
+        };
+      })(),
+    });
     /* v3.6.0 — 검사용 손잡이: 서버 공용 웨이브·내 HP·채팅 상태를 그대로 읽습니다. */
     (window as unknown as { __taerinWave?: () => unknown }).__taerinWave = () => villageWaveRef.current;
     (window as unknown as { __taerinOpenInterior?: (kind: string) => void }).__taerinOpenInterior = (kind: string) => {
@@ -1887,6 +1924,10 @@ export function TaerinWorld3D({
     (window as unknown as { __taerinOpenMarket?: (tab: string) => void }).__taerinOpenMarket = (tab: string) => {
       setMarketTab((tab as MarketTab) || "star");
       setMarketOpen(true);
+    };
+    /* 🕹️ v3.9.4 — 검사용: 마을 창을 이름으로 엽니다(상점·공방·방어·친구·관리실). */
+    (window as unknown as { __taerinOpenLayer?: (name: string) => void }).__taerinOpenLayer = (name: string) => {
+      openLayer(name as Parameters<typeof openLayer>[0]);
     };
     (window as unknown as { __taerinHearts?: () => unknown }).__taerinHearts = () => heartWallet;
     (window as unknown as { __taerinHunt?: () => unknown }).__taerinHunt = () => ({
@@ -2121,9 +2162,13 @@ export function TaerinWorld3D({
       const globals = window as unknown as {
         __taerinPerf?: () => unknown;
         __taerinVrm?: () => unknown;
+        __taerinTouch?: () => unknown;
+        __taerinOpenLayer?: (name: string) => void;
       };
       delete globals.__taerinPerf;
       delete globals.__taerinVrm;
+      delete globals.__taerinTouch;
+      delete globals.__taerinOpenLayer;
       if (!navigatingRef.current) savePosition(world.playerPosition());
       world.dispose();
       worldRef.current = null;
@@ -2707,6 +2752,12 @@ export function TaerinWorld3D({
     endPointer(event, false);
   };
 
+  /* 🕹️ v3.9.4 — 캡처가 풀릴 때(창 가림·전화·다른 창이 위로) 손가락 상태를 비웁니다.
+   * 예전에는 남은 손가락 수가 어긋나 핀치 줌이 저절로 걸린 것처럼 멈췄습니다. */
+  const onLostCapture = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    endPointer(event, false);
+  };
+
   /* ---------------- 마우스 휠 = 같은 줌 (PC) ---------------- */
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -2868,6 +2919,7 @@ export function TaerinWorld3D({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
+        onLostPointerCapture={onLostCapture}
       />
 
       {/* 3D 위에 띄우는 이름표·말풍선 */}
