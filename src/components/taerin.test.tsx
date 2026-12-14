@@ -106,9 +106,9 @@ describe("태린이 지도", () => {
     expect(document.title).toContain("태린이 지도");
 
     const text = container.textContent ?? "";
-    // 맨 아래(처음 만든 놀이) = 서술형 언덕, 그 위 = 색깔 마을
-    expect(text).toContain("서술형 언덕");
-    expect(text).toContain("처음 만든 놀이");
+    // 맨 아래(서술형 서바이벌) = 서바이벌 행동 MBTI, 그 위 = 색깔 마을
+    expect(text).toContain("서바이벌 행동 MBTI");
+    expect(text).toContain("1인용 · 서술형");
     expect(text).toContain("색깔 마을");
     expect(text).toContain("이번에 만든 놀이");
 
@@ -256,10 +256,10 @@ describe("태린이 지도", () => {
     expect(study?.textContent).toContain("기남");
   });
 
-  it("서술형 언덕은 기존 서바이벌 흐름을 그대로 연다", () => {
+  it("서바이벌 행동 MBTI 카드는 기존 서바이벌 흐름을 그대로 연다", () => {
     renderAt("#/taerin");
 
-    click("서술형 언덕");
+    click("서바이벌 행동 MBTI");
     expect(container.textContent).toContain("어디로");
     expect(container.textContent).toContain("아마존 정글");
   });

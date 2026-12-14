@@ -4537,6 +4537,11 @@ button.picker-card:focus-visible,
   flex-wrap: wrap;
 }
 
+/* v3.9.8 — 공통 `← 마을로` 단추와 겹치지 않게 첫 줄을 비켜 놓습니다 */
+.survival-top {
+  padding-left: 92px;
+}
+
 .survival-back {
   padding: 6px 10px;
   border-radius: 10px;

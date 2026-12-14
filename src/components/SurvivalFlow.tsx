@@ -22,7 +22,7 @@ import type {
 } from "../types/survival";
 
 /**
- * 🎒 태린's 서바이벌 MBTI — 화면 흐름 전체.
+ * 🎒 서바이벌 행동 MBTI — 화면 흐름 전체.
  *
  * 지역 고르기 → 물건 3개 고르기 → 위기 3개(서술형) → 종합 분석 → 결과 리포트.
  * 1·2라운드에서는 AI를 부르지 않고 바로 다음 위기로 넘어갑니다. 3라운드를 마치면
@@ -191,13 +191,10 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     <div className={`app-shell survival-shell survival-shell--${mapId ?? "none"}`}>
       <div className="survival">
         <header className="survival-top">
-          <button className="survival-back" type="button" onClick={onExit}>
-            ← 처음으로
-          </button>
-          <span className="survival-chip">🎒 태린's 서바이벌 MBTI</span>
-          <span className="survival-made" aria-label="태린이 만든 게임">
-            Made by 태린
-          </span>
+          {/* v3.9.8 — 나가기는 화면 맨 위 공통 `← 마을로` 하나로 통일했습니다.
+              (예전의 `← 처음으로` 단추는 그 위에 겹쳐 보여 지웠습니다.) */}
+          <span className="survival-chip">🎒 서바이벌 행동 MBTI</span>
+          <span className="survival-made">물건 3개 · 서술형</span>
         </header>
 
         <ol className="survival-steps" aria-label="진행 단계">
@@ -639,8 +636,8 @@ function ResultStep({
       </div>
 
       <div className="survival-signature">
-        <span className="survival-signature-badge">🎒 Made by 태린</span>
-        <p>태린이가 기획한 서바이벌 MBTI · 물건 3개로 위기를 넘겨라!</p>
+        <span className="survival-signature-badge">🎒 3라운드 서술형</span>
+        <p>서바이벌 행동 MBTI · 물건 3개로 위기를 넘겨라!</p>
       </div>
 
       <div className="survival-actions">
@@ -652,7 +649,7 @@ function ResultStep({
         </button>
       </div>
 
-      <p className="survival-note">이 결과는 재미로 보는 성향 놀이예요. 태린이의 오늘 선택을 이야기해 주세요.</p>
+      <p className="survival-note">이 결과는 재미로 보는 성향 놀이예요. 오늘의 선택을 이야기해 주세요.</p>
     </section>
   );
 }

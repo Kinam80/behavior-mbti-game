@@ -1,9 +1,9 @@
 import type { SurvivalMap, SurvivalMapId } from "../../types/survival";
 
 /**
- * 🎒 태린's 서바이벌 MBTI — 6개 지역(맵).
+ * 🎒 서바이벌 행동 MBTI — 6개 지역(맵).
  *
- * 태린이가 고른 아마존·북극·화산을 중심으로, 무인도·지하 동굴·우주 정거장까지
+ * 아마존·북극·화산을 중심으로, 무인도·지하 동굴·우주 정거장까지
  * 아이가 상상하기 쉬운 곳으로 채웠습니다.
  */
 export const SURVIVAL_MAPS: SurvivalMap[] = [

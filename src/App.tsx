@@ -86,7 +86,7 @@ export default function App() {
   const [shieldArmed, setShieldArmed] = useState(false);
   const [miniRun, setMiniRun] = useState<MiniRun | null>(null);
 
-  /** 🎒 태린's 서바이벌 MBTI */
+  /** 🎒 서바이벌 행동 MBTI */
   const [survivalOpen, setSurvivalOpen] = useState(false);
 
   /** 어린이(kids)·MZ(mz) 테스트 세션 */

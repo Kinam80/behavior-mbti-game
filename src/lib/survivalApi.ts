@@ -2,7 +2,7 @@ import { normalizeAnalysis } from "../engine/survival";
 import type { SurvivalAnalysis, SurvivalItem } from "../types/survival";
 
 /**
- * 태린's 서바이벌 MBTI — 3라운드 종합 채점 호출.
+ * 서바이벌 행동 MBTI — 3라운드 종합 채점 호출.
  *
  * 사무실 서버(`api.hancum.com`)의 `POST /api/mbti-survival/evaluate-session`을
  * 3라운드를 마친 뒤 **한 번만** 부릅니다. 1·2라운드에서는 AI를 부르지 않습니다.

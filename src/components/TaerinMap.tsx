@@ -345,11 +345,11 @@ export function TaerinMap({ onStartSurvival }: TaerinMapProps) {
             <RoadRow
               left={
                 <button className="taerin-card taerin-card--hill" type="button" onClick={onStartSurvival}>
-                  <span className="taerin-card-tag">1인용 · 처음 만든 놀이</span>
+                  <span className="taerin-card-tag">1인용 · 서술형</span>
                   <span className="taerin-card-emoji" aria-hidden="true">
                     🏔️
                   </span>
-                  <span className="taerin-card-name">서술형 언덕</span>
+                  <span className="taerin-card-name">서바이벌 행동 MBTI</span>
                   <span className="taerin-card-desc">물건 3개로 위기를 넘어가요</span>
                   <span className="taerin-card-cta">올라가기 →</span>
                 </button>

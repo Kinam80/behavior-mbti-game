@@ -13,7 +13,7 @@ import { WORLD_PLACES, doorPaths, doorPointFor } from "./taerinWorldPlaces";
 
 /**
  * 🌳 길가 장식 — 건물 문 앞 오솔길을 막지 않는지 확인합니다.
- * 2026-12-10: '센스 클럽' 앞 오솔길을 큰 나무가 가로막던 문제를 고친 뒤의 규칙입니다.
+ * 2026-12-10: 'MZ MBTI' 앞 오솔길을 큰 나무가 가로막던 문제를 고친 뒤의 규칙입니다.
  */
 
 function segmentDistance(

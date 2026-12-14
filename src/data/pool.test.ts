@@ -59,22 +59,22 @@ function poolText(question: (typeof LITE_POOL)[number] | (typeof KIDS_POOL)[numb
 }
 
 describe("문제 은행 규모와 축 분포", () => {
-  it("라이트 80 · 심층 100 · 어린이 80 · MZ 80, 합계 340문항 이상", () => {
-    expect(LITE_POOL.length).toBeGreaterThanOrEqual(80);
-    expect(DEEP_POOL.length).toBeGreaterThanOrEqual(100);
-    expect(KIDS_POOL.length).toBeGreaterThanOrEqual(80);
-    expect(MZ_POOL.length).toBeGreaterThanOrEqual(80);
+  it("라이트 200 · 심층 200 · 어린이 200 · MZ 200, 합계 800문항 이상", () => {
+    expect(LITE_POOL.length).toBeGreaterThanOrEqual(200);
+    expect(DEEP_POOL.length).toBeGreaterThanOrEqual(200);
+    expect(KIDS_POOL.length).toBeGreaterThanOrEqual(200);
+    expect(MZ_POOL.length).toBeGreaterThanOrEqual(200);
     expect(LITE_POOL.length + DEEP_POOL.length + KIDS_POOL.length + MZ_POOL.length).toBeGreaterThanOrEqual(
-      340,
+      800,
     );
   });
 
-  it("모든 모드에서 네 축이 각각 최소 기준 이상 있다 (심층은 25)", () => {
+  it("모든 모드에서 네 축이 각각 50문항 이상 있다", () => {
     for (const pair of AXIS_PAIRS) {
-      expect(axisCount(LITE_POOL, pair), `라이트 ${pair}`).toBeGreaterThanOrEqual(20);
-      expect(axisCount(DEEP_POOL, pair), `심층 ${pair}`).toBeGreaterThanOrEqual(25);
-      expect(axisCount(KIDS_POOL, pair), `어린이 ${pair}`).toBeGreaterThanOrEqual(20);
-      expect(axisCount(MZ_POOL, pair), `MZ ${pair}`).toBeGreaterThanOrEqual(20);
+      expect(axisCount(LITE_POOL, pair), `라이트 ${pair}`).toBeGreaterThanOrEqual(50);
+      expect(axisCount(DEEP_POOL, pair), `심층 ${pair}`).toBeGreaterThanOrEqual(50);
+      expect(axisCount(KIDS_POOL, pair), `어린이 ${pair}`).toBeGreaterThanOrEqual(50);
+      expect(axisCount(MZ_POOL, pair), `MZ ${pair}`).toBeGreaterThanOrEqual(50);
     }
   });
 

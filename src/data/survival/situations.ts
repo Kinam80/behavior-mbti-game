@@ -1,7 +1,7 @@
 import type { SurvivalMapId, SurvivalSituation } from "../../types/survival";
 
 /**
- * 🎒 태린's 서바이벌 MBTI — 위기 상황 84개 (지역마다 14개).
+ * 🎒 서바이벌 행동 MBTI — 위기 상황 84개 (지역마다 14개).
  *
  * 지역마다 14개씩 두어, 한 판에 3개를 뽑아도 11개가 남습니다. 최근에 본 상황은
  * 브라우저 기록으로 피해서 같은 위기가 연달아 나오지 않게 합니다.

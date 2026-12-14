@@ -340,7 +340,7 @@ CSS 는 `.taerin-field-hud{flex-direction:row}` + `.taerin-field-actions{align-i
   안쪽 **NPC 데스크**에서 `[말 걸기]` → 그 건물 기능(제작/시험/오락실/상점/관리)이 열립니다.
 - 마을을 `z 24 → -90.5`로 늘리고 구역을 정리했습니다.
   * 입구: 내 집·아바타 공방 / 학습·여가: 학교·휴게실·독서실·오락실
-  * MBTI: 색깔·센스·동물 파크·심층·서술형 언덕·마음 연구소
+  * MBTI: 색깔·MZ MBTI·어린이 MBTI·심층 MBTI·서바이벌 행동 MBTI·행동 MBTI
   * 생활: 공동 작업실(왼쪽)·마을 상점(오른쪽) 같은 줄 / 길 끝: 호수 낚시터 → 세 외곽 문
   * 미니맵·길 안내·장식은 `WORLD_PLACES`·`WORLD_BOUNDS` 를 그대로 따라갑니다.
 

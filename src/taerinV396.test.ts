@@ -259,8 +259,8 @@ describe("🎨 v3.9.6 — 아바타 꾸미기 스튜디오(VRoid 참고)", () =>
 });
 
 describe("🏷️ v3.9.6 — 버전", () => {
-  it("화면 버전은 v3.9.7 이고 설명에 이번 작업이 들어 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.9.7");
+  it("화면 버전은 v3.9.8 이고 설명에 이번 작업이 들어 있다", () => {
+    expect(TAERIN_VERSION).toBe("v3.9.8");
     expect(TAERIN_VERSION_NOTE).toContain("OUTFIT_SPECS");
     expect(TAERIN_VERSION_NOTE).toContain("흰 티");
     expect(TAERIN_VERSION_NOTE).toContain("체육복");

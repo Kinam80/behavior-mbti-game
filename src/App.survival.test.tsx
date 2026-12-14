@@ -6,7 +6,7 @@ import App from "./App";
 import { SURVIVAL_ITEMS } from "./data/survival/items";
 
 /**
- * 🎒 태린's 서바이벌 MBTI 실제 클릭 흐름 (v2).
+ * 🎒 서바이벌 행동 MBTI 실제 클릭 흐름 (v2).
  *
  * 랜딩 카드 → 지역 → 물건 3개 → 3라운드 서술형(중간 평가 없이 연속) → 종합 분석 → 결과.
  * 1·2라운드에서는 서버를 부르지 않고, 3라운드에서 한 번만 부른 뒤 결과 카드에
@@ -87,7 +87,7 @@ async function finishRound(answer: string, last = false) {
 
 async function startAmazonRun() {
   act(() => root.render(<App />));
-  click("서바이벌 MBTI");
+  click("서바이벌 행동 MBTI");
   click("아마존 정글");
   click("연필");
   click("손거울");
@@ -95,18 +95,18 @@ async function startAmazonRun() {
   click("출발!");
 }
 
-describe("태린's 서바이벌 MBTI v2 흐름", () => {
+describe("서바이벌 행동 MBTI v2 흐름", () => {
   it("랜딩에서 시작해 3라운드를 끊김 없이 넘기고 종합 결과까지 나온다", async () => {
     act(() => root.render(<App />));
 
     // 입구 카드가 어린이 카드 바로 다음에 있다
     const cards = Array.from(container.querySelectorAll(".picker-card"));
     const kidsIndex = cards.findIndex((card) => card.textContent?.includes("어린이·초등 동물 테스트"));
-    const survivalIndex = cards.findIndex((card) => card.textContent?.includes("서바이벌 MBTI"));
+    const survivalIndex = cards.findIndex((card) => card.textContent?.includes("서바이벌 행동 MBTI"));
     expect(survivalIndex).toBe(kidsIndex + 1);
-    expect(container.textContent).toContain("Made by 태린 · 서술형 탈출 게임");
+    expect(container.textContent).toContain("물건 3개 · 서술형 탈출 게임");
 
-    click("서바이벌 MBTI");
+    click("서바이벌 행동 MBTI");
     expect(container.textContent).toContain("어디로");
     click("아마존 정글");
 
@@ -143,7 +143,7 @@ describe("태린's 서바이벌 MBTI v2 흐름", () => {
     expect(container.textContent).toContain("보완할 점");
     expect(container.textContent).toContain("바라는 점");
     expect(container.textContent).toContain("물건 활용 분석");
-    expect(container.textContent).toContain("Made by 태린");
+    expect(container.textContent).toContain("3라운드 서술형");
     expect(container.textContent).toContain("먼저 생각하는 늑대");
     expect(container.textContent).not.toContain("AI 선생님의 칭찬");
 
@@ -233,7 +233,7 @@ describe("태린's 서바이벌 MBTI v2 흐름", () => {
 
   it("물건을 3개 고르기 전에는 출발할 수 없다", () => {
     act(() => root.render(<App />));
-    click("서바이벌 MBTI");
+    click("서바이벌 행동 MBTI");
     click("북극 얼음섬");
 
     const start = () => findButton("물건 3개를 골라 주세요");
@@ -251,7 +251,7 @@ describe("태린's 서바이벌 MBTI v2 흐름", () => {
 
   it("랜덤 지역으로도 시작할 수 있다", () => {
     act(() => root.render(<App />));
-    click("서바이벌 MBTI");
+    click("서바이벌 행동 MBTI");
     click("랜덤 지역으로 떠나기");
     expect(container.textContent).toContain("가방을 챙겨요");
     expect(container.querySelectorAll(".survival-item").length).toBe(SURVIVAL_ITEMS.length);

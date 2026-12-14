@@ -5,7 +5,7 @@
  * 여기에 한 번만 적어 둡니다. three 를 쓰지 않는 순수 값이라 테스트에서도 그대로 확인합니다.
  *
  * 2026-12-10: 첫 화면(`#/`)까지 이 마을로 통합하면서, 기존 MBTI 테스트들도 길 위의
- * 건물(마음 연구소 · 심층 연구소 · 동물 파크 · MZ 클럽)로 함께 세웠습니다.
+ * 건물(행동 MBTI · 심층 MBTI · 어린이 MBTI · MZ MBTI)로 함께 세웠습니다.
  * 2026-12-10(2차): "길이 너무 좁고 답답하다"는 피드백에 맞춰 **마을 전체를 크게 넓혔습니다.**
  *   - 돌길 폭 3.24 → 8.6 (2.7배)
  *   - 건물 좌우 오프셋 ±5 → ±11.5 (2.3배), 앞뒤 간격 6 → 12~13 (2배)
@@ -292,7 +292,7 @@ export const WORLD_PLACES: WorldPlace[] = [
   },
   {
     id: "hill",
-    name: "서술형 언덕",
+    name: "서바이벌 행동 MBTI",
     emoji: "🏔️",
     desc: "물건 3개로 위기를 넘어가요",
     side: "left",
@@ -304,7 +304,7 @@ export const WORLD_PLACES: WorldPlace[] = [
   },
   {
     id: "mz",
-    name: "센스 클럽",
+    name: "MZ MBTI",
     emoji: "🛼",
     desc: "MZ 일상·센스 테스트",
     side: "right",
@@ -316,7 +316,7 @@ export const WORLD_PLACES: WorldPlace[] = [
   },
   {
     id: "kids",
-    name: "동물 파크",
+    name: "어린이 MBTI",
     emoji: "🐾",
     desc: "어린이·초등 동물 테스트",
     side: "left",
@@ -328,7 +328,7 @@ export const WORLD_PLACES: WorldPlace[] = [
   },
   {
     id: "deep",
-    name: "심층 연구소",
+    name: "심층 MBTI",
     emoji: "🔬",
     desc: "심층 성향 코드 (약 3분)",
     side: "right",
@@ -340,7 +340,7 @@ export const WORLD_PLACES: WorldPlace[] = [
   },
   {
     id: "light",
-    name: "마음 연구소",
+    name: "행동 MBTI",
     emoji: "🧠",
     desc: "행동 MBTI 라이트 (1~2분)",
     side: "right",

@@ -6,7 +6,7 @@ import { SURVIVAL_PROFILES } from "./profiles";
 import { SURVIVAL_SITUATIONS, situationsForMap } from "./situations";
 
 /**
- * 🎒 태린's 서바이벌 MBTI 콘텐츠 점검.
+ * 🎒 서바이벌 행동 MBTI 콘텐츠 점검.
  *
  * 기획서의 숫자(지역 6 · 아이템 28~30 · 상황 80+)와 아이 눈높이를 테스트로 고정합니다.
  * 콘텐츠를 추가해도 이 테스트가 같이 잡아 줍니다.

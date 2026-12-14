@@ -222,8 +222,8 @@ describe("📱 폰 터치 표준 — 44px · 조작 지연 없음", () => {
 });
 
 describe("🏷️ 버전", () => {
-  it("화면 버전은 v3.9.7 이고 설명에 이번 작업이 들어 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.9.7");
+  it("화면 버전은 v3.9.8 이고 설명에 이번 작업이 들어 있다", () => {
+    expect(TAERIN_VERSION).toBe("v3.9.8");
     expect(TAERIN_VERSION_NOTE).toContain("±60°");
     expect(TAERIN_VERSION_NOTE).toContain("히트 스톱");
     expect(TAERIN_VERSION_NOTE).toContain("누르고 있으면");
