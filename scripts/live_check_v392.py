@@ -57,11 +57,20 @@ def main() -> int:
         )
         page.goto(f"{SITE}?qa=1#/taerin", wait_until="domcontentloaded")
         page.wait_for_timeout(6000)
-        badge = page.evaluate(
-            "() => { const all = [...document.querySelectorAll('body *')].map((el) => el.textContent || '');"
-            " return all.find((text) => /^v3\\.\\d+\\.\\d+$/.test(text.trim())) || '' }"
-        )
-        check("라이브-버전배지", VERSION in badge, badge)
+        # 마을의 버전 배지는 `☰ ▾` 메뉴 안에 있습니다(v3.5.3 규칙) — 메뉴를 열어 확인합니다.
+        try:
+            page.evaluate(
+                """() => {
+                    const button = [...document.querySelectorAll('button')].find((el) =>
+                      (el.textContent || '').includes('☰'));
+                    button?.click();
+                }"""
+            )
+            page.wait_for_timeout(800)
+        except Exception:  # noqa: BLE001 - 이미 열려 있으면 그대로 본문에서 찾습니다
+            pass
+        body = page.inner_text("body")
+        check("라이브-버전배지", VERSION in body, f"{VERSION} not in body" if VERSION not in body else "ok")
         check("라이브-QA-ping없음", pings == [], pings[:2])
         page.screenshot(path=os.path.join(args.out, "392-50-live-world-390.png"))
         page.close()
@@ -86,6 +95,8 @@ def main() -> int:
 
         # 3) 서버 — 공방 마스터(새 레시피 + 보관함 안내)
         page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.goto(f"{SITE}?qa=1#/", wait_until="domcontentloaded")
+        page.wait_for_timeout(1500)
         master = page.evaluate(
             """async (api) => {
                 const res = await fetch(`${api}/api/taerin/craft/master`);
