@@ -610,6 +610,24 @@ function clearDecor(host: VrmLookHost): void {
   mounted.delete(host.root);
 }
 
+/**
+ * 🐞 v3.9.3 — 손 소품을 **몸 기준 위(+Y)로 세웁니다.**
+ *
+ * 손 뼈는 모델마다·자세마다 축이 달라, 그대로 붙이면 우산·풍선·마법봉이 **옆으로 누워** 버립니다
+ * (실측: 우산 캐노피가 엉덩이 옆에서 방패처럼 보였습니다).
+ * 세상 기준으로 맞추면 몸이 돌 때 소품만 따로 서 있어 어색하므로, **모델 축에 맞춰** 세웁니다
+ * (= 머리 장식과 같은 규칙). 손 **위치**는 그대로 두고 **방향만** 바로 세웁니다.
+ */
+function alignToModel(group: THREE.Object3D, bone: THREE.Object3D, model: THREE.Object3D): void {
+  bone.updateWorldMatrix(true, false);
+  model.updateMatrixWorld(true);
+  const boneWorld = new THREE.Quaternion();
+  bone.getWorldQuaternion(boneWorld);
+  const modelWorld = new THREE.Quaternion();
+  model.getWorldQuaternion(modelWorld);
+  group.quaternion.copy(boneWorld.invert().multiply(modelWorld));
+}
+
 function attach(frame: Frame | null, deco: Decor, name: string, store: MountedDecor): void {
   if (!frame) return;
   frame.group.add(deco.group);
@@ -718,6 +736,8 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
       const deco = new Decor();
       buildHand(deco, parts.hand);
       attach(frame, deco, `hand:${parts.hand}`, store);
+      // 🐞 손 뼈 축에 눕지 않게 세상 기준으로 세웁니다(우산·풍선·마법봉).
+      alignToModel(deco.group, frame.bone, host.model);
       decoNames.push(`hand:${parts.hand}`);
     }
   }
