@@ -484,6 +484,17 @@ export async function sendMail(
   });
 }
 
+/** 📮 받은 편지 지우기 (v3.9.9) — 아직 받지 않은 선물은 보낸 사람 가방으로 돌아갑니다. */
+export async function deleteMail(
+  identity: Identity,
+  mailId: number,
+): Promise<{ ok: boolean; deleted: boolean; returned_item?: EconomyItem | null; counts?: { total: number; unread: number } }> {
+  return request("/mail/delete", {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key, mail_id: mailId },
+  });
+}
+
 export async function claimMail(identity: Identity, mailId: number): Promise<{
   ok: boolean;
   claimed: boolean;

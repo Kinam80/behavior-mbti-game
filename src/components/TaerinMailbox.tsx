@@ -5,6 +5,8 @@
  * - 선물: 내 가방에 있는 아이템 하나를 동봉할 수 있습니다. 보내는 순간 내 가방에서 빠지고,
  *   받는 사람이 '선물 받기'를 눌러야 그 사람 가방에 들어갑니다.
  * - 아직 읽지 않은 편지 수는 상단 바의 📮 배지로 보입니다.
+ * - v3.9.9 — 받은 편지에서 **바로 답장**(보낸 사람에게 쓰기 화면)과 **지우기**를 할 수 있습니다.
+ *   아직 받지 않은 선물이 담긴 편지를 지우면 선물은 보낸 사람 가방으로 돌아갑니다.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -12,6 +14,7 @@ import {
   EconomyError,
   announceReward,
   claimMail,
+  deleteMail,
   fetchInbox,
   sendMail,
   type EconomyItem,
@@ -69,6 +72,8 @@ export function TaerinMailbox({
   const [body, setBody] = useState("");
   const [giftId, setGiftId] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  /** 지우기 확인 중인 편지 id (한 번 더 누르면 정말 지웁니다) */
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!identity) return;
@@ -134,6 +139,44 @@ export function TaerinMailbox({
     onClose();
     if (typeof window !== "undefined") {
       window.location.hash = `#/taerin-home?who=${encodeURIComponent(name)}`;
+    }
+  };
+
+  /** ✉️ 답장 — 보낸 사람에게 바로 쓰기 화면으로 (v3.9.9) */
+  const reply = (letter: MailLetter) => {
+    setTo(letter.sender);
+    setTitle(`RE: ${letter.title}`.slice(0, TITLE_MAX));
+    setBody("");
+    setGiftId("");
+    setError(null);
+    setNotice(`✉️ ${letter.sender} 님에게 답장을 써요`);
+    setTab("write");
+  };
+
+  /** 🗑️ 지우기 — 한 번 누르면 확인, 한 번 더 누르면 지웁니다 (v3.9.9) */
+  const remove = async (letter: MailLetter) => {
+    if (!identity || busy) return;
+    if (confirmDelete !== letter.id) {
+      setConfirmDelete(letter.id);
+      setNotice(`🗑️ ${letter.sender} 님의 편지를 지울까요? 한 번 더 누르면 지워져요`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await deleteMail(identity, letter.id);
+      setConfirmDelete(null);
+      setOpened(null);
+      setNotice(
+        result.returned_item
+          ? `🗑️ 편지를 지웠어요 — 선물 ${result.returned_item.emoji} ${result.returned_item.name}은 보낸 사람에게 돌아갔어요`
+          : "🗑️ 편지를 지웠어요",
+      );
+      await load();
+    } catch (caught) {
+      setError(caught instanceof EconomyError ? caught.message : "편지를 지우지 못했어요");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -211,7 +254,10 @@ export function TaerinMailbox({
                   setNotice(null);
                 }}
               >
-                받은 편지 {letters.filter((letter) => !letter.read).length > 0 ? "🔴" : ""}
+                받은 편지
+                {letters.filter((letter) => !letter.read).length > 0 ? (
+                  <span className="taerin-mail-dot" aria-label="새 편지" />
+                ) : null}
               </button>
               <button
                 type="button"
@@ -258,7 +304,10 @@ export function TaerinMailbox({
                         <button
                           type="button"
                           className="taerin-mail-letter-head"
-                          onClick={() => setOpened(isOpen ? null : letter.id)}
+                          onClick={() => {
+                            setOpened(isOpen ? null : letter.id);
+                            setConfirmDelete(null);
+                          }}
                           aria-expanded={isOpen}
                         >
                           <span className="taerin-mail-from">💌 {letter.sender}</span>
@@ -277,6 +326,13 @@ export function TaerinMailbox({
                             <div className="taerin-mail-letter-actions">
                               <button
                                 type="button"
+                                className="btn btn--primary taerin-mail-reply"
+                                onClick={() => reply(letter)}
+                              >
+                                ✉️ 답장하기
+                              </button>
+                              <button
+                                type="button"
                                 className="btn btn--ghost taerin-mail-visit"
                                 onClick={() => goVisit(letter.sender)}
                               >
@@ -292,6 +348,15 @@ export function TaerinMailbox({
                                   🎁 선물 받기
                                 </button>
                               ) : null}
+                              <button
+                                type="button"
+                                className={`btn btn--ghost taerin-mail-delete${confirmDelete === letter.id ? " is-confirm" : ""}`}
+                                onClick={() => void remove(letter)}
+                                disabled={busy}
+                                aria-label={`${letter.sender} 님의 편지 지우기${confirmDelete === letter.id ? " — 한 번 더 누르면 지워져요" : ""}`}
+                              >
+                                {confirmDelete === letter.id ? "🗑️ 정말 지울까요?" : "🗑️ 지우기"}
+                              </button>
                             </div>
                           </div>
                         ) : null}

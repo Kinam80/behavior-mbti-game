@@ -128,6 +128,14 @@ describe("위기 상황", () => {
     expect(new Set(SURVIVAL_SITUATIONS.map((s) => s.text)).size).toBe(SURVIVAL_SITUATIONS.length);
   });
 
+  // v3.9.9 — 지역당 50개(총 300개) 하한선.
+  it("지역당 50개·모두 합쳐 300개다", () => {
+    expect(SURVIVAL_SITUATIONS).toHaveLength(300);
+    for (const map of SURVIVAL_MAPS) {
+      expect(situationsForMap(map.id).length, `${map.id} 위기 수`).toBeGreaterThanOrEqual(50);
+    }
+  });
+
   it("6개 지역에 고르게 나뉜다(지역마다 13개 이상)", () => {
     for (const map of SURVIVAL_MAPS) {
       expect(situationsForMap(map.id).length).toBeGreaterThanOrEqual(13);

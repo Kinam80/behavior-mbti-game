@@ -22866,3 +22866,176 @@ body.is-taerin-world {
 .taerin-field-slash.is-slow {
   animation-duration: 1.6s;
 }
+
+/* ========================================================================
+   🌐 v3.9.9 — 공용 채널 표시(1채널 (3/10명)) · 채널 고르기 · 귓속말 알림
+   - 채널 알약은 상단 오른쪽 칸(속도·음량 아래, 미니맵 위)에 세로로 쌓입니다.
+   - 채널 창은 화면 위쪽 가운데에 뜨고, 뒤를 반투명으로 물려 HUD 와 겹쳐 보이지 않게 합니다.
+   - 받은 귓속말은 분홍·보라 카드로 떠서 일반 대화와 확실히 구분됩니다.
+   ======================================================================== */
+.taerin-channel { position: relative; display: inline-flex; }
+
+.taerin-channel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+  box-shadow: 0 8px 18px -16px rgba(24, 46, 80, 0.9);
+  color: #22304a;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.taerin-channel-pill b { font-weight: 800; }
+.taerin-channel-pill em { font-style: normal; color: #5a6b86; font-size: 10px; }
+.taerin-channel-pill.is-open { background: rgba(139, 63, 208, 0.16); border-color: rgba(139, 63, 208, 0.45); }
+
+.taerin-channel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--tw-z-modal, 80);
+  background: rgba(12, 20, 38, 0.28);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: calc(env(safe-area-inset-top) + 96px) 10px 10px;
+}
+.taerin-channel-sheet {
+  width: min(340px, calc(100vw - 20px));
+  max-height: min(70vh, 460px);
+  overflow: auto;
+  padding: 10px 12px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(150, 120, 200, 0.4);
+  box-shadow: 0 22px 44px -18px rgba(30, 20, 60, 0.6);
+  color: #22304a;
+}
+.taerin-channel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.taerin-channel-head b { font-size: 13.5px; }
+.taerin-channel-head button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(150, 120, 200, 0.35);
+  border-radius: 50%;
+  background: #fff;
+  color: #5b4a78;
+  font-size: 14px;
+  cursor: pointer;
+}
+.taerin-channel-lede { margin: 6px 0 8px; font-size: 11px; color: #5a6b86; line-height: 1.45; }
+.taerin-channel-error {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(226, 84, 84, 0.12);
+  color: #a3282a;
+  font-size: 11px;
+}
+.taerin-channel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.taerin-channel-row {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(120, 150, 200, 0.3);
+  background: rgba(247, 249, 255, 0.9);
+  color: #22304a;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.taerin-channel-row-name { font-weight: 800; }
+.taerin-channel-row-count { font-size: 11.5px; color: #5a6b86; }
+.taerin-channel-row-tag { font-size: 10.5px; color: #6c2ba8; font-weight: 700; }
+.taerin-channel-row.is-mine {
+  border-color: rgba(139, 63, 208, 0.55);
+  background: rgba(139, 63, 208, 0.12);
+}
+.taerin-channel-row.is-mine .taerin-channel-row-tag { color: #6c2ba8; }
+.taerin-channel-row.is-full { opacity: 0.6; cursor: default; }
+.taerin-channel-row.is-full .taerin-channel-row-tag { color: #a3282a; }
+.taerin-channel-empty { padding: 10px; font-size: 11px; color: #5a6b86; text-align: center; }
+.taerin-channel-note { margin: 8px 0 0; font-size: 10.5px; color: #5a6b86; }
+
+/* 마을 밖(건물·사냥터)에서 스스로 자리를 지키는 채널 표시 */
+.taerin-channel-bar {
+  position: fixed;
+  right: 10px;
+  top: calc(env(safe-area-inset-top) + 58px);
+  z-index: var(--tw-z-hud, 4);
+}
+
+/* --- 🔒 받은 귓속말 알림 — 분홍·보라 카드(둘에게만) --- */
+.taerin-whisper-alert {
+  position: fixed;
+  left: 50%;
+  /* 상단 HUD(나가기·메뉴·속도·습격 타이머·채널·미니맵) 아래에 떨어뜨려 겹치지 않게 */
+  top: calc(env(safe-area-inset-top) + 100px);
+  transform: translateX(-50%);
+  z-index: calc(var(--tw-z-hud, 4) + 3);
+  width: min(340px, calc(100vw - 20px));
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px 9px;
+  border-radius: 16px;
+  border: 1px solid rgba(226, 118, 196, 0.75);
+  background: linear-gradient(135deg, rgba(255, 240, 250, 0.98), rgba(243, 235, 255, 0.98));
+  box-shadow: 0 16px 30px -18px rgba(120, 40, 130, 0.75);
+  color: #5c1f6b;
+  text-align: left;
+  cursor: pointer;
+  animation: taerinWhisperIn 0.28s ease-out;
+}
+.taerin-whisper-alert-tag { font-size: 11px; font-weight: 800; color: #b0328f; }
+.taerin-whisper-alert-text { font-size: 12px; color: #4a1a58; word-break: break-all; }
+.taerin-whisper-alert em { font-style: normal; font-size: 10px; color: #8a4fa2; text-align: right; }
+@keyframes taerinWhisperIn {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* --- 채팅 기록: 귓속말은 분홍·보라로 구분, 받은 귓속말은 눌러서 답장 --- */
+.taerin-world-chat-log.is-multi li.is-whisper {
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: rgba(240, 226, 255, 0.75);
+  color: #4a1a58;
+}
+.taerin-world-chat-log.is-multi li.is-whisper.is-mine { background: rgba(255, 233, 246, 0.85); }
+.taerin-world-chat-log.is-multi li.is-replyable { cursor: pointer; }
+.taerin-world-chat-log.is-multi li.is-replyable:hover { background: rgba(232, 206, 250, 0.95); }
+.taerin-chat-reply { font-style: normal; font-size: 9.5px; font-weight: 800; color: #8b3fd0; margin-left: auto; }
+
+/* --- 📮 새 편지 빨간 점 --- */
+.taerin-mail-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: #ef3f4a;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+  vertical-align: middle;
+}
+.taerin-mail-delete.is-confirm { color: #a3282a; border-color: rgba(226, 84, 84, 0.6); background: rgba(226, 84, 84, 0.1); }
+.taerin-mail-letter.is-new .taerin-mail-from::after {
+  content: " 🔴";
+  font-size: 10px;
+}
+
+@media (max-width: 420px) {
+  .taerin-channel-bar { top: calc(env(safe-area-inset-top) + 54px); }
+  .taerin-channel-pill { font-size: 10px; padding: 3px 7px; }
+}

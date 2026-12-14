@@ -35,6 +35,17 @@ export interface WorldRoomOptions {
   nickname: string;
   avatar: AvatarParts;
   getPose: () => WorldPose | null;
+  /**
+   * 🌐 v3.9.9 — 공용 채널 자리(부모가 채널 서버에서 받아 온 값).
+   * 있으면 저장소(sessionStorage) 대신 이 자리로 바로 동기화합니다.
+   */
+  seat?: { memberId: string; token: string } | null;
+  /** 자리가 서버에서 사라졌을 때(403/404) — 부모가 다시 배정받습니다 */
+  onLost?: () => void;
+  /** 🌐 지금 맵 — 채널이면 이 값으로 "어디 있는지"만 알립니다(기본 "world") */
+  place?: string;
+  /** 🌐 화면을 떠날 때 자리를 남길지(채널은 남기고, 초대 방은 나감) */
+  keepOnUnmount?: boolean;
   /** 방 안 사람들이 바뀔 때마다 — 3D 가 친구 인형을 맞춥니다 */
   onSnapshot?: (state: WorldRoomState, youId: string) => void;
   /** "○○ 님이 들어왔어요" 같은 가벼운 안내 */
@@ -62,6 +73,9 @@ const DEFAULT_POSE: WorldPose = { x: 0, z: 20.4, yaw: Math.PI, walking: false };
 
 export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomController {
   const { code, ready, nickname } = options;
+  const seatOverride = options.seat ?? null;
+  const place = options.place ?? "world";
+  const keepOnUnmount = Boolean(options.keepOnUnmount);
   const [status, setStatus] = useState<WorldRoomStatus>("off");
   const [state, setState] = useState<WorldRoomState | null>(null);
   const [youId, setYouId] = useState<string | null>(null);
@@ -112,6 +126,29 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
 
     const stored = readWorldSeat(code);
     const enter = async () => {
+      // 🌐 v3.9.9 — 공용 채널이면 부모가 받아 온 자리로 바로 동기화합니다(저장소 안 씀).
+      if (seatOverride) {
+        const nextSeat = { code, memberId: seatOverride.memberId, token: seatOverride.token };
+        try {
+          const next = await syncWorldRoom(nextSeat, {
+            ...(pose.current() ?? DEFAULT_POSE),
+            avatar: avatar.current,
+            place,
+          });
+          if (cancelled) return;
+          seat.current = nextSeat;
+          known.current = new Map();
+          apply(next, nextSeat.memberId);
+          misses.current = 0;
+          setStatus("joined");
+        } catch (caught) {
+          if (cancelled) return;
+          setStatus("error");
+          setError(caught instanceof WorldRoomError ? caught.message : "채널 자리를 찾지 못했어요.");
+          options.onLost?.();
+        }
+        return;
+      }
       try {
         if (stored) {
           const nextSeat = { code, memberId: stored.memberId, token: stored.token };
@@ -175,12 +212,14 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
       const current = seat.current;
       seat.current = null;
       known.current = new Map();
+      // 🌐 채널은 화면을 떠나도 자리를 남깁니다 — 건물·사냥터에 다녀와도 같은 채널.
+      if (keepOnUnmount) return;
       if (current) {
         clearWorldSeat(current.code);
         void leaveWorldRoom(current).catch(() => undefined);
       }
     };
-  }, [apply, code, nickname, ready, attempt]);
+  }, [apply, code, keepOnUnmount, nickname, place, ready, seatOverride, attempt]);
 
   /* ---------------- 0.8초마다 자리 올리기 ----------------
    * 💓 v3.9.0 — 창이 가려지면 쉬고(`document.hidden`), 429 면 간격을 늘리며 안내합니다.
@@ -200,6 +239,7 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
         const next = await syncWorldRoom(mine, {
           ...(pose.current() ?? DEFAULT_POSE),
           avatar: avatar.current,
+          place,
           chat: chat ? { text: chat.text } : null,
           emote: emote ? { id: emote.id } : null,
         });
@@ -215,6 +255,8 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
         if (caught instanceof WorldRoomError && (caught.status === 403 || caught.status === 404)) {
           setStatus("error");
           setError("방에서 잠시 끊겼어요. 나갔다가 다시 들어와 주세요.");
+          // 🌐 채널이면 부모가 새 자리를 받아 오게 합니다(같은 번호·빈자리).
+          options.onLost?.();
         } else if (!limited && misses.current >= 3) {
           setStatus("error");
           setError(caught instanceof WorldRoomError ? caught.message : "친구들과 연결이 끊겼어요.");
@@ -235,7 +277,7 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
       loop.stop();
       tickRef.current = () => undefined;
     };
-  }, [apply, code, status]);
+  }, [apply, code, place, status]);
 
   const create = useCallback(async (): Promise<string | null> => {
     const current = seat.current;

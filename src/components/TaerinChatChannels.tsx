@@ -6,6 +6,7 @@
  * - `귓속말` 닉네임을 지정한 1:1 (직접 입력하거나 접속자/친구에서 고르기)
  *
  * 채팅 기록은 채널 배지와 함께 보여 주고, 내 말은 오른쪽에 붙입니다.
+ * v3.9.9 — **받은 귓속말을 누르면 그 사람에게 바로 답장 모드**(`귓속말 @닉네임`)로 바뀝니다.
  */
 
 import { useState } from "react";
@@ -27,6 +28,8 @@ export interface TaerinChatChannelsProps {
   partyReady: boolean;
   partyPlace: string;
   busy?: boolean;
+  /** 받은 귓속말을 눌렀을 때 — 그 사람에게 바로 답장 모드로 */
+  onReply?: (nickname: string) => void;
 }
 
 const CHANNELS: ChatChannel[] = ["world", "party", "whisper"];
@@ -42,6 +45,7 @@ export function TaerinChatChannels({
   partyReady,
   partyPlace,
   busy = false,
+  onReply,
 }: TaerinChatChannelsProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const recent = messages.slice(-6);
@@ -118,8 +122,30 @@ export function TaerinChatChannels({
           {recent.map((row) => (
             <li
               key={row.id}
-              className={`is-${row.channel}${row.from === me ? " is-mine" : ""}`}
-              title={row.channel === "whisper" ? `${row.from} → ${row.to}` : undefined}
+              className={`is-${row.channel}${row.from === me ? " is-mine" : ""}${
+                row.channel === "whisper" && row.from !== me && onReply ? " is-replyable" : ""
+              }`}
+              title={
+                row.channel === "whisper"
+                  ? row.from === me
+                    ? `${row.to} 님에게 보낸 귓속말`
+                    : `${row.from} 님의 귓속말 — 눌러서 답장`
+                  : undefined
+              }
+              onClick={
+                row.channel === "whisper" && row.from !== me && onReply
+                  ? () => onReply(row.from)
+                  : undefined
+              }
+              role={row.channel === "whisper" && row.from !== me && onReply ? "button" : undefined}
+              tabIndex={row.channel === "whisper" && row.from !== me && onReply ? 0 : undefined}
+              onKeyDown={
+                row.channel === "whisper" && row.from !== me && onReply
+                  ? (event) => {
+                      if (event.key === "Enter" || event.key === " ") onReply(row.from);
+                    }
+                  : undefined
+              }
             >
               <span className="taerin-chat-badge">{CHANNEL_BADGE[row.channel]}</span>
               <b>{row.from === me ? "나" : row.from}</b>
@@ -127,6 +153,9 @@ export function TaerinChatChannels({
                 <em className="taerin-chat-arrow">{row.from === me ? `→ ${row.to}` : "→ 나"}</em>
               ) : null}
               <span className="taerin-chat-text">{row.text}</span>
+              {row.channel === "whisper" && row.from !== me && onReply ? (
+                <em className="taerin-chat-reply">↩ 답장</em>
+              ) : null}
             </li>
           ))}
         </ul>

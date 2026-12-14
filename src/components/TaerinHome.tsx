@@ -49,6 +49,7 @@ import { FurnitureArt } from "./TaerinFurnitureArt";
 import { canManageVillage, loadStoredAvatar, recallAdminPass } from "../lib/taerinAvatar";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
+import { releaseChannelSeat } from "./TaerinChannelBadge";
 import { TaerinShop } from "./TaerinShop";
 import { TaerinCloset } from "./TaerinCloset";
 import { TaerinSeatChip } from "./TaerinSeatChip";
@@ -277,6 +278,12 @@ export function TaerinHome() {
     }
     openTv();
   }, [openTv, tvOn]);
+
+  /* 🏠 내 집은 개인 공간 — 채널 자리를 비웁니다(번호는 기억해 두었다가 마을로 나가면 그 채널로).
+   * v3.9.9: 친구가 그 자리에 들어올 수 있게, 그리고 집 안에서는 채널 표시가 필요 없습니다. */
+  useEffect(() => {
+    releaseChannelSeat();
+  }, []);
 
   useEffect(() => {
     void loadDaily(false);

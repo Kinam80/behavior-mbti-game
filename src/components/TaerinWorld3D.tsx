@@ -121,6 +121,18 @@ import { TaerinInterior } from "./TaerinInterior";
 import { TaerinMarket, type MarketTab } from "./TaerinMarket";
 import type { InteriorKind } from "../lib/taerinInterior3D";
 import { TaerinChatChannels } from "./TaerinChatChannels";
+import { TaerinChannelBadge } from "./TaerinChannelBadge";
+import {
+  channelNotice,
+  clearChannelSeat,
+  enterChannel,
+  fetchChannels,
+  moveChannel,
+  readChannelPick,
+  readChannelSeat,
+  saveChannelSeat,
+  type ChannelSeat,
+} from "../lib/taerinChannels";
 import { TaerinArcadeFrame } from "./TaerinArcadeFrame";
 import { TaerinForgeSheet } from "./TaerinForgeSheet";
 import {
@@ -196,6 +208,7 @@ import {
   roomCodeFromLocation,
   setRoomCodeInLocation,
   shareWorldRoom,
+  worldClientId,
   worldRoomLink,
   type WorldRoomState,
 } from "../lib/taerinWorldRooms";
@@ -483,6 +496,10 @@ export function TaerinWorld3D({
   const [chatChannel, setChatChannel] = useState<ChatChannel>("world");
   const [chatTarget, setChatTarget] = useState("");
   const [chatMessages, setChatMessages] = useState<WorldChatMessage[]>([]);
+  /* 🔒 받은 귓속말 알림 (v3.9.9) — 분홍 카드로 잠깐 떠서, 누르면 바로 답장 모드 */
+  const [whisperAlert, setWhisperAlert] = useState<{ from: string; text: string; key: string } | null>(
+    null,
+  );
   const [chatBusy, setChatBusy] = useState(false);
   const [chatOnline, setChatOnline] = useState<{ nickname: string; where: string; same_space: boolean }[]>([]);
   const chatCursorRef = useRef(0);
@@ -533,10 +550,17 @@ export function TaerinWorld3D({
     return pool[Math.floor(Math.random() * pool.length)] ?? "none";
   });
 
-  /* 💌 친구 초대 방 — 초대 링크(#/?room=AB12)로 들어오면 그 방에 함께 섭니다 */
-  const [roomCode, setRoomCode] = useState<string | null>(
+  /* 💌 친구 초대 방 — 초대 링크(#/?room=AB12)로 들어오면 그 방에 함께 섭니다.
+   * 🌐 v3.9.9 — 초대 코드가 없으면 **공용 채널**(1채널 우선, 정원 10명)로 자동 입장합니다.
+   *    (2026-12-15: "접속할 때마다 각자 방 코드로 흩어져 혼자 있게 되는 구조를 채널로 개편") */
+  const [inviteCode] = useState<string | null>(
     () => roomCodeFromLocation() ?? readPendingRoom(),
   );
+  const [roomCode, setRoomCode] = useState<string | null>(inviteCode);
+  /* 🌐 내 채널 자리 — 맵을 옮겨도 이어지도록 브라우저에 남깁니다 */
+  const [channelSeat, setChannelSeat] = useState<ChannelSeat | null>(() => readChannelSeat());
+  const channelRef = useRef<ChannelSeat | null>(channelSeat);
+  channelRef.current = channelSeat;
   const [inviteOpen, setInviteOpen] = useState(false);
   /* 👋 닉네임 친구 — 내 친구 목록·지금 접속 중·받은 초대 (v3.5.4) */
   const friendIdentity = useMemo(() => myFriendIdentity(), []);
@@ -966,7 +990,10 @@ export function TaerinWorld3D({
   /* ---------------- 💌 초대 방 연결 ---------------- */
   const applyRoomFriends = useCallback((state: WorldRoomState, youId: string) => {
     const world = worldRef.current;
-    const others = otherMembers(state, youId);
+    // 🌐 같은 채널이라도 다른 맵(상점·사냥터)에 있으면 광장에 세우지 않습니다.
+    const others = otherMembers(state, youId).filter(
+      (member) => (member.place ?? "world") === "world",
+    );
     const friends: FriendPose[] = others.map((member) => ({
       id: member.id,
       nickname: member.nickname,
@@ -1002,11 +1029,86 @@ export function TaerinWorld3D({
     });
   }, []);
 
+  /* 🌐 공용 채널 — 아바타가 서면 **초대 코드 없이도** 1채널(빈자리)로 들어갑니다.
+   * 기억해 둔 번호(내 집에서 돌아왔거나 새로고침)가 있으면 그 번호를 먼저 시도하고,
+   * 다 찼으면 서버가 가까운 빈 채널로 보내 줍니다(안내 문구로 알려 줌). */
+  const enterChannelNow = useCallback(
+    async (prefer = 0) => {
+      if (!name) return;
+      try {
+        const next = await enterChannel({
+          nickname: name,
+          avatar: avatar.parts as unknown as Record<string, string>,
+          clientId: worldClientId(),
+          channel: prefer || readChannelPick(),
+          place: "world",
+        });
+        setChannelSeat(
+          saveChannelSeat({
+            channel: next.channel,
+            code: next.code,
+            memberId: next.member_id,
+            token: next.token,
+          }),
+        );
+        setRoomCode(next.code);
+        showToast(channelNotice(next));
+      } catch (caught) {
+        showToast(caught instanceof Error ? caught.message : "채널에 들어가지 못했어요");
+      }
+    },
+    [avatar.parts, name, showToast],
+  );
+
+  useEffect(() => {
+    if (inviteCode || !hasAvatar || !ready || roomCode) return;
+    void enterChannelNow();
+  }, [enterChannelNow, hasAvatar, inviteCode, ready, roomCode]);
+
+  /* 🌐 채널 옮기기 — 상단 `1채널 (3/10명)` 을 눌러 고른 번호로 */
+  const changeChannel = useCallback(
+    async (number: number) => {
+      const current = channelRef.current;
+      try {
+        if (!current) {
+          await enterChannelNow(number);
+          return;
+        }
+        const next = await moveChannel(current, number);
+        const fresh = saveChannelSeat({
+          channel: next.channel,
+          code: next.code,
+          memberId: next.member_id,
+          token: next.token,
+        });
+        setChannelSeat(fresh);
+        setRoomCode(next.code);
+        showToast(`🌐 ${next.channel}채널로 옮겼어요 — ${next.member_count}/${next.max_members}명`);
+      } catch (caught) {
+        showToast(caught instanceof Error ? caught.message : "채널을 옮기지 못했어요");
+        throw caught;
+      }
+    },
+    [enterChannelNow, showToast],
+  );
+
   const room = useTaerinWorldRoom({
     code: roomCode,
     ready: ready && hasAvatar,
     nickname: name,
     avatar: avatar.parts,
+    seat:
+      !inviteCode && channelSeat && channelSeat.code === roomCode
+        ? { memberId: channelSeat.memberId, token: channelSeat.token }
+        : null,
+    keepOnUnmount: !inviteCode,
+    place: "world",
+    onLost: () => {
+      if (inviteCode) return;
+      clearChannelSeat();
+      setChannelSeat(null);
+      setRoomCode(null);
+    },
     getPose: () => {
       const world = worldRef.current;
       if (!world) return null;
@@ -1090,6 +1192,17 @@ export function TaerinWorld3D({
         );
         if (withOnline) setChatOnline(poll.online ?? []);
         if (poll.messages.length) {
+          // 🔒 나에게 온 귓속말은 채팅을 닫아 두어도 분홍 알림으로 살짝 띄웁니다.
+          const incomingWhisper = [...poll.messages]
+            .reverse()
+            .find((row) => row.channel === "whisper" && !row.mine && row.from !== name);
+          if (incomingWhisper) {
+            setWhisperAlert({
+              from: incomingWhisper.from,
+              text: incomingWhisper.text,
+              key: incomingWhisper.id,
+            });
+          }
           setChatMessages((current) => mergeMessages(current, poll.messages));
           chatCursorRef.current = nextCursor(poll.messages, chatCursorRef.current);
           // 💞 친구가 보낸 말이면 우정 파워가 오릅니다(친구마다 30초에 한 번만 부릅니다).
@@ -2401,6 +2514,28 @@ export function TaerinWorld3D({
     [hasAvatar, hideHint, needAvatar, room, showSay],
   );
 
+  /** 🔒 받은 귓속말을 눌렀을 때 — 그 사람에게 바로 `귓속말 @닉네임` 답장 모드로 (v3.9.9). */
+  const replyWhisper = useCallback(
+    (nickname: string) => {
+      const target = nickname.trim();
+      if (!target) return;
+      setChatChannel("whisper");
+      setChatTarget(target);
+      setWhisperAlert(null);
+      setChatOpen(true);
+      hideHint();
+      window.setTimeout(() => inputRef.current?.focus(), 30);
+    },
+    [hideHint],
+  );
+
+  /* 🔒 귓속말 알림은 9초 뒤 스스로 사라집니다(답장하려 누르면 바로 답장 모드). */
+  useEffect(() => {
+    if (!whisperAlert) return;
+    const timer = window.setTimeout(() => setWhisperAlert(null), 9000);
+    return () => window.clearTimeout(timer);
+  }, [whisperAlert]);
+
   /**
    * 💬 보내기 (v3.6.0) — 채팅은 위치 동기화와 **분리된 주소**로 갑니다.
    * - 전체: 마을에 접속한 모든 사람 · 파티: 같은 방/친구 집 · 귓속말: 한 사람에게만
@@ -3092,6 +3227,18 @@ export function TaerinWorld3D({
           </button>
         </div>
 
+        {/* 🌐 채널 (v3.9.9) — `1채널 (3/10명)`. 누르면 채널 목록이 뜨고 바로 옮겨 갑니다.
+            속도·음량 줄 **아래**, 미니맵 **위**에 세로로 쌓아 다른 버튼과 겹치지 않습니다. */}
+        {hasAvatar && !inviteCode ? (
+          <TaerinChannelBadge
+            className="is-world"
+            channel={room.state?.channel ?? channelSeat?.channel ?? 0}
+            memberCount={room.state?.member_count ?? 0}
+            loadChannels={fetchChannels}
+            onPick={changeChannel}
+          />
+        ) : null}
+
         {/* 🗺️ 미니맵 — 평상시에는 작은 알약만(하늘을 비웁니다). 누르면 지도가 펼쳐지고 다시 누르면 접힙니다. */}
         <button
           type="button"
@@ -3478,6 +3625,21 @@ export function TaerinWorld3D({
         </div>
       ) : null}
 
+      {/* 🔒 받은 귓속말 — 분홍 카드로 잠깐 떠서 둘에게만 보입니다. 누르면 바로 답장 모드. */}
+      {whisperAlert ? (
+        <button
+          type="button"
+          className="taerin-whisper-alert"
+          onClick={() => replyWhisper(whisperAlert.from)}
+          aria-label={`${whisperAlert.from} 님의 귓속말 — 눌러서 답장`}
+          data-whisper-from={whisperAlert.from}
+        >
+          <span className="taerin-whisper-alert-tag">🔒 {whisperAlert.from}님의 귓속말</span>
+          <span className="taerin-whisper-alert-text">{whisperAlert.text}</span>
+          <em>눌러서 답장</em>
+        </button>
+      ) : null}
+
       {/* 🦸 각성 컷인 — 1.4초 만화풍. 누르면 바로 건너뜁니다 */}
       {heroCutIn ? (
         <div
@@ -3596,6 +3758,7 @@ export function TaerinWorld3D({
             partyReady={Boolean(chatSeat())}
             partyPlace={room.state?.place ?? ""}
             busy={chatBusy}
+            onReply={replyWhisper}
           />
         ) : null}
         {hasAvatar && chatOpen ? (
@@ -3716,7 +3879,9 @@ export function TaerinWorld3D({
         />
       ) : null}
 
-      {(room.status === "joined" || roomCode) && !inviteOpen && !chatOpen ? (
+      {/* 🌐 공용 채널에서는 위쪽 채널 알약이 같은 정보를 보여 주므로 이 칩은 숨깁니다
+          (초대 링크로 들어온 방에서만 "함께 걷는 중 n/8" 로 남깁니다). */}
+      {inviteCode && (room.status === "joined" || roomCode) && !inviteOpen && !chatOpen ? (
         <button
           type="button"
           className="taerin-world-room-chip"

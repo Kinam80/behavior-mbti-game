@@ -13,11 +13,13 @@ import { TaerinField } from "./components/TaerinField";
 import { TaerinLake } from "./components/TaerinLake";
 import { TaerinHome } from "./components/TaerinHome";
 import { TaerinExit } from "./components/TaerinExit";
+import { TaerinChannelBar } from "./components/TaerinChannelBadge";
 import { TaerinStarToast } from "./components/TaerinStarToast";
 import { TaerinLounge } from "./components/TaerinLounge";
 import { TaerinSchool } from "./components/TaerinSchool";
 import { TaerinStudy } from "./components/TaerinStudy";
 import { VillageScene } from "./components/VillageScene";
+import { recallAvatarName } from "./lib/taerinAvatar";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { ResultScreen } from "./components/ResultScreen";
 import { SiteFooter, SiteHeader } from "./components/SiteChrome";
@@ -409,11 +411,37 @@ export default function App() {
    */
   const appExit = inTestFlow;
 
+  /**
+   * 🌐 v3.9.9 — 마을 밖(건물·사냥터·낚시터)에서도 **채널 번호가 풀리지 않게** 자리를 지킵니다.
+   * 여기 한 곳에서만 heartbeat 를 보내므로 화면마다 따로 만들 필요가 없습니다.
+   * (내 집은 개인 공간이라 뺍니다 — 들어가면 자리를 비우고, 나오면 기억한 번호로 돌아갑니다.)
+   */
+  const channelPlace =
+    route === "taerin-field"
+      ? "field"
+      : route === "taerin-lake"
+        ? "lake"
+        : route === "taerin-school"
+          ? "school"
+          : route === "taerin-study"
+            ? "study"
+            : route === "taerin-lounge" || route === "taerin-color"
+              ? "lounge"
+              : "";
+  const channelNickname = channelPlace ? recallAvatarName() : "";
+
   return (
     <div className={`site${immersive ? " site--taerin" : ""}`}>
       {/* ⭐ 어느 화면에서든 별·선물을 얻으면 같은 축하 팝업이 뜹니다 */}
       <TaerinStarToast />
       {appExit ? <TaerinExit floating onClick={handleExitToVillage} title="테스트에서 나가 마을로" /> : null}
+      {channelPlace && channelNickname ? (
+        <TaerinChannelBar
+          place={channelPlace}
+          nickname={channelNickname}
+          avatar={loadStoredAvatar()?.parts ?? null}
+        />
+      ) : null}
       {immersive ? null : <SiteHeader route={route} />}
       <div className="site-main">{renderContent()}</div>
       {/* 🎨 편집자(`편집자` + 전용 키)에게만 보이는 편집 토글 — 다른 화면에는 그려지지 않습니다 */}

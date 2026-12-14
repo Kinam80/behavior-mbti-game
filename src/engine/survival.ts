@@ -43,8 +43,12 @@ function shuffle<T>(list: readonly T[], rng: Rng): T[] {
 }
 
 /**
- * 지역에서 위기 3개를 뽑습니다. 최근에 본 상황은 먼저 피하고, 후보가 모자라면
- * 전체에서 다시 뽑습니다(지역당 14개라 실제로는 거의 항상 피할 수 있어요).
+ * 지역에서 위기 3개를 뽑습니다 (v3.9.9 — 지역당 50개 풀).
+ *
+ * 2026-12-15 요청: *"50개를 다 만나기 전까진 중복 출제되지 않게"*. 그래서 두 겹으로 막습니다.
+ *  1. 최근에 본 id(`recentIds`)는 **먼저** 빼고 남은 것 중에서 뽑습니다.
+ *  2. 남은 것이 3개보다 적으면(풀을 거의 다 본 상태) 가장 오래전에 본 것부터 채웁니다 —
+ *     즉 50개를 모두 만나기 전에는 같은 위기가 다시 나오지 않습니다.
  */
 export function pickSituations(
   map: SurvivalMapId,
@@ -53,10 +57,16 @@ export function pickSituations(
   const count = options.count ?? SURVIVAL_ROUNDS;
   const rng = options.rng ?? Math.random;
   const pool = situationsForMap(map);
-  const recent = new Set(options.recentIds ?? []);
-  const fresh = pool.filter((situation) => !recent.has(situation.id));
-  const source = fresh.length >= count ? fresh : pool;
-  return shuffle(source, rng).slice(0, count);
+  const recent = options.recentIds ?? [];
+  const seen = new Set(recent);
+  const fresh = pool.filter((situation) => !seen.has(situation.id));
+  if (fresh.length >= count) return shuffle(fresh, rng).slice(0, count);
+  // 풀을 거의 다 봤다 — 아직 안 본 것을 앞에 두고, 오래전에 본 것(배열 앞쪽)을 뒤에 채웁니다.
+  const order = new Map(recent.map((id, index) => [id, index]));
+  const old = pool
+    .filter((situation) => seen.has(situation.id))
+    .sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
+  return [...shuffle(fresh, rng), ...old].slice(0, count);
 }
 
 export function createSurvivalSession(
@@ -576,8 +586,18 @@ export function buildSurvivalResult(
  * 기록 / 유틸
  * ------------------------------------------------------------------ */
 
-/** 최근 본 위기를 브라우저에만 남겨 다음 판에서 피합니다(서버로 보내지 않음). */
-export function mergeRecentIds(recent: readonly string[], drawn: readonly string[], keep = 24): string[] {
+/** 최근 본 위기를 브라우저에만 남겨 다음 판에서 피합니다(서버로 보내지 않음).
+ *
+ * v3.9.9 — 지역당 50개 풀이므로 **47개(50-3)까지** 남깁니다. 그러면 다음 판의 3개는
+ * 반드시 아직 안 본 위기에서 나오고, 50개를 모두 만난 뒤에야 처음 것이 다시 나옵니다.
+ */
+export const RECENT_SITUATION_KEEP = 47;
+
+export function mergeRecentIds(
+  recent: readonly string[],
+  drawn: readonly string[],
+  keep = RECENT_SITUATION_KEEP,
+): string[] {
   const merged: string[] = [];
   for (const id of [...recent, ...drawn]) {
     if (id && !merged.includes(id)) merged.push(id);

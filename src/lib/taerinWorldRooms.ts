@@ -46,6 +46,8 @@ export interface WorldMember {
   avatar: AvatarParts;
   emote: WorldEmote | null;
   chat: WorldChat | null;
+  /** 🌐 v3.9.9 — 지금 맵("world" 광장 · "shop" 상점 · "field" 사냥터 …) */
+  place?: string;
   joined_at: number;
 }
 
@@ -53,6 +55,8 @@ export interface WorldRoomState {
   code: string;
   /** v3.6.0 — "world" 마을 · "home" 친구 집 · "field" 외곽 */
   place?: string;
+  /** 🌐 v3.9.9 — 공용 채널이면 채널 번호(초대 방은 0) */
+  channel?: number;
   /** 친구 집 주인 닉네임 */
   host_nickname?: string;
   max_members: number;
@@ -300,7 +304,7 @@ export async function joinWorldRoom(input: {
 
 export async function syncWorldRoom(
   seat: { code: string; memberId: string; token: string },
-  pose: WorldPose,
+  pose: WorldPose & { place?: string },
 ): Promise<WorldRoomState> {
   const body = await request<{ state: WorldRoomState }>(
     `/${encodeURIComponent(seat.code)}/state`,
@@ -313,6 +317,8 @@ export async function syncWorldRoom(
         z: pose.z,
         yaw: pose.yaw,
         walking: pose.walking,
+        // 🌐 v3.9.9 — 지금 맵(광장·상점·사냥터). 채널은 그대로 유지됩니다.
+        place: pose.place ?? "world",
         avatar: pose.avatar,
         emote: pose.emote ? { id: pose.emote.id } : undefined,
         chat: pose.chat ? { text: pose.chat.text } : undefined,

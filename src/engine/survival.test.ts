@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SURVIVAL_ITEMS, resolveItems } from "../data/survival/items";
+import { situationsForMap } from "../data/survival/situations";
 import {
   SURVIVAL_ITEM_COUNT,
   SURVIVAL_ROUNDS,
@@ -65,6 +66,33 @@ describe("상황 뽑기", () => {
     const every = pickSituations("cave", { rng: mulberry(1), count: 99 }).map((s) => s.id);
     const next = pickSituations("cave", { recentIds: every, rng: mulberry(2) });
     expect(next).toHaveLength(3);
+  });
+
+  // v3.9.9 — 지역당 50개 풀: 50개를 모두 만나기 전에는 같은 위기가 다시 나오지 않는다.
+  it("50개를 다 만날 때까지 같은 위기가 다시 나오지 않는다", () => {
+    const pool = situationsForMap("amazon").map((s) => s.id);
+    expect(pool.length).toBeGreaterThanOrEqual(50);
+    let recent: string[] = [];
+    const drawn: string[] = [];
+    for (let round = 0; round < 16; round += 1) {
+      const picked = pickSituations("amazon", { recentIds: recent, rng: mulberry(100 + round) });
+      expect(picked).toHaveLength(3);
+      for (const situation of picked) {
+        expect(recent, `${situation.id} 가 다시 나왔어요`).not.toContain(situation.id);
+        expect(drawn).not.toContain(situation.id);
+      }
+      drawn.push(...picked.map((s) => s.id));
+      recent = mergeRecentIds(recent, picked.map((s) => s.id));
+    }
+    expect(new Set(drawn).size).toBe(48);
+    // 17번째 판 — 아직 안 본 2개 + 오래전에 본 1개(풀을 다 본 뒤에만 반복).
+    const last = pickSituations("amazon", { recentIds: recent, rng: mulberry(7) });
+    expect(last).toHaveLength(3);
+    const unseen = last.filter((situation) => !recent.includes(situation.id));
+    expect(unseen.length).toBeGreaterThanOrEqual(2);
+    // 17판(51개)이면 50개를 모두 만납니다.
+    const all = [...drawn, ...last.map((s) => s.id)];
+    expect(new Set(all).size).toBe(pool.length);
   });
 
   it("같은 난수라면 같은 결과가 나온다(결정적)", () => {
