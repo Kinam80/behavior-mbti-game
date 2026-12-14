@@ -19,6 +19,8 @@ import { COMBAT, hpRatio, monsterMaxHp, monsterRawDamage } from "./taerinCombat"
 import { createHpBarSprite, type HpBar } from "./taerinCombat3D";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
 import { isMobileLike, scenePixelRatio } from "./taerinPerf";
+import { aimInHand, mountVrmAvatar, readVrmEnabled, type VrmRig } from "./taerinVrm";
+import { REST_VALUES } from "./taerinPoses";
 import {
   blobShadow,
   box,
@@ -128,6 +130,15 @@ export interface TaerinField {
   atGate: () => boolean;
   /** 💔 기절했을 때 — 문 앞 안전지대로 순간이동 */
   teleport: (x: number, z: number) => void;
+  /** 🧍 v3.9.1 — VRM 검사용 상태(서 있는지·보는 방향·발·손·도구 방향) */
+  vrmState: () => {
+    ready: boolean;
+    facing: { x: number; z: number } | null;
+    foot: { minY: number } | null;
+    hands: { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
+    toolAim: { x: number; y: number; z: number } | null;
+    bodyVisible: boolean;
+  };
   dispose: () => void;
 }
 
@@ -158,6 +169,11 @@ export interface FieldOptions {
   onMonsterHit?: (info: FieldHitInfo) => void;
   /** 💔 몬스터가 나를 때렸을 때 — 화면이 내 HP를 깎습니다 */
   onPlayerHurt?: (info: FieldHurtInfo) => void;
+  /**
+   * 🧍 v3.9.1 — VRM 고급 아바타(기본: 기기 설정). 마을·내 집·건물 안·낚시터와 **같은 사람**이 서고,
+   * 꾸민 머리색·옷·소품이 그대로 나옵니다. 로드 실패 때만 로폴리 인형으로 내려갑니다.
+   */
+  vrm?: boolean;
 }
 
 const ORBIT_DEFAULT_PITCH = 0.37;
@@ -1088,6 +1104,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   figure.root.rotation.y = player.heading;
   figure.root.userData.hit = { kind: "player" } satisfies FieldHit;
   scene.add(figure.root);
+
+  /* 🧍 v3.9.1 — 사냥터(유적·돌산·들판)도 마을과 **같은 VRM 한 사람**을 씁니다.
+     VRM 을 쓰면 처음부터 인형 몸을 감추고(깜빡임 없음), 로드 실패 때만 인형을 보입니다. */
+  const useVrm = options.vrm ?? readVrmEnabled();
+  let vrm: VrmRig | null = null;
+  let vrmTool: THREE.Group | null = null;
   gate.userData.hit = { kind: "gate" } satisfies FieldHit;
 
   /* ---------------- 길 안내 ---------------- */
@@ -1149,6 +1171,67 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     equipped = kind;
     equipAt = elapsed;
     for (const [key, mesh] of toolMeshes) mesh.visible = key === kind;
+    syncVrmTool();
+  }
+
+  /* ---------------- 🧍 v3.9.1 — VRM 아바타·손 도구 ---------------- */
+
+  /** 지금 동작(휘두르기) 각도 — VRM 팔·도구가 인형과 **같은 순간**에 움직이도록 나눠 씁니다. */
+  const actionPose = { armX: 0, armZ: 0, yaw: 0, pitch: 0, playing: false };
+
+  function syncVrmTool(): void {
+    if (!vrm?.ready()) return;
+    const hand = vrm.rightHand();
+    if (!hand) return;
+    if (vrmTool) {
+      hand.remove(vrmTool);
+      vrmTool = null;
+    }
+    const source = toolMeshes.get(equipped);
+    if (!source) return;
+    const clone = source.clone(true);
+    clone.position.set(0, 0, 0);
+    clone.rotation.set(0, 0, 0);
+    clone.visible = true;
+    // 도구는 모델 단위가 아니라 **손 크기**에 맞춥니다(미리보기·마을과 같은 규칙).
+    clone.scale.setScalar(0.9 / Math.max(0.001, vrm.scale()));
+    hand.add(clone);
+    vrmTool = clone;
+    aimVrmTool();
+  }
+
+  /** 손에 쥔 도구의 방향 — 손뼈의 월드 회전을 읽어 칼날(로컬 +Y)을 위/앞/아래로 돌립니다. */
+  function aimVrmTool(): void {
+    if (!vrmTool || !vrm?.ready()) return;
+    const hand = vrm.rightHand();
+    if (!hand) return;
+    const yaw = figure.root.rotation.y;
+    const facing = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    // 동작 중이면 팔을 든 만큼 날이 뒤→앞→아래로 돌아갑니다.
+    const tilt = actionPose.playing ? -0.5 - actionPose.armX * 0.55 : 0.28;
+    const aim = new THREE.Vector3(0, 1, 0)
+      .applyAxisAngle(right, tilt)
+      .add(facing.clone().multiplyScalar(0.32))
+      .normalize();
+    aimInHand(vrmTool, hand, aim);
+  }
+
+  if (useVrm) {
+    figure.body.visible = false;
+    vrm = mountVrmAvatar({
+      parent: figure.root,
+      gender: avatar.gender === "boy" ? "boy" : "girl",
+      delayMs: 0,
+      onReady: () => {
+        figure.body.visible = false;
+        syncVrmTool();
+      },
+      onFail: () => {
+        // 로드 실패 — 인형이 그대로 서서 사냥을 계속할 수 있습니다.
+        figure.body.visible = true;
+      },
+    });
   }
 
   interface SwipeState {
@@ -1583,6 +1666,11 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       figure.body.rotation.x += (0 - figure.body.rotation.x) * rest;
       figure.arms[1].rotation.z += (0 - figure.arms[1].rotation.z) * rest;
       if (tool) tool.rotation.x += (TOOL_TILT[equipped] - tool.rotation.x) * rest;
+      actionPose.armX *= 1 - rest;
+      actionPose.armZ *= 1 - rest;
+      actionPose.yaw *= 1 - rest;
+      actionPose.pitch *= 1 - rest;
+      actionPose.playing = Math.abs(actionPose.armX) > 0.02;
       return;
     }
     swipe.t += dt;
@@ -1618,6 +1706,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     figure.body.rotation.y = yaw;
     figure.body.rotation.x = pitch;
     if (tool) tool.rotation.x = toolX;
+    // 🧍 VRM — 인형과 같은 동작 값을 뼈에 겁니다(팔을 들고 내려찍기).
+    actionPose.armX = -armX;
+    actionPose.armZ = armZ;
+    actionPose.yaw = yaw;
+    actionPose.pitch = pitch;
+    actionPose.playing = true;
 
     if (!swipe.hitDone && swipe.t >= swipe.hitAt) {
       swipe.hitDone = true;
@@ -1945,11 +2039,41 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const pointer = new THREE.Vector2();
 
   return {
+    vrmState() {
+      return {
+        ready: Boolean(vrm?.ready()),
+        facing: vrm?.facing() ?? null,
+        foot: vrm?.foot() ? { minY: vrm!.foot()!.minY } : null,
+        hands: vrm?.hands() ?? null,
+        toolAim: (() => {
+          if (!vrmTool) return null;
+          const world = new THREE.Quaternion();
+          vrmTool.getWorldQuaternion(world);
+          const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(world).normalize();
+          return { x: Number(dir.x.toFixed(3)), y: Number(dir.y.toFixed(3)), z: Number(dir.z.toFixed(3)) };
+        })(),
+        bodyVisible: figure.body.visible,
+      };
+    },
     frame(dt) {
       elapsed += dt;
       hurtCool = Math.max(0, hurtCool - dt);
       updatePlayer(dt);
       updateAction(dt);
+      /* 🧍 VRM — 걷기 스윙과 동작을 뼈에 겁니다(다리·팔이 함께 움직입니다). */
+      if (vrm?.ready()) {
+        vrm.update({
+          swing: Math.sin(player.phase) * 0.62 * player.swing,
+          walking: player.swing > 0.12,
+          idle: elapsed,
+          pose: REST_VALUES,
+          poseWeight: 0,
+          action: actionPose.playing || Math.abs(actionPose.armX) > 0.02
+            ? { armX: actionPose.armX, armZ: actionPose.armZ, leftArm: -actionPose.armX * 0.22, bodyPitch: actionPose.pitch, bodyYaw: actionPose.yaw }
+            : undefined,
+        });
+        aimVrmTool();
+      }
       updateCamera(dt);
       updateDecor(dt);
       updateParticles(dt);
@@ -2118,6 +2242,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       figure.root.position.set(player.x, 0, player.z);
     },
     dispose() {
+      vrm?.dispose();
+      vrm = null;
       guide.dispose();
       renderer.dispose();
       scene.traverse((node) => {

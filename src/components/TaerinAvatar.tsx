@@ -14,6 +14,7 @@ import { TaerinExit } from "./TaerinExit";
 import { setEditorSession } from "../lib/taerinEditor";
 import { fetchCloset } from "../lib/taerinHearts";
 import { readVrmEnabled, saveVrmEnabled } from "../lib/taerinVrm";
+import { broadcastVrmLook } from "../lib/taerinVrmLook";
 import { TaerinGearPreview } from "./TaerinGearPreview";
 import { fetchWallet, type Identity } from "../lib/taerinEconomy";
 import { fetchHearts } from "../lib/taerinHearts";
@@ -63,6 +64,12 @@ import {
 
 type StatusTone = "ok" | "warn" | "error";
 
+/** 🎨 v3.9.1 — 두 파츠가 같은지(미리보기 중인지 판단). 순서에 기대지 않게 칸 이름으로 비교합니다. */
+function sameParts(a: AvatarParts, b: AvatarParts): boolean {
+  const keys = Object.keys(a) as (keyof AvatarParts)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
 interface Status {
   tone: StatusTone;
   text: string;
@@ -76,7 +83,16 @@ const TAERIN_SECTIONS = AVATAR_SECTIONS.filter((section) =>
 );
 
 export function TaerinAvatarScreen() {
+  /** 확정 저장된 아바타 — 기기(localStorage)·서버와 같은 값입니다. */
   const [config, setConfig] = useState<AvatarConfig>(() => loadStoredAvatar());
+  /**
+   * 🎨 v3.9.1 — **임시 미리보기(draft)**.
+   * 탭을 옮겨 다니며 머리·얼굴·옷·소품·배경을 눌러 조합할 때는 여기만 바뀌고,
+   * [✅ 적용하기] 를 눌렀을 때만 `config`(기기·서버)로 확정됩니다.
+   */
+  const [draft, setDraft] = useState<AvatarParts>(() => loadStoredAvatar().parts);
+  /** ✅ 적용 완료 토스트 — 잠깐 떴다 사라집니다. */
+  const [toast, setToast] = useState("");
   const [unlocked, setUnlocked] = useState<boolean>(() => isAdminUnlocked());
   /** 서버가 "이 아바타는 태린 전용"이라고 확인해 준 상태 — 접속 키를 다시 넣지 않아도 저장됩니다. */
   const [adminOwned, setAdminOwned] = useState(false);
@@ -171,10 +187,14 @@ export function TaerinAvatarScreen() {
     };
   }, [identity]);
 
-  const gradient = BACKGROUND_GRADIENTS[config.parts.background] ?? BACKGROUND_GRADIENTS.sky;
-  const darkStage = (DARK_BACKGROUNDS as readonly string[]).includes(config.parts.background);
-  const gender = config.parts.gender === "boy" ? "boy" : "girl";
-  const adminBadge = useMemo(() => hasAdminPart(config.parts), [config.parts]);
+  /** 지금 화면에 입혀 보는 조합(저장 전 포함) */
+  const parts = draft;
+  /** 저장된 모습과 다른가 = 미리보기 중 */
+  const dirty = useMemo(() => !sameParts(draft, config.parts), [draft, config.parts]);
+  const gradient = BACKGROUND_GRADIENTS[parts.background] ?? BACKGROUND_GRADIENTS.sky;
+  const darkStage = (DARK_BACKGROUNDS as readonly string[]).includes(parts.background);
+  const gender = parts.gender === "boy" ? "boy" : "girl";
+  const adminBadge = useMemo(() => hasAdminPart(parts), [parts]);
   const previewName = identity || name.trim() || "나";
 
   /**
@@ -193,48 +213,37 @@ export function TaerinAvatarScreen() {
     }
   }, []);
 
+  /**
+   * 🎨 v3.9.1 — 파츠를 누르면 **먼저 미리보기(draft)** 만 바꿉니다.
+   * 예전에는 누르는 즉시 기기에 저장돼서, 조합을 바꿔 보는 재미가 없었고 마을 모습도 바로 바뀌었습니다.
+   */
   const update = useCallback((slot: AvatarSlot, value: string) => {
-    setConfig((current) => {
-      const next: AvatarConfig = { version: 1, parts: { ...current.parts, [slot]: value } };
-      storeAvatar(next);
-      return next;
-    });
+    setDraft((current) => ({ ...current, [slot]: value }));
   }, []);
 
   /** 성별을 고르면 어울리는 기본 머리·옷까지 함께 (이미 고른 파츠는 그대로) */
   const chooseGender = useCallback((value: "girl" | "boy") => {
-    setConfig((current) => {
-      const parts: AvatarParts = withGender(current.parts, value);
-      const next: AvatarConfig = { version: 1, parts };
-      storeAvatar(next);
-      return next;
-    });
+    setDraft((current) => withGender(current, value));
   }, []);
 
   /** ✨ 특별 세트 — 옷·소품·배경을 한 번에 (머리·얼굴은 그대로) */
   const applySet = useCallback((setId: string) => {
     const set = AVATAR_OUTFIT_SETS.find((item) => item.id === setId);
     if (!set) return;
-    setConfig((current) => {
-      const next: AvatarConfig = { version: 1, parts: applyOutfitSet(current.parts, set) };
-      storeAvatar(next);
-      return next;
-    });
-    setStatus({ tone: "ok", text: `${set.emoji} ${set.label} 세트를 입어 봤어! 마음에 들면 [💾 저장]을 눌러 줘.` });
+    setDraft((current) => applyOutfitSet(current, set));
+    setStatus({ tone: "ok", text: `${set.emoji} ${set.label} 세트를 입어 봤어! 마음에 들면 [✅ 적용하기]를 눌러 줘.` });
   }, []);
 
   const handleRandom = useCallback(() => {
     const next = randomAvatar(unlocked);
-    storeAvatar(next);
-    setConfig(next);
-    setStatus({ tone: "ok", text: "🎲 새로 골라 봤어! 마음에 안 들면 또 눌러 봐." });
+    setDraft(next.parts);
+    setStatus({ tone: "ok", text: "🎲 새로 골라 봤어! 마음에 들면 [✅ 적용하기], 아니면 또 눌러 봐." });
   }, [unlocked]);
 
   const handleReset = useCallback(() => {
     const next = defaultAvatar();
-    storeAvatar(next);
-    setConfig(next);
-    setStatus({ tone: "ok", text: "처음 모습으로 돌아왔어." });
+    setDraft(next.parts);
+    setStatus({ tone: "ok", text: "처음 모습으로 돌아왔어. 저장하려면 [✅ 적용하기]를 눌러 줘." });
   }, []);
 
   const handleUnlock = useCallback(async () => {
@@ -275,13 +284,18 @@ export function TaerinAvatarScreen() {
       });
       return;
     }
-    if (hasAdminPart(config.parts) && !adminKey && !adminOwned) {
+    if (hasAdminPart(draft) && !adminKey && !adminOwned) {
       setStatus({ tone: "warn", text: "태린 전용 파츠는 접속 키를 한 번 넣어야 저장돼요." });
       return;
     }
     setBusy("save");
+    /* 🎨 v3.9.1 — 지금 보이는 조합(draft)을 저장합니다. 계정을 새로 만들면서 꾸민 모습이 사라지지 않게. */
+    const next: AvatarConfig = { version: 1, parts: draft };
+    storeAvatar(next);
+    setConfig(next);
+    broadcastVrmLook(next.parts);
     try {
-      const result = await saveAvatarToServer({ nickname, key, config, adminKey });
+      const result = await saveAvatarToServer({ nickname, key, config: next, adminKey });
       rememberAvatarAccount(result.nickname, key);
       setName(result.nickname);
       setIdentity(result.nickname);
@@ -301,7 +315,7 @@ export function TaerinAvatarScreen() {
     } finally {
       setBusy(null);
     }
-  }, [adminKey, adminOwned, applyAdminState, config, name, passKey]);
+  }, [adminKey, adminOwned, applyAdminState, draft, name, passKey]);
 
   const handleLoad = useCallback(async () => {
     const nickname = name.trim();
@@ -316,6 +330,7 @@ export function TaerinAvatarScreen() {
       const next = sanitizeAvatar(result.avatar, result.is_admin);
       storeAvatar(next);
       setConfig(next);
+      setDraft(next.parts);
       rememberAvatarAccount(result.nickname, key);
       setName(result.nickname);
       setIdentity(result.nickname);
@@ -387,6 +402,8 @@ export function TaerinAvatarScreen() {
       clearStoredAvatar();
       const fresh = defaultAvatar();
       setConfig(fresh);
+      setDraft(fresh.parts);
+      broadcastVrmLook(fresh.parts);
       setName("");
       setPassKey("");
       setIdentity("");
@@ -399,6 +416,65 @@ export function TaerinAvatarScreen() {
     }
   }, [applyAdminState, identity]);
 
+  /* ---------------- 🎨 v3.9.1 — 미리보기 → [✅ 적용하기] 확정 저장 ---------------- */
+
+  /**
+   * [✅ 적용하기] — 지금까지 조합한 **전체 설정(머리+얼굴+옷+소품+배경)** 을 확정합니다.
+   * 1) 기기(localStorage)에 저장하고, 떠 있는 모든 VRM(마을·내 집·미리보기)에 즉시 입힙니다.
+   * 2) 닉네임·접속 키가 있으면 서버에도 저장합니다(다른 기기에서 불러오기).
+   * 3) "적용했어요" 토스트를 띄웁니다.
+   */
+  const handleApply = useCallback(async () => {
+    if (!dirty) {
+      setStatus({ tone: "ok", text: "지금 보이는 그대로 저장돼 있어요. 바꾼 게 있으면 먼저 골라 봐." });
+      return;
+    }
+    if (hasAdminPart(draft) && !adminKey && !adminOwned) {
+      setStatus({ tone: "warn", text: "태린 전용 파츠는 접속 키를 한 번 넣어야 저장돼요." });
+      return;
+    }
+    const next: AvatarConfig = { version: 1, parts: draft };
+    storeAvatar(next);
+    setConfig(next);
+    broadcastVrmLook(next.parts);
+    setToast("✅ 적용했어요! 마을과 내 집에도 이 모습으로 나가요.");
+    window.setTimeout(() => setToast(""), 2600);
+
+    const nickname = (identity || name).trim();
+    const key = (passKey || recallAvatarKey()).trim();
+    if (!nickname || key.length < AVATAR_KEY_MIN) {
+      setStatus({
+        tone: "ok",
+        text: "이 기기에 적용했어요. 닉네임과 접속 키를 넣고 [💾 저장]하면 다른 기기에서도 불러올 수 있어요.",
+      });
+      return;
+    }
+    setBusy("save");
+    try {
+      const result = await saveAvatarToServer({ nickname, key, config: next, adminKey });
+      rememberAvatarAccount(result.nickname, key);
+      setName(result.nickname);
+      setIdentity(result.nickname);
+      if (result.is_admin) applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
+      setEditorSession(Boolean(result.is_editor));
+      setStatus({ tone: "ok", text: `✅ 적용하고 저장했어요 — 다른 기기에서도 '${result.nickname}'으로 이 모습이 나와요.` });
+    } catch (error) {
+      const message = error instanceof AvatarError ? error.message : "";
+      setStatus({
+        tone: "warn",
+        text: `기기에는 적용했어요. 서버 저장은 잠시 뒤 다시 해 볼까요?${message ? ` (${message})` : ""}`,
+      });
+    } finally {
+      setBusy(null);
+    }
+  }, [adminKey, adminOwned, applyAdminState, dirty, draft, identity, name, passKey]);
+
+  /** [↩️ 되돌리기] — 미리보기로 바꾼 것을 **마지막으로 적용한 모습**으로 되돌립니다. */
+  const handleRevert = useCallback(() => {
+    setDraft(config.parts);
+    setStatus({ tone: "ok", text: "↩️ 되돌렸어요 — 마지막으로 적용한 모습이에요." });
+  }, [config.parts]);
+
   /* ---------------- 상자 안의 파츠 칩 ---------------- */
   const renderChips = (slot: AvatarSlot, options: AvatarOption[]) => (
     <div className="taerin-av-chips" role="group" aria-label={AVATAR_SECTIONS.find((s) => s.slot === slot)?.title}>
@@ -406,7 +482,7 @@ export function TaerinAvatarScreen() {
         const locked =
           (Boolean(option.admin) && !unlocked) ||
           (Boolean(option.shop) && !ownedCosmetics.has(`${slot}:${option.id}`));
-        const selected = config.parts[slot] === option.id;
+        const selected = parts[slot] === option.id;
         return (
           <button
             type="button"
@@ -606,11 +682,14 @@ export function TaerinAvatarScreen() {
               background: `linear-gradient(180deg, ${gradient[0]} 0%, ${gradient[1]} 100%)`,
             }}
           >
+            {/* 🎨 v3.9.1 — 배경(별빛·벚꽃·오로라 …)은 VRM 이 켜져 있어도 **뒤에 그대로** 깔립니다.
+                캔버스를 투명하게 두어 [배경] 탭을 누르면 즉시 바뀝니다. */}
+            <AvatarBackdrop background={parts.background} className="taerin-av-backdrop" />
             {vrmOn ? (
               /* 🧍 VRM 이 켜져 있으면 2D 그림 대신 **실제 VRM 3D 캐릭터 한 사람**만 보입니다.
                  🐞 v3.8.1 — `key` 로 캔버스를 새로 만들지 않습니다. 파츠를 골라도 이 캔버스와 VRM 이 그대로 살아 있습니다. */
               <TaerinGearPreview
-                parts={config.parts}
+                parts={parts}
                 vrm
                 equipment={
                   defense?.equipment ?? {
@@ -621,10 +700,7 @@ export function TaerinAvatarScreen() {
                 }
               />
             ) : (
-              <>
-                <AvatarBackdrop background={config.parts.background} className="taerin-av-backdrop" />
-                <TaerinAvatarArt parts={config.parts} className="taerin-av-figure" label="내 아바타" />
-              </>
+              <TaerinAvatarArt parts={parts} className="taerin-av-figure" label="내 아바타" />
             )}
             <span className="taerin-av-name">
               {previewName}
@@ -685,11 +761,44 @@ export function TaerinAvatarScreen() {
         </section>
         ) : null}
 
+        {/* 🎨 v3.9.1 — 미리보기 → [✅ 적용하기] 확정 저장 줄. 옷장 칩을 내려가며 골라도 화면에 붙어 있습니다. */}
+        {mode === "look" ? (
+          <div className={`taerin-av-savebar${dirty ? " is-dirty" : ""}`} data-edit-id="av-savebar">
+            <p className="taerin-av-savebar-note" aria-live="polite">
+              {dirty ? (
+                <>
+                  <b>🎨 미리보기 중</b> — [✅ 적용하기]를 누르면 저장됩니다
+                </>
+              ) : (
+                <>저장된 모습이에요 · 고르면 여기서 바로 입어 볼 수 있어요</>
+              )}
+            </p>
+            <div className="taerin-av-savebar-actions">
+              <button
+                type="button"
+                className="btn taerin-av-apply"
+                onClick={handleApply}
+                disabled={busy !== null}
+              >
+                {busy === "save" ? "저장 중…" : "✅ 적용하기"}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost taerin-av-revert"
+                onClick={handleRevert}
+                disabled={!dirty || busy !== null}
+              >
+                ↩️ 되돌리기
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {/* ⚔️ 무기·갑옷 — 화면을 통째로 바꿉니다(일반 의상 미리보기·성별·랜덤은 숨김) */}
         {mode === "gear" ? (
           <section className="taerin-av-panel taerin-av-gear" aria-label="무기와 갑옷">
             <TaerinGearPreview
-              parts={config.parts}
+              parts={parts}
               vrm={vrmOn}
               equipment={
                 defense?.equipment ?? {
@@ -911,6 +1020,12 @@ export function TaerinAvatarScreen() {
 
         <p className="taerin-foot">태린이 만들고, 아빠가 같이 다듬었어요 🌷</p>
       </div>
+
+      {toast ? (
+        <div className="taerin-av-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      ) : null}
     </div>
   );
 }

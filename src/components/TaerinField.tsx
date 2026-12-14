@@ -37,6 +37,7 @@ import {
   type TaerinField,
 } from "../lib/taerinField3D";
 import { recallEquipment, weaponLook } from "../lib/taerinDefense";
+import { readVrmEnabled } from "../lib/taerinVrm";
 import {
   COMBAT,
   combatProfile,
@@ -295,6 +296,8 @@ export function TaerinField() {
         onContextLost: () => setFlat(true),
         onLoot: () => setLootPoke((count) => count + 1),
         weapon: weaponLook(recallEquipment()),
+        // 🧍 v3.9.1 — 사냥터도 마을·내 집과 같은 VRM 아바타(꾸민 모습 그대로)
+        vrm: readVrmEnabled(),
         // ⚔️ 전투(v3.5.2) — 무기 한 방·몬스터 반격·타격감
         attack: profile.attack,
         onMonsterHit: (info) => hitRef.current(info),
@@ -324,7 +327,7 @@ export function TaerinField() {
           boss: state?.boss ?? false,
         };
       });
-      return { pose, near: world.near(), bossId: world.bossId(), monsters };
+      return { pose, near: world.near(), bossId: world.bossId(), monsters, vrm: world.vrmState() };
     };
 
     const resize = () => world.resize(wrap.clientWidth, wrap.clientHeight);

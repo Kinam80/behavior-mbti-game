@@ -31,6 +31,7 @@ import type { AvatarParts } from "./taerinAvatar";
 import type { Equipment } from "./taerinDefense";
 import { REST_VALUES } from "./taerinPoses";
 import { mountVrmAvatar, type VrmRig } from "./taerinVrm";
+import type { VrmLookState } from "./taerinVrmLook";
 import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 
 export interface GearPreview {
@@ -55,6 +56,8 @@ interface PreviewStatus {
   foot: { minY: number; height: number } | null;
   /** v3.9.0 — 모델이 보는 방향(월드 XZ). 미리보기는 카메라(+Z) 쪽을 봐야 정면 */
   facing: { x: number; z: number } | null;
+  /** 🎨 v3.9.1 — 실제로 입힌 꾸미기(머리색·옷·소품). 옷·머리를 눌렀을 때 바뀌었는지 검사합니다. */
+  look: VrmLookState | null;
 }
 
 /** 인형에서 지오메트리·재질을 정리합니다(파츠를 갈아 끼울 때마다 쌓이지 않게). */
@@ -84,7 +87,9 @@ export function createGearPreview(
   renderer.setSize(canvas.clientWidth || 320, canvas.clientHeight || 260, false);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#eef6ff");
+  /* 🎨 v3.9.1 — 배경은 **투명**으로 둡니다. 뒤에 깔린 `AvatarBackdrop`(별빛·벚꽃·오로라 …)과
+     화면이 고른 그라데이션이 그대로 보여야 [배경] 탭을 눌렀을 때 바로 바뀝니다. */
+  scene.background = null;
   const hemi = new THREE.HemisphereLight(0xffffff, 0xbcd0e0, 1.6);
   scene.add(hemi);
   const ambient = new THREE.AmbientLight(0xffffff, 0.4);
@@ -216,10 +221,13 @@ export function createGearPreview(
       gender,
       delayMs: 0,
       spin: previewSpin,
+      /* 🎨 v3.9.1 — 미리보기는 화면이 들고 있는 draft 파츠(저장 전 조합)를 그대로 입습니다. */
+      parts: currentParts,
       onReady: () => {
         rigReady = true;
         // 🧍 VRM 이 실제로 도착한 뒤에만 인형 몸을 감춥니다(로딩 중 빈 화면 금지).
         figure.body.visible = false;
+        rig?.applyLook(currentParts);
         // 손·몸이 VRM 뼈로 바뀌었으니 무기·갑옷을 그 자리에 다시 겁니다.
         syncGear();
       },
@@ -292,6 +300,7 @@ export function createGearPreview(
       weaponAim,
       foot: foot ? { minY: foot.minY, height: foot.height } : null,
       facing: rig?.facing() ?? null,
+      look: rig?.look() ?? null,
     };
   };
   (window as unknown as { __taerinGearPreview?: () => PreviewStatus }).__taerinGearPreview = status;
@@ -326,6 +335,8 @@ export function createGearPreview(
         mountRig(currentParts.gender === "boy" ? "boy" : "girl");
       } else {
         // 같은 VRM 이 그대로 서 있으니, 무기·갑옷만 새 손·몸에 다시 겁니다.
+        /* 🎨 v3.9.1 — 그리고 **머리색·옷·소품을 즉시 다시 입힙니다**(탭을 옮겨 다니는 동안 실시간). */
+        rig?.applyLook(currentParts);
         syncGear();
       }
     },

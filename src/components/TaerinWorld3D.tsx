@@ -1854,6 +1854,7 @@ export function TaerinWorld3D({
     (window as unknown as { __taerinPose?: () => unknown }).__taerinPose = () => world.playerPose();
     (window as unknown as { __taerinVrm?: () => unknown }).__taerinVrm = () => world.vrmState();
     (window as unknown as { __taerinVrmArms?: () => unknown }).__taerinVrmArms = () => world.vrmArms();
+    (window as unknown as { __taerinVrmHands?: () => unknown }).__taerinVrmHands = () => world.vrmHands();
     (window as unknown as { __taerinProps?: () => unknown }).__taerinProps = () => world.editor.list();
     (window as unknown as { __taerinDefense?: () => unknown }).__taerinDefense = () => {
       const pose = world.playerPose();
@@ -1921,6 +1922,7 @@ export function TaerinWorld3D({
       foot: world.vrmFoot(),
       facing: world.vrmFacing(),
       weaponAim: world.vrmWeaponAim(),
+      look: world.vrmLook(),
     });
     // 🧭 `#/taerin?guide=craft` 로 들어오면 그 건물까지 핀·화살표로 안내합니다.
     const requested = parseVillageGuide(window.location.hash);

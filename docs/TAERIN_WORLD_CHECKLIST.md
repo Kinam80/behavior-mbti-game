@@ -823,3 +823,65 @@ python3 /workspace/taerin-v352/shot_boss.py http://127.0.0.1:8321 /workspace/dow
 ### 검사 스크립트
 - `scripts/live_check_v390.py` — 라이브 390×844: 버전 배지 `v3.9.0`, `__taerinPerf`(pixelRatio·모달·가려짐), `__taerinVrm`(발·방향·칼),
   걷기/뒤돌기 스크린샷, 미리보기 정면, 콘솔 오류 0. (실서버 아바타를 만들거나 바꾸지 않습니다)
+
+---
+
+## 11. 🎨 v3.9.1 — VRM 실시간 꾸미기 · 사냥터 VRM · 걷기 팔 스윙 (2026-12-14)
+
+사용자 지적 두 가지가 출발점입니다.
+- **"옷·머리·소품을 눌러도 VRM 아바타가 그대로다"** — 아바타 창의 미리보기 VRM 은 모델에 **구워진 옷**(흰 후드)과
+  **원래 머리색**(연한 파랑)을 그대로 보여 줬습니다. 누르는 순간 저장돼 버려서 조합해 보는 재미도 없었습니다.
+- **"사냥터(유적·돌산·들판)에는 구형 인형만 나온다"**, **"다리는 걷는데 팔은 안 움직인다"**.
+
+### ① `.vrm` 안의 진짜 이름을 먼저 확인한다
+`node scripts/vrm-inspect.mjs` — GLB JSON 청크만 읽어 노드·메쉬·머티리얼·humanBones 를 표로 찍습니다(추측 금지).
+- 머리카락 `F00_000_Hair_00_HAIR` · `F00_000_Hair_00_HAIR_1` · `F00_000_00_HairBack_00_HAIR` / 남 `M00_000_Hair_00_HAIR`
+- 상의 `F00_006_01_Tops_01_CLOTH` / 하의 `F00_001_01_Bottoms_01_CLOTH` / 신발 `F00_001_01_Shoes_01_CLOTH`
+- 뼈 `J_Bip_C_Head · UpperChest · Spine · Hips`, `J_Bip_L/R_Hand`, `J_Bip_L/R_Foot · ToeBase`
+
+### ② 미리보기(draft) → [✅ 적용하기] 확정 저장
+- [ ] 파츠를 누르면 **`draft`(임시 조합)만** 바뀐다. `storeAvatar()` 는 **[✅ 적용하기]** 에서만 부른다.
+  (누르는 즉시 저장하면 조합해 보는 재미가 없고, 마을 모습도 곧바로 바뀌어 버린다.)
+- [ ] 저장 줄(`.taerin-av-savebar`)은 미리보기 아래에 **sticky** 로 붙어, 옷장 칩을 내려가며 골라도 보인다.
+  변경이 있으면 `🎨 미리보기 중 — [✅ 적용하기]를 누르면 저장됩니다`(노란 테두리), 없으면 `저장된 모습이에요`.
+- [ ] [✅ 적용하기] → ① 기기 저장 ② `broadcastVrmLook()` 로 **떠 있는 모든 VRM 즉시 갈아입기**
+  ③ 닉네임·접속 키가 있으면 서버 저장 ④ `✅ 적용했어요!` 토스트(2.6초).
+- [ ] [↩️ 되돌리기] → `setDraft(config.parts)` 로 **마지막 적용본** 복구(저장값은 건드리지 않는다).
+- [ ] 계정 카드의 `💾 저장` 도 **지금 보이는 draft** 를 저장한다(꾸민 모습이 계정 만들기에서 사라지지 않게).
+
+### ③ VRM 재질·장식 (`src/lib/taerinVrmLook.ts`)
+- [ ] 색은 **머티리얼 이름 규칙**(`HAIR` / `Tops` / `Bottoms` / `Shoes`)으로 찾고, 모델마다 다른 기본 틴트 때문에
+      `material.color` 를 직접 덮어쓴다(`color`/`emissive` 가 없는 재질은 건너뛴다 — KHR_materials_unlit).
+- [ ] 옷 스타일은 색만으로 구분되지 않으므로 **3D 포인트**를 함께 단다 — 교복 칼라+리본, 후드(뒤 후드+끈),
+      코트 자락, 원피스 퍼진 스커트, 체육복 줄무늬, 데님 스티치, 가디건 앞여밈+단추, 멜빵, 정장 깃+넥타이,
+      공주/아이돌/마법소녀/한복. 스타일마다 **상의 톤**도 나눈다(예: 원피스 = 흰 블라우스 + 색 스커트).
+- [ ] 소품은 **실제 뼈에 붙인다** — 머리(리본·안경·모자·왕관·고양이귀…), 등(날개), 손(우산·가방·요술봉…).
+      걸으면 같이 움직인다.
+- [ ] 뼈 축은 모델마다 다르므로, 홀더의 **월드 변환을 모델 변환과 같게** 만든다:
+      `local = boneWorld⁻¹ · modelWorld` → `decompose(position, quaternion, scale)`.
+      이러면 홀더 원점이 **모델 원점(발밑)** 이라 장식은 모델 좌표(`topY`·`chestY`·`hipsY`)를 그대로 쓴다.
+      (회전·배율을 따로 계산하면 머리 뼈에서 리본이 **발치**로 내려앉는다 — 실제로 그랬다.)
+- [ ] 장식을 붙이기 **전에** 지난 장식을 떼고 잰다. 안 그러면 왕관·날개가 상자에 들어가 정수리가 점점 높아진다.
+- [ ] 미리보기 캔버스는 **투명 배경**(`scene.background = null`) — 뒤의 `AvatarBackdrop`(별빛·벚꽃·오로라)이 그대로 보인다.
+
+### ④ 사냥터도 같은 VRM (`taerinField3D.ts`)
+- [ ] `options.vrm ?? readVrmEnabled()` — `figure.root` 에 `mountVrmAvatar`, VRM 이면 처음부터 `figure.body.visible = false`,
+      `onFail` 때만 인형.
+- [ ] 손 도구는 `figure.arms[1]` 의 것을 **VRM 오른손에 복제**해 쥐고(`syncVrmTool`), 매 프레임 `aimInHand` 로 정방향.
+      휘두르기 각도(`actionPose`)를 인형과 **같은 값**으로 뼈에 건다(`VrmAnimInput.action`).
+- [ ] 검사: `window.__taerinField().vrm` → `{ready, bodyVisible:false, foot.minY≈0, facing.z<0, toolAim.y>0.7}`.
+
+### ⑤ 걷기 팔 스윙 — 로컬 X축이 아니라 **몸의 좌우축**
+- 원인: 팔을 내린(`lowerArms`) 뒤 `leftUpperArm` 의 로컬 X축은 **팔을 따라 늘어선 축**이라 `rotation.x` 는 비틀림만 됩니다
+  (T포즈일 때만 우연히 앞뒤로 돌았습니다).
+- [ ] `spinWorld(뼈, 좌우축, 각도)` — 모델 월드 회전으로 좌우축을 구해(`lateral()`) 그 축으로 돌린다.
+      `armSwingAngles(swing)` = `{ left: -0.5·swing, right: +0.5·swing }` → **왼다리·오른팔이 함께** 나간다.
+- [ ] 낚싯대(`rod`)·사냥 동작(`action`)도 같은 축을 쓴다.
+- [ ] 검사: `window.__taerinVrmHands()` 의 `left.z - right.z` 가 ±로 **부호가 바뀐다**(교차 스윙). 사인 곡선 2회 이상.
+
+### 검사 스크립트
+- `scripts/check_v391.py` — 로컬 `dist/`, 390×844:
+  머리→옷(교복+색)→소품→배경 조합 시 **픽셀 변화 + VRM 유지 + 아직 저장 안 됨**, [✅ 적용하기] 저장·토スト,
+  [↩️ 되돌리기] 복구, 마을 적용본 반영, 걷기 팔 스윙, 사냥터 3구역 VRM, 콘솔 오류 0.
+  스크린샷 `/workspace/downloads/taerin-v391/`. 아바타 API 는 **가로채 503** — 실서버 아바타를 만들지 않습니다.
+- `scripts/live_check_v391.py` — `https://mbti.hancum.com/` 에서 같은 흐름(같은 이유로 API 차단).

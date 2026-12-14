@@ -26,6 +26,15 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { REST_VALUES, type PoseValues } from "./taerinPoses";
+import type { AvatarParts } from "./taerinAvatar";
+import {
+  applyVrmLook,
+  onVrmLookChange,
+  readVrmLookState,
+  storedLookParts,
+  type VrmLookMaterial,
+  type VrmLookState,
+} from "./taerinVrmLook";
 
 /* 🧍 v3.8.1 — 12~14MB `.vrm` 을 화면을 옮길 때마다 네트워크에서 다시 받지 않습니다.
    (아바타 창 ↔ 무기 탭 ↔ 마을을 오가도 같은 파일은 한 번만 받고, 파싱·복제만 새로 합니다.) */
@@ -44,6 +53,14 @@ export const VRM_FOOT_CLEARANCE = 0.004;
 
 export interface VrmAvatar {
   root: THREE.Group;
+  /** 🎨 v3.9.1 — 안쪽 모델 그룹(회전 π). 꾸미기 홀더를 모델 축으로 맞추는 데 씁니다. */
+  model: THREE.Object3D;
+  /** 🎨 v3.9.1 — 이 인스턴스가 복제해 들고 있는 재질들(이름으로 머리·상의·하의·신발을 찾습니다) */
+  materials: VrmLookMaterial[];
+  /** 🎨 v3.9.1 — 머리색·옷·소품·날개·손 소품을 실제로 입힙니다. */
+  applyLook: (parts: AvatarParts) => VrmLookState;
+  /** 지금 입힌 상태(검사용) */
+  look: () => VrmLookState | null;
   /** 모델 키를 마을 인형(≈1.55m)에 맞춘 배율 */
   scale: number;
   /** 뼈 이름 → Object3D */
@@ -55,6 +72,8 @@ export interface VrmAvatar {
   foot: () => { minY: number; leftFootY: number | null; rightFootY: number | null; height: number };
   /** 🞞 v3.9.0 — 모델이 보는 방향(발목→발끝, 월드 XZ 단위벡터). 인형 이동 방향과 같아야 정상 */
   facing: () => { x: number; z: number } | null;
+  /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
+  hands: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
   /** 디스포즈 */
   dispose: () => void;
   /** 매 프레임 — 걷기·자세 */
@@ -74,6 +93,22 @@ export interface VrmAnimInput {
   poseWeight: number;
   /** 🎣 낚싯대를 든 자세 — raise 0~1(팔을 앞으로), reel(릴 감는 흔들림), left(반대팔) */
   rod?: { raise: number; reel?: number; left?: number };
+  /**
+   * ⚔️ v3.9.1 — 한 번의 몸동작(사냥터 휘두르기·내려찍기·낚시 당기기).
+   * 각도는 **몸의 좌우축 기준**(+ 앞으로 들기)입니다 — 팔을 내린 뒤에도 실제로 앞뒤로 움직입니다.
+   */
+  action?: {
+    /** 오른팔(도구를 든 팔) — + 앞으로 들기, - 뒤로 */
+    armX?: number;
+    /** 오른팔을 몸 밖으로 벌리기 */
+    armZ?: number;
+    /** 왼팔 */
+    leftArm?: number;
+    /** 몸통 앞으로 숙이기 */
+    bodyPitch?: number;
+    /** 몸통 돌리기 */
+    bodyYaw?: number;
+  };
 }
 
 const BONE_ALIASES: Record<string, string> = {
@@ -121,6 +156,24 @@ export function armDownRotation(restDir: THREE.Vector3, outward = 0.26): THREE.Q
   const sideSign = from.x >= 0 ? 1 : -1;
   const target = new THREE.Vector3(sideSign * Math.abs(outward), -1, 0).normalize();
   return new THREE.Quaternion().setFromUnitVectors(from, target);
+}
+
+/* ---------------- 🞞 v3.9.1 — 걷기 때 양팔 각도 ---------------- */
+
+/**
+ * 걷기 때 두 팔의 각도(**몸의 좌우축 기준**, + 앞 · 0 옆 · - 뒤).
+ *
+ * 왼다리가 앞으로 나가면 **오른팔이 앞**, 왼팔은 뒤로 갑니다(사람이 걷는 방식).
+ * `update()` 는 이 값을 어깨 뼈에 **월드 좌우축 회전**으로 겁니다 —
+ * 로컬 X축은 팔을 내린 뒤 팔을 따라 늘어선 축(비틀림)이라 예전에는 팔이 안 흔들렸습니다.
+ */
+export function armSwingAngles(swing: number): { left: number; right: number } {
+  return { left: -swing * 0.5, right: swing * 0.5 };
+}
+
+/** 몸의 좌우축으로 `angle` 만큼 도는 회전(검사·재사용용) */
+export function lateralRotation(angle: number, axis: THREE.Vector3 = new THREE.Vector3(1, 0, 0)): THREE.Quaternion {
+  return new THREE.Quaternion().setFromAxisAngle(axis, angle);
 }
 
 /* ---------------- 🐞 v3.9.0 — 손에 쥔 물건을 정방향으로 ---------------- */
@@ -292,7 +345,10 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
   model.rotation.y = Math.PI;
 
   /* 재질은 인스턴스마다 복제합니다 — 템플릿 재질을 화면을 닫을 때 dispose 하면
-     다음 화면의 복제본까지 검게 죽습니다. 텍스처는 템플릿과 함께 씁니다. */
+     다음 화면의 복제본까지 검게 죽습니다. 텍스처는 템플릿과 함께 씁니다.
+     🎨 v3.9.1 — 복제한 재질을 **이름과 함께** 모아 둡니다. VRM 재질 이름에 `HAIR`·`Tops`·`Bottoms`·`Shoes`
+     가 들어 있어, 색을 바꿀 곳을 이름으로 정확히 찾습니다(scripts/vrm-inspect.mjs 로 확인). */
+  const materials: VrmLookMaterial[] = [];
   model.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -304,6 +360,10 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       copy.side = THREE.FrontSide;
       const standard = copy as THREE.MeshStandardMaterial;
       if (standard.emissive) standard.emissiveIntensity = 0.05;
+      materials.push({
+        name: String(copy.name ?? ""),
+        material: copy as unknown as VrmLookMaterial["material"],
+      });
       return copy;
     });
     if (Array.isArray(material)) mesh.material = copies;
@@ -419,23 +479,62 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
     bone.quaternion.copy(origin).multiply(spin);
   };
 
+  /* ---------------- 🞞 v3.9.1 — 몸의 좌우축 기준 회전 ---------------- */
+
+  /**
+   * 2026-12-14 사용자 제보: "다리는 걷는데 팔은 안 움직인다."
+   *
+   * 원인 — 팔을 내린(`lowerArms`) 뒤에는 `leftUpperArm` 의 **로컬 X축이 팔을 따라 늘어선 축**이 됩니다.
+   * 그래서 `rotation.x` 로 흔들면 앞뒤로 도는 게 아니라 팔을 **비틀기만** 합니다(T포즈일 때는 우연히 맞았습니다).
+   * 해결 — 어깨를 **몸의 좌우축(월드)** 기준으로 돌립니다. 왼팔·오른팔이 같은 축을 쓰므로
+   * 왼다리·오른팔이 함께 나가고 반대쪽 팔은 뒤로 갑니다.
+   */
+  const lateralAxis = new THREE.Vector3();
+  const bodyWorldQ = new THREE.Quaternion();
+  const parentWorldQ = new THREE.Quaternion();
+  const spinQ = new THREE.Quaternion();
+  const Z_AXIS = new THREE.Vector3(0, 0, 1);
+  const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+  /** 지금 이 모델의 **좌우축**(월드) — 몸이 돌아가 있어도 함께 돕니다. */
+  function lateral(): THREE.Vector3 {
+    model.getWorldQuaternion(bodyWorldQ);
+    return lateralAxis.set(1, 0, 0).applyQuaternion(bodyWorldQ).normalize();
+  }
+
+  /** 뼈를 `axis`(월드) 기준 `angle` 만큼 돌립니다(기본 자세 `base` 에서). */
+  function spinWorld(name: string, axis: THREE.Vector3, angle: number, localZ = 0): void {
+    const bone = bones[name];
+    const origin = bone ? base.get(bone) : undefined;
+    if (!bone || !origin) return;
+    if (!bone.parent || Math.abs(angle) < 1e-6) {
+      bone.quaternion.copy(origin);
+      return;
+    }
+    bone.parent.getWorldQuaternion(parentWorldQ);
+    spinQ.setFromAxisAngle(axis, angle);
+    bone.quaternion.copy(origin).multiply(parentWorldQ.clone().invert().multiply(spinQ).multiply(parentWorldQ));
+    if (localZ) bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z_AXIS, localZ));
+  }
+
   function update(input: VrmAnimInput): void {
     const { swing, walking, idle, pose, poseWeight } = input;
     const breathe = Math.sin(idle * 1.5) * 0.012;
     const w = Math.min(1, poseWeight);
+    const side = lateral();
 
-    // 서기·걷기
+    // 서기·걷기 — 다리는 지금까지처럼 뼈 로컬 축(잘 걷고 있었습니다).
     const legSwing = walking ? swing * 0.62 : 0;
-    const armSwing = walking ? -swing * 0.42 : 0;
     set("leftUpperLeg", legSwing, 0, 0);
     set("rightUpperLeg", -legSwing, 0, 0);
     set("leftLowerLeg", walking ? Math.max(0, -legSwing) * 0.9 : 0, 0, 0);
     set("rightLowerLeg", walking ? Math.max(0, legSwing) * 0.9 : 0, 0, 0);
-    // 기본 회전(base)이 이미 팔을 내려 두었으므로, 여기서는 흔들림만 더합니다.
-    set("leftUpperArm", armSwing, 0, -0.04);
-    set("rightUpperArm", -armSwing, 0, 0.04);
-    set("leftLowerArm", walking ? -0.1 : -0.04, 0, 0);
-    set("rightLowerArm", walking ? -0.1 : -0.04, 0, 0);
+    /* 팔 — 몸의 좌우축 기준 앞뒤 스윙. 왼다리가 나가면 오른팔이 나갑니다. */
+    const arms = armSwingAngles(walking ? swing : 0);
+    spinWorld("leftUpperArm", side, arms.left, -0.04);
+    spinWorld("rightUpperArm", side, arms.right, 0.04);
+    spinWorld("leftLowerArm", side, walking ? 0.14 : 0.03);
+    spinWorld("rightLowerArm", side, walking ? 0.14 : 0.03);
     set("spine", walking ? 0.03 : 0, 0, 0);
     set("chest", breathe, 0, 0);
 
@@ -444,10 +543,24 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       const raise = Math.max(0, Math.min(1.2, input.rod.raise));
       const reel = input.rod.reel ?? 0;
       const left = input.rod.left ?? 0.2;
-      set("rightUpperArm", -1.05 * raise + reel, 0, 0.1 * raise);
-      set("rightLowerArm", -0.55 * raise, 0, 0);
-      set("leftUpperArm", -0.45 * left, 0, -0.12 * left);
-      set("leftLowerArm", -0.3 * left, 0, 0);
+      spinWorld("rightUpperArm", side, 1.05 * raise + reel, 0.1 * raise);
+      spinWorld("rightLowerArm", side, 0.5 * raise);
+      spinWorld("leftUpperArm", side, 0.4 * left, -0.12 * left);
+      spinWorld("leftLowerArm", side, 0.28 * left);
+    }
+
+    /* ⚔️ v3.9.1 — 사냥터·호수의 한 번 동작(휘두르기·내려찍기·낚시 당기기). */
+    if (input.action) {
+      const action = input.action;
+      const armX = action.armX ?? 0;
+      spinWorld("rightUpperArm", side, armX, action.armZ ?? 0);
+      spinWorld("rightLowerArm", side, armX * 0.35);
+      spinWorld("leftUpperArm", side, action.leftArm ?? 0);
+      if (action.bodyPitch) {
+        spinWorld("spine", side, action.bodyPitch * 0.6);
+        spinWorld("chest", side, action.bodyPitch * 0.4);
+      }
+      if (action.bodyYaw) spinWorld("chest", Y_AXIS, action.bodyYaw);
     }
 
     // 🪑 공용 자세 — 서기 값(0)과 그 자세 값을 섞어 뼈에 겁니다(0.7초에 걸쳐 부드럽게).
@@ -485,8 +598,13 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
 
   return {
     root,
+    model,
+    materials,
     scale,
     bones,
+    /* 🎨 v3.9.1 — 머리색·옷색·옷스타일 장식·소품을 실제 VRM 에 입힙니다. */
+    applyLook: (parts: AvatarParts) => applyVrmLook({ root, model, bones, materials }, parts),
+    look: () => readVrmLookState(root),
     rightHand: bones.rightHand ?? null,
     leftHand: bones.leftHand ?? null,
     foot: () => {
@@ -498,6 +616,19 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
         leftFootY: left === null ? null : Number(left.toFixed(4)),
         rightFootY: right === null ? null : Number(right.toFixed(4)),
         height: bounds.isEmpty() ? 0 : Number((bounds.max.y - bounds.min.y).toFixed(3)),
+      };
+    },
+    hands: () => {
+      const left = bones.leftHand;
+      const right = bones.rightHand;
+      if (!left || !right) return null;
+      left.updateWorldMatrix(true, false);
+      right.updateWorldMatrix(true, false);
+      const a = new THREE.Vector3().setFromMatrixPosition(left.matrixWorld);
+      const b = new THREE.Vector3().setFromMatrixPosition(right.matrixWorld);
+      return {
+        left: { x: Number(a.x.toFixed(3)), y: Number(a.y.toFixed(3)), z: Number(a.z.toFixed(3)) },
+        right: { x: Number(b.x.toFixed(3)), y: Number(b.y.toFixed(3)), z: Number(b.z.toFixed(3)) },
       };
     },
     facing: () => {
@@ -637,8 +768,14 @@ export interface VrmRig {
   aimInHand: (object: THREE.Object3D, aim: THREE.Vector3) => void;
   /** 🞞 v3.9.0 — 모델이 보는 방향(월드 XZ) — 이동 방향과 같은지 검사합니다 */
   facing: () => { x: number; z: number } | null;
+  /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
+  hands: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
   /** 🐞 v3.9.0 — 발 경계(발이 바닥에 닿는지 검사) */
   foot: () => { minY: number; leftFootY: number | null; rightFootY: number | null; height: number } | null;
+  /** 🎨 v3.9.1 — 이 자리에 서 있는 VRM 에 파츠(머리색·옷·소품)를 바로 입힙니다(미리보기용). */
+  applyLook: (parts: AvatarParts) => void;
+  /** 🎨 v3.9.1 — 지금 입힌 꾸미기 상태(검사용) */
+  look: () => VrmLookState | null;
   dispose: () => void;
 }
 
@@ -659,6 +796,8 @@ export function mountVrmAvatar(options: {
   onReady?: (rig: VrmRig) => void;
   /** 🧍 로드가 **실패**했을 때(또는 15초 지연) — 인형/2D 그림을 다시 보여 줍니다. */
   onFail?: () => void;
+  /** 🎨 v3.9.1 — 이 자리에 입힐 파츠(미리보기의 draft). 없으면 기기에 저장된 아바타를 입습니다. */
+  parts?: AvatarParts;
 }): VrmRig {
   let avatar: VrmAvatar | null = null;
   let mult = options.scale ?? readVrmScale();
@@ -668,6 +807,11 @@ export function mountVrmAvatar(options: {
   const offScale = onVrmScaleChange((value) => {
     mult = Math.min(VRM_SCALE_MAX, Math.max(VRM_SCALE_MIN, value));
     applyScale();
+  });
+
+  /* 🎨 v3.9.1 — 다른 화면에서 [✅ 적용하기] 로 확정 저장하면, 이미 떠 있는 이 아바타도 바로 갈아입습니다. */
+  const offLook = onVrmLookChange((parts) => {
+    avatar?.applyLook(parts);
   });
 
   const applyScale = (): void => {
@@ -711,9 +855,15 @@ export function mountVrmAvatar(options: {
     },
     facing: () => avatar?.facing() ?? null,
     foot: () => avatar?.foot() ?? null,
+    hands: () => avatar?.hands() ?? null,
+    applyLook: (parts: AvatarParts) => {
+      avatar?.applyLook(parts);
+    },
+    look: () => avatar?.look() ?? null,
     dispose: () => {
       disposed = true;
       offScale();
+      offLook();
       window.clearTimeout(watchdog);
       if (avatar) {
         options.parent.remove(avatar.root);
@@ -742,6 +892,14 @@ export function mountVrmAvatar(options: {
         // 서 있는 자세로 한 번 세워 둡니다 — 손 뼈의 방향을 읽어 칼을 정방향으로 쥘 수 있게.
         avatar.update({ swing: 0, walking: false, idle: 0, pose: REST_VALUES, poseWeight: 0 });
         avatar.root.updateMatrixWorld(true);
+        /* 🎨 v3.9.1 — **첫 프레임부터** 고른 머리색·옷·소품을 입고 섭니다(예전엔 모델에 구워진 옷 그대로).
+           미리보기는 draft 파츠를, 마을·내 집·건물 안·낚시터는 기기에 저장된(확정) 파츠를 입습니다. */
+        try {
+          avatar.applyLook(options.parts ?? storedLookParts());
+        } catch (error) {
+          /* 꾸미기 실패로 아바타가 사라지면 안 됩니다 — 맨 모습으로 계속 섭니다. */
+          console.warn("[taerin] VRM 꾸미기 실패", error);
+        }
         options.onReady?.(rig);
       })
       .catch(() => {

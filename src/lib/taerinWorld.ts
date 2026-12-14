@@ -281,6 +281,10 @@ export interface TaerinWorld {
   vrmWeaponAim: () => { x: number; y: number; z: number } | null;
   /** 🞞 v3.9.0 — VRM 이 보는 방향과 인형(이동)이 보는 방향 — 같아야 앞으로 걸어갑니다 */
   vrmFacing: () => { vrm: { x: number; z: number } | null; body: { x: number; z: number }; dot: number } | null;
+  /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
+  vrmHands: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
+  /** 🎨 v3.9.1 — 마을 VRM 이 입은 꾸미기 상태 */
+  vrmLook: () => { hairColor: string; outfit: string; outfitColor: string; decorNames: string[] } | null;
   /** 🛡️ 10분 웨이브 방어 — 방어선·몬스터·발사·드롭 */
   defense: {
     setLevels: (levels: DefenseLevels) => void;
@@ -1945,6 +1949,10 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         groundY: playerBaseY,
       };
     },
+    /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
+    vrmHands: () => vrm?.hands() ?? null,
+    /** 🎨 v3.9.1 — 마을 VRM 이 입은 꾸미기 상태(머리색·옷·소품) — 적용본이 반영됐는지 검사 */
+    vrmLook: () => vrm?.look() ?? null,
     vrmFacing: () => {
       if (!vrm || !vrm.ready()) return null;
       const model = vrm.facing();

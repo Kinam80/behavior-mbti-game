@@ -92,9 +92,23 @@ describe("내 아바타 꾸미기", () => {
     expect(twinChip?.getAttribute("aria-pressed")).toBe("true");
     expect(longChip?.getAttribute("aria-pressed")).toBe("false");
 
-    // 브라우저에 남아 지도에서도 같은 모습이 쓰인다
+    /* 🎨 v3.9.1 — 누르는 순간은 **미리보기(draft)** 만 바뀝니다(아직 저장 전). */
+    expect(window.localStorage.getItem("taerin:avatar:config")).toBeNull();
+    expect(container.querySelector(".taerin-av-savebar")?.textContent).toContain("미리보기 중");
+
+    // [↩️ 되돌리기] 는 마지막으로 적용한 모습으로
+    click("↩️ 되돌리기");
+    const reverted = container.querySelector<HTMLButtonElement>('.taerin-av-chip[title="긴 생머리"]');
+    expect(reverted?.getAttribute("aria-pressed")).toBe("true");
+    expect(window.localStorage.getItem("taerin:avatar:config")).toBeNull();
+
+    // 다시 고르고 [✅ 적용하기] 를 눌러야 브라우저에 남고, 지도에서도 같은 모습이 쓰인다
+    act(() => twinChip?.click());
+    click("✅ 적용하기");
+    expect(container.querySelector(".taerin-av-toast")?.textContent).toContain("적용했어요");
     const saved = JSON.parse(window.localStorage.getItem("taerin:avatar:config") ?? "{}");
     expect(saved.parts.hair).toBe("twin");
+    expect(container.querySelector(".taerin-av-savebar")?.textContent).not.toContain("미리보기 중");
   });
 
   it("태린 전용 파츠는 잠겨 있고, 접속 키로 열린다", async () => {
