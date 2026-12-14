@@ -7,7 +7,8 @@
  * 가볍게 돌도록
  * - 외부 모델(GLB) 없이 기본 도형만, 정적인 것은 정점 색을 구워 한 메시로 합칩니다.
  * - 진짜 그림자 맵 대신 발밑 동그란 그림자를 씁니다.
- * - 픽셀 비율은 2 를 넘기지 않습니다.
+ * - 픽셀 비율은 **폰 1.5 · PC 1.75** 를 넘기지 않고(v3.9.0), 프레임이 계속 느리면 스스로 더 낮춥니다.
+ * - 발밑 높이는 그 자리의 바닥(돌길 0.12 · 차도 0.18 · 잔디 0.02)을 **실제로 재서** 맞춥니다(v3.9.0).
  */
 
 import * as THREE from "three";
@@ -49,7 +50,7 @@ import {
 } from "./taerinWalkSpeed";
 import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
 import { blendPose, figurePose, poseById, REST_VALUES, type PoseValues } from "./taerinPoses";
-import { mountVrmAvatar, readVrmScale, type VrmRig } from "./taerinVrm";
+import { mountVrmAvatar, aimInHand, readVrmScale, type VrmRig } from "./taerinVrm";
 import { buildEditorProp, propDef, type WorldPropKind } from "./taerinProps3D";
 import {
   buildArmorOverlay,
@@ -100,6 +101,7 @@ import {
 import type { SkyLook } from "./taerinSky";
 import type { AvatarParts } from "./taerinAvatar";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
+import { createQualityWatch, isMobileLike, scenePixelRatio } from "./taerinPerf";
 
 export type WorldHitData =
   | { kind: "place"; place: WorldPlace }
@@ -150,6 +152,8 @@ interface FriendEntry {
   walking: boolean;
   phase: number;
   swing: number;
+  /** ⚡ v3.9.0 — 그 자리의 바닥 높이(발이 길에 묻하지 않게) */
+  groundY: number;
   emote: { def: EmoteDef; start: number } | null;
   walk: { legLX: number; legRX: number; armLX: number; armRX: number };
 }
@@ -263,6 +267,20 @@ export interface TaerinWorld {
   setGuide: (target: { x: number; z: number } | null) => void;
   /** 목표까지 남은 거리(없으면 Infinity) */
   guideDistance: () => number;
+  /** ⚡ v3.9.0 — 지금 화질(pixelRatio)·초당 프레임·폰 여부 (검사·안내용) */
+  perf: () => { pixelRatio: number; fps: number; mobile: boolean; cap: number };
+  /** 🧍 v3.9.0 — VRM 발이 바닥에 닿는지(실기 검사용): 발밑 경계와 지금 바닥 높이 */
+  vrmFoot: () => {
+    ready: boolean;
+    minY: number | null;
+    leftFootY: number | null;
+    rightFootY: number | null;
+    groundY: number;
+  };
+  /** 🗡️ v3.9.0 — 검날이 향하는 월드 방향(역수 그립 검사용). 위(+y)·앞이어야 정상 */
+  vrmWeaponAim: () => { x: number; y: number; z: number } | null;
+  /** 🞞 v3.9.0 — VRM 이 보는 방향과 인형(이동)이 보는 방향 — 같아야 앞으로 걸어갑니다 */
+  vrmFacing: () => { vrm: { x: number; z: number } | null; body: { x: number; z: number }; dot: number } | null;
   /** 🛡️ 10분 웨이브 방어 — 방어선·몬스터·발사·드롭 */
   defense: {
     setLevels: (levels: DefenseLevels) => void;
@@ -381,15 +399,17 @@ function pingPong(value: number, span: number): { distance: number; forward: boo
 export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const { canvas, avatar, star = false, reducedMotion = false } = options;
 
-  const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
+  /* ⚡ v3.9.0 — 폰은 pixelRatio 상한 1.5. dpr 3 폰이 3.0 으로 그리면 픽셀이 4배라 프레임이 반으로 떨어집니다. */
+  const mobile = isMobileLike();
+  const ratio = scenePixelRatio(window.devicePixelRatio || 1, mobile);
   const renderer = new THREE.WebGLRenderer({
     canvas,
     // 고해상도 화면에서는 픽셀이 촘촘해 계단이 보이지 않으니 MSAA 를 끕니다(폰에서 훨씬 가볍습니다).
-    antialias: ratio < 1.5,
+    antialias: !mobile && ratio < 1.5,
     alpha: false,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(ratio);
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 844, false);
 
   const scene = new THREE.Scene();
@@ -436,12 +456,33 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const celestial = makeCelestial();
   scene.add(celestial.group);
   scene.add(makeDistantHills());
-  scene.add(makeGround());
-  scene.add(makePath());
-  scene.add(makeCrossing(CROSSWALK_Z));
+  /* 🦶 v3.9.0 — 발밑 높이를 재기 위해 바닥면들을 따로 들고 있습니다.
+   * 돌길 판석은 윗면 0.12, 차도 0.18, 인도 0.11, 잔디 0.02 입니다 —
+   * 예전에는 캐릭터를 y=0 에 세워 발이 길에 10cm 가량 묻혔습니다. */
+  const groundGroup = makeGround();
+  scene.add(groundGroup);
+  const pathGroup = makePath();
+  scene.add(pathGroup);
+  const crossingGroup = makeCrossing(CROSSWALK_Z);
+  scene.add(crossingGroup);
   const crossingSignals = buildCrossingSignals(CROSSWALK_Z);
   scene.add(crossingSignals.group);
-  scene.add(makeDoorPaths());
+  const doorPathGroup = makeDoorPaths();
+  scene.add(doorPathGroup);
+  const walkSurfaces: THREE.Object3D[] = [groundGroup, pathGroup, crossingGroup, doorPathGroup];
+
+  /* 🦶 v3.9.0 — 그 자리의 바닥 높이를 **실제로 재서** 발을 올립니다.
+   * 돌길·차도·인도·잔디가 서로 높이가 달라, y=0 에 세우면 길 위에서 발목까지 묻혔습니다. */
+  const groundRay = new THREE.Raycaster();
+  const groundFrom = new THREE.Vector3();
+  const DOWN = new THREE.Vector3(0, -1, 0);
+  function groundHeightAt(x: number, z: number): number {
+    groundFrom.set(x, 8, z);
+    groundRay.set(groundFrom, DOWN);
+    groundRay.far = 12;
+    const hits = groundRay.intersectObjects(walkSurfaces, true);
+    return hits.length ? Math.round(hits[0].point.y * 1000) / 1000 : 0;
+  }
   scene.add(makeTrees());
   scene.add(makeFlowers());
   scene.add(makeLamps());
@@ -449,7 +490,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   scene.add(lampHalos);
   const nightWindows = makeNightWindows();
   scene.add(nightWindows);
-  const rainLines = makeRain();
+  // ⚡ v3.9.0 — 빗줄기는 폰에서 절반(460 → 240). 화면이 작아 개수 차이가 보이지 않습니다.
+  const rainLines = makeRain(mobile ? 240 : 460);
   scene.add(rainLines);
   scene.add(makeFurniture());
   scene.add(makeFence());
@@ -578,9 +620,19 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     if (!weaponMesh) return;
     const clone = weaponMesh.clone(true);
     clone.position.set(0, 0, 0);
-    clone.rotation.set(1.42, 0, -0.3);
+    /* 🞞 v3.9.0 — 로폴리 손의 고정 각도(1.42rad)는 VRM 손뼈 축에서 역수(칼날이 등 뒤)가 됐습니다.
+     * 손 뼈의 **월드 회전**을 읽어 칼날(로컬 +Y)이 위 + 살짝 앞을 향하게 맞춥니다. */
+    const facing = new THREE.Vector3(
+      Math.sin(figure.root.rotation.y),
+      0,
+      Math.cos(figure.root.rotation.y),
+    );
+    const aim = facing.multiplyScalar(0.28).add(new THREE.Vector3(0, 1, 0));
+    hand.updateWorldMatrix(true, false);
+    aimInHand(clone, hand, aim);
     clone.scale.setScalar(0.8 / Math.max(0.001, vrm.scale()));
-    clone.visible = true;
+    // 인형과 같은 규칙 — 상점에서 산 검을 들었을 때만 보입니다(기본 검은 손에 나타나지 않음).
+    clone.visible = weaponMesh.visible;
     hand.add(clone);
     vrmWeapon = clone;
   }
@@ -588,7 +640,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const playerUmbrellaProp = avatar.hand === "umbrella";
   let playerSayAnchor: THREE.Object3D | null = null;
   const figure = buildAvatarFigure(avatar, star);
-  figure.root.position.set(spawn.x, 0, spawn.z);
+  /** 🦶 v3.9.0 — 발이 딛는 바닥 높이(돌길·잔디). 이모트·자세는 이 값 위에 더합니다. */
+  let playerBaseY = groundHeightAt(spawn.x, spawn.z);
+  figure.root.position.set(spawn.x, playerBaseY, spawn.z);
   figure.root.rotation.y = Math.PI;
   // 우산 소품을 들고 시작하면 이름표도 처음부터 우산 위에 둡니다.
   if (playerUmbrellaProp) figure.headTop.position.y = 2.9;
@@ -607,17 +661,24 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     anchors.push({ key: "chat", object: sayAnchor });
   }
 
-  /* 🧍 v3.7.0 — VRM 아바타를 뒤늦게 불러옵니다(로딩 중·실패 시 로폴리 그대로). */
+  /* 🧍 v3.7.0 — VRM 아바타를 불러옵니다.
+   * 🞞 v3.9.0 — VRM 을 쓰면 ** 처음부터** 인형 몸을 감춥니다(구형 인형이 보였다 바뀌는 깜빡임 제거).
+   * 로드가 실패했거나(또는 15초 지연) 때만 인형을 다시 보입니다. */
   if (options.vrm !== false && !options.hidePlayer && !vrmTried) {
     vrmTried = true;
+    figure.body.visible = false;
     vrm = mountVrmAvatar({
       parent: figure.root,
       gender: avatar.gender === "boy" ? "boy" : "girl",
-      delayMs: 1600,
+      // 미리 받아 둔 템플릿이 있으면 즉시 서고, 없으면 바로 이어서 받습니다.
+      delayMs: 0,
       onReady: () => {
-        // 🧍 VRM 이 서면 로폴리 인형 몸은 감춥니다(그림자·그림 조각만 남김).
         figure.body.visible = false;
         syncVrmWeapon();
+      },
+      onFail: () => {
+        // 로드 실패 — 빈 화면 대신 인형이 그대로 서 있습니다.
+        figure.body.visible = true;
       },
     });
   }
@@ -913,7 +974,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       }
       if (!entry) {
         const figure = buildAvatarFigure(pose.avatar, false);
-        figure.root.position.set(pose.x, 0, pose.z);
+        const groundY = groundHeightAt(pose.x, pose.z);
+        figure.root.position.set(pose.x, groundY, pose.z);
         figure.root.rotation.y = pose.yaw;
         scene.add(figure.root);
         const nameAnchor = new THREE.Object3D();
@@ -940,6 +1002,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
           walking: pose.walking,
           phase: 0,
           swing: 0,
+          groundY,
           emote: null,
           walk: { legLX: 0, legRX: 0, armLX: 0, armRX: 0 },
         };
@@ -949,6 +1012,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       entry.tz = pose.z;
       entry.tyaw = pose.yaw;
       entry.walking = pose.walking;
+      entry.groundY = groundHeightAt(pose.x, pose.z);
       entry.umbrellaProp = pose.avatar.hand === "umbrella";
       const friendOpen = rainAmount > 0.03 || entry.umbrellaProp;
       entry.figure.umbrella.visible = friendOpen;
@@ -996,7 +1060,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     figure.legs[1].rotation.x = mix(entry.walk.legRX, pose.legRX, weight);
     figure.body.rotation.x = pose.bodyPitch * weight;
     figure.body.rotation.z = pose.bodyRoll * weight;
-    figure.root.position.y = pose.hop * weight;
+    figure.root.position.y = entry.groundY + pose.hop * weight;
     figure.root.rotation.y = entry.yaw + pose.spin * weight;
   }
 
@@ -1029,7 +1093,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       figure.arms[0].rotation.x = -swing * 0.62;
       figure.arms[1].rotation.x = swing * 0.62;
       figure.body.position.y = Math.abs(Math.sin(entry.phase)) * 0.026 * entry.swing;
-      figure.root.position.set(entry.x, 0, entry.z);
+      figure.root.position.set(entry.x, entry.groundY, entry.z);
       figure.root.rotation.y = entry.yaw;
 
       applyFriendEmote(entry);
@@ -1038,7 +1102,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         figure.arms[1].rotation.z = 0;
         figure.body.rotation.x = 0;
         figure.body.rotation.z = 0;
-        figure.root.position.y = 0;
+        figure.root.position.y = entry.groundY;
       }
     }
   }
@@ -1056,26 +1120,21 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   };
   canvas.addEventListener("webglcontextlost", contextLost as EventListener, false);
 
-  /* ---------------- 화질 자동 조절 ----------------
-   * 처음 1초 동안 프레임이 느리면(저사양 폰) 해상도를 낮춰 부드럽게 만듭니다. */
+  /* ---------------- 화질 자동 조절 (v3.9.0) ----------------
+   * 예전에는 처음 1초만 보고 한 번 낮추고 끝났습니다. 이제는 **계속** 봅니다 —
+   * 폰이 뜨거워지거나 습격·친구 8명으로 무거워지면 한 단계씩 낮추고(1.5→1.25→1.0),
+   * 다시 가벼워지면 천천히 되돌립니다(쿨다운 8초로 깜빡임 방지). */
+  const watch = createQualityWatch(ratio);
   let quality = ratio;
   let viewWidth = canvas.clientWidth || 390;
   let viewHeight = canvas.clientHeight || 844;
-  let sampleTime = 0;
-  let sampleFrames = 0;
-  let tuned = false;
 
   function tuneQuality(dt: number): void {
-    if (tuned) return;
-    sampleTime += dt;
-    sampleFrames += 1;
-    if (sampleFrames < 45) return;
-    tuned = true;
-    if (sampleTime / sampleFrames > 0.03 && quality > 1.05) {
-      quality = Math.max(1, quality * 0.7);
-      renderer.setPixelRatio(quality);
-      renderer.setSize(viewWidth, viewHeight, false);
-    }
+    const next = watch.sample(dt);
+    if (next === null || Math.abs(next - quality) < 0.01) return;
+    quality = next;
+    renderer.setPixelRatio(quality);
+    renderer.setSize(viewWidth, viewHeight, false);
   }
 
   /* ---------------- 🧭 길 안내 (핀 + 바닥 화살표) ---------------- */
@@ -1182,7 +1241,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       Math.abs(Math.sin(player.phase)) * 0.028 * player.swing +
       (player.swing < 0.2 ? Math.sin(elapsed * 1.3) * 0.008 : 0);
 
-    figure.root.position.set(player.x, 0, player.z);
+    figure.root.position.set(player.x, playerBaseY, player.z);
     figure.root.rotation.y = player.heading;
 
     if (figure.star) {
@@ -1207,7 +1266,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       figure.body.rotation.z = p.bodyRoll;
       figure.body.position.y = p.bodyY;
       figure.body.position.z = p.bodyZ;
-      figure.root.position.y = p.rootY;
+      figure.root.position.y = playerBaseY + p.rootY;
       figure.legs[0].rotation.x = p.legL;
       figure.legs[1].rotation.x = p.legR;
       figure.arms[0].rotation.x = p.armL;
@@ -1258,6 +1317,23 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     camera.position.y += Math.sin(player.phase) * 0.012 * player.swing;
   }
 
+  /** 🦶 v3.9.0 — 길 ↔ 잔디를 오르내릴 때 발밑 높이를 따라감(0.25초마다·20cm 이상 움직였을 때만 잽니다) */
+  let groundClock = 0;
+  let groundAtX = spawn.x;
+  let groundAtZ = spawn.z;
+  function updateGround(dt: number): void {
+    groundClock += dt;
+    if (groundClock < 0.25) return;
+    groundClock = 0;
+    if (Math.hypot(player.x - groundAtX, player.z - groundAtZ) < 0.2) return;
+    groundAtX = player.x;
+    groundAtZ = player.z;
+    const next = groundHeightAt(player.x, player.z);
+    if (Math.abs(next - playerBaseY) < 0.003) return;
+    playerBaseY = next;
+    if (!emote) figure.root.position.y = playerBaseY;
+  }
+
   /* ---------------- 감정표현(이모트) ---------------- */
   function applyEmote(): void {
     if (!emote) return;
@@ -1268,7 +1344,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       figure.body.rotation.z = 0;
       figure.arms[0].rotation.z = 0;
       figure.arms[1].rotation.z = 0;
-      figure.root.position.y = 0;
+      figure.root.position.y = playerBaseY;
       figure.root.rotation.y = player.heading;
       return;
     }
@@ -1284,7 +1360,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     figure.legs[1].rotation.x = mix(walkPose.legRX, pose.legRX, weight);
     figure.body.rotation.x = pose.bodyPitch * weight;
     figure.body.rotation.z = pose.bodyRoll * weight;
-    figure.root.position.y = pose.hop * weight;
+    figure.root.position.y = playerBaseY + pose.hop * weight;
     figure.root.rotation.y = player.heading + pose.spin * weight;
   }
 
@@ -1481,6 +1557,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     elapsed += step;
     tuneQuality(step);
 
+    updateGround(step);
     updatePlayer(step);
     if (selectRing.visible) {
       const pulse = 1 + Math.sin(elapsed * 4) * 0.05;
@@ -1721,7 +1798,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     player.vx = 0;
     player.vz = 0;
     player.target = null;
-    figure.root.position.set(player.x, 0, player.z);
+    playerBaseY = groundHeightAt(player.x, player.z);
+    figure.root.position.set(player.x, playerBaseY, player.z);
     lookTarget.set(player.x, CAMERA_LOOK_HEIGHT, player.z - CAMERA_LEAD);
     camera.position.set(
       lookTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
@@ -1853,6 +1931,35 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   return {
     anchors,
     frame,
+    perf: () => ({ pixelRatio: quality, fps: watch.fps, mobile, cap: ratio }),
+    vrmFoot: () => {
+      if (!vrm || !vrm.ready()) {
+        return { ready: false, minY: null, leftFootY: null, rightFootY: null, groundY: playerBaseY };
+      }
+      const foot = vrm.foot();
+      return {
+        ready: true,
+        minY: foot?.minY ?? null,
+        leftFootY: foot?.leftFootY ?? null,
+        rightFootY: foot?.rightFootY ?? null,
+        groundY: playerBaseY,
+      };
+    },
+    vrmFacing: () => {
+      if (!vrm || !vrm.ready()) return null;
+      const model = vrm.facing();
+      if (!model) return null;
+      const yaw = figure.root.rotation.y;
+      const body = { x: Math.sin(yaw), z: Math.cos(yaw) };
+      return { vrm: model, body, dot: Number((model.x * body.x + model.z * body.z).toFixed(3)) };
+    },
+    vrmWeaponAim: () => {
+      if (!vrmWeapon) return null;
+      const world = new THREE.Quaternion();
+      vrmWeapon.getWorldQuaternion(world);
+      const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(world).normalize();
+      return { x: Number(dir.x.toFixed(3)), y: Number(dir.y.toFixed(3)), z: Number(dir.z.toFixed(3)) };
+    },
     resize,
     hitTest,
     walkToPointer,

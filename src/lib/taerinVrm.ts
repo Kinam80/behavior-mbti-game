@@ -1,5 +1,5 @@
 /**
- * 🧍 태린이 마을 — VRoid `.vrm` 고퀄 3D 아바타 (v3.7.0).
+ * 🧍 태린이 마을 — VRoid `.vrm` 고퀄 3D 아바타 (v3.7.0 · v3.9.0 대개편).
  *
  * 태린이 직접 만든 여자·남자 VRM(`public/avatars/taerin-girl.vrm`·`taerin-boy.vrm`)을
  * Three.js 씬에 비동기로 불러옵니다.
@@ -7,15 +7,28 @@
  * - `@pixiv/three-vrm` 없이 **VRM 0.x 사람 뼈(humanBones)** 를 직접 읽어 움직입니다
  *   (three r171 과 라이브러리 버전 충돌이 없고, 번들도 가볍습니다).
  * - 걷기·앉기·눕기·포옹·도구를 **뼈 회전**으로 연결합니다.
- * - 로딩 중에는 기존 로폴리 인형이 그대로 보여 화면이 멈추지 않습니다(로드 실패 시 그대로 유지).
+ *
+ * ## 🐞 v3.9.0 — 2026-12-14 사용자 제보 3건 수정
+ * 1. **발이 길(바닥) 밑으로 묻히던 문제**
+ *    모델의 크기를 키에 맞춘 **뒤** 스킨이 적용된 실제 경계(`SkinnedMesh.computeBoundingBox`)를
+ *    다시 재서, 발바닥(`box.min.y`)이 정확히 인형의 `y = 0` 에 닿게 맞춥니다.
+ *    (예전에는 배율 1 기준 상자에 배율을 곱해, 모델에 이미 들어 있던 배율만큼 어긋났습니다.)
+ *    바닥 높이(돌길 0.12 · 차도 0.18 · 잔디 0.02)는 씬이 `배치` 하고, 여기서는 발밑만 0 으로 맞춥니다.
+ * 2. **칼을 역수로 쥐던 문제** — VRM 손 뼈의 축은 로폴리 인형 손과 다릅니다. 각도를 추측하지 않고
+ *    **손 뼈의 월드 회전**을 읽어, 칼날(로컬 +Y)이 위·앞을 향하도록 `aimInHand()` 로 맞춥니다.
+ * 3. **구형 인형이 잠깐 보였다 VRM 으로 바뀌던 문제** — 12~14MB 파일을 화면마다 새로 받지 않고
+ *    **한 번 받은 템플릿을 복제(`SkeletonUtils.clone`)** 해 바로 세웁니다. 앱 진입 때 `preloadVrm()` 으로
+ *    미리 받아 두면 입장 첫 프레임부터 VRM 이 서고, 인형은 **로드가 실패했을 때만** 보입니다.
+ *    (그림자·이름표는 그대로 — 몸만 감춥니다.)
  */
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { PoseValues } from "./taerinPoses";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { REST_VALUES, type PoseValues } from "./taerinPoses";
 
 /* 🧍 v3.8.1 — 12~14MB `.vrm` 을 화면을 옮길 때마다 네트워크에서 다시 받지 않습니다.
-   (아바타 창 ↔ 무기 탭 ↔ 마을을 오가도 같은 파일은 한 번만 받고, 파싱만 새로 합니다.) */
+   (아바타 창 ↔ 무기 탭 ↔ 마을을 오가도 같은 파일은 한 번만 받고, 파싱·복제만 새로 합니다.) */
 THREE.Cache.enabled = true;
 
 export type VrmGender = "girl" | "boy";
@@ -26,6 +39,9 @@ export const VRM_URLS: Record<VrmGender, string> = {
   boy: "avatars/taerin-boy.vrm",
 };
 
+/** 발바닥이 바닥면과 딱 붙어 z-파이팅(반짝임)이 생기지 않을 만큼만 띄웁니다(m). */
+export const VRM_FOOT_CLEARANCE = 0.004;
+
 export interface VrmAvatar {
   root: THREE.Group;
   /** 모델 키를 마을 인형(≈1.55m)에 맞춘 배율 */
@@ -35,6 +51,10 @@ export interface VrmAvatar {
   /** 오른손 — 무기·도구를 쥐게 합니다 */
   rightHand: THREE.Object3D | null;
   leftHand: THREE.Object3D | null;
+  /** 발 경계 — 검사(발이 바닥에 닿는지)에 씁니다 */
+  foot: () => { minY: number; leftFootY: number | null; rightFootY: number | null; height: number };
+  /** 🞞 v3.9.0 — 모델이 보는 방향(발목→발끝, 월드 XZ 단위벡터). 인형 이동 방향과 같아야 정상 */
+  facing: () => { x: number; z: number } | null;
   /** 디스포즈 */
   dispose: () => void;
   /** 매 프레임 — 걷기·자세 */
@@ -74,9 +94,12 @@ const BONE_ALIASES: Record<string, string> = {
   leftUpperLeg: "leftUpperLeg",
   leftLowerLeg: "leftLowerLeg",
   leftFoot: "leftFoot",
+  /** 🞞 v3.9.0 — 발끝 뼈: 발목→발끝 방향이 곷 모델이 보는 **정면**입니다(검사에 씁니다) */
+  leftToes: "leftToes",
   rightUpperLeg: "rightUpperLeg",
   rightLowerLeg: "rightLowerLeg",
   rightFoot: "rightFoot",
+  rightToes: "rightToes",
 };
 
 /**
@@ -100,65 +123,212 @@ export function armDownRotation(restDir: THREE.Vector3, outward = 0.26): THREE.Q
   return new THREE.Quaternion().setFromUnitVectors(from, target);
 }
 
-/** VRM 0.x 파일을 읽어 사람 뼈를 찾습니다. */
-export async function loadVrmAvatar(
-  url: string,
-  options: { targetHeight?: number } = {},
-): Promise<VrmAvatar> {
-  const targetHeight = options.targetHeight ?? 1.55;
-  const loader = new GLTFLoader();
-  const gltf = await loader.loadAsync(url);
-  const json = (gltf.parser as unknown as { json: Record<string, unknown> }).json;
-  const extensions = (json.extensions ?? {}) as Record<string, unknown>;
-  const vrm = (extensions.VRM ?? {}) as {
-    humanoid?: { humanBones?: { bone?: string; node?: number }[] };
-  };
-  const humanBones = vrm.humanoid?.humanBones ?? [];
-  const associations = (gltf.parser as unknown as {
-    associations?: Map<THREE.Object3D, { nodes?: number }>;
-  }).associations;
+/* ---------------- 🐞 v3.9.0 — 손에 쥔 물건을 정방향으로 ---------------- */
 
-  const nodeToObject = new Map<number, THREE.Object3D>();
-  associations?.forEach((value, object) => {
-    if (typeof value?.nodes === "number") nodeToObject.set(value.nodes, object);
+const Y_UP = new THREE.Vector3(0, 1, 0);
+
+/**
+ * 손에 쥔 물건(칼·낚싯대)을 **월드 기준 정방향**으로 돌려 줍니다.
+ *
+ * 로폴리 인형의 손(`figure.arms[1]`)은 모델을 만들 때 정한 축이라 `rotation.x = 1.42` 같은
+ * 고정 각도가 통했지만, VRM 손 뼈는 모델마다 축이 다릅니다(그래서 칼이 등 뒤로 돌아갔습니다).
+ * 그래서 각도를 추측하지 않고:
+ *  1) 손 뼈의 **월드 회전**을 읽고,
+ *  2) 물건의 로컬 +Y(칼날·낚싯대)가 월드 `aim` 을 향하는 회전을 만든 뒤,
+ *  3) 손 뼈 기준 **로컬 회전**으로 바꿔 답니다. (`local = handWorld⁻¹ * target`)
+ *
+ * @param object 손에 붙은 물건(로컬 +Y 가 칼날·막대 방향)
+ * @param hand   쥐고 있는 손 뼈
+ * @param aim    칼날이 향할 **월드** 방향(정규화 전) — 보통 위 + 살짝 앞
+ */
+export function aimInHand(object: THREE.Object3D, hand: THREE.Object3D, aim: THREE.Vector3): void {
+  hand.updateWorldMatrix(true, false);
+  const handWorld = new THREE.Quaternion();
+  hand.getWorldQuaternion(handWorld);
+  const direction = aim.clone();
+  if (direction.lengthSq() < 1e-8) direction.copy(Y_UP);
+  const target = new THREE.Quaternion().setFromUnitVectors(Y_UP, direction.normalize());
+  // handWorld * local = target  →  local = handWorld⁻¹ * target
+  object.quaternion.copy(handWorld.invert().multiply(target));
+}
+
+/* ---------------- 모델 경계 재기(발바닥·키) ---------------- */
+
+/**
+ * 지금 **자세(스킨)** 그대로의 경계 상자.
+ * VRM 은 `SkinnedMesh` 라 기하학 상자만 보면 발끝이 실제와 다릅니다.
+ * `computeBoundingBox()` 가 뼈 변형을 반영하므로 그것을 씁니다.
+ */
+export function measureSkinnedBounds(object: THREE.Object3D): THREE.Box3 {
+  object.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const piece = new THREE.Box3();
+  object.traverse((node) => {
+    const mesh = node as THREE.Mesh & {
+      isSkinnedMesh?: boolean;
+      computeBoundingBox?: () => void;
+      boundingBox?: THREE.Box3 | null;
+    };
+    if (!mesh.isMesh) return;
+    if (mesh.isSkinnedMesh && typeof mesh.computeBoundingBox === "function") {
+      mesh.computeBoundingBox();
+      const bounds = mesh.boundingBox ?? null;
+      if (!bounds) return;
+      piece.copy(bounds).applyMatrix4(mesh.matrixWorld);
+    } else {
+      const geometry = mesh.geometry;
+      if (!geometry) return;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      if (!geometry.boundingBox) return;
+      piece.copy(geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+    }
+    box.union(piece);
   });
+  return box;
+}
 
-  const bones: Record<string, THREE.Object3D | undefined> = {};
-  for (const entry of humanBones) {
-    const name = String(entry.bone ?? "");
-    const node = typeof entry.node === "number" ? entry.node : -1;
-    if (!name || node < 0) continue;
-    const object = nodeToObject.get(node);
-    if (!object) continue;
-    const key = BONE_ALIASES[name];
-    if (key) bones[key] = object;
+/* ---------------- 템플릿(한 번만 받고 복제) ---------------- */
+
+interface VrmTemplate {
+  /** 복제 원본 — 절대 씬에 붙이지 않습니다. */
+  scene: THREE.Object3D;
+  /** humanBone 키 → 원본 그래프의 자식 인덱스 경로(이름이 바뀌어도 찾을 수 있게) */
+  bonePaths: Record<string, number[]>;
+}
+
+const templates = new Map<VrmGender, Promise<VrmTemplate>>();
+
+function childPath(root: THREE.Object3D, target: THREE.Object3D): number[] | null {
+  const path: number[] = [];
+  let node: THREE.Object3D | null = target;
+  while (node && node !== root) {
+    const parent: THREE.Object3D | null = node.parent;
+    if (!parent) return null;
+    path.unshift(parent.children.indexOf(node));
+    node = parent;
   }
+  return node === root ? path : null;
+}
 
+function resolvePath(root: THREE.Object3D, path: number[]): THREE.Object3D | null {
+  let node: THREE.Object3D | null = root;
+  for (const index of path) {
+    node = node?.children[index] ?? null;
+    if (!node) return null;
+  }
+  return node;
+}
+
+function loadTemplate(gender: VrmGender): Promise<VrmTemplate> {
+  const cached = templates.get(gender);
+  if (cached) return cached;
+  const task = (async (): Promise<VrmTemplate> => {
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(VRM_URLS[gender]);
+    const json = (gltf.parser as unknown as { json: Record<string, unknown> }).json;
+    const extensions = (json.extensions ?? {}) as Record<string, unknown>;
+    const vrm = (extensions.VRM ?? {}) as {
+      humanoid?: { humanBones?: { bone?: string; node?: number }[] };
+    };
+    const humanBones = vrm.humanoid?.humanBones ?? [];
+    const associations = (gltf.parser as unknown as {
+      associations?: Map<THREE.Object3D, { nodes?: number }>;
+    }).associations;
+
+    const nodeToObject = new Map<number, THREE.Object3D>();
+    associations?.forEach((value, object) => {
+      if (typeof value?.nodes === "number") nodeToObject.set(value.nodes, object);
+    });
+
+    const scene = gltf.scene;
+    const bonePaths: Record<string, number[]> = {};
+    for (const entry of humanBones) {
+      const name = String(entry.bone ?? "");
+      const index = typeof entry.node === "number" ? entry.node : -1;
+      const key = BONE_ALIASES[name];
+      if (!key || index < 0) continue;
+      const object = nodeToObject.get(index);
+      if (!object) continue;
+      const path = childPath(scene, object);
+      if (path) bonePaths[key] = path;
+    }
+    return { scene, bonePaths };
+  })();
+  // 실패하면 다음 화면에서 다시 시도할 수 있게 지웁니다.
+  task.catch(() => templates.delete(gender));
+  templates.set(gender, task);
+  return task;
+}
+
+/**
+ * 🧍 v3.9.0 — 마을에 들어가기 **전에** VRM 을 미리 받아 둡니다(앱 진입 때 부릅니다).
+ * 12~14MB 를 먼저 받아 두면 입장 첫 프레임부터 VRM 이 서고, 구형 인형이 보이지 않습니다.
+ * 실패해도 조용히 넘어갑니다(그때는 입장할 때 다시 시도).
+ */
+export function preloadVrm(gender: VrmGender): Promise<void> {
+  return loadTemplate(gender).then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
+/** 이미 받아 둔 VRM 이 있는지(검사·안내용) */
+export function vrmTemplateReady(gender: VrmGender): boolean {
+  return templates.has(gender);
+}
+
+/* ---------------- 아바타 만들기 ---------------- */
+
+function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
   const root = new THREE.Group();
-  const model = gltf.scene;
-  // 그림자 대신 밝은 조명만 — VRM 기본 재질을 그대로 살립니다.
+  const model = cloneSkinned(template.scene);
+
+  /* 🞞 v3.9.0 — 2026-12-14 사용자 제보: "앞으로 걷는데 화면(카메라) 쪽을 보고 뒤로 걷는다".
+   * VRM 0.x 모델은 **-Z** 를 정면으로 저장되어 있는데(three-vrm 도 rotateVRM0 로 돌립니다),
+   * 로폴리 인형(`buildAvatarFigure`)은 **+Z** 를 정면으로 만듭니다.
+   * 그대로 붙이면 몸이 180도 돌아가, 진행 방향으로 rotation.y 를 줘도 반대(카메라 쪽)를 보며
+   * 뒤로 걸어갑니다. 그래서 모델을 한 번 돌려 **인형과 같은 +Z 정면**으로 맞춥니다.
+   * (칼이 등 뒤로 가던 것도 이 180도 차이의 여파입니다 — 손 방향은 월드 기준으로 쥐므로 같이 바로잡힙니다.) */
+  model.rotation.y = Math.PI;
+
+  /* 재질은 인스턴스마다 복제합니다 — 템플릿 재질을 화면을 닫을 때 dispose 하면
+     다음 화면의 복제본까지 검게 죽습니다. 텍스처는 템플릿과 함께 씁니다. */
   model.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.frustumCulled = false;
-    const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
-    for (const entry of Array.isArray(material) ? material : material ? [material] : []) {
-      entry.side = THREE.FrontSide;
-      const standard = entry as THREE.MeshStandardMaterial;
+    const material = mesh.material;
+    const entries = Array.isArray(material) ? material : material ? [material] : [];
+    const copies = entries.map((entry) => {
+      const copy = entry.clone();
+      copy.side = THREE.FrontSide;
+      const standard = copy as THREE.MeshStandardMaterial;
       if (standard.emissive) standard.emissiveIntensity = 0.05;
-    }
+      return copy;
+    });
+    if (Array.isArray(material)) mesh.material = copies;
+    else if (material && copies[0]) mesh.material = copies[0];
   });
   root.add(model);
 
-  // 키 맞추기 — VRM 은 보통 발밑이 원점입니다.
-  const box = new THREE.Box3().setFromObject(model);
-  const size = new THREE.Vector3();
-  box.getSize(size);
-  const height = Math.max(0.01, size.y);
-  const scale = targetHeight / height;
+  const bones: Record<string, THREE.Object3D | undefined> = {};
+  for (const [key, path] of Object.entries(template.bonePaths)) {
+    const bone = resolvePath(model, path);
+    if (bone) bones[key] = bone;
+  }
+
+  /* 🐞 v3.9.0 — 키 맞추기: 배율을 **먼저** 걸고 실제 경계를 다시 잰 뒤 발바닥을 y=0 에.
+     (예전: 배율 1 상자 × 배율 → 모델에 이미 들어 있던 배율만큼 발이 묻혔습니다.) */
+  const rawBox = measureSkinnedBounds(model);
+  const rawHeight = rawBox.isEmpty() ? 1 : Math.max(0.01, rawBox.max.y - rawBox.min.y);
+  const scale = targetHeight / rawHeight;
   model.scale.setScalar(scale);
-  model.position.y -= box.min.y * scale;
-  model.updateMatrixWorld(true);
+  model.position.set(0, 0, 0);
+  root.updateMatrixWorld(true);
+  const posed = measureSkinnedBounds(model);
+  const footDrop = posed.isEmpty() ? 0 : posed.min.y;
+  model.position.y = -footDrop + VRM_FOOT_CLEARANCE;
+  root.updateMatrixWorld(true);
 
   const base = new Map<THREE.Object3D, THREE.Quaternion>();
   const basePos = new Map<THREE.Object3D, THREE.Vector3>();
@@ -319,24 +489,63 @@ export async function loadVrmAvatar(
     bones,
     rightHand: bones.rightHand ?? null,
     leftHand: bones.leftHand ?? null,
+    foot: () => {
+      const bounds = measureSkinnedBounds(root);
+      const left = bones.leftFoot ? new THREE.Vector3().setFromMatrixPosition(bones.leftFoot.matrixWorld).y : null;
+      const right = bones.rightFoot ? new THREE.Vector3().setFromMatrixPosition(bones.rightFoot.matrixWorld).y : null;
+      return {
+        minY: bounds.isEmpty() ? 0 : Number(bounds.min.y.toFixed(4)),
+        leftFootY: left === null ? null : Number(left.toFixed(4)),
+        rightFootY: right === null ? null : Number(right.toFixed(4)),
+        height: bounds.isEmpty() ? 0 : Number((bounds.max.y - bounds.min.y).toFixed(3)),
+      };
+    },
+    facing: () => {
+      /* 발목 → 발끝 방향(월드 XZ) — 곷 모델이 보는 쪽입니다.
+       * `figure.root` 가 보는 쪽(이동 방향)과 같아야 앞으로 걸어갑니다. */
+      const out = new THREE.Vector3();
+      let counted = 0;
+      for (const [foot, toe] of [
+        [bones.leftFoot, bones.leftToes],
+        [bones.rightFoot, bones.rightToes],
+      ] as const) {
+        if (!foot || !toe) continue;
+        const a = new THREE.Vector3().setFromMatrixPosition(foot.matrixWorld);
+        const b = new THREE.Vector3().setFromMatrixPosition(toe.matrixWorld);
+        out.add(b.sub(a));
+        counted += 1;
+      }
+      if (!counted) return null;
+      out.y = 0;
+      if (out.lengthSq() < 1e-8) return null;
+      out.normalize();
+      return { x: Number(out.x.toFixed(3)), z: Number(out.z.toFixed(3)) };
+    },
     update,
     dispose(): void {
+      /* 🐞 v3.9.0 — 기하·텍스처는 템플릿과 함께 사는 공용 자원이라 지우지 않습니다.
+         (지우면 다음 화면의 복제본이 깨집니다.) 인스턴스 재질만 닫습니다. */
       root.traverse((node) => {
         const mesh = node as THREE.Mesh;
-        if (mesh.geometry) mesh.geometry.dispose();
         const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
         for (const entry of Array.isArray(material) ? material : material ? [material] : []) {
-          // 🧍 v3.8.1 — 재질만 지우면 VRM 텍스처가 GPU 에 남아, 화면을 오갈수록 메모리가 쌓입니다.
-          const textured = entry as THREE.MeshStandardMaterial;
-          textured.map?.dispose();
-          textured.normalMap?.dispose();
-          textured.emissiveMap?.dispose();
           entry.dispose();
         }
       });
       root.clear();
     },
   };
+}
+
+/** VRM 0.x 파일을 읽어 사람 뼈를 찾습니다(템플릿을 복제해 한 사람을 만듭니다). */
+export async function loadVrmAvatar(
+  url: string,
+  options: { targetHeight?: number } = {},
+): Promise<VrmAvatar> {
+  const targetHeight = options.targetHeight ?? 1.55;
+  const gender: VrmGender = url === VRM_URLS.boy ? "boy" : "girl";
+  const template = await loadTemplate(gender);
+  return buildAvatar(template, targetHeight);
 }
 
 /** 기기에 남긴 "VRM 아바타 쓰기" 설정 — 기본 켜짐 */
@@ -404,11 +613,14 @@ export function saveVrmEnabled(on: boolean): void {
 }
 
 /**
- * 🧍 VRM 아바타를 화면(씬)의 캐릭터 자리에 붙이는 공통 리그 (v3.8.0).
+ * 🧍 VRM 아바타를 화면(씬)의 캐릭터 자리에 붙이는 공통 리그 (v3.8.0 · v3.9.0).
  *
  * 마을·내 집·건물 내부·낚시터·아바타 미리보기가 **같은 VRM 한 사람**을 쓰도록,
- * 로더와 붙이는 방식을 한곳에 모았습니다. 로드 전·실패 때는 기존 로폴리 인형이
- * 그대로 보여 화면이 멈추지 않고, 로드가 끝나면 인형 몸을 감춥니다.
+ * 로더와 붙이는 방식을 한곳에 모았습니다.
+ *
+ * v3.9.0 — 미리 받아 둔 템플릿을 **복제해 바로** 세웁니다(구형 인형이 먼저 보이지 않음).
+ * 화면은 VRM 이 켜져 있으면 처음부터 인형 몸을 감추고(`visible=false`),
+ * `onFail`(로드 실패·15초 지연) 때만 인형을 다시 보이게 하면 됩니다.
  */
 export interface VrmRig {
   ready: () => boolean;
@@ -421,8 +633,17 @@ export interface VrmRig {
   chest: () => THREE.Object3D | null;
   /** 🧍 팔 방향(어깨→팔꿈치, 월드 좌표 단위벡터) — T포즈인지 검사(E2E)에 씁니다 */
   arms: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
+  /** 🐞 v3.9.0 — 손에 쥔 물건을 정방향(로컬 +Y → aim)으로 */
+  aimInHand: (object: THREE.Object3D, aim: THREE.Vector3) => void;
+  /** 🞞 v3.9.0 — 모델이 보는 방향(월드 XZ) — 이동 방향과 같은지 검사합니다 */
+  facing: () => { x: number; z: number } | null;
+  /** 🐞 v3.9.0 — 발 경계(발이 바닥에 닿는지 검사) */
+  foot: () => { minY: number; leftFootY: number | null; rightFootY: number | null; height: number } | null;
   dispose: () => void;
 }
+
+/** VRM 로드가 이만큼 늦어지면 인형(또는 2D 그림)을 다시 보여 줍니다 — 빈 화면 금지 */
+export const VRM_FAIL_MS = 15000;
 
 export function mountVrmAvatar(options: {
   /** 캐릭터의 root(걷기·자세를 따라 움직이는 그룹) — VRM 을 여기에 붙입니다. */
@@ -430,13 +651,13 @@ export function mountVrmAvatar(options: {
   gender: VrmGender;
   /** 크기 배율(기본 = 기기 설정값) */
   scale?: number;
-  /** 로딩 지연(ms) — 화면이 먼저 뜨고 아바타가 바뀌게 */
+  /** 로딩 지연(ms) — templates 가 이미 있으면 0 이 좋습니다 */
   delayMs?: number;
   /** 모델이 바라보는 방향 보정(라디안) — 미리보기처럼 정면을 보여야 하는 화면에서 씁니다 */
   spin?: number;
-  /** 로드가 끝났을 때 — 인형 몸을 감추고 손에 소품을 붙이는 데 씁니다. */
+  /** 로드가 끝났을 때 — 손에 소품을 붙이는 데 씁니다(인형은 이미 감춰 두었습니다). */
   onReady?: (rig: VrmRig) => void;
-  /** 🧍 v3.8.1 — 로드가 **실패**했을 때 — 화면이 빈 채로 남지 않게 로폴리 인형을 그대로 보여 줍니다. */
+  /** 🧍 로드가 **실패**했을 때(또는 15초 지연) — 인형/2D 그림을 다시 보여 줍니다. */
   onFail?: () => void;
 }): VrmRig {
   let avatar: VrmAvatar | null = null;
@@ -483,9 +704,17 @@ export function mountVrmAvatar(options: {
         right: { x: r.x, y: r.y, z: r.z },
       };
     },
+    aimInHand: (object: THREE.Object3D, aim: THREE.Vector3) => {
+      const hand = avatar?.rightHand ?? null;
+      if (!hand) return;
+      aimInHand(object, hand, aim);
+    },
+    facing: () => avatar?.facing() ?? null,
+    foot: () => avatar?.foot() ?? null,
     dispose: () => {
       disposed = true;
       offScale();
+      window.clearTimeout(watchdog);
       if (avatar) {
         options.parent.remove(avatar.root);
         avatar.dispose();
@@ -494,26 +723,34 @@ export function mountVrmAvatar(options: {
     },
   };
 
+  /* 로드가 오래 걸리면 빈 화면 대신 인형을 보여 줍니다(성공하면 그때 VRM 이 서고 인형은 다시 숨김). */
+  const watchdog = window.setTimeout(() => {
+    if (disposed || avatar) return;
+    options.onFail?.();
+  }, VRM_FAIL_MS);
+
   window.setTimeout(() => {
     if (disposed) return;
-    loadVrmAvatar(VRM_URLS[options.gender])
-      .then((loaded) => {
-        if (disposed) {
-          loaded.dispose();
-          return;
-        }
-        avatar = loaded;
-        if (options.spin) loaded.root.rotation.y = options.spin;
+    loadTemplate(options.gender)
+      .then((template) => {
+        if (disposed) return;
+        window.clearTimeout(watchdog);
+        avatar = buildAvatar(template, 1.55);
+        if (options.spin) avatar.root.rotation.y = options.spin;
         applyScale();
-        options.parent.add(loaded.root);
+        options.parent.add(avatar.root);
+        // 서 있는 자세로 한 번 세워 둡니다 — 손 뼈의 방향을 읽어 칼을 정방향으로 쥘 수 있게.
+        avatar.update({ swing: 0, walking: false, idle: 0, pose: REST_VALUES, poseWeight: 0 });
+        avatar.root.updateMatrixWorld(true);
         options.onReady?.(rig);
       })
       .catch(() => {
-        /* 로드 실패 — 로폴리 인형이 그대로 보입니다(화면이 비지 않게 알려 줍니다). */
+        /* 로드 실패 — 화면이 빈 채로 남지 않게 인형/2D 그림을 보여 달라고 알립니다. */
         if (disposed) return;
+        window.clearTimeout(watchdog);
         options.onFail?.();
       });
-  }, options.delayMs ?? 400);
+  }, options.delayMs ?? 0);
 
   return rig;
 }

@@ -443,10 +443,10 @@ describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", (
     expect(css).toContain(".taerin-world-friends-btn.is-lifted");
   });
 
-  it("버전 배지는 v3.8.1", async () => {
+  it("버전 배지는 v3.9.0", async () => {
     const version = await import("./lib/taerinVersion");
-    expect(version.TAERIN_VERSION).toBe("v3.8.1");
-    expect(version.TAERIN_VERSION_NOTE).toContain("v3.8.1");
+    expect(version.TAERIN_VERSION).toBe("v3.9.0");
+    expect(version.TAERIN_VERSION_NOTE).toContain("v3.9.0");
   });
 
   it("🏠 장소 ▾ 는 채팅창 위 **왼쪽**에 붙는다", () => {
@@ -527,7 +527,9 @@ describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", (
 
   it("15초마다 접속을 알리고, 친구가 새로 들어오면 알린다", () => {
     expect(world3d).toContain("pingFriends(");
-    expect(world3d).toContain("window.setInterval(() => void tick(), 15000)");
+    // v3.9.0 — 공용 폴링 루프(가려지면 쉬고 429 면 간격을 늘림)로 15초마다
+    expect(world3d).toContain("baseMs: 15000");
+    expect(world3d).toContain("startPollLoop(");
     expect(world3d).toContain("newlyOnlineFriends");
     expect(world3d).toContain("freshInvites");
   });

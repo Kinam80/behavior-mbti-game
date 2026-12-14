@@ -31,6 +31,7 @@ import type { AvatarParts } from "./taerinAvatar";
 import type { Equipment } from "./taerinDefense";
 import { REST_VALUES } from "./taerinPoses";
 import { mountVrmAvatar, type VrmRig } from "./taerinVrm";
+import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 
 export interface GearPreview {
   frame: () => void;
@@ -48,6 +49,12 @@ interface PreviewStatus {
   weapon: string;
   armor: string;
   parts: AvatarParts;
+  /** 🞞 v3.9.0 — 검날이 향하는 월드 방향(역수 그립 검사). 위(+y)여야 정상 */
+  weaponAim: { x: number; y: number; z: number } | null;
+  /** 🞞 v3.9.0 — VRM 발 경계(바닥에 닿는지) */
+  foot: { minY: number; height: number } | null;
+  /** v3.9.0 — 모델이 보는 방향(월드 XZ). 미리보기는 카메라(+Z) 쪽을 봐야 정면 */
+  facing: { x: number; z: number } | null;
 }
 
 /** 인형에서 지오메트리·재질을 정리합니다(파츠를 갈아 끼울 때마다 쌓이지 않게). */
@@ -70,8 +77,10 @@ export function createGearPreview(
   parts: AvatarParts,
   options: { vrm?: boolean; onFail?: () => void } = {},
 ): GearPreview {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  /* ⚡ v3.9.0 — 미리보기도 폰에서는 pixelRatio 1.5 상한(노치? 아니라 아바타 창이 무겁지 않게). */
+  const mobile = isMobileLike();
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, alpha: true });
+  renderer.setPixelRatio(scenePixelRatio(window.devicePixelRatio || 1, mobile));
   renderer.setSize(canvas.clientWidth || 320, canvas.clientHeight || 260, false);
 
   const scene = new THREE.Scene();
@@ -122,8 +131,12 @@ export function createGearPreview(
   /* ---------------- VRM ---------------- */
   let rig: VrmRig | null = null;
   let rigReady = false;
-  /** 미리보기에서 VRM 이 정면을 보도록 돌리는 각도 */
-  const previewSpin = Math.PI;
+  /** 🞞 v3.9.0 — VRM 로드가 실패했으면 인형을 fallback 으로 보여 줍니다 */
+  let rigFailed = false;
+  /** 미리보기에서 VRM 이 정면을 보도록 돌리는 각도
+   *  🞞 v3.9.0 — VRM 모델을 인형과 같은 +Z 정면으로 맞췄으므로(previewSpin 이 π 였던 시절과 달리)
+   *  카메라(+Z) 쪽을 그대로 보면 됩니다 — 0. */
+  const previewSpin = 0;
 
   const handHolder = (): THREE.Object3D => rig?.rightHand() ?? figure.arms[1];
   const bodyHolder = (): THREE.Object3D => rig?.chest() ?? figure.body;
@@ -164,11 +177,11 @@ export function createGearPreview(
 
     const mesh = buildGearWeapon(weaponKind as "sword" | "greatsword" | "thunder");
     const vrmHand = rigReady ? rig?.rightHand() ?? null : null;
-    if (vrmHand) {
-      // VRM 손 — 손바닥 기준으로 검을 앞으로 쥡니다(모델 배율만큼 줄여 손에 맞춤).
+    if (vrmHand && rig) {
+      // 🞞 v3.9.0 — VRM 손 — 손뼈의 **월드 회전**을 읽어 칼날이 위·앞을 향하게 쥡니다(역수 그립 금지).
       mesh.position.set(0, 0.02, 0.02);
-      mesh.rotation.set(1.42, 0, -0.3);
-      mesh.scale.setScalar(0.9 / Math.max(0.001, rig?.scale() ?? 1));
+      mesh.scale.setScalar(0.9 / Math.max(0.001, rig.scale()));
+      rig.aimInHand(mesh, new THREE.Vector3(0, 1, 0.34));
     } else {
       mesh.position.set(0, -0.34, 0.03);
       mesh.rotation.x = 1.42;
@@ -192,10 +205,12 @@ export function createGearPreview(
     syncGear();
   }
 
-  /** VRM 을 무대 위에 답니다 — 로드가 끝나기 전까지는 로폴리 인형이 그대로 보입니다. */
+  /** VRM 을 무대 위에 답니다 — v3.9.0 부터는 미리 받은 템플릿을 복제해 ** 바로** 세웁니다. */
   function mountRig(gender: "girl" | "boy"): void {
     rigReady = false;
-    figure.body.visible = true;
+    rigFailed = false;
+    // 🞞 v3.9.0 — VRM 을 쓰면 인형은 처음부터 감춥니다(로드 전 인형이 번쩍이지 않게).
+    figure.body.visible = !options.vrm;
     rig = mountVrmAvatar({
       parent: stage,
       gender,
@@ -211,6 +226,7 @@ export function createGearPreview(
       onFail: () => {
         // 로드 실패 — 인형이 그대로 서 있어 화면이 비지 않습니다.
         rigReady = false;
+        rigFailed = true;
         figure.body.visible = true;
         syncGear();
       },
@@ -257,14 +273,27 @@ export function createGearPreview(
   raf = requestAnimationFrame(frame);
 
   /* 검사(E2E)용 상태 — 화면이 "아바타가 서 있는지" 직접 물어볼 수 있게 */
-  const status = (): PreviewStatus => ({
-    vrm: Boolean(options.vrm),
-    vrmReady: rigReady,
-    bodyVisible: figure.body.visible,
-    weapon: weaponLook,
-    armor: armorLook,
-    parts: currentParts,
-  });
+  const status = (): PreviewStatus => {
+    let weaponAim: { x: number; y: number; z: number } | null = null;
+    if (weapon) {
+      const world = new THREE.Quaternion();
+      weapon.getWorldQuaternion(world);
+      const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(world).normalize();
+      weaponAim = { x: Number(dir.x.toFixed(3)), y: Number(dir.y.toFixed(3)), z: Number(dir.z.toFixed(3)) };
+    }
+    const foot = rig?.foot();
+    return {
+      vrm: Boolean(options.vrm),
+      vrmReady: rigReady,
+      bodyVisible: figure.body.visible,
+      weapon: weaponLook,
+      armor: armorLook,
+      parts: currentParts,
+      weaponAim,
+      foot: foot ? { minY: foot.minY, height: foot.height } : null,
+      facing: rig?.facing() ?? null,
+    };
+  };
   (window as unknown as { __taerinGearPreview?: () => PreviewStatus }).__taerinGearPreview = status;
 
   return {
@@ -286,7 +315,8 @@ export function createGearPreview(
       stage.remove(figure.root);
       disposeObject(figure.root);
       figure = buildAvatarFigure(currentParts, false);
-      figure.body.visible = !rigReady;
+      // 🞞 v3.9.0 — VRM 을 쓰는 중이면 인형은 안 보입니다(실패했을 때만 fallback).
+      figure.body.visible = !options.vrm || rigFailed;
       stage.add(figure.root);
 
       if (options.vrm && genderChanged) {

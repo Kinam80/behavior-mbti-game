@@ -18,6 +18,7 @@ import { buildGearWeapon } from "./taerinDefense3D";
 import { COMBAT, hpRatio, monsterMaxHp, monsterRawDamage } from "./taerinCombat";
 import { createHpBarSprite, type HpBar } from "./taerinCombat3D";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
+import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 import {
   blobShadow,
   box,
@@ -469,8 +470,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   let vulnerable = true;
   /** 여러 몬스터가 한꺼번에 때려 HP가 순식간에 녹지 않도록 — 한 대 맞은 뒤 이만큼 쉽니다 */
   let hurtCool = 0;
-  const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: ratio < 1.5, alpha: false, powerPreference: "high-performance" });
+  /* ⚡ v3.9.0 — 폰은 pixelRatio 상한 1.5, MSAA 끔(몬스터 여럿이어도 끊기지 않게). */
+  const mobile = isMobileLike();
+  const ratio = scenePixelRatio(window.devicePixelRatio || 1, mobile);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile && ratio < 1.5, alpha: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(ratio);
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 844, false);
   let viewWidth = canvas.clientWidth || 390;

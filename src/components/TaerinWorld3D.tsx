@@ -143,6 +143,7 @@ import {
   type ChatChannel,
   type WorldChatMessage,
 } from "../lib/taerinWorldChat";
+import { shouldSkipFrame, startPollLoop, type PollLoop } from "../lib/taerinPerf";
 import { addFriendship, bestPresentBonus, friendshipText, pingFriendshipOnChat } from "../lib/taerinFriendship";
 import { fetchMailCount, myIdentity, setCachedWallet, type Identity } from "../lib/taerinEconomy";
 import { trackDailyAction } from "../lib/taerinDailyMbti";
@@ -359,6 +360,10 @@ export function TaerinWorld3D({
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<TaerinWorld | null>(null);
+  /** 💓 v3.9.0 — 지금 돌고 있는 폴링 루프들(검사용 상태·모달에서 쉼) */
+  const pollLoops = useRef<PollLoop[]>([]);
+  /** 🪟 v3.9.0 — 모달/큰 창이 화면을 덮었는지(3D 를 초당 15장으로 줄임) */
+  const overlayOpenRef = useRef(false);
   const labelRefs = useRef(new Map<string, HTMLElement>());
   const sizeRef = useRef({ width: 0, height: 0 });
   const navigatingRef = useRef(false);
@@ -1001,11 +1006,11 @@ export function TaerinWorld3D({
    * 같은 몬스터·같은 HP 를 봅니다(한쪽에만 보이던 문제 해결). */
   useEffect(() => {
     if (!ready) return;
-    let stopped = false;
-    const tick = async () => {
-      try {
+    /* 💓 v3.9.0 — 창이 가려지면 쉬고, 429 면 스스로 간격을 늘립니다(공용 폴링 루프). */
+    const loop = startPollLoop({
+      baseMs: VILLAGE_SYNC_MS,
+      tick: async () => {
         const wave = await fetchVillage();
-        if (stopped) return;
         villageWaveRef.current = wave;
         setVillageWave(wave);
         // 🌍 서버가 준 몬스터·HP 를 그때그때 3D 에 반영(프레임마다가 아니라 수신할 때만).
@@ -1014,22 +1019,15 @@ export function TaerinWorld3D({
           monsters: wave.monsters,
           turrets: wave.turrets,
         });
-      } catch {
-        /* 서버에 닿지 않아도 화면은 살아 있어야 합니다 */
-      }
-    };
-    void tick();
-    const timer = window.setInterval(() => void tick(), VILLAGE_SYNC_MS);
-    const onVisible = () => {
-      if (!document.hidden) void tick();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+      },
+      onRateLimit: (detail) => showToast(`⏳ ${detail}`),
+    });
+    pollLoops.current.push(loop);
     return () => {
-      stopped = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      loop.stop();
+      pollLoops.current = pollLoops.current.filter((entry) => entry !== loop);
     };
-  }, [ready]);
+  }, [ready, showToast]);
 
   /* 🪧 내 현판 — 서버(닉네임 기준)에 저장된 글자를 먼저 받아 겁니다(v3.6.0). */
   useEffect(() => {
@@ -1055,50 +1053,47 @@ export function TaerinWorld3D({
 
   /* ---------------- 💬 채팅 3채널 받기 (v3.6.0) ----------------
    * 위치 동기화와 분리된 주소에서 2초마다 `since` 이후의 말만 받습니다.
-   * 같은 ms 의 말도 id 로 걸러 잃지 않습니다. */
+   * 같은 ms 의 말도 id 로 걸러 잃지 않습니다.
+   * 💓 v3.9.0 — 접속 목록(online)은 6초에 한 번만(응답이 가법고, 2초마다 볼 필요가 없습니다). */
   useEffect(() => {
     if (!hasAvatar || !friendIdentity) return;
-    let stopped = false;
-    const tick = async () => {
-      try {
+    let lastOnlineAt = 0;
+    const loop = startPollLoop({
+      baseMs: CHAT_POLL_MS,
+      tick: async () => {
+        const now = Date.now();
+        const withOnline = now - lastOnlineAt >= 6000;
+        if (withOnline) lastOnlineAt = now;
         const poll = await pollWorldChat(
-          { since: chatCursorRef.current, seat: chatSeat(), withOnline: true },
+          { since: chatCursorRef.current, seat: chatSeat(), withOnline },
           friendIdentity,
         );
-        if (stopped) return;
-        setChatOnline(poll.online ?? []);
+        if (withOnline) setChatOnline(poll.online ?? []);
         if (poll.messages.length) {
           setChatMessages((current) => mergeMessages(current, poll.messages));
           chatCursorRef.current = nextCursor(poll.messages, chatCursorRef.current);
           // 💞 친구가 보낸 말이면 우정 파워가 오릅니다(친구마다 30초에 한 번만 부릅니다).
-          const now = Date.now();
+          const stamp = Date.now();
           const friends = friendsRef.current?.friends ?? [];
           for (const row of poll.messages) {
             if (row.mine || row.from === name) continue;
             const friend = friends.find((entry) => entry.nickname === row.from && entry.online);
             if (!friend) continue;
             const last = chatFriendshipAt.current.get(friend.nickname) ?? 0;
-            if (now - last < 30000) continue;
-            chatFriendshipAt.current.set(friend.nickname, now);
+            if (stamp - last < 30000) continue;
+            chatFriendshipAt.current.set(friend.nickname, stamp);
             void addFriendship(friend.nickname, "chat").catch(() => undefined);
           }
         }
-      } catch {
-        /* 잠깐 못 받아도 다음 차례에 이어 받습니다 */
-      }
-    };
-    void tick();
-    const timer = window.setInterval(() => void tick(), CHAT_POLL_MS);
-    const onVisible = () => {
-      if (!document.hidden) void tick();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+      },
+      onRateLimit: (detail) => showToast(`⏳ ${detail}`),
+    });
+    pollLoops.current.push(loop);
     return () => {
-      stopped = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      loop.stop();
+      pollLoops.current = pollLoops.current.filter((entry) => entry !== loop);
     };
-  }, [chatSeat, friendIdentity, hasAvatar]);
+  }, [chatSeat, friendIdentity, hasAvatar, name, showToast]);
 
   /** 아바타가 없을 때는 먼저 만들도록 안내합니다. */
   const needAvatar = useCallback(() => {
@@ -1132,24 +1127,21 @@ export function TaerinWorld3D({
     [playTownSound, showToast],
   );
 
-  /* 마을에 있는 동안 15초마다 접속을 알리고, 친구 상태·받은 초대를 함께 받습니다. */
+  /* 마을에 있는 동안 15초마다 접속을 알리고, 친구 상태·받은 초대를 함께 받습니다.
+   * 💓 v3.9.0 — 화면이 가려져 있으면 보내지 않고, 돌아오면 바로 한 번 보냅니다. */
   useEffect(() => {
     if (!hasAvatar || !friendIdentity) return;
-    let alive = true;
-    let timer = 0;
-    const tick = async () => {
-      try {
+    const loop = startPollLoop({
+      baseMs: 15000,
+      tick: async () => {
         const next = await pingFriends(friendIdentity, "taerin", roomCode ?? "");
-        if (alive) applyFriends(next, "poll");
-      } catch {
-        /* 서버에 닿지 못해도 화면은 그대로 — 다음 차례에 다시 */
-      }
-    };
-    void tick();
-    timer = window.setInterval(() => void tick(), 15000);
+        applyFriends(next, "poll");
+      },
+    });
+    pollLoops.current.push(loop);
     return () => {
-      alive = false;
-      window.clearInterval(timer);
+      loop.stop();
+      pollLoops.current = pollLoops.current.filter((entry) => entry !== loop);
     };
   }, [applyFriends, friendIdentity, hasAvatar, roomCode]);
 
@@ -1186,8 +1178,9 @@ export function TaerinWorld3D({
     if (heartLoadedFor.current === identity.nickname) return;
     heartLoadedFor.current = identity.nickname;
     void refreshHearts(true);
-    const timer = window.setInterval(() => void refreshHearts(false), 60_000);
-    return () => window.clearInterval(timer);
+    /* 💗 v3.9.0 — 화면이 가려진 동안에는 하트도 받지 않습니다(1분). */
+    const loop = startPollLoop({ baseMs: 60_000, tick: () => refreshHearts(false) });
+    return () => loop.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasAvatar, walletState.identity?.nickname, refreshHearts]);
 
@@ -1915,6 +1908,20 @@ export function TaerinWorld3D({
     (window as unknown as { __taerinHeroStats?: () => unknown }).__taerinHeroStats = () => ({
       ...heroStatsRef.current,
     });
+    /* ⚡ v3.9.0 — 검사용: 화질 상한 · 모달 프레임 · 폴링 상태(가려짐/429 백오프) */
+    (window as unknown as { __taerinPerf?: () => unknown }).__taerinPerf = () => ({
+      ...world.perf(),
+      dpr: window.devicePixelRatio || 1,
+      overlayOpen: overlayOpenRef.current,
+      hidden: document.hidden,
+      polls: pollLoops.current.map((loop) => loop.stats()),
+    });
+    /* 🞞 v3.9.0 — 검사용: VRM 발이 바닥에 닿는지 · 검날 방향(역수 그립) */
+    (window as unknown as { __taerinVrm?: () => unknown }).__taerinVrm = () => ({
+      foot: world.vrmFoot(),
+      facing: world.vrmFacing(),
+      weaponAim: world.vrmWeaponAim(),
+    });
     // 🧭 `#/taerin?guide=craft` 로 들어오면 그 건물까지 핀·화살표로 안내합니다.
     const requested = parseVillageGuide(window.location.hash);
     if (requested) {
@@ -1958,6 +1965,8 @@ export function TaerinWorld3D({
 
     let raf = 0;
     let last = performance.now();
+    /* 🪟 v3.9.0 — 마지막으로 그린 시각. 모달이 덮으면 66ms 에 한 장만 그립니다. */
+    let lastDraw = last;
     const applyBeat = (beat: WorldBeat) => {
       const element = labelRefs.current.get(beat.key);
       if (!element) return;
@@ -1975,9 +1984,15 @@ export function TaerinWorld3D({
     };
     const loop = (now: number) => {
       raf = window.requestAnimationFrame(loop);
+      const hidden = document.hidden;
+      /* 가려진 탭이면 그리지 않고, 모달이 덮였으면 초당 15장만 그립니다. */
+      if (shouldSkipFrame({ now, lastDraw, hidden, overlayOpen: overlayOpenRef.current })) {
+        if (hidden) last = now; // 탭이 돌아왔을 때 dt 가 튀지 않게
+        return;
+      }
       const dt = (now - last) / 1000;
       last = now;
-      if (document.hidden) return;
+      lastDraw = now;
       world.frame(dt);
 
       /* 🌍 공용 웨이브 (v3.6.0) — 서버가 들고 있는 하나의 웨이브를 그대로 그립니다.
@@ -2100,6 +2115,12 @@ export function TaerinWorld3D({
       window.cancelAnimationFrame(raf);
       observer.disconnect();
       document.body.classList.remove("is-taerin-world");
+      const globals = window as unknown as {
+        __taerinPerf?: () => unknown;
+        __taerinVrm?: () => unknown;
+      };
+      delete globals.__taerinPerf;
+      delete globals.__taerinVrm;
       if (!navigatingRef.current) savePosition(world.playerPosition());
       world.dispose();
       worldRef.current = null;
@@ -2792,6 +2813,8 @@ export function TaerinWorld3D({
     panel !== null;
   useEffect(() => {
     if (anyWindowOpen) clearKeysRef.current();
+    /* 🪟 v3.9.0 — 창이 화면을 덮은 동안은 3D 를 초당 15장으로 줄입니다(배터리·발열·GPU 부하 1/4). */
+    overlayOpenRef.current = anyWindowOpen;
   }, [anyWindowOpen]);
 
   /* ---------------- 이름표 붙이기 ---------------- */

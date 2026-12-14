@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AvatarParts } from "./taerinAvatar";
+import { startPollLoop } from "./taerinPerf";
 import {
   WORLD_SYNC_MS,
   WorldRoomError,
@@ -181,14 +182,15 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
     };
   }, [apply, code, nickname, ready, attempt]);
 
-  /* ---------------- 0.8초마다 자리 올리기 ---------------- */
+  /* ---------------- 0.8초마다 자리 올리기 ----------------
+   * 💓 v3.9.0 — 창이 가려지면 쉬고(`document.hidden`), 429 면 간격을 늘리며 안내합니다.
+   * 걷기·회전은 클라이언트에서 즉시(60fps) 움직이고, 이 요청은 남에게 보여 주기만 합니다. */
   useEffect(() => {
     if (status !== "joined" || !code) return;
-    let stopped = false;
 
     const tick = async () => {
       const mine = seat.current;
-      if (!mine || inFlight.current || stopped) return;
+      if (!mine || inFlight.current) return;
       inFlight.current = true;
       const chat = pendingChat.current;
       const emote = pendingEmote.current;
@@ -201,38 +203,36 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
           chat: chat ? { text: chat.text } : null,
           emote: emote ? { id: emote.id } : null,
         });
-        if (stopped) return;
         misses.current = 0;
         apply(next, mine.memberId);
       } catch (caught) {
-        if (stopped) return;
         // 못 보낸 말·동작은 다음 차례에 다시 실어 보냅니다.
         if (chat && !pendingChat.current) pendingChat.current = chat;
         if (emote && !pendingEmote.current) pendingEmote.current = emote;
-        misses.current += 1;
+        // 429(요청 과다)는 "끊김"이 아닙니다 — 폴링 루프가 간격을 늘리고, 여기서는 세지 않습니다.
+        const limited = caught instanceof WorldRoomError && caught.status === 429;
+        if (!limited) misses.current += 1;
         if (caught instanceof WorldRoomError && (caught.status === 403 || caught.status === 404)) {
           setStatus("error");
           setError("방에서 잠시 끊겼어요. 나갔다가 다시 들어와 주세요.");
-        } else if (misses.current >= 3) {
+        } else if (!limited && misses.current >= 3) {
           setStatus("error");
           setError(caught instanceof WorldRoomError ? caught.message : "친구들과 연결이 끊겼어요.");
         }
+        throw caught;
       } finally {
         inFlight.current = false;
       }
     };
 
-    tickRef.current = () => void tick();
-    void tick();
-    const timer = window.setInterval(() => void tick(), WORLD_SYNC_MS);
-    const onVisible = () => {
-      if (!document.hidden) void tick();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+    const loop = startPollLoop({
+      baseMs: WORLD_SYNC_MS,
+      tick,
+      onRateLimit: (detail) => notice.current?.(`⏳ ${detail}`),
+    });
+    tickRef.current = () => loop.kick();
     return () => {
-      stopped = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      loop.stop();
       tickRef.current = () => undefined;
     };
   }, [apply, code, status]);

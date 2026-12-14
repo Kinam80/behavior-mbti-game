@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AvatarParts } from "../lib/taerinAvatar";
+import { startPollLoop } from "../lib/taerinPerf";
 import {
   clearWorldSeat,
   fetchWorldRoom,
@@ -72,44 +73,29 @@ export function TaerinHomeVisitBar({ code, host, nickname, avatar, identity, onT
     };
   }, [enter]);
 
-  /* 사람·말 받기 */
+  /* 사람·말 받기 — 💓 v3.9.0: 창이 가려지면 쉬고, 429 면 간격을 늘립니다. */
   useEffect(() => {
     if (status !== "joined" || !seat.current) return;
-    let stopped = false;
     const base = seat.current;
     const tick = async () => {
-      try {
-        const room = await fetchWorldRoom(base.code);
-        if (stopped) return;
-        setMembers(room.members);
-      } catch {
-        /* 한 번 못 받아도 다음에 이어서 */
-      }
+      const room = await fetchWorldRoom(base.code);
+      setMembers(room.members);
       if (!identity) return;
-      try {
-        const poll = await pollWorldChat(
-          { since: cursor.current, seat: { room: base.code, memberId: base.memberId, token: base.token } },
-          identity,
-        );
-        if (stopped) return;
-        // 이 바는 **그 집 사람끼리의 말(파티)** 만 보여 줍니다 — 전체·귓속말은 마을 채팅창 몫.
-        const partyRows = poll.messages.filter((row) => row.channel === "party");
-        if (partyRows.length) {
-          setMessages((current) => mergeMessages(current, partyRows, 30));
-        }
-        if (poll.messages.length) {
-          cursor.current = poll.messages.reduce((max, row) => Math.max(max, row.at), cursor.current);
-        }
-      } catch {
-        /* 조용히 */
+      const poll = await pollWorldChat(
+        { since: cursor.current, seat: { room: base.code, memberId: base.memberId, token: base.token } },
+        identity,
+      );
+      // 이 바는 **그 집 사람끼리의 말(파티)** 만 보여 줍니다 — 전체·귓속말은 마을 채팅창 몫.
+      const partyRows = poll.messages.filter((row) => row.channel === "party");
+      if (partyRows.length) {
+        setMessages((current) => mergeMessages(current, partyRows, 30));
+      }
+      if (poll.messages.length) {
+        cursor.current = poll.messages.reduce((max, row) => Math.max(max, row.at), cursor.current);
       }
     };
-    void tick();
-    const timer = window.setInterval(() => void tick(), 2500);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
+    const loop = startPollLoop({ baseMs: 2500, tick });
+    return () => loop.stop();
   }, [identity, status]);
 
   const say = async () => {

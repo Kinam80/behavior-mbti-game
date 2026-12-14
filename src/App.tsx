@@ -41,6 +41,8 @@ import {
 import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
 import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, useRoute } from "./lib/router";
 import { useTaerinPresence } from "./lib/taerinPresence";
+import { loadStoredAvatar } from "./lib/taerinAvatar";
+import { preloadVrm, readVrmEnabled } from "./lib/taerinVrm";
 import { TaerinEditorBar } from "./components/TaerinEditorBar";
 import { readChallengeFromLocation, type SharedChallenge } from "./lib/share";
 import {
@@ -67,6 +69,13 @@ export default function App() {
   const route = useRoute();
   /* 📊 접속 현황 — 어느 화면이든 35초마다 조용히 한 번 알립니다(관리자 통계의 원천) */
   useTaerinPresence(route);
+  /* 🧍 v3.9.0 — 마을에 들어가기 전에 VRM(12~14MB)을 미리 받아 둡니다.
+   * 그러면 입장 첫 프레임부터 VRM 이 서고, 구형 인형이 잠깐 보이지 않습니다. */
+  useEffect(() => {
+    if (!readVrmEnabled()) return;
+    const stored = loadStoredAvatar();
+    void preloadVrm(stored?.parts?.gender === "boy" ? "boy" : "girl");
+  }, []);
   const [session, setSession] = useState<SessionState | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [picked, setPicked] = useState<ChoiceOption | null>(null);

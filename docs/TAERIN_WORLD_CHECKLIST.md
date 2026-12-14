@@ -762,3 +762,64 @@ python3 /workspace/taerin-v352/shot_boss.py http://127.0.0.1:8321 /workspace/dow
 - `scripts/check_v381.py` — 390×844 자동 재현: 입장 · 옷/머리/얼굴/소품/배경 장착 · `⚔️ 무기·갑옷` 왕복 ·
   성별/랜덤/처음으로 · VRM 켬/끔 · 편집자 · 탭 4회 왕복 · 편집기 숨김이 일반 화면에 남지 않는지.
 - `scripts/live_check_v381.py` — 라이브 `https://mbti.hancum.com/` 에서 같은 흐름 + 스크린샷.
+
+---
+
+## 9. ⚡ v3.9.0 — 폰 3D·통신 최적화 (2026-12-14)
+
+사용자는 **휴대폰 웹 브라우저**로 `mbti.hancum.com` 을 놉니다. 그런데
+- 3D 는 폰의 `devicePixelRatio`(2~3)를 그대로 써서 픽셀이 4~9배 → 프레임이 절반으로 떨어지고,
+- 통신은 `presence`·`world-sync`·`world-chat`·`friends` 가 각자 돌아, 화면을 가리거나 모달을 열어도 계속 나갔고,
+- `429`(요청 과다)를 받으면 그 요청을 그냥 버리고 **같은 간격으로 계속 두드렸습니다**.
+
+### 규칙
+- [ ] **pixelRatio 상한** — 모든 3D 화면(`taerinWorld`·`taerinHome3D`·`taerinInterior3D`·`taerinLake3D`·`taerinField3D`·`taerinGearPreview`)은
+      `scenePixelRatio()` 하나만 쓴다. 폰 **1.5**, PC **1.75**, 최저 1.0. (`Math.min(dpr, 1.75)` 하드코딩 금지)
+- [ ] **폰에서는 MSAA 끔** — `antialias: !mobile && ratio < 1.5` (dpr 1.5 면 계단이 보이지 않습니다).
+- [ ] **자동 화질** — `createQualityWatch(cap)` 가 1.5초마다 fps 를 재서, 42fps 아래가 두 번 이어지면 0.25씩 낮추고
+      57fps 위가 여덟 번 이어지면(쿨다운 8초) 되돌린다. 예전 `tuneQuality` 처럼 첫 1초만 보고 끝내지 않는다.
+- [ ] **모달·가려진 탭 절전** — `shouldSkipFrame({now,lastDraw,hidden,overlayOpen})`.
+      `document.hidden` 이면 그리지 않고(`last=now` 로 dt 튐 방지), 모달이 덮이면 **66ms(15fps)** 에 한 장만.
+      `overlayOpenRef` 는 `anyWindowOpen` 과 함께 갱신한다.
+- [ ] **폰 입자 밀도** — 빗줄기 460 → 240(폰). 나무·꽃·가로등은 이미 정점 색으로 합쳐 한 메시(그대로 유지).
+- [ ] **통신은 공용 폴링 루프** `startPollLoop({baseMs, tick, onRateLimit})` 하나로:
+      `document.hidden` 이면 요청을 보내지 않고, 창이 돌아오면 즉시 한 번, `429` 면 간격 2배(최대 8배)·성공하면 원복,
+      안내 토스트는 **첫 429 에서만**(도배 금지). 대상: 마을 공용 웨이브 1.2s · 채팅 2s · 친구 15s · 하트 60s · 초대 방 0.8s · 친구 집 바 2.5s · 관리자 통계 15s.
+- [ ] **응답 기다리지 않는 손맛** — 걷기·회전은 로컬 즉시(60fps), 공격·채집은 클라이언트 예측 후 서버 판정으로 맞춘다(기존 유지).
+- [ ] **가벼운 요청** — 채팅의 접속 목록(`online=1`)은 6초에 한 번만. 같은 순간 같은 API 두 번 호출 금지(루프가 하나만 돈다).
+- [ ] 검사: `window.__taerinPerf()` → `{pixelRatio, fps, mobile, cap, overlayOpen, hidden, polls:[{requests,ok,limited,skippedHidden,delayMs}]}`.
+      폰(390×844·dpr 3)에서 `pixelRatio === 1.5`, 모달을 열면 `overlayOpen: true`, 탭을 가리면 `skippedHidden` 이 늘고 `requests` 는 그대로여야 한다.
+
+## 10. 🧍 v3.9.0 — VRM 제보 3건 (2026-12-14, 사용자 스크린샷)
+
+### ① 앞으로 걷는데 카메라를 보고 뒷걸음질
+- VRM 0.x 는 **-Z 가 정면**(three-vrm 도 `rotateVRM0` 로 돌립니다), 로폴리 인형(`buildAvatarFigure`)은 **+Z 가 정면**입니다.
+- 그대로 붙이면 몸이 180도 돌아, 이동 방향으로 `rotation.y` 를 줘도 반대(카메라)를 보며 뒤로 걸어갑니다. 칼이 등 뒤로 가던 것도 같은 원인.
+- [ ] `buildAvatar()` 에서 `model.rotation.y = Math.PI` — 인형과 같은 +Z 정면으로 맞춘다.
+- [ ] 미리보기(`taerinGearPreview`)는 카메라가 +Z 에 있으므로 `previewSpin = 0`(예전 π 는 위 180도를 상쇄하려던 값).
+- [ ] 검사: `window.__taerinVrm().facing` = 발목→발끝(월드 XZ). `dot`(VRM 이 보는 쪽 · 인형 이동 방향)이 **1 에 가까워야** 한다.
+      미리보기는 `window.__taerinGearPreview().facing` 의 `z` 가 **양수**(카메라 쪽)여야 정면.
+
+### ② 발이 길(바닥) 밑으로 묻힘
+- 돌길 판석 윗면 **0.12**, 차도 **0.18**, 인도 **0.11**, 잔디 **0.02** — 캐릭터를 y=0 에 세우면 발목까지 묻혔습니다.
+- [ ] 모델 크기를 키에 맞춘 **뒤**, 스킨이 적용된 실제 경계(`measureSkinnedBounds` → `SkinnedMesh.computeBoundingBox`)를 다시 재서
+      `model.position.y = -box.min.y + 0.004` (발바닥이 인형 `y=0`).
+- [ ] 씬은 그 자리의 바닥을 **실제로 재서**(`groundHeightAt` 레이캐스트) `figure.root.position.y` 에 얹는다.
+      이모트·자세는 `playerBaseY + …` 로 더한다(0 으로 덮지 않는다). 친구 인형도 `entry.groundY` 를 쓴다.
+- [ ] 검사: `window.__taerinVrm().foot` → `minY` 가 `groundY` + 0.004 근처. `leftFootY/rightFootY`(발목)는 그보다 0.1 위.
+
+### ③ 구형 인형이 잠깐 보였다 VRM 으로 바뀜
+- [ ] VRM 을 쓰면(`vrm !== false`) **처음부터** `figure.body.visible = false`. `onFail`(로드 실패·15초 지연) 때만 인형을 보인다.
+      미리보기는 실패 시에만 인형 → 그것도 안 되면 2D 그림. 빈 화면은 금지.
+- [ ] `preloadVrm()` 을 앱 진입(`App.tsx`)에서 부른다 — 12~14MB 를 미리 받고, `SkeletonUtils.clone` 으로 **복제**해 첫 프레임부터 세운다.
+- [ ] `delayMs` 는 0 — 템플릿이 있으면 microtask 로 바로, 없으면 이어서 받는다(예전 1600ms 지연 금지).
+
+### ④ 칼·낚싯대는 정방향 그립
+- 로폴리 손의 고정 각도(`rotation.x = 1.42`)는 VRM 손뼈 축에서 역수가 됩니다.
+- [ ] `aimInHand(물건, 손뼈, aim)` — 손뼈 **월드 회전**을 읽어 물건의 로컬 +Y(칼날)가 지정한 월드 방향을 향하게 한다.
+      마을·미리보기: 위 + 살짝 앞(`facing*0.28 + up`), 낚시터: 앞 0.95 + 위 0.55.
+- [ ] 검사: `window.__taerinVrm().weaponAim` 의 `y > 0.9`, `z` 는 바라보는 쪽 부호(−Z 를 보면 음수). 미리보기 `weaponAim.y > 0.9`.
+
+### 검사 스크립트
+- `scripts/live_check_v390.py` — 라이브 390×844: 버전 배지 `v3.9.0`, `__taerinPerf`(pixelRatio·모달·가려짐), `__taerinVrm`(발·방향·칼),
+  걷기/뒤돌기 스크린샷, 미리보기 정면, 콘솔 오류 0. (실서버 아바타를 만들거나 바꾸지 않습니다)

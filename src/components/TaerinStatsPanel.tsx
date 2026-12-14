@@ -15,6 +15,7 @@ import {
   type PresenceStats,
 } from "../lib/taerinPresence";
 import { recallAdminPass } from "../lib/taerinAvatar";
+import { startPollLoop } from "../lib/taerinPerf";
 
 /** 창이 열려 있는 동안 다시 읽는 간격 — 접속자는 금방 바뀌므로 짧게. */
 export const STATS_REFRESH_MS = 15_000;
@@ -64,11 +65,11 @@ export function TaerinStatsPanel({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     mounted.current = true;
-    void load();
-    const timer = window.setInterval(() => void load(), STATS_REFRESH_MS);
+    /* 💓 v3.9.0 — 관리자 통계도 화면이 가려지면 쉬고, 429 면 간격을 늘립니다. */
+    const loop = startPollLoop({ baseMs: STATS_REFRESH_MS, tick: () => load() });
     return () => {
       mounted.current = false;
-      window.clearInterval(timer);
+      loop.stop();
     };
   }, [load]);
 

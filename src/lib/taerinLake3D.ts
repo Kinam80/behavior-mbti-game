@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { buildAvatarFigure, type Figure } from "./taerinWorldArt";
 import { mountVrmAvatar } from "./taerinVrm";
+import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 import { REST_VALUES } from "./taerinPoses";
 import type { AvatarParts } from "./taerinAvatar";
 import type { FishDef } from "./taerinFishing";
@@ -31,7 +32,15 @@ export interface Lake3D {
   land: (fish: FishDef) => void;
   miss: () => void;
   reset: () => void;
-  state: () => { phase: string; bobber: { x: number; z: number }; tension: number; progress: number };
+  state: () => {
+    phase: string;
+    bobber: { x: number; z: number };
+    tension: number;
+    progress: number;
+    /** 🐞 v3.9.0 — 검사용: VRM 이 섰는지 · 인형이 감춰졌는지 */
+    vrmReady: boolean;
+    bodyVisible: boolean;
+  };
   dispose: () => void;
 }
 
@@ -126,8 +135,10 @@ function buildScenery(): THREE.Group {
 export function createLake(options: LakeOptions): Lake3D {
   const { canvas } = options;
   const reduced = options.reducedMotion ?? false;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  /* ⚡ v3.9.0 — 폰은 pixelRatio 1.5 상한 · MSAA 끔. */
+  const mobile = isMobileLike();
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, alpha: false });
+  renderer.setPixelRatio(scenePixelRatio(window.devicePixelRatio || 1, mobile));
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 640, false);
 
   const scene = new THREE.Scene();
@@ -167,12 +178,14 @@ export function createLake(options: LakeOptions): Lake3D {
   scene.add(figure.root);
 
   // 🧍 v3.8.0 — 낚시터에서도 마을과 같은 VRM 아바타(낚싯대는 VRM 오른손에).
+  // 🞞 v3.9.0 — VRM 을 쓰면 처음부터 인형 몸을 감추고, 낚싯대도 **손뼈 월드 방향**에 맞게 쥔다.
+  if (options.vrm !== false) figure.body.visible = false;
   const vrm = options.vrm === false
     ? null
     : mountVrmAvatar({
         parent: figure.root,
         gender: options.avatar.gender === "boy" ? "boy" : "girl",
-        delayMs: 300,
+        delayMs: 0,
         onReady: (rig) => {
           figure.body.visible = false;
           const hand = rig.rightHand();
@@ -181,6 +194,16 @@ export function createLake(options: LakeOptions): Lake3D {
           hand.add(rod);
           rod.position.set(0, 0.02, 0.02);
           rod.scale.setScalar(0.85 / Math.max(0.001, rig.scale()));
+          // 낚싯대(로컬 +Y)가 앞·위로 뻗게 — 인형의 고정 각도(-1.05)는 VRM 손 축에서 맞지 않습니다.
+          const forward = new THREE.Vector3(
+            Math.sin(figure.root.rotation.y),
+            0,
+            Math.cos(figure.root.rotation.y),
+          );
+          rig.aimInHand(rod, forward.multiplyScalar(0.95).add(new THREE.Vector3(0, 0.55, 0)));
+        },
+        onFail: () => {
+          figure.body.visible = true;
         },
       });
 
@@ -462,6 +485,8 @@ export function createLake(options: LakeOptions): Lake3D {
       bobber: { x: Math.round(bobber.position.x * 100) / 100, z: Math.round(bobber.position.z * 100) / 100 },
       tension,
       progress,
+      vrmReady: Boolean(vrm?.ready()),
+      bodyVisible: figure.body.visible,
     }),
     dispose(): void {
       cancelAnimationFrame(raf);

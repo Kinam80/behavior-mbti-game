@@ -45,6 +45,7 @@ import {
 import type { AvatarParts } from "./taerinAvatar";
 import { blendPose, figurePose, poseById, REST_VALUES } from "./taerinPoses";
 import { mountVrmAvatar } from "./taerinVrm";
+import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 
 export type HomeHit =
   | { kind: "furniture"; item: string }
@@ -1094,10 +1095,12 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
   const { canvas } = options;
   const reducedMotion = options.reducedMotion ?? false;
 
-  const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
+  /* ⚡ v3.9.0 — 폰은 pixelRatio 상한 1.5(픽셀 4배 부담 제거), MSAA 도 끕니다. */
+  const mobile = isMobileLike();
+  const ratio = scenePixelRatio(window.devicePixelRatio || 1, mobile);
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: ratio < 1.5,
+    antialias: !mobile && ratio < 1.5,
     alpha: false,
     powerPreference: "high-performance",
   } as THREE.WebGLRendererParameters);
@@ -1390,13 +1393,15 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
 
   /* ---------------- 아바타 ---------------- */
   const figure: Figure = buildAvatarFigure(options.avatar, false);
-  /* 🧍 v3.8.0 — 내 집에서도 마을과 같은 VRM 아바타 한 사람(팔 내린 자세 공통). */
+  /* 🧍 v3.8.0 — 내 집에서도 마을과 같은 VRM 아바타 한 사람(팔 내린 자세 공통).
+   * 🞞 v3.9.0 — VRM 을 쓰면 처음부터 인형 몸을 감춥니다(로드 전 인형이 번쩍이지 않게). */
+  if (options.vrm !== false) figure.body.visible = false;
   const vrm = options.vrm === false
     ? null
     : mountVrmAvatar({
         parent: figure.root,
         gender: options.avatar.gender === "boy" ? "boy" : "girl",
-        delayMs: 300,
+        delayMs: 0,
         onReady: () => {
           figure.body.visible = false;
         },

@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { buildAvatarFigure, type Figure } from "./taerinWorldArt";
 import { mountVrmAvatar } from "./taerinVrm";
+import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 import type { AvatarParts } from "./taerinAvatar";
 import { figurePose, poseById, REST_VALUES, blendPose } from "./taerinPoses";
 
@@ -315,8 +316,10 @@ export function createInterior(options: InteriorOptions): Interior3D {
   const { canvas } = options;
   const reduced = options.reducedMotion ?? false;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  /* ⚡ v3.9.0 — 폰은 pixelRatio 1.5 상한 · MSAA 끔. */
+  const mobile = isMobileLike();
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, alpha: false });
+  renderer.setPixelRatio(scenePixelRatio(window.devicePixelRatio || 1, mobile));
   renderer.setSize(canvas.clientWidth || 390, canvas.clientHeight || 640, false);
 
   const scene = new THREE.Scene();
@@ -458,15 +461,20 @@ export function createInterior(options: InteriorOptions): Interior3D {
 
   /* ---------- 아바타 ---------- */
   const figure = buildAvatarFigure(options.avatar, false);
-  /* 🧍 v3.8.0 — 건물 안에서도 마을과 같은 VRM 아바타. */
+  /* 🧍 v3.8.0 — 건물 안에서도 마을과 같은 VRM 아바타.
+   * 🞞 v3.9.0 — VRM 을 쓰면 처음부터 인형 몸을 감춥니다(깜박임 제거). */
+  if (options.vrm !== false) figure.body.visible = false;
   const vrm = options.vrm === false
     ? null
     : mountVrmAvatar({
         parent: figure.root,
         gender: options.avatar.gender === "boy" ? "boy" : "girl",
-        delayMs: 300,
+        delayMs: 0,
         onReady: () => {
           figure.body.visible = false;
+        },
+        onFail: () => {
+          figure.body.visible = true;
         },
       });
   const player = {
