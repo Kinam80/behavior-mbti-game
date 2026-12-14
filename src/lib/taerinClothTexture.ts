@@ -218,22 +218,35 @@ function drawTops(ctx: CanvasRenderingContext2D, width: number, height: number, 
   fabricNoise(ctx, width, height, 0.05);
 }
 
-/** 하의 — 허리 밴드·(체육복이면) 다리 옆 줄 */
+/**
+ * 하의 — 허리 밴드·발목 커프 (+ 체육복이면 다리 앞선 파이핑).
+ *
+ * 🔍 `scripts/uv-island-table.py`·`uv_quadrant_shot.py` 실측:
+ *   - **v 0.02 = 허리, v 0.98 = 발목** (v ↔ 몸 높이가 -1.00 상관)
+ *   - u 는 다리 둘레(앞뒤) — 한 다리 = u 0.02~0.48 / 0.52~0.98
+ *   그래서 옆 줄(다리 바깥선)은 u 띠로 그리면 앞·뒤 가운데로 가 버립니다.
+ *   대신 **허리 밴드 + 발목 커프 + 앞선 파이핑**으로 체육복 바지를 표현합니다.
+ */
 function drawBottoms(ctx: CanvasRenderingContext2D, width: number, height: number, design: ClothDesign): void {
   softShade(ctx, design.base, 0, 0, width, height);
   const V = (value: number) => value * height;
   const U = (value: number) => value * width;
+  const bandColor = design.band ?? shadeHex(design.base, 0.82);
 
+  /* 허리 밴드 (v 0.02~0.09) — 허리 끈이 있는 트레이닝 바지 */
+  band(ctx, bandColor, 0, V(0.02), width, V(0.07), 4);
+
+  /* 발목 커프 (v 0.93~1.0) — 고무단 */
+  band(ctx, bandColor, 0, V(0.93), width, V(0.07), 4);
+
+  /* 다리 앞선 파이핑 — 체육복이면 흰 줄 하나 */
   const stripes = design.stripes ?? [];
-  stripes.forEach((color, index) => {
-    const offset = 0.028 * index;
-    // 한 다리 = u 0.021~0.48 / 0.52~0.979 — 바깥선(옆선)을 따라 두 줄씩
-    fillRect(ctx, color, U(0.03 + offset), V(0.02), U(0.02), V(0.9));
-    fillRect(ctx, color, U(0.95 - offset - 0.02), V(0.02), U(0.02), V(0.9));
-  });
+  if (stripes.length) {
+    const color = stripes[0];
+    fillRect(ctx, color, U(0.026), V(0.09), U(0.012), V(0.84));
+    fillRect(ctx, color, U(0.962), V(0.09), U(0.012), V(0.84));
+  }
 
-  /* 허리 밴드 */
-  band(ctx, design.band ?? shadeHex(design.base, 0.82), 0, V(0.918), width, V(0.082));
   fabricNoise(ctx, width, height, 0.05);
 }
 
