@@ -114,6 +114,8 @@ export interface VrmAnimInput {
     shoulder?: number;
     /** 왼팔 */
     leftArm?: number;
+    /** ⚔️ v3.9.7 — 검을 쥔 손목 돌림(라디안) — 칼날이 호를 따라 넘어갑니다 */
+    wrist?: number;
     /** 몸통 앞으로 숙이기 */
     bodyPitch?: number;
     /** 몸통 돌리기 */
@@ -571,6 +573,8 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       spinWorld("rightUpperArm", side, armX, action.armZ ?? 0);
       spinWorld("rightShoulder", side, action.shoulder ?? 0);
       spinWorld("rightLowerArm", side, action.elbow ?? armX * 0.35);
+      /* ⚔️ v3.9.7 — 손목까지 돌려 칼끝이 호를 그리게 합니다(손만 굳어 있으면 칼이 안 움직여 보입니다). */
+      if (action.wrist) spinWorld("rightHand", side, action.wrist * 0.6);
       spinWorld("leftUpperArm", side, action.leftArm ?? 0);
       if (action.bodyPitch) {
         spinWorld("spine", side, action.bodyPitch * 0.6);

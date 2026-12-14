@@ -8,9 +8,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TaerinExit } from "./TaerinExit";
+import { TaerinSeatChip } from "./TaerinSeatChip";
 import { interiorDef, createInterior, type Interior3D, type InteriorKind, type InteriorNpc } from "../lib/taerinInterior3D";
 import type { AvatarParts } from "../lib/taerinAvatar";
 import { readVrmEnabled } from "../lib/taerinVrm";
+import { seatChipState, type SeatSpot } from "../lib/taerinSeat";
 
 export interface TaerinInteriorProps {
   kind: InteriorKind;
@@ -27,6 +29,8 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const apiRef = useRef<Interior3D | null>(null);
   const [near, setNear] = useState<InteriorNpc | null>(null);
+  /** 🪑 v3.9.7 — 반경 안의 의자(없으면 칩이 안 뜨다) */
+  const [seat, setSeat] = useState<SeatSpot | null>(null);
   const [pose, setPose] = useState("stand");
   const [joy, setJoy] = useState<{ x: number; y: number } | null>(null);
   const joyBase = useRef<HTMLDivElement | null>(null);
@@ -59,12 +63,27 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
         onExit,
         onDesk: (npc) => onDesk(npc.id),
         onNear: (npc) => setNear(npc),
+        onSeat: (next) => setSeat(next),
       });
     } catch {
       onExit();
       return;
     }
     apiRef.current = api;
+    /* 🪑 v3.9.7 — 검사(E2E)용 상태: 지금 가까운 의자·자세·걷기 보조 */
+    (
+      window as unknown as {
+        __taerinInterior?: {
+          seat: () => unknown;
+          go: (x: number, z: number) => void;
+          moving: () => boolean;
+        };
+      }
+    ).__taerinInterior = {
+      seat: () => api.nearestSeat(),
+      go: (x: number, z: number) => api.goTo(x, z),
+      moving: () => api.playerPose().walking,
+    };
     const onResize = () => api.resize(wrap.clientWidth, wrap.clientHeight);
     onResize();
     const observer = new ResizeObserver(onResize);
@@ -91,6 +110,7 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
       window.removeEventListener("keyup", offKey);
       api.dispose();
       apiRef.current = null;
+      delete (window as unknown as { __taerinInterior?: unknown }).__taerinInterior;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, avatar.gender, avatar.outfit, avatar.hair]);
@@ -198,25 +218,22 @@ export function TaerinInterior({ kind, avatar, onExit, onDesk, onPose, title }: 
         </button>
       ) : null}
 
-      <div className="taerin-interior-pose" role="group" aria-label="자세" data-edit-id="interior-pose">
-        {(
-          [
-            { id: "stand", label: "서기", emoji: "🧍" },
-            { id: "sit", label: "앉기", emoji: "🪑" },
-            { id: "lie", label: "눕기", emoji: "🛏️" },
-            { id: "hug", label: "포옹", emoji: "🤗" },
-          ] as const
-        ).map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            className={pose === entry.id ? "is-on" : ""}
-            onClick={() => choosePose(entry.id)}
-          >
-            <span aria-hidden="true">{entry.emoji}</span> {entry.label}
-          </button>
-        ))}
-      </div>
+      {/* 🪑 v3.9.7 — 상시 앉기·눕기 버튼은 없어졌습니다. 의자 가까이 가면 앉기,
+          앉으면 일어서기 — 마을·내 집·사전터와 **같은 칩**입니다. */}
+      <TaerinSeatChip
+        state={seatChipState(pose === "sit", seat)}
+        place={seat?.label}
+        raised={Boolean(near)}
+        onSit={() => {
+          /* 의자로 걸어가 앉습니다(자리 좌표는 씬이 정합니다). */
+          const ok = apiRef.current?.sit(seat?.id) ?? false;
+          if (ok) {
+            setPose("sit");
+            onPose?.("sit");
+          }
+        }}
+        onStand={() => choosePose("stand")}
+      />
 
       <div
         className="taerin-interior-stick"

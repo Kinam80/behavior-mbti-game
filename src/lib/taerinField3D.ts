@@ -117,6 +117,8 @@ export interface TaerinField {
   assistTarget: () => AimPick | null;
   /** 🎯 v3.9.5 — 타격 연출 상태(검사용): 히트 스톱·카메라 흔들림·보정 횟수 */
   fxState: () => { hitStop: number; lastHitStop: number; shake: number; sparks: number; assists: number };
+  /** ⚔️ v3.9.7 — 칼 궤적 상태(화면이 이 좌표에 궤적을 그립니다) */
+  slashState: () => { count: number; visible: boolean; at: { x: number; y: number } };
   setCooldowns: (map: Record<string, number>) => void;
   setGuide: (target: { x: number; z: number } | null) => void;
   guideDistance: () => number;
@@ -1217,7 +1219,37 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   /* ---------------- 🧍 v3.9.1 — VRM 아바타·손 도구 ---------------- */
 
   /** 지금 동작(휘두르기) 각도 — VRM 팔·도구가 인형과 **같은 순간**에 움직이도록 나눠 씁니다. */
-  const actionPose = { armX: 0, armZ: 0, yaw: 0, pitch: 0, playing: false };
+  const actionPose = { armX: 0, armZ: 0, elbow: 0, shoulder: 0, wrist: 0, yaw: 0, pitch: 0, playing: false };
+
+  /* ---------------- ⚔️ v3.9.7 — 칼 궤적(휘무른 호) 표시 ----------------
+     사용자 제보: "이펙트만 살짝 튀고 칼이 시원하게 휘둘러지지 않는다".
+     칼이 실제로 **내려치는 순간**(`strike()`)에 맞춰 궤적을 0.24초 남깁니다.
+     궤적 그림은 화면(React DOM)이 `slashSeq` 를 보고 그립니다 — 3D 반투명 메시는
+     밝은 하늘·라벤더 배경에서 묻혀 보이지 않았습니다(실기·스크린샷 확인). */
+  /** 지금까지 휘두른 횟수 — 오를 때마다 화면이 궤적을 한 번 그립니다 */
+  let slashCount = 0;
+  let lastSlashAt = -10;
+  /** 궤적이 화면에 남아 있는 시간(초) */
+  let slashLife = 0;
+  const SLASH_SHOW = 0.24;
+
+  /** 칼이 지나간 자리 — 화면이 이 좌표(0~1)에 궤적을 그립니다. */
+  function slashScreenPoint(): { x: number; y: number } {
+    const at = new THREE.Vector3(player.x, 1.12, player.z);
+    at.project(camera);
+    return {
+      x: Number((((at.x + 1) / 2) * 100).toFixed(1)),
+      y: Number((((1 - at.y) / 2) * 100).toFixed(1)),
+    };
+  }
+
+  /** 내려치는 순간 — 궤적 표시를 켭니다. */
+  function slashArc(): void {
+    if (reducedMotion) return;
+    slashCount += 1;
+    lastSlashAt = elapsed;
+    slashLife = SLASH_SHOW;
+  }
   /** ⚔️ v3.9.3 — 검사용 팔 각도 기록(프레임마다). resetArmPeak() 로 켜고 초기화합니다. */
   let armPeak: { min: number; max: number } | null = null;
 
@@ -1251,7 +1283,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     const facing = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     // 동작 중이면 팔을 든 만큼 날이 뒤→앞→아래로 돌아갑니다.
-    const tilt = actionPose.playing ? -0.5 - actionPose.armX * 0.55 : 0.28;
+    const tilt = actionPose.playing ? -0.5 - actionPose.armX * 0.55 - actionPose.wrist * 0.6 : 0.28;
     const aim = new THREE.Vector3(0, 1, 0)
       .applyAxisAngle(right, tilt)
       .add(facing.clone().multiplyScalar(0.32))
@@ -1711,6 +1743,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       shake = Math.max(shake, 0.07);
     }
     flashRing(at, kind === "water" ? "#bfe7ff" : kind === "leaf" ? "#a8d47a" : kind === "dust" ? "#e2d6bd" : "#fff0b8");
+    /* ⚔️ v3.9.7 — 칼을 휘두른 순간, 화면에 **칼이 지나간 호**를 남깁니다(팔이 아니라 칼끝 시각). */
+    if (swipe.id === "attack" || swipe.id === "swing" || swipe.id === "chop" || swipe.id === "mine") {
+      slashArc();
+    }
     if (swipe.target) shakeTarget(swipe.target);
     /* ⚔️ 몬스터를 베었다면 — 이 순간에 실제로 HP가 깎입니다(무기 한 방 + 치명타). */
     if (swipe.target?.kind === "monster" && (swipe.id === "attack" || swipe.id === "swing")) {
@@ -1748,6 +1784,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       if (tool) tool.rotation.x += (TOOL_TILT[equipped] - tool.rotation.x) * rest;
       actionPose.armX *= 1 - rest;
       actionPose.armZ *= 1 - rest;
+      actionPose.elbow *= 1 - rest;
+      actionPose.shoulder *= 1 - rest;
+      actionPose.wrist *= 1 - rest;
       actionPose.yaw *= 1 - rest;
       actionPose.pitch *= 1 - rest;
       actionPose.playing = Math.abs(actionPose.armX) > 0.02;
@@ -1764,6 +1803,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     let toolX = TOOL_TILT[equipped];
     let vrmArmX = 0;
     let vrmArmZ = 0;
+    let vrmElbow = 0;
+    let vrmShoulder = 0;
+    let vrmWrist = 0;
     if (swipe.id === "fish") {
       // 낚시 — 앞으로 내밀이고 잠시 기다렸다가 당겨 냅니다(부드러운 곡선 유지).
       if (p < 0.28) armX = -1.45 * easeInOut(p / 0.28);
@@ -1777,11 +1819,14 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       const arm = swingArmRadians(pose);
       vrmArmX = arm.armX;
       vrmArmZ = arm.armZ;
+      vrmElbow = arm.elbow;
+      vrmShoulder = arm.shoulder;
+      vrmWrist = arm.wrist;
       armX = -arm.armX;
       armZ = arm.armZ;
       yaw = pose.yaw;
       pitch = pose.pitch;
-      toolX += arm.elbow * 0.4;
+      toolX += arm.elbow * 0.4 - arm.wrist * 0.5;
     }
     figure.arms[1].rotation.x = armX;
     figure.arms[1].rotation.z = armZ;
@@ -1792,6 +1837,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     // 🧍 VRM — 인형과 같은 동작 값을 뼈에 겁니다(팔을 들고 내려찍기).
     actionPose.armX = vrmArmX;
     actionPose.armZ = vrmArmZ;
+    actionPose.elbow = vrmElbow;
+    actionPose.shoulder = vrmShoulder;
+    actionPose.wrist = vrmWrist;
     actionPose.yaw = yaw;
     actionPose.pitch = pitch;
     actionPose.playing = true;
@@ -2189,10 +2237,21 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         armRaise: vrm?.armRaise() ?? null,
         armPeak: armPeak ? { min: Number(armPeak.min.toFixed(1)), max: Number(armPeak.max.toFixed(1)) } : null,
         actionSent: { armX: Number(actionPose.armX.toFixed(3)), playing: actionPose.playing },
+        /* ⚔️ v3.9.7 — 궤적: 몇 번째인지 · 지금 떠 있는지 · 그릴 좌표(0~100 %) */
+        slash: {
+          count: slashCount,
+          lastAt: Number(lastSlashAt.toFixed(3)),
+          visible: slashLife > 0,
+          at: slashScreenPoint(),
+        },
       };
     },
     resetArmPeak() {
       armPeak = { min: 999, max: -999 };
+    },
+    /** ⚔️ v3.9.7 — 칼 궤적 상태(화면이 궤적을 그리는 데 씁니다) */
+    slashState() {
+      return { count: slashCount, visible: slashLife > 0, at: slashScreenPoint() };
     },
     probeArm(rad: number) {
       if (!vrm?.ready()) return null;
@@ -2228,7 +2287,16 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           pose: REST_VALUES,
           poseWeight: 0,
           action: actionPose.playing || Math.abs(actionPose.armX) > 0.02
-            ? { armX: actionPose.armX, armZ: actionPose.armZ, leftArm: -actionPose.armX * 0.22, bodyPitch: actionPose.pitch, bodyYaw: actionPose.yaw }
+            ? {
+                armX: actionPose.armX,
+                armZ: actionPose.armZ,
+                elbow: actionPose.elbow,
+                shoulder: actionPose.shoulder,
+                wrist: actionPose.wrist,
+                leftArm: -actionPose.armX * 0.22,
+                bodyPitch: actionPose.pitch,
+                bodyYaw: actionPose.yaw,
+              }
             : undefined,
         });
         aimVrmTool();
@@ -2243,6 +2311,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       updateCamera(dt, step);
       updateDecor(step);
       updateParticles(step);
+      if (slashLife > 0) slashLife = Math.max(0, slashLife - step);
       updateLoot(step);
       // 갈아 낀 도구가 작게 튀어나오며 나타납니다
       const equippedTool = toolMeshes.get(equipped);

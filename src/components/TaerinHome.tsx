@@ -51,7 +51,8 @@ import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinShop } from "./TaerinShop";
 import { TaerinCloset } from "./TaerinCloset";
-import { POSE_CHIPS } from "../lib/taerinPoses";
+import { TaerinSeatChip } from "./TaerinSeatChip";
+import { seatChipState } from "../lib/taerinSeat";
 import { reportHeartVisit } from "../lib/taerinHearts";
 import { TaerinAdminPanel } from "./TaerinAdminPanel";
 import { TaerinExit } from "./TaerinExit";
@@ -196,6 +197,8 @@ export function TaerinHome() {
   } | null>(null);
   const [frontWall, setFrontWall] = useState<"hidden" | "ghost">("hidden");
   const [nearItem, setNearItem] = useState<string | null>(null);
+  /** 🪑 v3.9.7 — 가까이 있는 가구가 **앉을 수 있는 것**(의자·소파·쿠션)이면 그 id — 앉기 칩을 띄웁니다. */
+  const nearSeatItem = nearItem && interactionOf(nearItem)?.kind === "sit" ? nearItem : null;
   const [toast, setToast] = useState<string | null>(null);
   const [history, setHistory] = useState<PlacedFurniture[][]>([]);
   const [roomBusy, setRoomBusy] = useState(false);
@@ -1481,8 +1484,9 @@ export function TaerinHome() {
                     </button>
                     {(
                       [
-                        { id: "stand", label: "서기", emoji: "🧍" },
-                        ...POSE_CHIPS.map((pose) => ({ id: pose.id, label: pose.label, emoji: pose.emoji })),
+                        // 🪑 v3.9.7 — 앉기·눕기·서기 칩은 뻤습니다. 앉기는 가구 가까이에서만 뜨는
+                        // 공통 칩(`TaerinSeatChip`)이 맡고, 눕기는 침대를 눌러서 합니다.
+                        { id: "hug", label: "포옹", emoji: "🤗" },
                       ] as { id: string; label: string; emoji: string }[]
                     ).map((pose) => (
                       <button
@@ -1494,15 +1498,7 @@ export function TaerinHome() {
                           const ok = api3d.current?.setPose(pose.id) ?? false;
                           if (ok) {
                             setPoseNow(pose.id);
-                            showToast(
-                              pose.id === "sit"
-                                ? "🪑 앉았어요"
-                                : pose.id === "lie"
-                                  ? "🛏️ 누웠어요"
-                                  : pose.id === "hug"
-                                    ? "🤗 포옹!"
-                                    : "🧍 일어났어요",
-                            );
+                            showToast("🤗 포옹!");
                           }
                         }}
                       >
@@ -1557,8 +1553,28 @@ export function TaerinHome() {
                 />
               </Suspense>
               {nearItem && !placeMode ? (
-                <div className="taerin-home-3d-acts">
-                  {interactionOf(nearItem) ? (
+                <div className={`taerin-home-3d-acts${nearSeatItem ? " is-seat" : ""}`}>
+                  {nearSeatItem ? (
+                    /* 🪑 v3.9.7 — 의자·소파·쿠션 **가까이 있을 때만** 앉기 칩(다른 맵과 같은 칩). */
+                    <TaerinSeatChip
+                      state={seatChipState(poseNow === "sit", {
+                        id: nearSeatItem,
+                        kind: "chair",
+                        label: interactionOf(nearSeatItem)?.label ?? "의자",
+                        x: 0,
+                        z: 0,
+                      })}
+                      place={interactionOf(nearSeatItem)?.label}
+                      onSit={() => {
+                        if (api3d.current?.setPose("sit")) setPoseNow("sit");
+                        runInteraction(nearSeatItem);
+                      }}
+                      onStand={() => {
+                        if (api3d.current?.setPose("stand")) setPoseNow("stand");
+                        showToast("🧍 일어났어요");
+                      }}
+                    />
+                  ) : interactionOf(nearItem) ? (
                     <button
                       type="button"
                       className="taerin-home-3d-act"

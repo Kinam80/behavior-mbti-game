@@ -234,10 +234,21 @@ describe("🎨 v3.9.6 — 아바타 꾸미기 스튜디오(VRoid 참고)", () =>
     expect(studioRaw).toContain("taerin-studio-tabs");
     expect(studioRaw).toContain("taerin-studio-grid");
     expect(studioRaw).toContain("<TaerinGearPreview parts={parts} vrm equipment={equipment}");
-    // 4열 카드 그리드 + 상단 절반(52%) · 하단 48%
+    // 4열 카드 그리드 + 상단은 남는 공간(패널에 딱 붙음) · 하단은 2행 고정
     expect(stylesRaw).toContain(".taerin-studio-grid {");
     expect(stylesRaw).toContain("grid-template-columns: repeat(4, minmax(0, 1fr));");
-    expect(stylesRaw).toContain("flex: 0 0 52%;");
+    /* 🐞 v3.9.7 — 52% 고정을 없애고 무대가 남는 공간을 차지합니다(패널과 틈이 생기지 않게). */
+    expect(stylesRaw).not.toContain("flex: 0 0 52%;");
+  });
+
+  it("🐞 v3.9.7 — 스튜디오 하단은 두 줄(2행)만 보이고 손가락으로 스크롤·탭 글자가 안 잘림", () => {
+    // 카드 한 줄 높이를 변수로 두고, 보이는 높이를 '두 줄 + 간격'으로 계산
+    expect(stylesRaw).toContain("--studio-row: 110px;");
+    expect(stylesRaw).toContain("height: calc(var(--studio-row) * 2 + var(--studio-gap) + 30px);");
+    expect(stylesRaw).toContain("grid-auto-rows: var(--studio-row);");
+    expect(stylesRaw).toContain("-webkit-overflow-scrolling: touch;");
+    // 탭 줄은 flex 로 짜부라지지 않게(글자 잘림의 원인)
+    expect(stylesRaw).toContain("min-height: 44px;");
   });
 
   it("✓ 는 저장(handleApply)하고 닫고, ✕ 는 저장하지 않고 되돌린다", () => {
@@ -248,8 +259,8 @@ describe("🎨 v3.9.6 — 아바타 꾸미기 스튜디오(VRoid 참고)", () =>
 });
 
 describe("🏷️ v3.9.6 — 버전", () => {
-  it("화면 버전은 v3.9.6 이고 설명에 이번 작업이 들어 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.9.6");
+  it("화면 버전은 v3.9.7 이고 설명에 이번 작업이 들어 있다", () => {
+    expect(TAERIN_VERSION).toBe("v3.9.7");
     expect(TAERIN_VERSION_NOTE).toContain("OUTFIT_SPECS");
     expect(TAERIN_VERSION_NOTE).toContain("흰 티");
     expect(TAERIN_VERSION_NOTE).toContain("체육복");

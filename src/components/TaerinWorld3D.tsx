@@ -3600,15 +3600,9 @@ export function TaerinWorld3D({
         ) : null}
         {hasAvatar && chatOpen ? (
           <div className="taerin-world-chat-chips">
-            <button
-              type="button"
-              className={poseNow === "stand" ? "is-on" : ""}
-              onClick={() => choosePose("stand")}
-              aria-label="일어나기"
-            >
-              <span aria-hidden="true">🧍</span> 서기
-            </button>
-            {POSE_CHIPS.map((pose) => (
+            {/* 🪑 v3.9.7 — 상시 '서기·앉기·눕기' 칩은 기본 화면에서 뻤습니다.
+                앉기는 의자 가까이 갔을 때만 뜨는 공통 칩(`TaerinSeatChip`)이 맡습니다. */}
+            {POSE_CHIPS.filter((pose) => pose.id === "hug").map((pose) => (
               <button
                 key={pose.id}
                 type="button"

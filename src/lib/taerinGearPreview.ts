@@ -73,11 +73,17 @@ function disposeObject(root: THREE.Object3D): void {
     const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
     for (const entry of Array.isArray(material) ? material : material ? [material] : []) {
       const textured = entry as THREE.MeshStandardMaterial;
-      textured.map?.dispose();
-      textured.normalMap?.dispose();
+      /* 🐞 v3.9.7 — 옷 천 그림(`clothTexture`)은 **모든 화면이 함께 쓰는 공용** 텍스처입니다.
+         여기서 지우면 마을·내 집·사냥터의 옷이 다음 프레임에 비거나 사라질 수 있어 건드리지 않습니다. */
+      if (!textured.map?.userData?.shared) textured.map?.dispose();
+      flattened(textured.normalMap)?.dispose();
       entry.dispose();
     }
   });
+}
+
+function flattened<T>(value: T | null | undefined): T | undefined {
+  return value ?? undefined;
 }
 
 export function createGearPreview(
@@ -392,8 +398,9 @@ export function createGearPreview(
         const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
         for (const entry of Array.isArray(material) ? material : material ? [material] : []) {
           const textured = entry as THREE.MeshStandardMaterial;
-          textured.map?.dispose();
-          textured.normalMap?.dispose();
+          /* 🐞 v3.9.7 — 옷 천 그림 등 **공용 텍스처는 지우지 않습니다**(다른 화면이 같은 것을 씁니다). */
+          if (!textured.map?.userData?.shared) textured.map?.dispose();
+          flattened(textured.normalMap)?.dispose();
           entry.dispose();
         }
       });

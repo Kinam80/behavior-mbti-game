@@ -26,6 +26,19 @@
  * 2. 같은 그림은 **한 번만** 그려 모든 VRM 인스턴스(마을·내 집·사냥터·낚시터·미리보기)가 함께 씁니다.
  *    그래서 `texture.userData.shared = true` 로 표시하고, 화면을 닫을 때 지우지 않습니다.
  * 3. 원본 텍스처의 **알파(구멍·옷깃 잘림)** 를 그대로 따릅니다 — 옷 모양이 깨지지 않게.
+ *
+ * ## 🐞 v3.9.7 — "입혀봤는데 갑자기 옷이 사라졌어" 를 막는 세 겹 방어
+ * 2026-12-15 사용자 제보(실기): 옷을 갈아입히면 옷이 통째로 사라진 것처럼 보였습니다.
+ * 원인 후보 중 가장 위험한 것은 **알파 마스크(destination-in)** 였습니다. 원본 텍스처 이미지가
+ * 아직 디코드되지 않았거나(폭·높이 0), 닫힌 `ImageBitmap` 이거나, 알파가 통째로 비어 있으면
+ * `alphaCtx.drawImage()` 가 **아무것도 그리지 않고 조용히 성공**하고, 그 빈 마스크로 `destination-in` 을 걸면
+ * 방금 그린 옷 그림까지 **전부 투명**해집니다(옷이 사라짐). 게다가 그림은 전역 캐시(`cache`)에 남아
+ * 그 옷을 고를 때마다 계속 사라집니다.
+ * 그래서 이제:
+ *   (a) 원본 이미지가 **그릴 수 있는 상태**(폭·높이 > 0)일 때만 마스크를 만듭니다.
+ *   (b) 마스크의 알파가 실제로 살아 있는지 **표본 픽셀**로 확인하고(> 2%), 비어 있으면 마스크를 쓰지 않습니다.
+ *   (c) 마스크를 건 **결과**도 다시 확인해, 옷이 5% 미만으로 지워졌으면 **불투명한 옷 그림으로 되돌립니다**.
+ *   (d) `userData.masked`·`userData.alphaCoverage` 에 결과를 남겨 E2E 가 숫자로 검사합니다.
  */
 
 import * as THREE from "three";
@@ -92,6 +105,42 @@ function makeCanvas(width: number, height: number): HTMLCanvasElement | null {
   canvas.width = width;
   canvas.height = height;
   return canvas;
+}
+
+/**
+ * 캔버스에 **실제로 불투명한 픽셀이 얼마나 있는지**(0~1) — 32×32 표본으로 빠르게 봅니다.
+ *
+ * 🐞 v3.9.7 — 빈 마스크로 옷을 지워 버리는 사고를 숫자로 막는 자리입니다.
+ * (`destination-in` 은 마스크가 비어 있으면 **조용히** 전부 지웁니다 — 예외도, 경고도 없습니다.)
+ */
+function opaqueCoverage(canvas: HTMLCanvasElement): number {
+  const SAMPLE = 32;
+  const small = makeCanvas(SAMPLE, SAMPLE);
+  const smallCtx = small?.getContext("2d", { willReadFrequently: true });
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!small || !smallCtx || !ctx) return 1; /* 잴 수 없으면 "정상"으로 두고 그림을 살립니다 */
+  try {
+    smallCtx.drawImage(canvas, 0, 0, SAMPLE, SAMPLE);
+    const data = smallCtx.getImageData(0, 0, SAMPLE, SAMPLE).data;
+    let solid = 0;
+    for (let index = 3; index < data.length; index += 4) {
+      if (data[index] > 8) solid += 1;
+    }
+    return solid / (SAMPLE * SAMPLE);
+  } catch {
+    /* 캔버스를 읽을 수 없으면(테인트 등) 판단하지 않습니다 */
+    return 1;
+  }
+}
+
+/** 원본 텍스처 이미지를 캔버스에 그릴 수 있는 상태인가 — 닫힌 ImageBitmap·미로드 이미지를 걸러냅니다. */
+function drawableImage(source: unknown): CanvasImageSource | null {
+  if (!source || typeof source !== "object") return null;
+  const sized = source as { width?: number; height?: number; close?: () => void };
+  const width = Number(sized.width ?? 0);
+  const height = Number(sized.height ?? 0);
+  if (!(width > 0) || !(height > 0)) return null;
+  return source as CanvasImageSource;
 }
 
 /* ---------------- 그리기 도구 ---------------- */
@@ -274,6 +323,13 @@ function drawShoes(ctx: CanvasRenderingContext2D, width: number, height: number,
   fabricNoise(ctx, width, height, 0.03);
 }
 
+/** 옷 종류대로 그립니다 — 한 곳에서만 그리도록 모아 둡니다(마스크 실패 시 "다시 그리기"에 같은 함수를 씁니다) */
+function drawCloth(ctx: CanvasRenderingContext2D, width: number, height: number, design: ClothDesign): void {
+  if (design.kind === "tops") drawTops(ctx, width, height, design);
+  else if (design.kind === "bottoms") drawBottoms(ctx, width, height, design);
+  else drawShoes(ctx, width, height, design);
+}
+
 /**
  * 옷 그림 하나를 만듭니다. 같은 디자인은 캐시에서 그대로 돌려줍니다.
  *
@@ -300,26 +356,42 @@ export function clothTexture(design: ClothDesign, original?: THREE.Texture | nul
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  if (design.kind === "tops") drawTops(ctx, width, height, design);
-  else if (design.kind === "bottoms") drawBottoms(ctx, width, height, design);
-  else drawShoes(ctx, width, height, design);
+  drawCloth(ctx, width, height, design);
 
-  /* 원본 알파만 따라갑니다 — 원본 그림(후드티)의 색은 한 픽셀도 쓰지 않습니다. */
-  const source = original?.image as CanvasImageSource | undefined;
+  /* 원본 알파만 따라갑니다 — 원본 그림(후드티)의 색은 한 픽셀도 쓰지 않습니다.
+     🐞 v3.9.7 — 마스크가 비어 있으면 옷이 통째로 사라지므로, 마스크를 **검증한 뒤에만** 겁니다. */
+  let masked = false;
+  const source = drawableImage(original?.image);
   if (source && typeof ctx.drawImage === "function") {
     try {
       const alphaCanvas = makeCanvas(width, height);
-      const alphaCtx = alphaCanvas?.getContext("2d");
+      const alphaCtx = alphaCanvas?.getContext("2d", { willReadFrequently: true });
       if (alphaCanvas && alphaCtx) {
+        alphaCtx.clearRect(0, 0, width, height);
         alphaCtx.drawImage(source, 0, 0, width, height);
-        ctx.globalCompositeOperation = "destination-in";
-        ctx.drawImage(alphaCanvas, 0, 0);
-        ctx.globalCompositeOperation = "source-over";
+        /* (b) 마스크의 알파가 살아 있을 때만 */
+        if (opaqueCoverage(alphaCanvas) > 0.02) {
+          ctx.globalCompositeOperation = "destination-in";
+          ctx.drawImage(alphaCanvas, 0, 0);
+          ctx.globalCompositeOperation = "source-over";
+          masked = true;
+          /* (c) 결과가 너무 많이 지워졌으면 마스크를 포기하고 **불투명한 옷 그림**으로 되돌립니다. */
+          if (opaqueCoverage(canvas) < 0.05) {
+            ctx.clearRect(0, 0, width, height);
+            drawCloth(ctx, width, height, design);
+            masked = false;
+          }
+        }
       }
     } catch {
-      /* 알파를 못 따라가도 그림은 그대로 씁니다 */
+      /* 알파를 못 따라가도 그림은 그대로 씁니다 — 이때도 옷이 사라지지 않게 다시 그립니다. */
+      ctx.globalCompositeOperation = "source-over";
+      ctx.clearRect(0, 0, width, height);
+      drawCloth(ctx, width, height, design);
+      masked = false;
     }
   }
+  ctx.globalCompositeOperation = "source-over";
 
   const texture = new THREE.CanvasTexture(canvas);
   /* 🐞 GLTF 로 읽은 텍스처는 flipY = false 입니다 — 같은 규칙을 지켜야 무늬가 제자리에 갑니다. */
@@ -330,6 +402,9 @@ export function clothTexture(design: ClothDesign, original?: THREE.Texture | nul
   texture.needsUpdate = true;
   texture.userData.shared = true;
   texture.userData.cloth = `${design.kind}:${design.pattern}`;
+  /* 🐞 v3.9.7 — 검사(E2E)가 "옷 그림이 실제로 불투명한가"를 숫자로 확인합니다. */
+  texture.userData.masked = masked;
+  texture.userData.alphaCoverage = Number(opaqueCoverage(canvas).toFixed(3));
   cache.set(key, texture);
   return texture;
 }

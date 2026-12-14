@@ -58,6 +58,11 @@ export interface VrmLookMaterial {
     metalness?: number;
     /** 🎨 v3.9.6 — 천 그림을 갈아 끼우는 자리 */
     map?: THREE.Texture | null;
+    /** 🐞 v3.9.7 — 옷이 투명해지는 사고를 막기 위해 함께 되둘리는 값 */
+    transparent?: boolean;
+    opacity?: number;
+    depthWrite?: boolean;
+    alphaTest?: number;
     needsUpdate?: boolean;
     userData?: Record<string, unknown>;
   };
@@ -90,6 +95,11 @@ export interface VrmLookState {
   painted: { hair: number; tops: number; bottoms: number; shoes: number };
   /** 🎨 v3.9.6 — 천 그림(map)을 실제로 갈아 끼웠는지 — 검사용 */
   maps: { tops: boolean; bottoms: boolean; shoes: boolean };
+  /** 🐞 v3.9.7 — 입힌 천 그림이 실제로 **불투명한지**(알파 표본 비율 0~1) — 검사용.
+   *  0 에 가까우면 옷이 사라진 것이므로 E2E 가 이 값을 봅니다. */
+  mapAlpha: { tops: number; bottoms: number; shoes: number };
+  /** 🐞 v3.9.7 — 원본 알파 마스크를 실제로 걸었는지(검사·디버그용) */
+  masked: { tops: boolean; bottoms: boolean; shoes: boolean };
   /** 🎨 v3.9.6 — 어떤 그림을 입었는지(`tops:sport` 등) — 검사·안내용 */
   designs: { tops: string; bottoms: string; shoes: string };
   /** 실제로 붙은 소품 수 */
@@ -373,7 +383,9 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     roughness: 0.88,
     metalness: 0.02,
     tops: { base: (color) => color, band: (color) => shade(color, 0.86), collar: (color) => shade(color, 0.8) },
-    bottoms: { base: (color) => shade(color, 0.72), band: (color) => shade(color, 0.62) },
+    /* 🐞 v3.9.7 — 하의는 상의와 **확실히 다른 톤**으로. 같은 색이면 짧은 하의(치마·반바지)가
+       상의 밑단과 붙어 "옷이 사라진" 것처럼 보입니다(2026-12-15 실기 제보). */
+    bottoms: { base: (color) => shade(color, 0.5), band: (color) => shade(color, 0.4) },
     shoes: { base: () => "#efe9df", accent: () => "#d8d1c5" },
   },
   cardigan: {
@@ -389,7 +401,7 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     roughness: 0.8,
     metalness: 0.03,
     tops: { base: (color) => shade(color, 0.96), band: (color) => shade(color, 0.86) },
-    bottoms: { base: (color) => shade(color, 0.82), band: (color) => shade(color, 0.7) },
+    bottoms: { base: (color) => shade(color, 0.6), band: (color) => shade(color, 0.5) },
     shoes: { base: () => "#efe9df", accent: () => "#d6cfc2" },
   },
   overalls: {
@@ -427,9 +439,11 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
       stripes: () => ["#ffffff", "#ffe066"],
       pattern: "sport",
     },
+    /* 🐞 v3.9.7 — 체육복 바지는 트랙탑보다 **한참 진한 남색**으로(사진처럼).
+       상의와 같은 파랑이면 여자 VRM 의 짧은 하의가 트랙탑 밑단과 이어져 하의가 사라진 것처럼 보였습니다. */
     bottoms: {
-      base: (color) => shade(vivid(color), 0.88),
-      band: (color) => shade(vivid(color), 0.7),
+      base: (color) => shade(vivid(color), 0.55),
+      band: (color) => shade(vivid(color), 0.42),
       stripes: () => ["#ffffff", "#ffe066"],
     },
     shoes: { base: () => "#ffffff", accent: (color) => shade(vivid(color), 0.78) },
@@ -781,6 +795,12 @@ export function resetCloth(host: VrmLookHost): number {
     if ("origMetalness" in userData && typeof material.metalness === "number") {
       material.metalness = Number(userData.origMetalness);
     }
+    /* 🐞 v3.9.7 — 투명·깊이·알파 컷도 **원래 값으로** 되돌립니다.
+       (옷을 바꾸다 transparent/opacity 가 한 번이라도 어긋나면 옷이 비쳐 보이거나 사라집니다.) */
+    if ("origTransparent" in userData) material.transparent = Boolean(userData.origTransparent);
+    if ("origOpacity" in userData) material.opacity = Number(userData.origOpacity);
+    if ("origDepthWrite" in userData) material.depthWrite = Boolean(userData.origDepthWrite);
+    if ("origAlphaTest" in userData) material.alphaTest = Number(userData.origAlphaTest);
     if (material.emissive) material.emissiveIntensity = 0.05;
     material.needsUpdate = true;
     restored += 1;
@@ -797,12 +817,17 @@ export function restoreOriginalCloth(host: VrmLookHost): number {
  * 천 그림을 재질에 입힙니다 — `color` 는 흰색(그림 그대로 보이게).
  * 원본 그림·색·재질감은 **처음 한 번만** 보관합니다(되돌릴 기준).
  */
-function paintCloth(material: VrmLookMaterial["material"], design: ClothDesign, spec: OutfitSpec): boolean {
+function paintCloth(material: VrmLookMaterial["material"], design: ClothDesign, spec: OutfitSpec): { painted: boolean; alpha: number; masked: boolean } {
   const userData = (material.userData ??= {});
   if (!("origMap" in userData)) userData.origMap = material.map ?? null;
   if (!("origColor" in userData)) userData.origColor = `#${material.color?.getHexString() ?? "ffffff"}`;
   if (!("origRoughness" in userData)) userData.origRoughness = material.roughness ?? 1;
   if (!("origMetalness" in userData)) userData.origMetalness = material.metalness ?? 0;
+  /* 🐞 v3.9.7 — 투명·깊이·알파 컷의 **원래 값**을 처음 한 번 보관합니다(되돌릴 기준). */
+  if (!("origTransparent" in userData)) userData.origTransparent = material.transparent ?? false;
+  if (!("origOpacity" in userData)) userData.origOpacity = material.opacity ?? 1;
+  if (!("origDepthWrite" in userData)) userData.origDepthWrite = material.depthWrite ?? true;
+  if (!("origAlphaTest" in userData)) userData.origAlphaTest = material.alphaTest ?? 0;
 
   const original = (userData.origMap as THREE.Texture | null | undefined) ?? null;
   /* 🔍 UV 확인용 — `localStorage['taerin:debug:cloth'] = 'quad'` 이면 네 칸(빨강·초록·파랑·노랑)을 입혀
@@ -811,14 +836,20 @@ function paintCloth(material: VrmLookMaterial["material"], design: ClothDesign, 
   const debug =
     debugMode === "quad" || debugMode === "cols" ? debugQuadrantTexture(original, debugMode === "cols" ? "cols" : "quad") : null;
   const texture = debug ?? clothTexture(design, original);
-  if (!texture) return false;
+  if (!texture) return { painted: false, alpha: 0, masked: false };
   material.map = texture;
   material.color?.set("#ffffff");
   if (typeof material.roughness === "number") material.roughness = spec.roughness;
   if (typeof material.metalness === "number") material.metalness = spec.metalness;
   if (material.emissive) material.emissiveIntensity = 0.02;
+  /* 🐞 v3.9.7 — 옷은 **불투명**하게. (원래 값은 위에서 보관했고 `resetCloth()` 가 되돌립니다.)
+     알파 컷(alphaTest)은 그대로 둘게요 — VRM 옷 재질의 구멍(깃·소매 잘림)은 원본 알파를 따라가니까요. */
+  material.transparent = false;
+  material.opacity = 1;
+  material.depthWrite = true;
   material.needsUpdate = true;
-  return true;
+  const alpha = Number(texture.userData?.alphaCoverage ?? 1);
+  return { painted: true, alpha, masked: Boolean(texture.userData?.masked) };
 }
 
 /** 🐞 손 소품을 **모델 축으로** 세웁니다(손 뼈 축이 모델마다 달라 우산이 눕던 문제) */
@@ -860,6 +891,18 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
   };
   const painted = { hair: 0, tops: 0, bottoms: 0, shoes: 0 };
   const maps = { tops: false, bottoms: false, shoes: false };
+  const mapAlpha = { tops: 1, bottoms: 1, shoes: 1 };
+  const masked = { tops: false, bottoms: false, shoes: false };
+  /** 한 재질에 칠한 결과를 모읍니다 — 여러 재질이면 **가장 흐린 값**을 남깁니다(검사 기준). */
+  const noteCloth = (
+    slot: ClothKind,
+    result: { painted: boolean; alpha: number; masked: boolean },
+  ): void => {
+    if (!result.painted) return;
+    maps[slot] = true;
+    mapAlpha[slot] = Math.min(mapAlpha[slot], result.alpha);
+    masked[slot] = masked[slot] || result.masked;
+  };
   for (const entry of host.materials) {
     const name = entry.name;
     const material = entry.material;
@@ -874,13 +917,13 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
       painted.hair += 1;
     } else if (/Tops/i.test(name)) {
       painted.tops += 1;
-      maps.tops = paintCloth(material, designs.tops, outfit) || maps.tops;
+      noteCloth("tops", paintCloth(material, designs.tops, outfit));
     } else if (/Bottoms/i.test(name)) {
       painted.bottoms += 1;
-      maps.bottoms = paintCloth(material, designs.bottoms, outfit) || maps.bottoms;
+      noteCloth("bottoms", paintCloth(material, designs.bottoms, outfit));
     } else if (/Shoes/i.test(name)) {
       painted.shoes += 1;
-      maps.shoes = paintCloth(material, designs.shoes, outfit) || maps.shoes;
+      noteCloth("shoes", paintCloth(material, designs.shoes, outfit));
     }
     // 피부(_SKIN)·얼굴(_FACE)은 모델 그대로 — 얼굴이 어색해지지 않게 건드리지 않습니다.
   }
@@ -937,6 +980,8 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
     shoesHex: designs.shoes.base,
     painted,
     maps,
+    mapAlpha,
+    masked,
     designs: {
       tops: `${designs.tops.kind}:${designs.tops.pattern}`,
       bottoms: `${designs.bottoms.kind}:${designs.bottoms.pattern}`,

@@ -86,6 +86,14 @@ export function TaerinField() {
   const [atGate, setAtGate] = useState(false);
   /** 드롭이 몸에 빨려 들어올 때마다 +1 — 가방 아이콘이 반짝입니다 */
   const [lootPoke, setLootPoke] = useState(0);
+  /** ⚔️ v3.9.7 — 칼 궤적: 휘두를 때마다 숫자가 오르고, 그 좌표(0~100%)에 호를 그립니다. */
+  const [slash, setSlash] = useState<{ seq: number; x: number; y: number } | null>(null);
+  const slashSeqRef = useRef(0);
+  /** 검사·튜닝용 — `localStorage['taerin:debug:slash'] = 'slow'` 이면 궤적을 천천히 남깁니다(스크린샷 확인용) */
+  const slowSlash = useMemo(
+    () => typeof localStorage !== "undefined" && localStorage.getItem("taerin:debug:slash") === "slow",
+    [],
+  );
 
   /* ---------------- ⚔️ 내 HP · 타격감 (v3.5.2) ---------------- */
   /** 장비(무기·갑옷)를 반영한 내 전투 값 — 무기가 세면 한 방이 커지고, 갑옷이 좋으면 덜 아픕니다 */
@@ -414,6 +422,12 @@ export function TaerinField() {
         return found;
       });
       setAtGate(world.atGate());
+      /* ⚔️ v3.9.7 — 휘두른 순간이면 궤적을 한 번 그립니다(좌표는 씬이 계산). */
+      const slashNow = world.slashState();
+      if (slashNow.count !== slashSeqRef.current) {
+        slashSeqRef.current = slashNow.count;
+        setSlash({ seq: slashNow.count, x: slashNow.at.x, y: slashNow.at.y });
+      }
       const guideNow = world.guideDistance();
       setGuide((previous) => {
         if (!previous) return previous;
@@ -951,6 +965,41 @@ export function TaerinField() {
           ) : null}
           <TaerinVersionBadge className="is-field" />
         </div>
+
+        {/* ⚔️ v3.9.7 — 칼이 지나간 호: 내려치는 순간 아바타 위에 한 번 그립니다. */}
+        {slash ? (
+          <div
+            key={`slash-${slash.seq}`}
+            className={`taerin-field-slash${slowSlash ? " is-slow" : ""}`}
+            style={{ left: `${slash.x}%`, top: `${slash.y}%` }}
+            aria-hidden="true"
+            data-slash={slash.seq}
+          >
+            <svg viewBox="0 0 200 120" focusable="false">
+              <defs>
+                <linearGradient id="taerinSlashGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="rgba(255,255,255,0)" />
+                  <stop offset="45%" stopColor="rgba(255,250,225,0.95)" />
+                  <stop offset="100%" stopColor="rgba(255,214,120,0)" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M18 108 C 40 24, 120 6, 190 34"
+                fill="none"
+                stroke="url(#taerinSlashGrad)"
+                strokeWidth="16"
+                strokeLinecap="round"
+              />
+              <path
+                d="M18 108 C 40 24, 120 6, 190 34"
+                fill="none"
+                stroke="rgba(255,255,255,0.9)"
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        ) : null}
 
         {guide ? (
           <div className="taerin-field-guide" role="status">

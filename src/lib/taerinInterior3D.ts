@@ -13,8 +13,19 @@ import { mountVrmAvatar } from "./taerinVrm";
 import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 import type { AvatarParts } from "./taerinAvatar";
 import { figurePose, poseById, REST_VALUES, blendPose } from "./taerinPoses";
+import { nearestSeat, type SeatSpot } from "./taerinSeat";
 
 export type InteriorKind = "craft" | "forge" | "school" | "arcade" | "admin" | "shop";
+
+/**
+ * 🪑 v3.9.7 — 건물 안 의자 자리(모든 건물이 같은 세 자리).
+ * 화면의 '앉기' 판정(`nearestSeat`)과 의자 3D 가 **같은 좌표**를 씁니다.
+ */
+export const INTERIOR_SEATS: readonly SeatSpot[] = [
+  { id: "chair-left", kind: "chair", label: "의자", x: -2.6, z: 1.2, heading: Math.PI },
+  { id: "chair-right", kind: "chair", label: "의자", x: 2.6, z: 1.2, heading: Math.PI },
+  { id: "chair-center", kind: "chair", label: "의자", x: 0, z: 1.8, heading: Math.PI },
+];
 
 export interface InteriorNpc {
   id: string;
@@ -243,8 +254,7 @@ export function atExit(x: number, z: number): boolean {
 }
 
 /** 데스크 앞인지 — NPC 한 명의 자리 기준 */
-export function nearNpc(npc: InteriorNpc, x: number, z: number, radius = 2.0): boolean {
-  const deskX = npc.x;
+export function nearNpc(npc: InteriorNpc, x: number, z: number, radius = 2.0): boolean {  const deskX = npc.x;
   const deskZ = npc.z + 0.9;
   return Math.hypot(x - deskX, z - deskZ) <= radius;
 }
@@ -294,6 +304,8 @@ export interface InteriorOptions {
   onDesk: (npc: InteriorNpc) => void;
   /** 가까운 NPC가 바뀔 때(화면 버튼 표시) */
   onNear?: (npc: InteriorNpc | null) => void;
+  /** 🪑 v3.9.7 — 가까운 의자가 바뀔 때(모든 맵 공통 '앉기' 칩) */
+  onSeat?: (seat: SeatSpot | null) => void;
   /** 🧍 v3.8.0 — VRM 아바타 쓰기(기본 켜짐) */
   vrm?: boolean;
 }
@@ -307,6 +319,12 @@ export interface Interior3D {
   setPose: (id: string) => boolean;
   interact: () => boolean;
   nearest: () => InteriorNpc | null;
+  /** 🪑 v3.9.7 — 반경 안의 의자(없으면 null) */
+  nearestSeat: () => SeatSpot | null;
+  /** 🪑 v3.9.7 — 의자로 걸어가 앉습니다(앉은 자리에서 `stand` 로 일어섭니다) */
+  sit: (seatId?: string) => boolean;
+  /** 🪑 v3.9.7 — 바닥의 한 점으로 걸어갑니다(검사·안내용) */
+  goTo: (x: number, z: number) => void;
   playerPose: () => { x: number; z: number; heading: number; walking: boolean };
   dispose: () => void;
 }
@@ -447,15 +465,15 @@ export function createInterior(options: InteriorOptions): Interior3D {
     }
   }
 
-  // 의자 몇 개
-  for (const [x, z] of [[-2.6, 1.2], [2.6, 1.2], [0, 1.8]] as const) {
+  // 의자 몇 개 — 🪑 v3.9.7 부터 좌표를 `INTERIOR_SEATS` 한 곳에서 가져옵니다(앉기 규칙과 같은 값).
+  for (const seat of INTERIOR_SEATS) {
     const chair = new THREE.Group();
     chair.add(part("#a87b52", 0.6, 0.1, 0.6, 0, 0.46, 0));
     chair.add(part("#a87b52", 0.6, 0.7, 0.1, 0, 0.8, -0.26));
     for (const [dx, dz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]] as const) {
       chair.add(part("#8b5a34", 0.08, 0.46, 0.08, dx, 0.23, dz));
     }
-    chair.position.set(x, 0, z);
+    chair.position.set(seat.x, 0, seat.z);
     room.add(chair);
   }
 
@@ -540,6 +558,8 @@ export function createInterior(options: InteriorOptions): Interior3D {
 
   let exitFired = false;
   let nearId = "";
+  /** 🪑 v3.9.7 — 지금 반경 안의 의자(바뀔 때만 화면에 알립니다) */
+  let seatId = "";
   let elapsed = 0;
 
   function nearestNpc(): InteriorNpc | null {
@@ -655,6 +675,14 @@ export function createInterior(options: InteriorOptions): Interior3D {
       options.onNear?.(near);
     }
 
+    /* 🪑 v3.9.7 — 가까운 의자 안내(모든 맵 공통 '앉기' 칩). 앉아 있으면 그대로 둡니다. */
+    const seat = nearestSeat(INTERIOR_SEATS, player.x, player.z);
+    const nextSeatId = seat?.seat.id ?? "";
+    if (nextSeatId !== seatId) {
+      seatId = nextSeatId;
+      options.onSeat?.(seat?.seat ?? null);
+    }
+
     // NPC 숨쉬기
     for (const entry of npcs) {
       entry.figure.body.position.y = Math.sin(elapsed * 1.6 + entry.def.x) * 0.012;
@@ -711,6 +739,28 @@ export function createInterior(options: InteriorOptions): Interior3D {
       return true;
     },
     nearest: nearestNpc,
+    nearestSeat(): SeatSpot | null {
+      return nearestSeat(INTERIOR_SEATS, player.x, player.z)?.seat ?? null;
+    },
+    sit(seatIdWanted?: string): boolean {
+      const found = seatIdWanted
+        ? INTERIOR_SEATS.find((entry) => entry.id === seatIdWanted) ?? null
+        : nearestSeat(INTERIOR_SEATS, player.x, player.z)?.seat ?? null;
+      if (!found) return false;
+      player.target = null;
+      player.intent.set(0, 0);
+      player.vx = 0;
+      player.vz = 0;
+      player.x = found.x;
+      player.z = found.z;
+      player.heading = found.heading ?? 0;
+      poseId = "sit";
+      return true;
+    },
+    goTo(x: number, z: number): void {
+      const clamped = clampMove(x, z);
+      player.target = clamped;
+    },
     playerPose: () => ({ x: player.x, z: player.z, heading: player.heading, walking: player.walking }),
     dispose(): void {
       cancelAnimationFrame(raf);

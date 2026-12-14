@@ -30,7 +30,7 @@ describe("⚔️ v3.9.3 — 휘두르기 곡선", () => {
     }
   });
 
-  it("위 +65° 로 들어 올렸다가 아래 -35° 로 베고 0° 로 돌아옵니다", () => {
+  it("위 +118° 로 들어 올렸다가 아래 -58° 로 베고 0° 로 돌아옵니다", () => {
     const dur = SWING_SECONDS.attack;
     const rest = swingPose(0, dur);
     expect(rest.deg).toBeCloseTo(SWING_DEG.rest, 5);
@@ -50,7 +50,9 @@ describe("⚔️ v3.9.3 — 휘두르기 곡선", () => {
     expect(swingPose(dur, dur).hit).toBe(true);
   });
 
-  it("구간 경계에서 각도가 튀지 않습니다 — 1프레임(약 16ms) 변화가 20° 를 넘지 않음", () => {
+  it("구간 경계에서 각도가 튀지 않습니다 — 1프레임(약 16ms) 변화가 30° 를 넘지 않음", () => {
+    /* ⚔️ v3.9.7 — 호를 176°(머리 위 → 아래)로 넓혀 프레임당 변화량도 커졌습니다(예전 100° · 20° 기준).
+       그래도 **끊김(튐)** 은 없습니다 — 세 구간 모두 easeInOut 이고, 경계에서 값이 이어집니다. */
     const dur = SWING_SECONDS.mine;
     const step = 0.016;
     let previous = swingPose(0, dur).deg;
@@ -60,7 +62,11 @@ describe("⚔️ v3.9.3 — 휘두르기 곡선", () => {
       maxJump = Math.max(maxJump, Math.abs(deg - previous));
       previous = deg;
     }
-    expect(maxJump).toBeLessThan(20);
+    expect(maxJump).toBeLessThan(30);
+    /* 전체 호는 넓고(176°), 프레임 변화는 그 1/6 이하 — 곡선이 매끄럽습니다. */
+    const arc = SWING_DEG.up - SWING_DEG.down;
+    expect(arc).toBeGreaterThanOrEqual(170);
+    expect(maxJump).toBeLessThan(arc / 6);
   });
 
   it("easeInOut 은 0·1 에서 멈추고 가운데가 가장 빠릅니다", () => {

@@ -32,17 +32,22 @@ export const SWING_SECONDS: Record<SwingKind, number> = {
   swing: 0.48,
 };
 
-/** 오른팔 각도(도) — 들어 올림 / 베어 내림 / 복귀 */
+/** 오른팔 각도(도) — 들어 올림 / 베어 내림 / 복귀
+ *
+ * ⚔️ v3.9.7 — 2026-12-15 사용자 제보: "이펙트만 살짝 튀고 칼/팔이 시원하게 휘둘러지지 않는다".
+ * 그래서 호를 **176°** 로 크게 넓혔습니다(예전 100°). 머리 위(+118°)에서 시작해
+ * 앞·아래(-58°)까지 한 번에 베어 내립니다 — 카메라에서도 궤적이 확실히 보입니다.
+ */
 export const SWING_DEG = {
-  up: 65,
-  down: -35,
+  up: 118,
+  down: -58,
   rest: 0,
 } as const;
 
-/** 구간 경계(0~1 비율) — 들기 32% · 베기 30% · 복귀 38% */
+/** 구간 경계(0~1 비율) — 들기 30% · 베기 34% · 복귀 36% */
 export const SWING_TIMING = {
-  raise: 0.32,
-  strike: 0.62,
+  raise: 0.3,
+  strike: 0.64,
 } as const;
 
 /** 내려치는 순간(0~1 비율) — 베기 구간이 끝나는 자리 */
@@ -57,7 +62,7 @@ export function easeInOut(t: number): number {
 export interface SwingPose {
   /** 오른팔 들어 올림 각도(도) — + 위, - 아래 */
   deg: number;
-  /** 오른팔을 몸 밖으로 벌린 각도(라디안) */
+  /** 오른팔을 몸 밖으로 벌린 각도(라디안) — 베기에서는 몸 앞으로 **가로지르게** 줄어듭니다 */
   abduct: number;
   /** 팔꿈치 굽힘(라디안, + 굽힘) */
   elbow: number;
@@ -67,6 +72,8 @@ export interface SwingPose {
   yaw: number;
   /** 몸통 숙이기(라디안) */
   pitch: number;
+  /** 검을 쥔 손목의 돌림(라디안) — 칼날이 궤적을 따라 돕니다 */
+  wrist: number;
   /** 0~1 진행 */
   phase: number;
   /** 내려치는 순간을 지났는가(한 번만 참) */
@@ -88,27 +95,39 @@ export function swingPose(elapsed: number, duration: number, heavy = false): Swi
   const { raise, strike } = SWING_TIMING;
   let deg: number;
   let elbow: number;
+  /** 0~1 — 들기 구간 진행(어깨를 벌리는 정도) */
+  let lift = 0;
+  /** 0~1 — 베기 구간 진행(몸 앞을 가로지르는 정도) */
+  let slash = 0;
   if (phase < raise) {
     const k = easeInOut(phase / raise);
     deg = SWING_DEG.rest + (SWING_DEG.up - SWING_DEG.rest) * k;
     elbow = 0.1 + 0.5 * k;
+    lift = k;
   } else if (phase < strike) {
     const k = easeInOut((phase - raise) / (strike - raise));
     deg = SWING_DEG.up + (SWING_DEG.down - SWING_DEG.up) * k;
     elbow = 0.6 + (0.05 - 0.6) * k;
+    lift = 1 - k;
+    slash = k;
   } else {
     const k = easeInOut((phase - strike) / (1 - strike));
     deg = SWING_DEG.down + (SWING_DEG.rest - SWING_DEG.down) * k;
     elbow = 0.05 + 0.05 * k;
   }
   const arc = Math.sin(Math.min(1, phase) * Math.PI);
+  /* 어깨 벌림 — 들 때 크게 벌리고(위-바깥), 베는 동안 몸 앞으로 **가로지릅니다**(안쪽).
+     이 가로 이동이 있어야 위에서 아래로만 찍는 납작한 동작이 아니라 "시원한 호"가 됩니다. */
+  const spread = heavy ? 0.5 : 0.6;
+  const across = heavy ? 0.18 : 0.2;
   return {
     deg,
-    abduct: (heavy ? 0.3 : 0.4) * arc,
+    abduct: spread * lift - across * slash,
     elbow,
-    shoulder: 0.12 * arc,
-    yaw: (heavy ? 0.28 : 0.4) * arc,
-    pitch: 0.09 * arc,
+    shoulder: (heavy ? 0.2 : 0.26) * arc,
+    yaw: (heavy ? 0.34 : 0.5) * arc + 0.22 * slash,
+    pitch: (heavy ? 0.12 : 0.16) * arc,
+    wrist: slash * (heavy ? 0.35 : 0.5) - (phase >= strike ? 0.2 * easeInOut((phase - strike) / (1 - strike)) : 0),
     phase,
     hit: phase >= strike,
     done: phase >= 1,
@@ -119,9 +138,9 @@ export function swingPose(elapsed: number, duration: number, heavy = false): Swi
  * VRM 뼈에 거는 값으로 바꿉니다 — **몸의 좌우축 기준 회전**(+ 앞으로 들기).
  * `taerinVrm.ts` 의 `action.armX` 와 같은 부호 규칙입니다.
  */
-export function swingArmRadians(pose: SwingPose): { armX: number; armZ: number; elbow: number; shoulder: number } {
+export function swingArmRadians(pose: SwingPose): { armX: number; armZ: number; elbow: number; shoulder: number; wrist: number } {
   const rad = (pose.deg * Math.PI) / 180;
-  return { armX: rad, armZ: pose.abduct, elbow: pose.elbow, shoulder: pose.shoulder };
+  return { armX: rad, armZ: pose.abduct, elbow: pose.elbow, shoulder: pose.shoulder, wrist: pose.wrist };
 }
 
 /**

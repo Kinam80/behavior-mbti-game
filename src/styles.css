@@ -22282,9 +22282,15 @@ body.is-taerin-world {
   z-index: 70;
   display: flex;
   flex-direction: column;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   background: #ffffff;
   color: #23272f;
   animation: taerin-studio-in 0.18s ease-out;
+  /* 🐞 v3.9.7 — 카드 한 줄 높이·간격을 한 곳에서 정합니다(아래 2행 계산에 같이 씀) */
+  --studio-row: 110px;
+  --studio-gap: 7px;
 }
 
 @keyframes taerin-studio-in {
@@ -22300,8 +22306,10 @@ body.is-taerin-world {
 
 .taerin-studio-top {
   position: relative;
-  flex: 0 0 52%;
-  min-height: 0;
+  /* 🐞 v3.9.7 — 무대는 남는 공간을 **전부** 차지하고, 아래 카드 패널에 딱 붙어 함께 움직입니다
+     (예전: 52% 고정이라 화면 높이에 따라 패널과 틈이 생기거나 탭이 짜부라졌습니다). */
+  flex: 1 1 auto;
+  min-height: 180px;
   background: linear-gradient(180deg, #f8fafd 0%, #eef2f8 100%);
 }
 
@@ -22426,7 +22434,8 @@ body.is-taerin-world {
 
 .taerin-studio-bottom {
   position: relative;
-  flex: 1 1 48%;
+  /* 🐞 v3.9.7 — 아래 패널은 내용 높이만큼만(무대가 늘어난 만큼 커집니다) */
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -22439,10 +22448,15 @@ body.is-taerin-world {
 }
 
 .taerin-studio-tabs {
+  /* 🐞 v3.9.7 — 탭 줄이 flex 로 짜부라져 글자가 잘리지 않게 **줄어들지 않게** 고정합니다. */
+  flex: 0 0 auto;
   display: flex;
+  align-items: center;
   gap: 4px;
-  padding: 8px 10px 6px;
+  min-height: 44px;
+  padding: 6px 10px 6px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
@@ -22452,7 +22466,10 @@ body.is-taerin-world {
 
 .taerin-studio-tab {
   flex: none;
-  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 34px;
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
@@ -22461,6 +22478,7 @@ body.is-taerin-world {
   font: inherit;
   font-size: 12px;
   font-weight: 800;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -22475,10 +22493,16 @@ body.is-taerin-world {
 }
 
 .taerin-studio-body {
-  flex: 1 1 auto;
+  /* 🐞 v3.9.7 — 한 화면에 **두 줄(2행)** 만 보이고, 아래 옷은 손가락으로 스크롤합니다. */
+  flex: 0 0 auto;
+  /* 높이 = 칸 이름(약 23px) + 두 줄 + 줄 간격 + 아래 여백 */
+  height: calc(var(--studio-row) * 2 + var(--studio-gap) + 30px);
+  min-height: 0;
   overflow-y: auto;
-  padding: 0 10px 8px;
+  overflow-x: hidden;
+  padding: 0 10px 6px;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .taerin-studio-group {
@@ -22493,11 +22517,12 @@ body.is-taerin-world {
   color: #9aa0ad;
 }
 
-/* 카드 그리드 — 390px 에서 4열(사진 6778 과 같은 결) */
+/* 카드 그리드 — 390px 에서 4열 · 한 줄 높이 고정(2행 스크롤) */
 .taerin-studio-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+  grid-auto-rows: var(--studio-row);
+  gap: var(--studio-gap);
 }
 
 .taerin-studio-card {
@@ -22505,6 +22530,7 @@ body.is-taerin-world {
   flex-direction: column;
   align-items: stretch;
   gap: 3px;
+  height: var(--studio-row);
   padding: 4px 4px 5px;
   border: 2px solid transparent;
   border-radius: 12px;
@@ -22512,6 +22538,7 @@ body.is-taerin-world {
   font: inherit;
   color: #3a3f4c;
   cursor: pointer;
+  overflow: hidden;
 }
 
 .taerin-studio-card.is-selected {
@@ -22535,7 +22562,8 @@ body.is-taerin-world {
   display: grid;
   place-items: center;
   width: 100%;
-  aspect-ratio: 1 / 1;
+  flex: 1 1 auto;
+  min-height: 0;
   border-radius: 9px;
   background: #ffffff;
   overflow: hidden;
@@ -22572,7 +22600,8 @@ body.is-taerin-world {
 }
 
 .taerin-studio-label {
-  display: block;
+  display: -webkit-box;
+  flex: 0 0 auto;
   font-size: 9.5px;
   font-weight: 800;
   line-height: 1.15;
@@ -22580,9 +22609,9 @@ body.is-taerin-world {
   color: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
-  display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  word-break: keep-all;
 }
 
 .taerin-studio-card.is-set .taerin-studio-thumb {
@@ -22667,4 +22696,154 @@ body.is-taerin-world {
     width: 520px;
     margin-left: -260px;
   }
+}
+
+/* ================================================================== *
+ * 🪑 v3.9.7 — 모든 3D 맵 공통 하단 UI · 앉기/일어서기 칩
+ *
+ * 2026-12-15 사용자 지시:
+ *   "상점·오락실·학교 등 모든 3D 건물/맵에서 UI 위치와 상호작용 규칙을 일률적으로 통일"
+ *   "하단 행동 버튼과 NPC·오브젝트 상호작용 카드가 겹치지 않게 같은 위치·간격"
+ *   "상시 '앉기'·'눕기'는 빼고, 의자 근처에서만 앉기 ↔ 일어서기"
+ *
+ * 아래 세 값이 **모든 맵의 세로 자리**를 정합니다. 맵마다 따로 숫자를 쓰지 마세요.
+ *   --taerin-dock         : 조이스틱·행동 버튼 지름
+ *   --taerin-card-bottom  : 상호작용 카드(NPC·오브젝트·앉기)의 바닥 — 독 바로 위
+ * ================================================================== */
+:where(.taerin-world, .taerin-interior, .taerin-field, .taerin-home, .taerin-lake) {
+  --taerin-dock: 96px;
+  --taerin-dock-bottom: calc(12px + env(safe-area-inset-bottom));
+  --taerin-card-bottom: calc(var(--taerin-dock) + 22px + env(safe-area-inset-bottom));
+  --taerin-chip-bottom: calc(var(--taerin-card-bottom) + 46px);
+}
+
+/* 앉기 / 일어서기 — 모든 맵에서 같은 자리·같은 모양 */
+.taerin-seat-chip {
+  position: absolute;
+  left: 50%;
+  bottom: var(--taerin-card-bottom, calc(118px + env(safe-area-inset-bottom)));
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-radius: 999px;
+  background: rgba(255, 252, 244, 0.96);
+  color: #2b3350;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 12px 26px -14px rgba(10, 20, 40, 0.75);
+  cursor: pointer;
+  animation: taerinSeatIn 0.16s ease-out;
+  touch-action: manipulation;
+}
+
+.taerin-seat-chip.is-standing {
+  background: rgba(232, 242, 255, 0.97);
+  border-color: rgba(160, 200, 255, 0.95);
+}
+
+.taerin-seat-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.taerin-seat-chip:active {
+  transform: translateX(-50%) scale(0.97);
+}
+
+.taerin-seat-chip-emoji {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.taerin-seat-chip-place {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #6b7488;
+}
+
+@keyframes taerinSeatIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* --- 건물 안(NPC 카드) — 앉기 칩과 **같은 높이 규칙**을 씁니다(겹침 0) --- */
+.taerin-interior-desk {
+  bottom: calc(var(--taerin-card-bottom) + 0px);
+}
+
+/* --- 내 집(가구 상호작용) — 같은 높이 규칙 --- */
+.taerin-home-3d-acts {
+  bottom: var(--taerin-card-bottom);
+}
+
+/* --- 사냥터·낚시터 안내 카드 — 같은 높이 규칙 --- */
+.taerin-field-guest {
+  bottom: calc(var(--taerin-card-bottom) + 26px);
+}
+
+/* 넓은 화면에서도 가운데 정렬(모든 맵 공통) */
+.taerin-seat-chip {
+  margin: 0 auto;
+}
+
+/* 앉기 칩이 함께 뜨면 '획득 경로' 버튼은 칩 **위로** 올라가 겹치지 않습니다. */
+.taerin-home-3d-acts.is-seat {
+  bottom: var(--taerin-chip-bottom);
+}
+
+/* NPC 카드가 함께 떠 있으면 앉기 칩은 그 위 칸으로 (겹침 0 — 모든 맵 공통 규칙) */
+.taerin-seat-chip.is-raised {
+  bottom: var(--taerin-chip-bottom, calc(164px + env(safe-area-inset-bottom)));
+}
+
+/* ⚔️ v3.9.7 — 칼이 지나간 호 (사냥터·유적). 밝은 배경에서도 또렷하게 보이는 화면 효과. */
+.taerin-field-slash {
+  position: absolute;
+  z-index: 6;
+  width: 190px;
+  height: 114px;
+  margin-left: -95px;
+  margin-top: -57px;
+  pointer-events: none;
+  transform-origin: 50% 60%;
+  animation: taerinSlashSweep 0.26s ease-out forwards;
+}
+
+.taerin-field-slash svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 6px rgba(255, 226, 150, 0.85));
+}
+
+@keyframes taerinSlashSweep {
+  0% {
+    opacity: 0;
+    transform: rotate(-10deg) scale(0.72);
+  }
+  35% {
+    opacity: 1;
+    transform: rotate(-2deg) scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(8deg) scale(1.12);
+  }
+}
+
+/* 검사·튜닝 전용 — `localStorage['taerin:debug:slash'] = 'slow'` 일 때만 붙는 클래스 */
+.taerin-field-slash.is-slow {
+  animation-duration: 1.6s;
 }
