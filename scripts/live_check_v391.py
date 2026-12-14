@@ -139,7 +139,13 @@ def main() -> int:
         check("라이브-사냥터VRM", bool(field.get("ready")) and field.get("bodyVisible") is False, field)
         page.screenshot(path=os.path.join(args.out, "live-04-field-390.png"))
 
-        # 마을 걷기 스윙
+        # 마을 걷기 스윙 — 새 탭에서 닉네임을 심어 마을로 들어갑니다(로컬 기기 값만 · 서버 호출 없음)
+        page.close()
+        page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("**/api/taerin/avatar/**", lambda route: route.fulfill(status=503, body="{}"))
+        seed(page, named=True)
         page.goto(f"{BASE}#/taerin", wait_until="domcontentloaded")
         try:
             page.wait_for_function(
