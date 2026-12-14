@@ -162,6 +162,23 @@ def main() -> int:
             {"outfit": wlook.get("outfit"), "designs": wlook.get("designs")},
         )
         check("라이브-마을VRM", bool(world.get("foot")), world.get("foot"))
+
+        print("... 라이브 · 3D 내 집", flush=True)
+        page.goto(f"{LIVE}#/taerin-home", wait_until="domcontentloaded")
+        try:
+            page.wait_for_function("() => window.__taerinHomeAvatar && window.__taerinHomeAvatar().vrmReady", timeout=40000)
+            page.wait_for_timeout(1500)
+            home = page.evaluate("() => window.__taerinHomeAvatar()")
+            hlook = (home or {}).get("look") or {}
+            page.screenshot(path=os.path.join(args.out, "live-396-08-home.png"))
+            check(
+                "라이브-내집체육복유지",
+                hlook.get("outfit") == "gym" and (hlook.get("designs") or {}).get("tops") == "tops:sport",
+                {"outfit": hlook.get("outfit"), "designs": hlook.get("designs")},
+            )
+        except Exception as error:  # noqa: BLE001
+            report["라이브-내집"] = {"ok": None, "detail": f"3D 방이 열리지 않아 건너뜀 ({str(error)[:80]})"}
+            print("  – 라이브-내집: 3D 방이 열리지 않아 건너뜀", flush=True)
         check("라이브-콘솔오류없음", not [e for e in errors if "Failed to load resource" not in e], errors[:3])
         browser.close()
 

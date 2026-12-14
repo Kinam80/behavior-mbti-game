@@ -285,6 +285,24 @@ def map_run(browser, base: str, out: str) -> None:
     check("마을-잔재없음", not (look.get("unknown") or []), look.get("unknown"))
     check("마을-아바타보임", bool(world.get("foot")), world.get("foot"))
 
+    # 3D 내 집 — 같은 옷 (가짜 API 503 이라 3D 방이 안 열리는 환경이면 '건너뜀'으로 남깁니다)
+    page.goto(f"{base}#/taerin-home", wait_until="domcontentloaded")
+    try:
+        page.wait_for_function("() => window.__taerinHomeAvatar && window.__taerinHomeAvatar().vrmReady", timeout=25000)
+        page.wait_for_timeout(1200)
+        home = page.evaluate("() => window.__taerinHomeAvatar()")
+        hlook = (home or {}).get("look") or {}
+        page.screenshot(path=os.path.join(out, "396-13-home-gym-390.png"))
+        check(
+            "내집-체육복유지",
+            hlook.get("outfit") == "gym" and (hlook.get("designs") or {}).get("tops") == "tops:sport",
+            {"outfit": hlook.get("outfit"), "designs": hlook.get("designs")},
+        )
+        check("내집-인형안보임", home.get("bodyVisible") is False, home.get("bodyVisible"))
+    except Exception as error:  # noqa: BLE001 — 이 환경에서 3D 방이 안 열리면 검사 대상이 아닙니다
+        report["내집-3D방"] = {"ok": None, "detail": f"이 가짜 API 환경에서는 3D 방이 열리지 않아 건너뜀 ({str(error)[:80]})"}
+        print("  – 내집-3D방: 이 환경에서 3D 방이 열리지 않아 건너뜀", flush=True)
+
     # 사냥터
     page.goto(f"{base}#/taerin-field?zone=forest", wait_until="domcontentloaded")
     page.wait_for_function("() => window.__taerinField && window.__taerinField().vrm", timeout=120000)

@@ -1469,11 +1469,19 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       });
 
   /* 검사용 — 내 집 아바타가 실제로 방 안에 서 있는지(사라지지 않았는지) 물어봅니다. */
-  const avatarProbe = (): { vrm: boolean; vrmReady: boolean; bodyVisible: boolean; inScene: boolean } => ({
+  const avatarProbe = (): {
+    vrm: boolean;
+    vrmReady: boolean;
+    bodyVisible: boolean;
+    inScene: boolean;
+    /** 👕 v3.9.6 — 지금 입은 옷(그림 map 포함) — 옷이 유지되는지 검사합니다 */
+    look: unknown;
+  } => ({
     vrm: Boolean(vrm),
     vrmReady: Boolean(vrm?.ready()),
     bodyVisible: figure.body.visible,
     inScene: Boolean(figure.root.parent),
+    look: vrm?.look() ?? null,
   });
   (window as unknown as { __taerinHomeAvatar?: () => unknown }).__taerinHomeAvatar = avatarProbe;
   const start = {
