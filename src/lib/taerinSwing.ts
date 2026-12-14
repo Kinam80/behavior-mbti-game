@@ -1,0 +1,147 @@
+/**
+ * ⚔️ v3.9.3 — 칼 휘두르기·채굴 팔 동작의 **한 곡선** (Three 를 모르는 순수 규칙).
+ *
+ * 2026-12-14 사용자 제보(실기):
+ *   "사냥터·마을에서 공격하면 손과 팔이 거의 안 움직이거나 툭툭 끊긴다."
+ *
+ * ## 지금까지 무엇이 문제였나
+ * - 마을(`taerinWorld.ts`)은 **로폴리 인형 팔만** 돌리고 VRM 에는 동작을 넘기지 않아,
+ *   VRM 아바타는 칼을 들어 올리지도 않았습니다.
+ * - 사냥터는 0.36~0.46초짜리 곡선을 3구간으로 툭툭 끊어(구간 경계에서 속도가 꺾임) 그렸습니다.
+ * - 연타하면 `t = 0` 으로 되돌려 팔이 들어 올린 자리에서 다시 떨기만 했습니다.
+ *
+ * ## 규칙 (이번에 확정)
+ * 1. 한 주기는 **0.48~0.55초**. 오른팔을 **위 +65°** 로 들어 올려 → **아래 -35°** 로 베어 내리고
+ *    → 0°(자연 복귀)로 돌아옵니다. 세 구간 모두 `easeInOut` 이라 꺾이는 곳이 없습니다.
+ * 2. 각도는 **몸의 앞(+)/뒤(-)** 기준입니다(어깨→팔꿈치 방향을 몸의 좌우축에 수직인 면에 투영한 각).
+ *    그래서 `rightUpperArm` 을 재면 실제로 +65° → -35° 로 움직이는지 검사할 수 있습니다.
+ * 3. 연타는 **현재 스윙이 끝난 뒤** 이어서 시작합니다(`queued`). 0 에서 뚝 끊기지 않습니다.
+ * 4. 로폴리 인형 폴백도 같은 곡선을 씁니다 — 인형 팔은 회전 부호가 반대라 `-deg` 로 겁니다.
+ */
+
+/** 동작의 종류 — 화면 버튼(`taerinFieldAction.ts`)과 같은 이름을 씁니다. */
+export type SwingKind = "attack" | "mine" | "chop" | "fish" | "gather" | "swing";
+
+/** 한 주기 길이(초) — 0.48~0.55초 */
+export const SWING_SECONDS: Record<SwingKind, number> = {
+  attack: 0.5,
+  mine: 0.52,
+  chop: 0.5,
+  fish: 0.55,
+  gather: 0.48,
+  swing: 0.48,
+};
+
+/** 오른팔 각도(도) — 들어 올림 / 베어 내림 / 복귀 */
+export const SWING_DEG = {
+  up: 65,
+  down: -35,
+  rest: 0,
+} as const;
+
+/** 구간 경계(0~1 비율) — 들기 32% · 베기 30% · 복귀 38% */
+export const SWING_TIMING = {
+  raise: 0.32,
+  strike: 0.62,
+} as const;
+
+/** 내려치는 순간(0~1 비율) — 베기 구간이 끝나는 자리 */
+export const SWING_HIT_AT = SWING_TIMING.strike;
+
+export function easeInOut(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t));
+  return clamped * clamped * (3 - 2 * clamped);
+}
+
+/** 한 순간의 팔 모양 */
+export interface SwingPose {
+  /** 오른팔 들어 올림 각도(도) — + 위, - 아래 */
+  deg: number;
+  /** 오른팔을 몸 밖으로 벌린 각도(라디안) */
+  abduct: number;
+  /** 팔꿈치 굽힘(라디안, + 굽힘) */
+  elbow: number;
+  /** 어깨를 함께 들어 올린 각도(라디안) */
+  shoulder: number;
+  /** 몸통 돌리기(라디안) */
+  yaw: number;
+  /** 몸통 숙이기(라디안) */
+  pitch: number;
+  /** 0~1 진행 */
+  phase: number;
+  /** 내려치는 순간을 지났는가(한 번만 참) */
+  hit: boolean;
+  /** 이 주기가 끝났는가 */
+  done: boolean;
+}
+
+/**
+ * `elapsed` 초 동안 얼마나 진행됐는지로 팔 모양을 만듭니다.
+ *
+ * @param elapsed 동작이 시작된 뒤 흐른 시간(초)
+ * @param duration 한 주기(초) — 보통 `SWING_SECONDS[kind]`
+ * @param heavy 도끼·곡괭이처럼 묵직한 동작이면 살짝 크게(몸통 회전 ↑)
+ */
+export function swingPose(elapsed: number, duration: number, heavy = false): SwingPose {
+  const span = Math.max(0.05, duration);
+  const phase = Math.min(1, Math.max(0, elapsed / span));
+  const { raise, strike } = SWING_TIMING;
+  let deg: number;
+  let elbow: number;
+  if (phase < raise) {
+    const k = easeInOut(phase / raise);
+    deg = SWING_DEG.rest + (SWING_DEG.up - SWING_DEG.rest) * k;
+    elbow = 0.1 + 0.5 * k;
+  } else if (phase < strike) {
+    const k = easeInOut((phase - raise) / (strike - raise));
+    deg = SWING_DEG.up + (SWING_DEG.down - SWING_DEG.up) * k;
+    elbow = 0.6 + (0.05 - 0.6) * k;
+  } else {
+    const k = easeInOut((phase - strike) / (1 - strike));
+    deg = SWING_DEG.down + (SWING_DEG.rest - SWING_DEG.down) * k;
+    elbow = 0.05 + 0.05 * k;
+  }
+  const arc = Math.sin(Math.min(1, phase) * Math.PI);
+  return {
+    deg,
+    abduct: (heavy ? 0.3 : 0.4) * arc,
+    elbow,
+    shoulder: 0.12 * arc,
+    yaw: (heavy ? 0.28 : 0.4) * arc,
+    pitch: 0.09 * arc,
+    phase,
+    hit: phase >= strike,
+    done: phase >= 1,
+  };
+}
+
+/**
+ * VRM 뼈에 거는 값으로 바꿉니다 — **몸의 좌우축 기준 회전**(+ 앞으로 들기).
+ * `taerinVrm.ts` 의 `action.armX` 와 같은 부호 규칙입니다.
+ */
+export function swingArmRadians(pose: SwingPose): { armX: number; armZ: number; elbow: number; shoulder: number } {
+  const rad = (pose.deg * Math.PI) / 180;
+  return { armX: rad, armZ: pose.abduct, elbow: pose.elbow, shoulder: pose.shoulder };
+}
+
+/**
+ * 어깨→팔꿈치 방향(월드)을 몸의 앞(+)/뒤(-) 각도(도)로 바꿉니다.
+ * 검사(E2E)가 `rightUpperArm` 이 실제로 +65° → -35° 로 움직이는지 재는 데 씁니다.
+ *
+ * @param direction 어깨 → 팔꿈치 (정규화 전, 월드)
+ * @param facing 몸이 보는 방향(월드 XZ 단위벡터)
+ */
+export function armRaiseDegrees(
+  direction: { x: number; y: number; z: number },
+  facing: { x: number; z: number },
+): number {
+  const length = Math.hypot(direction.x, direction.y, direction.z);
+  if (length < 1e-6) return 0;
+  const x = direction.x / length;
+  const y = direction.y / length;
+  const z = direction.z / length;
+  const forward = x * facing.x + z * facing.z;
+  // 아래(-y)를 0° 로 두고, 앞으로 들면 +, 뒤로 넘어가면 -
+  const down = -y;
+  return Number(((Math.atan2(forward, down) * 180) / Math.PI).toFixed(1));
+}

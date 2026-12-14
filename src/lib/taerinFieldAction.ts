@@ -12,6 +12,7 @@
  */
 
 import type { CraftZone, FieldNode } from "./taerinCraft";
+import { SWING_SECONDS } from "./taerinSwing";
 
 /** 아바타 오른손에 드는 3D 도구 */
 export type FieldToolKind = "sword" | "pickaxe" | "axe" | "rod" | "hand";
@@ -37,15 +38,12 @@ export interface FieldAction {
   seconds: number;
 }
 
-/** 동작 길이(초) — 팔을 들어 내려치는 한 번의 길이 */
-export const ACTION_SECONDS: Record<FieldActionId, number> = {
-  attack: 0.38,
-  mine: 0.46,
-  chop: 0.42,
-  fish: 0.5,
-  gather: 0.38,
-  swing: 0.36,
-};
+/**
+ * 동작 길이(초) — 팔을 들어 내려치는 한 번의 길이.
+ * ⚔️ v3.9.3 — 0.36~0.5초는 너무 짧아 팔이 툭툭 끊겨 보였습니다(사용자 제보).
+ * 이제 **0.48~0.55초** 한 주기로 `taerinSwing.ts` 의 곡선을 그립니다(한곳에서 정합니다).
+ */
+export const ACTION_SECONDS: Record<FieldActionId, number> = { ...SWING_SECONDS };
 
 /** 버튼이 받는 최소 정보(3D `NearInfo` 와 같은 모양) */
 export interface ActionNear {

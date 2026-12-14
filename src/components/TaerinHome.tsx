@@ -286,6 +286,7 @@ export function TaerinHome() {
       __taerinHomeTv?: () => unknown;
       __taerinHit?: (ndcX: number, ndcY: number) => unknown;
       __taerinHomeDeco?: () => unknown;
+      __taerinHomeLift?: () => unknown;
     };
     holder.__taerinDaily = () => ({
       total: daily?.total_actions ?? 0,
@@ -311,6 +312,8 @@ export function TaerinHome() {
       bgm: home?.bgm ?? "",
       furniture: (home?.furniture ?? []).map((entry) => ({ ...entry })),
     });
+    /* 🫳 v3.9.3 — 검사용: 든 가구가 바닥에서 몇 m 떠 있는지(3D 쪽 실측) */
+    holder.__taerinHomeLift = () => api3d.current?.liftState() ?? null;
   }, [daily, tvOpen, tvOn, decorOpen, tab, dirty, saving, selected, carry, home]);
 
   const owner = who || identity?.nickname || "";
@@ -841,9 +844,66 @@ export function TaerinHome() {
   };
 
   /** 3D 방에서 가구를 눌렀을 때 — 내 집이면 고르고, 남의 집이면 구경만. */
+  /* ---------------- 🫳 v3.9.3 — 꾹 눌러 들기 · 끌어 옮기기 ---------------- */
+
+  /** 무언가를 들고 있는가 — 배치 모드에서 가구를 골랐으면 0.18m 떠 있습니다. */
+  const holding = Boolean(decorOpen && selected && (home?.furniture ?? []).some((row) => row.item === selected));
+
+  /** 🫳 가구를 들여 올립니다(배치 모드에서 0.7초 꾹 누르면). */
+  const liftFurniture = (item: string) => {
+    if (!home || !isMine) return;
+    const entry = placedEntry(item);
+    if (!entry) return;
+    setCarry(null);
+    setPlaceMode(true);
+    if (selected !== item) rememberFurniture();
+    setSelected(item);
+    setPlaceMsg(null);
+    playTownSound("sparkle");
+    showToast(`🫳 ${itemName(item)} — 끌어서 옮기고 ✓ 놓기로 내려놓아요`);
+  };
+
+  /** 🫳 배치 모드 밖에서 0.8초 꾹 누르면 배치 모드를 열고 그 가구를 듭니다. */
+  const liftAuto = (item: string) => {
+    if (!isMine) return;
+    if (!decorOpen) openDecor();
+    liftFurniture(item);
+  };
+
+  /** 🫳 든 가구를 손가락 밑 칸으로 옮깁니다(미리보기 — [✓ 적용]해야 저장). */
+  const dragTo = (cx: number, cy: number) => {
+    if (!home || !isMine || !selected) return;
+    const entry = placedEntry(selected);
+    if (!entry) return;
+    const rot = entry.rot ?? 0;
+    const [w, h] = footprintOf(entry.item, rot);
+    const x = Math.max(0, Math.min(gridCols - w, cx - Math.floor(w / 2)));
+    const y = Math.max(0, Math.min(gridRows - h, cy - Math.floor(h / 2)));
+    if (x === entry.x && y === entry.y) return;
+    if (!canPlace(entry.item, rot, x, y, entry.item)) return;
+    update({
+      furniture: home.furniture.map((row) => (row.item === selected ? { ...row, x, y } : row)),
+    });
+    setPlaceMsg(null);
+  };
+
+  /** ✓ 놓기 — 든 가구를 바닥에 내려놓습니다(지금 자리 그대로). */
+  const dropSelected = () => {
+    if (!selected) return;
+    setSelected(null);
+    setPlaceMsg(null);
+    playTownSound("sparkle");
+  };
+
   const tapFurniture = (item: string) => {
     if (!isMine) {
       runInteraction(item);
+      return;
+    }
+    if (placeMode && !carry) {
+      /* 🫳 배치 모드의 **탭은 들지 않습니다** — 방을 돌리다 스친 손가락에 가구가 들리면 안 됩니다.
+         (2026-12-14 사용자 요청: 모바일 방 꾸미기 표준 = 꾹 눌러 들기) */
+      showToast("🫳 가구를 0.7초 꾹 누르면 들려요");
       return;
     }
     if (placeMode || carry) {
@@ -1363,7 +1423,13 @@ export function TaerinHome() {
               className={`taerin-home-3d-area${decorOpen ? " is-deco-open" : ""}`}
               data-edit-id="home-3d-area"
             >
-              <div className="taerin-home-3d-bar" role="group" aria-label="3D 방 도구">
+              {/* 🛋️ v3.9.3 — 사진 `6771`: 배치 모드에서 3줄 버튼이 3D 방을 덮어 바닥이 안 보였습니다.
+                  배치 중에는 맨 위 **한 줄**(끝내기·실행 취소·앞벽·적용·되돌리기)만 남깁니다. */}
+              <div
+                className={`taerin-home-3d-bar${decorOpen ? " is-decor" : ""}`}
+                role="group"
+                aria-label="3D 방 도구"
+              >
                 <button
                   type="button"
                   className={decorOpen ? "is-on" : ""}
@@ -1371,11 +1437,11 @@ export function TaerinHome() {
                   data-edit-id="home-deco-button"
                   onClick={toggleDecor}
                 >
-                  🛋️ {decorOpen ? "배치 끝내기" : "가구 배치"}
+                  {decorOpen ? "← 끝내기" : "🛋️ 가구 배치"}
                 </button>
                 {isMine ? (
                   <button type="button" onClick={undo} disabled={history.length === 0}>
-                    ↩ 실행 취소
+                    ↩ {decorOpen ? "취소" : "실행 취소"}
                   </button>
                 ) : null}
                 <button
@@ -1385,63 +1451,77 @@ export function TaerinHome() {
                 >
                   🧱 앞벽 {frontWall === "ghost" ? "비침" : "숨김"}
                 </button>
-                <button type="button" aria-label="왼쪽으로 돌리기" onClick={() => api3d.current?.orbit(0.32, 0)}>
-                  ⟲
-                </button>
-                <button type="button" aria-label="오른쪽으로 돌리기" onClick={() => api3d.current?.orbit(-0.32, 0)}>
-                  ⟳
-                </button>
-                <button type="button" onClick={() => api3d.current?.resetView()}>
-                  🎥 시점
-                </button>
-                <button
-                  type="button"
-                  aria-label={tvOn ? "TV 끄기" : "TV 방송 켜기"}
-                  aria-pressed={tvOn}
-                  onClick={toggleTv}
-                >
-                  {tvOn ? "📺 켜짐" : "📺 TV"}
-                </button>
-                {(
-                  [
-                    { id: "stand", label: "서기", emoji: "🧍" },
-                    ...POSE_CHIPS.map((pose) => ({ id: pose.id, label: pose.label, emoji: pose.emoji })),
-                  ] as { id: string; label: string; emoji: string }[]
-                ).map((pose) => (
-                  <button
-                    key={pose.id}
-                    type="button"
-                    aria-pressed={poseNow === pose.id}
-                    className={poseNow === pose.id ? "is-on" : ""}
-                    onClick={() => {
-                      const ok = api3d.current?.setPose(pose.id) ?? false;
-                      if (ok) {
-                        setPoseNow(pose.id);
-                        showToast(pose.id === "sit" ? "🪑 앉았어요" : pose.id === "lie" ? "🛏️ 누웠어요" : pose.id === "hug" ? "🤗 포옹!" : "🧍 일어났어요");
-                      }
-                    }}
-                  >
-                    {pose.emoji} {pose.label}
-                  </button>
-                ))}
-                <button type="button" onClick={() => setPanel((current) => (current === "closet" ? null : "closet"))}>
-                  👗 옷장
-                </button>
-                <button
-                  type="button"
-                  aria-label="확대"
-                  onClick={() => api3d.current?.zoomBy(0.88)}
-                >
-                  🔍＋
-                </button>
-                <button
-                  type="button"
-                  aria-label="축소"
-                  onClick={() => api3d.current?.zoomBy(1.14)}
-                >
-                  🔍－
-                </button>
+                {decorOpen ? (
+                  <>
+                    <button type="button" className="is-apply" onClick={applyDecor} disabled={saving} data-edit-id="home-deco-top-apply">
+                      ✓ 적용
+                    </button>
+                    <button type="button" onClick={revertDecor} disabled={saving} data-edit-id="home-deco-top-revert">
+                      ↩️ 되돌리기
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" aria-label="왼쪽으로 돌리기" onClick={() => api3d.current?.orbit(0.32, 0)}>
+                      ⟲
+                    </button>
+                    <button type="button" aria-label="오른쪽으로 돌리기" onClick={() => api3d.current?.orbit(-0.32, 0)}>
+                      ⟳
+                    </button>
+                    <button type="button" onClick={() => api3d.current?.resetView()}>
+                      🎥 시점
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={tvOn ? "TV 끄기" : "TV 방송 켜기"}
+                      aria-pressed={tvOn}
+                      onClick={toggleTv}
+                    >
+                      {tvOn ? "📺 켜짐" : "📺 TV"}
+                    </button>
+                    {(
+                      [
+                        { id: "stand", label: "서기", emoji: "🧍" },
+                        ...POSE_CHIPS.map((pose) => ({ id: pose.id, label: pose.label, emoji: pose.emoji })),
+                      ] as { id: string; label: string; emoji: string }[]
+                    ).map((pose) => (
+                      <button
+                        key={pose.id}
+                        type="button"
+                        aria-pressed={poseNow === pose.id}
+                        className={poseNow === pose.id ? "is-on" : ""}
+                        onClick={() => {
+                          const ok = api3d.current?.setPose(pose.id) ?? false;
+                          if (ok) {
+                            setPoseNow(pose.id);
+                            showToast(
+                              pose.id === "sit"
+                                ? "🪑 앉았어요"
+                                : pose.id === "lie"
+                                  ? "🛏️ 누웠어요"
+                                  : pose.id === "hug"
+                                    ? "🤗 포옹!"
+                                    : "🧍 일어났어요",
+                            );
+                          }
+                        }}
+                      >
+                        {pose.emoji} {pose.label}
+                      </button>
+                    ))}
+                    <button type="button" onClick={() => setPanel((current) => (current === "closet" ? null : "closet"))}>
+                      👗 옷장
+                    </button>
+                    <button type="button" aria-label="확대" onClick={() => api3d.current?.zoomBy(0.88)}>
+                      🔍＋
+                    </button>
+                    <button type="button" aria-label="축소" onClick={() => api3d.current?.zoomBy(1.14)}>
+                      🔍－
+                    </button>
+                  </>
+                )}
               </div>
+              <div className="taerin-home-3d-stage" data-edit-id="home-3d-stage">
               <Suspense
                 fallback={
                   <div className="taerin-home-3d is-loading">
@@ -1459,6 +1539,7 @@ export function TaerinHome() {
                   placing={carry}
                   placeMode={placeMode}
                   selected={selected}
+                  holding={holding}
                   frontWall={frontWall}
                   tvOn={tvOn}
                   apiRef={api3d}
@@ -1467,6 +1548,9 @@ export function TaerinHome() {
                   onTapFloor={() => undefined}
                   onTapCell={tapCell}
                   onNearChange={setNearItem}
+                  onLiftFurniture={liftFurniture}
+                  onLiftAuto={liftAuto}
+                  onDragCell={dragTo}
                   onExit={() => {
                     window.location.hash = "#/taerin";
                   }}
@@ -1498,7 +1582,29 @@ export function TaerinHome() {
                 </p>
               ) : null}
 
-              {/* 🛋️ v3.9.2 — 방을 보면서 가구·벽지·바닥·음악을 고르는 **방 안쪽 아래** 슬림 바 */}
+              {/* 🫳 v3.9.3 — 든 가구를 내려놓는 **방 안 맨 아래 1줄 플로팅 바** (회전·치우기·놓기) */}
+              {holding ? (
+                <div
+                  className="taerin-home-float"
+                  role="group"
+                  aria-label="든 가구 다루기"
+                  data-edit-id="home-float-bar"
+                >
+                  <b aria-hidden="true">🫳 {itemName(selected ?? "")}</b>
+                  <button type="button" onClick={rotateCurrent} data-edit-id="home-float-rotate">
+                    🔄 회전
+                  </button>
+                  <button type="button" onClick={removeSelected} data-edit-id="home-float-remove">
+                    🧺 치우기
+                  </button>
+                  <button type="button" className="is-drop" onClick={dropSelected} data-edit-id="home-float-drop">
+                    ✓ 놓기
+                  </button>
+                </div>
+              ) : null}
+              </div>
+
+              {/* 🛋️ v3.9.3 — 가구·벽지·바닥·음악 패널은 **3D 캔버스 바깥(바로 아래)** — 방을 가리지 않습니다 */}
               {isMine || visiting ? (
                 <TaerinHomeDeco
                   open={decorOpen}
@@ -1685,7 +1791,9 @@ export function TaerinHome() {
           </div>
           ) : null}
 
-          {isMine && (carry || selected) ? (
+          {/* 🫳 v3.9.3 — 3D 방에서는 방 안 1줄 플로팅 바와 가구 패널이 같은 일을 하므로
+              예전 아래쪽 카드는 **2D 방(flat3d)에서만** 씁니다(같은 카드가 두 번 보이지 않게). */}
+          {flat3d && isMine && (carry || selected) ? (
             <div className="taerin-home-edit" role="group" aria-label="가구 다루기">
               <div className="taerin-home-edit-info">
                 <FurnitureArt item={carry?.item ?? selected ?? ""} className="taerin-home-edit-art" />

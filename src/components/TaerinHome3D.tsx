@@ -22,6 +22,8 @@ export interface TaerinHome3DProps {
   placing: { item: string; rot: number } | null;
   placeMode: boolean;
   selected: string | null;
+  /** 🫳 v3.9.3 — 꾹 눌러 가구를 들고 있는 상태인가(끌면 방이 돌지 않고 가구가 따라옵니다) */
+  holding: boolean;
   frontWall: "hidden" | "ghost";
   /** 📺 TV 방송이 켜졌는지 — 켜면 화면이 빛나고 아바타가 TV 쪽을 봅니다 */
   tvOn?: boolean;
@@ -34,6 +36,12 @@ export interface TaerinHome3DProps {
   onTapFloor: (x: number, z: number) => void;
   onTapCell: (cx: number, cy: number) => void;
   onNearChange: (item: string | null) => void;
+  /** 🫳 v3.9.3 — 배치 모드에서 0.7초 꾹 눌렀습니다(가구를 들여 올립니다) */
+  onLiftFurniture?: (item: string) => void;
+  /** 🫳 v3.9.3 — 배치 모드 밖에서 0.8초 꾹 눌렀습니다(배치 모드 열고 그 가구를 듭니다) */
+  onLiftAuto?: (item: string) => void;
+  /** 🫳 v3.9.3 — 든 가구를 손가락 밑 바닥 칸으로 끌고 갑니다 */
+  onDragCell?: (cx: number, cy: number) => void;
   onReadyChange?: (ready: boolean) => void;
 }
 
@@ -55,6 +63,7 @@ export function TaerinHome3D({
   placing,
   placeMode,
   selected,
+  holding = false,
   frontWall,
   tvOn = false,
   reducedMotion = false,
@@ -65,6 +74,9 @@ export function TaerinHome3D({
   onTapFloor,
   onTapCell,
   onNearChange,
+  onLiftFurniture,
+  onLiftAuto,
+  onDragCell,
   onReadyChange,
 }: TaerinHome3DProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -76,14 +88,19 @@ export function TaerinHome3D({
   const [failure, setFailure] = useState<string | null>(null);
   const [joy, setJoy] = useState<{ x: number; y: number } | null>(null);
   const joyBase = useRef<HTMLDivElement | null>(null);
+  /** 🫳 꾹 누르기 진행 표시(작은 원) — 누르고 있는 자리에 뜨고, 700ms 에 다 차면 가구가 들립니다. */
+  const [press, setPress] = useState<{ x: number; y: number; progress: number } | null>(null);
+  const pressTimer = useRef<number | null>(null);
+  const pressRaf = useRef<number | null>(null);
+  const pressStart = useRef<{ id: number; x: number; y: number; at: number } | null>(null);
 
   const exitRef = useRef(onExit);
   exitRef.current = onExit;
-  const handlers = useRef({ onTapFurniture, onTapFloor, onTapCell, onNearChange });
-  handlers.current = { onTapFurniture, onTapFloor, onTapCell, onNearChange };
+  const handlers = useRef({ onTapFurniture, onTapFloor, onTapCell, onNearChange, onLiftFurniture, onLiftAuto, onDragCell });
+  handlers.current = { onTapFurniture, onTapFloor, onTapCell, onNearChange, onLiftFurniture, onLiftAuto, onDragCell };
 
-  const layout = useRef({ level, wallpaper, floor, furniture, placing, placeMode, selected, frontWall });
-  layout.current = { level, wallpaper, floor, furniture, placing, placeMode, selected, frontWall };
+  const layout = useRef({ level, wallpaper, floor, furniture, placing, placeMode, selected, frontWall, holding });
+  layout.current = { level, wallpaper, floor, furniture, placing, placeMode, selected, frontWall, holding };
 
   /** 캔버스 좌표 → -1~1 (three 레이캐스트용) */
   const ndcOf = (clientX: number, clientY: number) => {
@@ -242,6 +259,52 @@ export function TaerinHome3D({
     };
   }, []);
 
+  /* ---------------- 🫳 꾹 누르기(롱프레스) ---------------- */
+
+  /** 꾹 누르는 시간 — 배치 모드 0.7초, 그 밖에서는 0.8초(실수로 스치면 들리지 않게) */
+  const LONG_PRESS_MS = 700;
+  const LONG_PRESS_IDLE_MS = 800;
+  /** 손가락이 이만큼(px) 움직이면 롱프레스를 취소하고 방 회전으로 넘깁니다 */
+  const LONG_PRESS_SLOP = 10;
+
+  const cancelPress = useCallback(() => {
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    if (pressRaf.current !== null) window.cancelAnimationFrame(pressRaf.current);
+    pressTimer.current = null;
+    pressRaf.current = null;
+    pressStart.current = null;
+    setPress(null);
+  }, []);
+
+  const beginPress = useCallback((pointerId: number, clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const ms = layout.current.placeMode ? LONG_PRESS_MS : LONG_PRESS_IDLE_MS;
+    pressStart.current = { id: pointerId, x: clientX, y: clientY, at: performance.now() };
+    const at = { x: clientX - rect.left, y: clientY - rect.top };
+    setPress({ x: at.x, y: at.y, progress: 0 });
+    const tick = () => {
+      const start = pressStart.current;
+      if (!start) return;
+      const elapsed = performance.now() - start.at;
+      const ratio = Math.min(1, elapsed / ms);
+      setPress({ x: at.x, y: at.y, progress: ratio });
+      if (ratio < 1) pressRaf.current = window.requestAnimationFrame(tick);
+    };
+    pressRaf.current = window.requestAnimationFrame(tick);
+    pressTimer.current = window.setTimeout(() => {
+      const start = pressStart.current;
+      cancelPress();
+      if (!start || start.id !== pointerId) return;
+      const point = ndcOf(start.x, start.y);
+      const hit = localApi.current?.hitTest(point.x, point.y) ?? null;
+      if (!hit || hit.kind !== "furniture") return;
+      if (layout.current.placeMode) handlers.current.onLiftFurniture?.(hit.item);
+      else handlers.current.onLiftAuto?.(hit.item);
+    }, ms);
+  }, [cancelPress]);
+
   /* ---------------- 포인터: 끌기(회전)·핀치(줌)·탭 ---------------- */
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -255,6 +318,7 @@ export function TaerinHome3D({
       moved: false,
     });
     if (pointers.current.size === 2) {
+      cancelPress();
       const [first, second] = [...pointers.current.values()];
       pinchStart.current = null;
       const distance = Math.hypot(first.x - second.x, first.y - second.y);
@@ -262,7 +326,10 @@ export function TaerinHome3D({
         distance: Math.max(1, distance),
         zoom: localApi.current?.zoomLevel() ?? 1,
       };
+      return;
     }
+    /* 🫳 한 손가락으로 누른 자리 — 0.7/0.8초 지그시 누르면 가구가 들립니다. */
+    if (pointers.current.size === 1) beginPress(event.pointerId, event.clientX, event.clientY);
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -277,8 +344,16 @@ export function TaerinHome3D({
     const dy = event.clientY - state.y;
     state.x = event.clientX;
     state.y = event.clientY;
-    if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) > 7) {
-      state.moved = true;
+    const travelled = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+    /* 🫳 10px 넘게 움직였으면 **롱프레스 취소** — 손가락이 미끄러진 것은 방 회전이지 들기가 아닙니다. */
+    if (pressStart.current && travelled > LONG_PRESS_SLOP) cancelPress();
+    if (travelled > 7) state.moved = true;
+    /* 🫳 이미 든 가구가 있으면 끌기를 방 회전이 아니라 **가구 옮기기**로 씁니다. */
+    if (layout.current.holding) {
+      const point = ndcOf(event.clientX, event.clientY);
+      const hit = localApi.current?.hitTest(point.x, point.y) ?? null;
+      if (hit && hit.kind === "floor") handlers.current.onDragCell?.(hit.cx, hit.cy);
+      return;
     }
     if (pointers.current.size >= 2) {
       const [first, second] = [...pointers.current.values()];
@@ -305,6 +380,7 @@ export function TaerinHome3D({
     const state = pointers.current.get(event.pointerId);
     pointers.current.delete(event.pointerId);
     if (pointers.current.size === 0) pinchStart.current = null;
+    cancelPress();
     if (!state) return;
     if (state.moved) return;
     const point = ndcOf(event.clientX, event.clientY);
@@ -359,6 +435,8 @@ export function TaerinHome3D({
     localApi.current?.setIntents(0, 0);
   }, []);
 
+  const pressCircumference = 2 * Math.PI * 23;
+
   if (failure) {
     return (
       <div className="taerin-home-3d is-failed" role="status">
@@ -372,7 +450,13 @@ export function TaerinHome3D({
   }
 
   return (
-    <div className="taerin-home-3d" ref={wrapRef} data-hud="move">
+    <div
+      className="taerin-home-3d"
+      ref={wrapRef}
+      data-hud="move"
+      data-holding={holding ? "1" : "0"}
+      data-place-mode={placeMode ? "1" : "0"}
+    >
       <canvas
         ref={canvasRef}
         className="taerin-home-3d-canvas"
@@ -382,6 +466,31 @@ export function TaerinHome3D({
         onPointerCancel={(event) => pointers.current.delete(event.pointerId)}
         aria-label="3D 내 방 — 끌어서 돌리고, 바닥을 눌러 걸어가요"
       />
+      {/* 🫳 꾹 누르는 동안 그 자리에 차오르는 작은 원 — 다 차면 가구가 0.18m 떠오릅니다. */}
+      {press && press.progress > 0.04 ? (
+        <svg
+          className="taerin-home-3d-press"
+          viewBox="0 0 54 54"
+          style={{ left: `${press.x}px`, top: `${press.y}px` }}
+          data-edit-id="home-press"
+          data-progress={press.progress.toFixed(2)}
+          aria-hidden="true"
+        >
+          <circle cx="27" cy="27" r="23" fill="rgba(14, 17, 25, 0.42)" stroke="rgba(255, 255, 255, 0.3)" strokeWidth="3" />
+          <circle
+            cx="27"
+            cy="27"
+            r="23"
+            fill="none"
+            stroke="#7ee0a8"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeDasharray={pressCircumference}
+            strokeDashoffset={pressCircumference * (1 - press.progress)}
+            transform="rotate(-90 27 27)"
+          />
+        </svg>
+      ) : null}
       <div
         className="taerin-home-3d-joy"
         ref={joyBase}

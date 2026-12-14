@@ -87,6 +87,8 @@ export interface Home3D {
   setGridVisible: (on: boolean) => void;
   hoverPointer: (ndcX: number, ndcY: number) => void;
   setSelected: (item: string | null) => void;
+  /** 🫳 v3.9.3 — 들고 있는(선택한) 가구가 바닥에서 몇 m 떠 있는지(검사용) */
+  liftState: () => { item: string | null; y: number };
   setFrontWall: (mode: "hidden" | "ghost") => void;
   /** 🪑 v3.7.0 — 앉기·눕기·포옹(마을과 같은 자세) */
   setPose: (id: string) => boolean;
@@ -1160,6 +1162,14 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
   roomHolder.add(ringGroup);
   let hoverCell: { cx: number; cy: number } | null = null;
 
+  /* 🫳 v3.9.3 — 꾹 눌러 든 가구 — 바닥에서 0.18m 떠오르고 발밑에 초록·노랑 그림자가 생깁니다.
+     (2026-12-14 사용자 요청: "모바일 방 꾸미기 표준 — 꾹 누르면 들리고, 끌어서 옮긴다") */
+  const LIFT_Y = 0.18;
+  let liftAmount = 0;
+  const liftGroup = new THREE.Group();
+  roomHolder.add(liftGroup);
+  const liftColors = { disc: 0x7ee0a8, ring: 0xffd166 };
+
   function rebuildRoom(): void {
     if (room) {
       roomHolder.remove(room.group);
@@ -1186,7 +1196,7 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       const group = buildFurniture(entry.item);
       const [w, h] = footprintOf(entry.item, entry.rot ?? 0);
       const center = cellCenter(entry.x, entry.y, w, h, level);
-      group.position.set(center.x, 0, center.z);
+      group.position.set(center.x, entry.item === selected ? liftAmount * LIFT_Y : 0, center.z);
       group.rotation.y = -(Math.PI / 180) * (entry.rot ?? 0);
       group.userData.item = entry.item;
       furnitureGroup.add(group);
@@ -1208,6 +1218,7 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       }
     }
     updateRing();
+    updateLiftShadow();
     rebuildGrid();
     if (tvOn) faceTheTv();
   }
@@ -1265,6 +1276,52 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       facing = Math.abs(diff) < 0.5;
     }
     return { on: tvOn, screens: groups.length, facing };
+  }
+
+  /**
+   * 🫳 v3.9.3 — 든 가구의 **바닥 그림자**를 그립니다.
+   * 초록 원판(놓을 수 있는 바닥) + 노랑 테두리 — 가구를 든 채 끌어 옮길 때 발밑이 보입니다.
+   */
+  function updateLiftShadow(): void {
+    for (const child of [...liftGroup.children]) {
+      liftGroup.remove(child);
+      const mesh = child as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const material = mesh.material as THREE.Material | undefined;
+      material?.dispose?.();
+    }
+    if (!selected || liftAmount < 0.02) return;
+    const entry = furniture.find((row) => row.item === selected);
+    if (!entry) return;
+    const [w, h] = footprintOf(entry.item, entry.rot ?? 0);
+    const center = cellCenter(entry.x, entry.y, w, h, level);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.5, 24),
+      new THREE.MeshBasicMaterial({
+        color: liftColors.disc,
+        transparent: true,
+        opacity: 0.34 * liftAmount,
+        depthWrite: false,
+      }),
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(center.x, 0.026, center.z);
+    disc.scale.set(w * 1.02, h * 1.02, 1);
+    liftGroup.add(disc);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.46, 0.52, 26),
+      new THREE.MeshBasicMaterial({
+        color: liftColors.ring,
+        transparent: true,
+        opacity: 0.9 * liftAmount,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(center.x, 0.032, center.z);
+    ring.scale.set(w * 1.02, h * 1.02, 1);
+    liftGroup.add(ring);
   }
 
   function updateRing(): void {
@@ -1722,6 +1779,15 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
         const flicker = 1.45 + Math.sin(performance.now() / 320) * 0.18;
         for (const light of tvLights.values()) light.intensity = flicker;
       }
+      /* 🫳 든 가구를 0.18m 띄우는 애니메이션 — 확 잡아채지 않고 살짝 떠오릅니다. */
+      const wantLift = selected && furnitureMeshes.has(selected) ? 1 : 0;
+      if (Math.abs(wantLift - liftAmount) > 0.002) {
+        liftAmount += (wantLift - liftAmount) * Math.min(1, dt * 16);
+        for (const [item, group] of furnitureMeshes) {
+          group.position.y = item === selected ? liftAmount * LIFT_Y : 0;
+        }
+        updateLiftShadow();
+      }
       updateCamera();
       if (room?.frontWall) room.frontWall.visible = frontMode === "ghost";
       renderer.render(scene, camera);
@@ -1819,6 +1885,12 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
     setSelected(item) {
       selected = item;
       updateRing();
+      if (!item) liftAmount = 0;
+      updateLiftShadow();
+    },
+    liftState() {
+      const entry = selected ? furniture.find((row) => row.item === selected) : null;
+      return { item: entry ? selected : null, y: Number((liftAmount * LIFT_Y).toFixed(3)) };
     },
     setFrontWall(mode) {
       frontMode = mode;

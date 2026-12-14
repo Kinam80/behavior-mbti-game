@@ -13,6 +13,7 @@ import type { AvatarParts } from "./taerinAvatar";
 import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
+import { SWING_HIT_AT, swingArmRadians, swingPose } from "./taerinSwing";
 import { TOOL_ROLL, TOOL_TILT, buildFieldTool } from "./taerinFieldTools";
 import { buildGearWeapon } from "./taerinDefense3D";
 import { COMBAT, hpRatio, monsterMaxHp, monsterRawDamage } from "./taerinCombat";
@@ -131,6 +132,9 @@ export interface TaerinField {
   /** 💔 기절했을 때 — 문 앞 안전지대로 순간이동 */
   teleport: (x: number, z: number) => void;
   /** 🧍 v3.9.1 — VRM 검사용 상태(서 있는지·보는 방향·발·손·도구 방향) */
+  /** ⚔️ v3.9.3 — 검사용: 다음 프레임부터 팔 각도 최소·최대를 다시 잽니다 */
+  resetArmPeak: () => void;
+  probeArm: (rad: number) => unknown;
   vrmState: () => {
     ready: boolean;
     facing: { x: number; z: number } | null;
@@ -138,6 +142,12 @@ export interface TaerinField {
     hands: { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
     toolAim: { x: number; y: number; z: number } | null;
     bodyVisible: boolean;
+    /** ⚔️ v3.9.3 — 두 팔이 몸 앞(+)/뒤(-) 몇 도인지(휘두르기 검사) */
+    armRaise: { left: number; right: number } | null;
+    /** ⚔️ v3.9.3 — 검사용: 프레임마다 잰 팔 각도의 최소·최대 (resetArmPeak 로 초기화) */
+    armPeak: { min: number; max: number } | null;
+    /** ⚔️ v3.9.3 — VRM 에 넘긴 동작 값(검사용) */
+    actionSent: { armX: number; playing: boolean } | null;
   };
   dispose: () => void;
 }
@@ -1178,6 +1188,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
 
   /** 지금 동작(휘두르기) 각도 — VRM 팔·도구가 인형과 **같은 순간**에 움직이도록 나눠 씁니다. */
   const actionPose = { armX: 0, armZ: 0, yaw: 0, pitch: 0, playing: false };
+  /** ⚔️ v3.9.3 — 검사용 팔 각도 기록(프레임마다). resetArmPeak() 로 켜고 초기화합니다. */
+  let armPeak: { min: number; max: number } | null = null;
 
   function syncVrmTool(): void {
     if (!vrm?.ready()) return;
@@ -1241,8 +1253,18 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     hitAt: number;
     hitDone: boolean;
     target: ActionTarget | null;
+    /** ⚔️ v3.9.3 — 연타로 들어온 다음 동작(지금 스윙이 끝난 뒤 이어서 시작) */
+    queued: { id: FieldActionId; target: ActionTarget | null } | null;
   }
-  const swipe: SwipeState = { id: null, t: 0, dur: 0.4, hitAt: 0.24, hitDone: true, target: null };
+  const swipe: SwipeState = {
+    id: null,
+    t: 0,
+    dur: 0.5,
+    hitAt: SWING_HIT_AT * 0.5,
+    hitDone: true,
+    target: null,
+    queued: null,
+  };
   const pendingHarvest: { kind: "node" | "monster"; id: string; drops: LootDrop[] }[] = [];
   equipTool("sword");
 
@@ -1657,7 +1679,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     return clamped * clamped * (3 - 2 * clamped);
   }
 
-  /** 한 번의 몸동작 — 팔을 들어(0~0.36) 내려찍고(→0.62) 제자리로 */
+  /**
+   * ⚔️ v3.9.3 — 한 번의 몸동작.
+   * 예전에는 3구간을 툭툭 끊어 그려 팔이 끊겨 보였습니다. 이제 `taerinSwing.swingPose()` 의
+   * **한 곡선**(위 +65° → 아래 -35° → 복귀 · easeInOut)을 인형과 VRM 이 함께 그립니다.
+   * 연타는 `swipe.queued` 에 예약해 두었다가 끝난 순간 이어서 시작합니다(0 에서 뚝 끊기지 않음).
+   */
   function updateAction(dt: number): void {
     const rest = Math.min(1, dt * 12);
     const tool = toolMeshes.get(equipped);
@@ -1674,41 +1701,44 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       return;
     }
     swipe.t += dt;
-    const p = Math.min(1, swipe.t / swipe.dur);
+    const heavy = !(swipe.id === "attack" || swipe.id === "swing");
+    const pose = swingPose(swipe.t, swipe.dur, heavy);
+    const p = pose.phase;
     let armX = 0;
     let armZ = 0;
     let yaw = 0;
     let pitch = 0;
     let toolX = TOOL_TILT[equipped];
+    let vrmArmX = 0;
+    let vrmArmZ = 0;
     if (swipe.id === "fish") {
-      // 낚시 — 앞으로 내밀이고 잠시 기다렸다가 당겨 냅니다
+      // 낚시 — 앞으로 내밀이고 잠시 기다렸다가 당겨 냅니다(부드러운 곡선 유지).
       if (p < 0.28) armX = -1.45 * easeInOut(p / 0.28);
       else if (p < 0.6) armX = -1.45 - 0.09 * Math.sin((p - 0.28) * 26);
       else armX = -1.45 + 1.95 * easeInOut((p - 0.6) / 0.4);
       toolX += 0.26 * Math.sin(p * Math.PI);
       yaw = 0.14 * Math.sin(p * Math.PI);
+      vrmArmX = -armX;
     } else {
-      const light = swipe.id === "attack" || swipe.id === "swing";
-      const raiseEnd = light ? 0.3 : 0.36;
-      const topArm = light ? -2.0 : -2.45;
-      const hitEnd = raiseEnd + 0.26;
-      if (p < raiseEnd) armX = topArm * easeInOut(p / raiseEnd);
-      else if (p < hitEnd) armX = topArm + (-topArm + 0.62) * easeInOut((p - raiseEnd) / (hitEnd - raiseEnd));
-      else armX = 0.62 * (1 - easeInOut((p - hitEnd) / (1 - hitEnd)));
-      // 팔을 몸 바깥으로 벌리며 휘둘러 — 등 뒤에서 봐도 날이 보입니다
-      armZ = (light ? 0.4 : 0.3) * Math.sin(p * Math.PI);
-      yaw = 0.4 * Math.sin(p * Math.PI);
-      pitch = 0.09 * Math.sin(p * Math.PI);
+      // ⚔️ 인형 팔은 회전 부호가 반대(−가 앞으로 들기) — 같은 곡선을 부호만 뒤집어 씁니다.
+      const arm = swingArmRadians(pose);
+      vrmArmX = arm.armX;
+      vrmArmZ = arm.armZ;
+      armX = -arm.armX;
+      armZ = arm.armZ;
+      yaw = pose.yaw;
+      pitch = pose.pitch;
+      toolX += arm.elbow * 0.4;
     }
     figure.arms[1].rotation.x = armX;
     figure.arms[1].rotation.z = armZ;
-    figure.arms[0].rotation.x += 0.45 * Math.sin(p * Math.PI);
+    figure.arms[0].rotation.x += 0.4 * Math.sin(Math.min(1, p) * Math.PI);
     figure.body.rotation.y = yaw;
     figure.body.rotation.x = pitch;
     if (tool) tool.rotation.x = toolX;
     // 🧍 VRM — 인형과 같은 동작 값을 뼈에 겁니다(팔을 들고 내려찍기).
-    actionPose.armX = -armX;
-    actionPose.armZ = armZ;
+    actionPose.armX = vrmArmX;
+    actionPose.armZ = vrmArmZ;
     actionPose.yaw = yaw;
     actionPose.pitch = pitch;
     actionPose.playing = true;
@@ -1717,10 +1747,22 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       swipe.hitDone = true;
       strike();
     }
-    if (p >= 1) {
-      swipe.id = null;
+    if (pose.done) {
+      const next = swipe.queued;
+      swipe.queued = null;
       swipe.t = 0;
-      swipe.target = null;
+      swipe.hitDone = true;
+      if (next) {
+        // 예약된 다음 한 방 — 곡선이 0° 로 돌아온 순간이라 이어 붙여도 끊기지 않습니다.
+        swipe.id = next.id;
+        swipe.target = next.target;
+        swipe.dur = ACTION_SECONDS[next.id] ?? 0.5;
+        swipe.hitAt = swipe.dur * (next.id === "fish" ? 0.55 : SWING_HIT_AT);
+        swipe.hitDone = false;
+      } else {
+        swipe.id = null;
+        swipe.target = null;
+      }
     }
   }
 
@@ -2053,7 +2095,26 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           return { x: Number(dir.x.toFixed(3)), y: Number(dir.y.toFixed(3)), z: Number(dir.z.toFixed(3)) };
         })(),
         bodyVisible: figure.body.visible,
+        armRaise: vrm?.armRaise() ?? null,
+        armPeak: armPeak ? { min: Number(armPeak.min.toFixed(1)), max: Number(armPeak.max.toFixed(1)) } : null,
+        actionSent: { armX: Number(actionPose.armX.toFixed(3)), playing: actionPose.playing },
       };
+    },
+    resetArmPeak() {
+      armPeak = { min: 999, max: -999 };
+    },
+    probeArm(rad: number) {
+      if (!vrm?.ready()) return null;
+      const before = vrm.armRaise();
+      vrm.update({
+        swing: 0,
+        walking: false,
+        idle: 0,
+        pose: REST_VALUES,
+        poseWeight: 0,
+        action: { armX: rad, armZ: 0, elbow: 0, shoulder: 0 },
+      });
+      return { before, after: vrm.armRaise() };
     },
     frame(dt) {
       elapsed += dt;
@@ -2073,6 +2134,13 @@ export function createTaerinField(options: FieldOptions): TaerinField {
             : undefined,
         });
         aimVrmTool();
+        if (armPeak) {
+          const raise = vrm.armRaise();
+          if (raise) {
+            armPeak.max = Math.max(armPeak.max, raise.right);
+            armPeak.min = Math.min(armPeak.min, raise.right);
+          }
+        }
       }
       updateCamera(dt);
       updateDecor(dt);
@@ -2210,13 +2278,23 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       equipTool(kind);
     },
     action(id, target) {
-      const seconds = ACTION_SECONDS[id] ?? 0.4;
-      const light = id === "attack" || id === "swing";
+      const seconds = ACTION_SECONDS[id] ?? 0.5;
+      /* ⚔️ v3.9.3 — 연타해도 팔이 0에서 뚝 끊기지 않게.
+         지금 스윙이 돌고 있으면 바로 t=0 으로 되돌리지 않고 **한 번 예약**해 두었다가,
+         이번 스윙이 0° 로 돌아오는 순간 이어서 다음 스윙을 시작합니다. */
+      if (swipe.id) {
+        swipe.queued = { id, target: target ?? null };
+        if (target) {
+          player.heading = Math.atan2(target.x - player.x, target.z - player.z);
+        }
+        return;
+      }
       swipe.id = id;
       swipe.t = 0;
       swipe.dur = seconds;
-      swipe.hitAt = seconds * (id === "fish" ? 0.55 : light ? 0.56 : 0.62);
+      swipe.hitAt = seconds * (id === "fish" ? 0.55 : SWING_HIT_AT);
       swipe.hitDone = false;
+      swipe.queued = null;
       swipe.target = target ?? null;
       if (target) {
         player.heading = Math.atan2(target.x - player.x, target.z - player.z);

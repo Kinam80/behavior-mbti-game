@@ -51,6 +51,7 @@ import {
 import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
 import { blendPose, figurePose, poseById, REST_VALUES, type PoseValues } from "./taerinPoses";
 import { mountVrmAvatar, aimInHand, readVrmScale, type VrmRig } from "./taerinVrm";
+import { SWING_HIT_AT, SWING_SECONDS, swingArmRadians, swingPose } from "./taerinSwing";
 import { buildEditorProp, propDef, type WorldPropKind } from "./taerinProps3D";
 import {
   buildArmorOverlay,
@@ -283,6 +284,8 @@ export interface TaerinWorld {
   vrmFacing: () => { vrm: { x: number; z: number } | null; body: { x: number; z: number }; dot: number } | null;
   /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
   vrmHands: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
+  /** ⚔️ v3.9.3 — 두 팔이 몸 앞(+)/뒤(-) 몇 도인지(마을 휘두르기 검사) */
+  vrmArmRaise: () => { left: number; right: number } | null;
   /** 🎨 v3.9.1 — 마을 VRM 이 입은 꾸미기 상태 */
   vrmLook: () => { hairColor: string; outfit: string; outfitColor: string; decorNames: string[] } | null;
   /** 🛡️ 10분 웨이브 방어 — 방어선·몬스터·발사·드롭 */
@@ -776,7 +779,20 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   }
 
   /* ---------------- 칼을 휘두르는 동작 ---------------- */
-  const swing = { active: false, t: 0, dur: 0.46, hitAt: 0.22, hitDone: false, queued: false };
+  /**
+   * ⚔️ v3.9.3 — 마을에서도 **VRM 아바타의 팔**이 실제로 움직이도록 동작 값을 같이 담아 둡니다.
+   * (예전에는 로폴리 인형 팔만 돌려, VRM 으로 노는 사람은 칼이 거의 안 움직였습니다.)
+   */
+  const swingPoseNow = { armX: 0, armZ: 0, elbow: 0, shoulder: 0, leftArm: 0, pitch: 0, yaw: 0, playing: false };
+  const SWING_DURATION = SWING_SECONDS.swing;
+  const swing = {
+    active: false,
+    t: 0,
+    dur: SWING_DURATION,
+    hitAt: SWING_DURATION * SWING_HIT_AT,
+    hitDone: false,
+    queued: false,
+  };
   /**
    * ⚔️ 2026-12-13 v3.7.0 — 연타해도 **모션이 끊기지 않게**.
    * 예전에는 누를 때마다 t=0 으로 되돌려 팔이 내려찍지 못하고 위에서 떨었습니다.
@@ -798,6 +814,15 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
   function updateSwing(dt: number): void {
     if (!swing.active) {
+      /* 쉬는 동안에는 동작 값을 천천히 풀어 줍니다(끝나고 팔이 튀지 않게). */
+      const relax = Math.min(1, dt * 10);
+      swingPoseNow.armX *= 1 - relax;
+      swingPoseNow.armZ *= 1 - relax;
+      swingPoseNow.elbow *= 1 - relax;
+      swingPoseNow.shoulder *= 1 - relax;
+      swingPoseNow.pitch *= 1 - relax;
+      swingPoseNow.yaw *= 1 - relax;
+      swingPoseNow.playing = Math.abs(swingPoseNow.armX) > 0.02;
       if (defenseLayer.active() && weaponMesh) {
         // 습격 중에는 검을 계속 들고 있습니다(방어 자세).
         weaponMesh.visible = true;
@@ -807,28 +832,27 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       return;
     }
     swing.t += dt;
-    const phase = swing.t / swing.dur;
-    if (!swing.hitDone && phase >= swing.hitAt / swing.dur) {
+    const phase = Math.min(1, swing.t / swing.dur);
+    if (!swing.hitDone && swing.t >= swing.hitAt) {
       swing.hitDone = true;
       // ⚔️ 무기에 따른 한 방 + 치명타 — 맞은 몬스터는 번쩍이며 뒤로 밀립니다.
       const strike = playerStrike(combat);
       defenseLayer.hitFromPlayer(player.x, player.z, player.heading, strike.damage, strike.crit);
     }
-    let armX: number;
-    if (phase < 0.35) {
-      // 팔을 위로 들어 올리기
-      armX = -0.32 - (phase / 0.35) * 1.95;
-    } else if (phase < 0.62) {
-      // 내려찍기
-      const k = (phase - 0.35) / 0.27;
-      armX = -2.27 + k * 3.0;
-    } else {
-      const k = Math.min(1, (phase - 0.62) / 0.38);
-      armX = 0.73 * (1 - k) - 0.32 * k;
-    }
-    figure.arms[1].rotation.x = armX;
-    figure.arms[1].rotation.z = -0.12 - Math.sin(Math.min(1, phase) * Math.PI) * 0.35;
-    figure.body.rotation.y = Math.sin(Math.min(1, phase) * Math.PI) * -0.22;
+    /* ⚔️ v3.9.3 — 사냥터와 **같은 한 곡선**(위 +65° → 아래 -35° → 복귀 · easeInOut) */
+    const pose = swingPose(swing.t, swing.dur);
+    const arm = swingArmRadians(pose);
+    figure.arms[1].rotation.x = -arm.armX;
+    figure.arms[1].rotation.z = -0.12 - pose.abduct * 0.9;
+    figure.body.rotation.y = -pose.yaw;
+    swingPoseNow.armX = arm.armX;
+    swingPoseNow.armZ = -pose.abduct * 0.6;
+    swingPoseNow.elbow = arm.elbow;
+    swingPoseNow.shoulder = arm.shoulder;
+    swingPoseNow.leftArm = -arm.armX * 0.18;
+    swingPoseNow.pitch = pose.pitch;
+    swingPoseNow.yaw = -pose.yaw;
+    swingPoseNow.playing = true;
     if (phase >= 1) {
       figure.body.rotation.y = 0;
       figure.arms[1].rotation.z = 0;
@@ -1283,7 +1307,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       figure.body.position.z = 0;
     }
 
-    /* 🧍 VRM — 같은 걷기·자세 값을 뼈에 겁니다. */
+    /* 🧍 VRM — 같은 걷기·자세·**휘두르기** 값을 뼈에 겁니다. */
     if (vrm) {
       vrm.update({
         swing,
@@ -1291,6 +1315,17 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         idle: elapsed,
         pose: poseWeight > 0 ? poseValues : REST_VALUES,
         poseWeight,
+        action: swingPoseNow.playing
+          ? {
+              armX: swingPoseNow.armX,
+              armZ: swingPoseNow.armZ,
+              elbow: swingPoseNow.elbow,
+              shoulder: swingPoseNow.shoulder,
+              leftArm: swingPoseNow.leftArm,
+              bodyPitch: swingPoseNow.pitch,
+              bodyYaw: swingPoseNow.yaw,
+            }
+          : undefined,
       });
     }
   }
@@ -1951,6 +1986,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     },
     /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
     vrmHands: () => vrm?.hands() ?? null,
+    vrmArmRaise: () => vrm?.armRaise() ?? null,
     /** 🎨 v3.9.1 — 마을 VRM 이 입은 꾸미기 상태(머리색·옷·소품) — 적용본이 반영됐는지 검사 */
     vrmLook: () => vrm?.look() ?? null,
     vrmFacing: () => {

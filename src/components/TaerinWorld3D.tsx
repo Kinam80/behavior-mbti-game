@@ -1923,6 +1923,7 @@ export function TaerinWorld3D({
       facing: world.vrmFacing(),
       weaponAim: world.vrmWeaponAim(),
       look: world.vrmLook(),
+      armRaise: world.vrmArmRaise(),
     });
     // 🧭 `#/taerin?guide=craft` 로 들어오면 그 건물까지 핀·화살표로 안내합니다.
     const requested = parseVillageGuide(window.location.hash);

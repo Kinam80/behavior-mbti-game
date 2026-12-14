@@ -941,3 +941,37 @@ python3 scripts/check_v392.py            # 내 집 가구 바 · 계정 · 관�
 python3 scripts/live_check_v392.py       # 라이브 버전 배지·바·QA (실서버는 읽기만)
 ```
 스크린샷은 `downloads/taerin-v392/` 에 쌓입니다.
+
+## ⚔️ v3.9.3 — VRM 옷 · 휘두르기 · 가구 아이콘 (2026-12-14)
+
+사용자 제보 3건: 사진 `6770`(VRM 위 초록 네모 상자), 실기 *"공격하면 팔이 거의 안 움직인다"*,
+형님 제보 사진 `6772`(게임 콘솔·별빛 소파가 둘 다 분홍 쿠션 그림).
+
+### ① VRM 옷 — 네모 박스 금지 (`taerinVrmLook.ts`)
+- [ ] **VRM 몸통 위에 `BoxGeometry`·`CylinderGeometry` 옷 장식을 덧씌우지 않는다.** (옛 `OUTFIT_STYLES[].build` 는 삭제)
+- [ ] 옷 스타일은 **상의·하의·신발의 색 + 재질감**(`roughness`·`metalness`·`glow`)만 바꾼다 — `Tops`·`Bottoms`·`Shoes`·`HAIR` 이름 규칙.
+- [ ] 몸에 붙이는 3D 소품은 **머리(모자·안경·리본)·등(날개)·손(우산·무기)** 뿐.
+- [ ] `applyVrmLook()` 은 `decorNames` 에 `outfit:*` 를 넣지 않는다(검사가 이걸로 박스 0개를 확인).
+
+### ② 휘두르기 — 한 곡선 (`taerinSwing.ts` · `taerinVrm.ts` · `taerinField3D.ts` · `taerinWorld.ts`)
+- [ ] 한 주기 **0.48~0.55초**(`SWING_SECONDS`), 오른팔 **위 +65° → 아래 -35° → 0° 복귀**, 세 구간 `easeInOut`.
+- [ ] 사냥터·마을이 **같은 곡선**을 쓴다. 마을도 `vrm.update({... action})` 으로 **VRM 팔**을 움직인다(예전엔 인형 팔만).
+- [ ] 어깨(`rightShoulder`)·상박(`rightUpperArm`)·하박(`rightLowerArm`)을 함께 움직인다.
+- [ ] 연타는 `queued` 로 예약해 **끝난 뒤 이어서** 시작한다(0 에서 뚝 끊기지 않음).
+- [ ] 🐞 `spinWorld()` 의 월드 축 회전은 **왼쪽 곱**(`(P⁻¹·S·P)·origin`)이어야 한다.
+      오른쪽 곱이면 팔이 **비틀리기만** 해 65° 지시에도 2° 밖에 안 움직인다(이번에 실측으로 잡음).
+- [ ] 검사 손잡이: `window.__taerinField().vrm.armRaise` (각도) · `armPeak` · `window.__taerinFieldResetArm()` · `window.__taerinFieldArmProbe(rad)`.
+
+### ③ 가구 아이콘 — 쿠션 폴백 금지 (`TaerinFurnitureArt.tsx`)
+- [ ] 아이콘 종류는 **`FURNITURE_3D[item].kind`** 에서 읽는다(손으로 적은 목록은 폴백으로만).
+- [ ] 칠판(`board`)·그림판(`canvas`)도 제 그림을 갖는다.
+- [ ] 가구 목록(`TaerinHomeDeco`)은 이모지가 아니라 **그 가구의 그림**(`<FurnitureArt>`)을 보여 준다.
+- [ ] 새 가구는 `FURNITURE_3D` 에만 넣으면 3D·아이콘이 함께 맞는다(`src/taerinV393.test.tsx` 가 전수 확인).
+
+### 검증 (390×844)
+```bash
+npx tsc --noEmit && npm test && npm run build
+python3 scripts/check_v393.py        # VRM 옷 · 내 집 배치 · 휘두르기 · 아이콘 (가짜 API)
+python3 scripts/live_check_v393.py   # 라이브 버전 배지·배포본 (실서버는 읽기만)
+```
+스크린샷은 `downloads/taerin-v393/` 에 쌓입니다.

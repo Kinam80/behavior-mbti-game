@@ -1,20 +1,23 @@
 /**
- * 🛋️ 내 집 3D 방 **안쪽 아래**에 펼쳐지는 가구·꾸미기 슬림 바 (v3.9.2).
+ * 🛋️ 내 집 3D 방 **아래**에 펼쳐지는 가구·꾸미기 패널 (v3.9.3).
  *
  * 2026-12-14 사용자 제보(사진 2장): "지금은 🛋️ 가구·꾸미기가 방 화면 아래에 있어서
  * 스크롤을 내리면 3D 방이 안 보인다. 방을 보면서 가구를 놓고 싶다."
  *
- * 그래서 예전의 아래쪽 아코디언 대신, 3D 방 화면 하단에 **한 줄 슬림 바**를 겹쳐 띄웁니다.
+ * 2026-12-14 두 번째 제보(사진 `6771`): 방 위에 3줄 버튼·가구 카드까지 겹쳐 **방 바닥이 안 보입니다**.
+ * → v3.9.3 에서는 이 패널을 **3D 캔버스 바깥(바로 아래)**으로 내렸습니다. 방은 통째로 보입니다.
+ *
  * - 위 한 줄: `가구 · 벽지 · 바닥 · 음악` 탭(가로 1줄) + 접기(⌄)
  * - 펼치면: 고른 탭의 아이템이 가로로 한 줄(옆으로 밀어 보기)
- * - 고른 가구가 있으면: `↔️ 옮기기 · 🔄 회전 · 🧺 치우기` 한 줄
- * - 맨 아래: `[✅ 적용하기]` `[↩️ 되돌리기]` — 미리보기 → 확정 저장이 방 안에서 끝납니다.
+ * - 고른 가구가 있으면: 한 줄 동작(회전 등) — 방 안 플로팅 바와 같은 역할
+ * - 맨 아래: `[✅ 적용하기]` `[↩️ 되돌리기]` — 미리보기 → 확정 저장
  *
  * 이 컴포넌트는 **보여 주기만** 합니다. 실제 미리보기·저장은 `TaerinHome` 이 맡습니다.
  */
 
-export type DecoKind = "furniture" | "wallpaper" | "floor" | "music";
+import { FurnitureArt } from "./TaerinFurnitureArt";
 
+export type DecoKind = "furniture" | "wallpaper" | "floor" | "music";
 export interface DecoEntry {
   id: string;
   name: string;
@@ -111,7 +114,11 @@ function StripButton({
       data-item={entry.id}
       title={`${entry.name}${note ? ` · ${note}` : ""}`}
     >
-      <span className="taerin-home-deco-item-art" aria-hidden="true">{art}</span>
+      <span className="taerin-home-deco-item-art" aria-hidden="true">
+        {/* 🐞 v3.9.3 — 가구는 이모지 대신 **그 가구의 그림**( TaerinFurnitureArt )으로 보여 줍니다.
+            (형님 제보 `6772`: 목록에서 별반 소파·게임 콘솔이 둘 다 쿠션 그림으로 보였습니다.) */}
+        {kind === "furniture" ? <FurnitureArt item={entry.id} /> : art}
+      </span>
       <b>{entry.name}</b>
       <em>{note}</em>
     </button>

@@ -8,6 +8,7 @@
  */
 
 import type { ReactElement } from "react";
+import { FURNITURE_3D } from "../lib/taerinHome3DData";
 
 export type FurnitureKind =
   | "bed"
@@ -19,6 +20,8 @@ export type FurnitureKind =
   | "lamp"
   | "shelf"
   | "frame"
+  | "board"
+  | "canvas"
   | "cap"
   | "cushion"
   | "clock"
@@ -61,6 +64,13 @@ const KINDS: Record<string, FurnitureKind> = {
 };
 
 export function furnitureKind(itemId: string): FurnitureKind {
+  /* 🐞 v3.9.3 — 2026-12-14 형님 제보(사진 `6772`): `별빛 소파`·`게임 콘솔` 이 **둘 다 분홍 쿠션**
+     그림으로 보였습니다. 원인은 여기 손으로 적은 목록에 공방 가구(`craft-*`)가 없어
+     모두 `cushion` 으로 떨어진 것입니다.
+     이제 **3D 가구 표(`FURNITURE_3D`)의 종류**를 먼저 읽습니다 — 가구를 새로 추가하면
+     그 표에만 넣어도 그림이 맞게 따라오고, 목록에 빠져 엉뚱한 그림이 나올 수 없습니다. */
+  const fromData = FURNITURE_3D[itemId]?.kind as FurnitureKind | undefined;
+  if (fromData) return fromData;
   return KINDS[itemId] ?? "cushion";
 }
 
@@ -75,6 +85,8 @@ const VIEW: Record<FurnitureKind, string> = {
   lamp: "0 0 24 46",
   shelf: "0 0 58 56",
   frame: "0 0 42 36",
+  board: "0 0 42 36",
+  canvas: "0 0 40 46",
   cap: "0 0 26 22",
   cushion: "0 0 40 26",
   clock: "0 0 24 46",
@@ -266,6 +278,41 @@ function Frame() {
       <path d="M9 22 17 13l6 5 4-3 4 7z" fill="#8fc8e6" />
       <circle cx="27" cy="12" r="2.6" fill="#ffd67a" />
       <path d="M4 28h34" stroke="#c08a5d" strokeWidth="2.4" strokeLinecap="round" />
+    </g>
+  );
+}
+
+function Board() {
+  return (
+    <g>
+      <ellipse cx="21" cy="34" rx="18" ry="2.6" fill="rgba(86, 60, 30, 0.16)" />
+      {/* 나무 틀 — 교실 칠판 */}
+      <rect x="3" y="4" width="36" height="27" rx="3" fill="#a9754c" />
+      <rect x="5.5" y="6.5" width="31" height="22" rx="2" fill="#3f5f4c" />
+      {/* 분필 글씨·밑줄 */}
+      <path d="M9 12h14M9 17h20M9 22h11" stroke="#eaf5ea" strokeWidth="1.8" strokeLinecap="round" opacity="0.9" />
+      <path d="M28 12h4" stroke="#ffd67a" strokeWidth="1.8" strokeLinecap="round" />
+      {/* 분필 받침 */}
+      <rect x="5" y="29" width="32" height="3" rx="1.5" fill="#8a5c3b" />
+      <rect x="24" y="28" width="5" height="2" rx="1" fill="#fdf6e6" />
+    </g>
+  );
+}
+
+function Canvas() {
+  return (
+    <g>
+      <ellipse cx="20" cy="43" rx="13" ry="2.4" fill="rgba(86, 60, 30, 0.16)" />
+      {/* 이젤 다리 */}
+      <path d="M8 42 17 8M32 42 23 8" stroke="#a9754c" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M20 16v26" stroke="#c08a5d" strokeWidth="2" strokeLinecap="round" />
+      {/* 그림판 */}
+      <rect x="5" y="5" width="30" height="25" rx="2" fill="#fdf6e6" stroke="#c08a5d" strokeWidth="1.6" />
+      {/* 그림 — 무지개·해 */}
+      <path d="M9 25c2-7 7-10 11-10s9 3 11 10" fill="none" stroke="#e8798f" strokeWidth="2" />
+      <path d="M11 25c2-5 5-7 9-7s7 2 9 7" fill="none" stroke="#ffb86b" strokeWidth="2" />
+      <circle cx="11" cy="11" r="2.4" fill="#ffd67a" />
+      <path d="M9 30h22" stroke="#8fc8e6" strokeWidth="2" strokeLinecap="round" />
     </g>
   );
 }
@@ -482,6 +529,8 @@ const DRAWINGS: Record<FurnitureKind, () => ReactElement> = {
   lamp: Lamp,
   shelf: Shelf,
   frame: Frame,
+  board: Board,
+  canvas: Canvas,
   cap: Cap,
   cushion: Cushion,
   clock: Clock,

@@ -27,6 +27,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { REST_VALUES, type PoseValues } from "./taerinPoses";
 import type { AvatarParts } from "./taerinAvatar";
+import { armRaiseDegrees } from "./taerinSwing";
 import {
   applyVrmLook,
   onVrmLookChange,
@@ -74,6 +75,11 @@ export interface VrmAvatar {
   facing: () => { x: number; z: number } | null;
   /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
   hands: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
+  /**
+   * ⚔️ v3.9.3 — 지금 두 팔이 몸 앞(+)/뒤(-)로 **몇 도** 올라가 있는지.
+   * 검사(E2E)가 휘두르기 때 `rightUpperArm` 이 +65° → -35° 로 움직이는지 재는 데 씁니다.
+   */
+  armRaise: () => { left: number; right: number } | null;
   /** 디스포즈 */
   dispose: () => void;
   /** 매 프레임 — 걷기·자세 */
@@ -102,6 +108,10 @@ export interface VrmAnimInput {
     armX?: number;
     /** 오른팔을 몸 밖으로 벌리기 */
     armZ?: number;
+    /** ⚔️ v3.9.3 — 오른팔꿈치 굽힘(라디안, + 굽힘) — 내려칠 때 펴집니다 */
+    elbow?: number;
+    /** ⚔️ v3.9.3 — 오른어깨를 함께 올리기(라디안) */
+    shoulder?: number;
     /** 왼팔 */
     leftArm?: number;
     /** 몸통 앞으로 숙이기 */
@@ -513,7 +523,11 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
     }
     bone.parent.getWorldQuaternion(parentWorldQ);
     spinQ.setFromAxisAngle(axis, angle);
-    bone.quaternion.copy(origin).multiply(parentWorldQ.clone().invert().multiply(spinQ).multiply(parentWorldQ));
+    /* 🐞 v3.9.3 — 월드 축 회전은 **왼쪽**에 곱해야 합니다.
+       P·local' = S·P·local  →  local' = (P⁻¹·S·P)·local
+       예전에는 origin 에 **오른쪽**으로 곱해(origin·(P⁻¹SP)) 뼈의 로컬 축에서 돌아가,
+       휘두르기를 65° 줘도 팔이 **비틀리기만** 하고 2° 밖에 안 움직였습니다(사진 `6773` 실측). */
+    bone.quaternion.copy(parentWorldQ.clone().invert().multiply(spinQ).multiply(parentWorldQ).multiply(origin));
     if (localZ) bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z_AXIS, localZ));
   }
 
@@ -549,12 +563,14 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       spinWorld("leftLowerArm", side, 0.28 * left);
     }
 
-    /* ⚔️ v3.9.1 — 사냥터·호수의 한 번 동작(휘두르기·내려찍기·낚시 당기기). */
+    /* ⚔️ v3.9.1 — 사냥터·호수·마을의 한 번 동작(휘두르기·내려찍기·낚시 당기기).
+       v3.9.3 — 어깨·팔꿈치도 함께 움직여 **위로 들었다가 아래로 베는** 한 곡선을 그립니다. */
     if (input.action) {
       const action = input.action;
       const armX = action.armX ?? 0;
       spinWorld("rightUpperArm", side, armX, action.armZ ?? 0);
-      spinWorld("rightLowerArm", side, armX * 0.35);
+      spinWorld("rightShoulder", side, action.shoulder ?? 0);
+      spinWorld("rightLowerArm", side, action.elbow ?? armX * 0.35);
       spinWorld("leftUpperArm", side, action.leftArm ?? 0);
       if (action.bodyPitch) {
         spinWorld("spine", side, action.bodyPitch * 0.6);
@@ -596,6 +612,31 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
     }
   }
 
+  /**
+   * 🞞 v3.9.0 — 모델이 보는 방향(발목 → 발끝, 월드 XZ 단위벡터).
+   * `figure.root` 가 보는 쪽(이동 방향)과 같아야 앞으로 걸어갑니다.
+   * ⚔️ v3.9.3 — 팔 각도(armRaise)도 같은 방향을 기준으로 재도록 함수로 빼 두었습니다.
+   */
+  function facingVec(): { x: number; z: number } | null {
+    const out = new THREE.Vector3();
+    let counted = 0;
+    for (const [foot, toe] of [
+      [bones.leftFoot, bones.leftToes],
+      [bones.rightFoot, bones.rightToes],
+    ] as const) {
+      if (!foot || !toe) continue;
+      const a = new THREE.Vector3().setFromMatrixPosition(foot.matrixWorld);
+      const b = new THREE.Vector3().setFromMatrixPosition(toe.matrixWorld);
+      out.add(b.sub(a));
+      counted += 1;
+    }
+    if (!counted) return null;
+    out.y = 0;
+    if (out.lengthSq() < 1e-8) return null;
+    out.normalize();
+    return { x: out.x, z: out.z };
+  }
+
   return {
     root,
     model,
@@ -631,26 +672,27 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
         right: { x: Number(b.x.toFixed(3)), y: Number(b.y.toFixed(3)), z: Number(b.z.toFixed(3)) },
       };
     },
+    armRaise: () => {
+      const face = facingVec();
+      if (!face) return null;
+      const raiseOf = (upper: THREE.Object3D | undefined, lower: THREE.Object3D | undefined): number => {
+        if (!upper || !lower) return 0;
+        upper.updateWorldMatrix(true, false);
+        lower.updateWorldMatrix(true, false);
+        const p0 = new THREE.Vector3().setFromMatrixPosition(upper.matrixWorld);
+        const p1 = new THREE.Vector3().setFromMatrixPosition(lower.matrixWorld);
+        const d = p1.sub(p0);
+        return armRaiseDegrees({ x: d.x, y: d.y, z: d.z }, face);
+      };
+      return {
+        left: raiseOf(bones.leftUpperArm, bones.leftLowerArm),
+        right: raiseOf(bones.rightUpperArm, bones.rightLowerArm),
+      };
+    },
     facing: () => {
-      /* 발목 → 발끝 방향(월드 XZ) — 곷 모델이 보는 쪽입니다.
-       * `figure.root` 가 보는 쪽(이동 방향)과 같아야 앞으로 걸어갑니다. */
-      const out = new THREE.Vector3();
-      let counted = 0;
-      for (const [foot, toe] of [
-        [bones.leftFoot, bones.leftToes],
-        [bones.rightFoot, bones.rightToes],
-      ] as const) {
-        if (!foot || !toe) continue;
-        const a = new THREE.Vector3().setFromMatrixPosition(foot.matrixWorld);
-        const b = new THREE.Vector3().setFromMatrixPosition(toe.matrixWorld);
-        out.add(b.sub(a));
-        counted += 1;
-      }
-      if (!counted) return null;
-      out.y = 0;
-      if (out.lengthSq() < 1e-8) return null;
-      out.normalize();
-      return { x: Number(out.x.toFixed(3)), z: Number(out.z.toFixed(3)) };
+      const face = facingVec();
+      if (!face) return null;
+      return { x: Number(face.x.toFixed(3)), z: Number(face.z.toFixed(3)) };
     },
     update,
     dispose(): void {
@@ -770,6 +812,8 @@ export interface VrmRig {
   facing: () => { x: number; z: number } | null;
   /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
   hands: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
+  /** ⚔️ v3.9.3 — 두 팔이 몸 앞(+)/뒤(-)로 몇 도 올라가 있는지(휘두르기 검사) */
+  armRaise: () => { left: number; right: number } | null;
   /** 🐞 v3.9.0 — 발 경계(발이 바닥에 닿는지 검사) */
   foot: () => { minY: number; leftFootY: number | null; rightFootY: number | null; height: number } | null;
   /** 🎨 v3.9.1 — 이 자리에 서 있는 VRM 에 파츠(머리색·옷·소품)를 바로 입힙니다(미리보기용). */
@@ -854,6 +898,7 @@ export function mountVrmAvatar(options: {
       aimInHand(object, hand, aim);
     },
     facing: () => avatar?.facing() ?? null,
+    armRaise: () => avatar?.armRaise() ?? null,
     foot: () => avatar?.foot() ?? null,
     hands: () => avatar?.hands() ?? null,
     applyLook: (parts: AvatarParts) => {

@@ -92,10 +92,11 @@ describe("필드 오른쪽 액션 버튼", () => {
     }
   });
 
-  it("동작은 0.35~0.5초 안에서 끝난다", () => {
+  // ⚔️ v3.9.3 — 0.36~0.5초는 팔이 툭툭 끊겨 보였습니다(사용자 제보). 0.48~0.55초 한 주기로.
+  it("동작은 0.48~0.55초 안에서 끝난다", () => {
     for (const seconds of Object.values(ACTION_SECONDS)) {
-      expect(seconds).toBeGreaterThanOrEqual(0.35);
-      expect(seconds).toBeLessThanOrEqual(0.5);
+      expect(seconds).toBeGreaterThanOrEqual(0.48);
+      expect(seconds).toBeLessThanOrEqual(0.55);
     }
     // 노드·몬스터·빈 곳 어디서든 그 값이 그대로 버튼에 실린다
     expect(fieldAction(nearOf(forest, "node", 0), forest).seconds).toBe(ACTION_SECONDS.chop);
