@@ -3901,7 +3901,10 @@ export function TaerinWorld3D({
         </button>
       ) : null}
 
-      {/* 🏠 장소 바로가기 (v3.5.3) — 평상시에는 채팅창 바로 위의 작은 토글만, 누르면 5칸 독이 펼쳐집니다. */}
+      {/* 🏠 장소 바로가기 (v3.5.3) — 평상시에는 채팅창 바로 위의 작은 토글만, 누르면 5칸 독이 펼쳐집니다.
+          v3.9.9 — 채팅을 펼쳐 입력하는 동안은 채팅창이 위로 자라므로 토글을 숨깁니다(겹침 0).
+          (친구 버튼도 같은 규칙으로 채팅 중에는 숨겨집니다.) */}
+      {!chatOpen && !typing ? (
       <button
         type="button"
         className={`taerin-world-dock-toggle${dockOpen ? " is-open" : ""}`}
@@ -3920,6 +3923,7 @@ export function TaerinWorld3D({
           {dockOpen ? "▴" : "▾"}
         </span>
       </button>
+      ) : null}
       {dockOpen ? (
         <nav className="taerin-world-dock" id="taerin-world-dock" aria-label="바로 가기" data-edit-id="world-dock">
           {DOCK.map((item) => (

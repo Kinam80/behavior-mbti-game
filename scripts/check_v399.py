@@ -727,6 +727,26 @@ def layout(browser, base: str, out: str) -> None:
             continue
         check(f"⑦{key} 화면 안", box["l"] >= 0 and box["r"] <= 390 and box["t"] >= 0 and box["b"] <= 844, box)
     page.screenshot(path=os.path.join(out, "399-13-layout.png"))
+
+    # 채팅을 펼친 상태에서도 겹치지 않아야 합니다(채팅창이 위로 자라는 순간).
+    page.locator(".taerin-world-chat-more").first.click()
+    page.wait_for_timeout(700)
+    open_boxes = page.evaluate(
+        """() => {
+          const one = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return {l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom)}; };
+          return {
+            chat: one('.taerin-world-chatbar'),
+            friends: one('.taerin-world-friends-btn'),
+            stick: one('.taerin-world-stick, .taerin-stick, [aria-label="이동 조이스틱"]'),
+            dock: one('.taerin-world-dock-toggle, [data-edit-id="world-places"]'),
+          };
+        }"""
+    )
+    print(f"     · 채팅 펼침: {json.dumps(open_boxes, ensure_ascii='false')}", flush=True)
+    check("⑦채팅 펼치면 친구 버튼이 숨음", open_boxes.get("friends") is None, open_boxes.get("friends"))
+    check("⑦채팅 펼치면 장소 토글이 숨음", open_boxes.get("dock") is None, open_boxes.get("dock"))
+    check("⑦채팅 펼쳐도 조이스틱과 안 겹침", overlap(open_boxes.get("chat"), open_boxes.get("stick")) == 0, open_boxes)
+    page.screenshot(path=os.path.join(out, "399-14-layout-chat-open.png"))
     check("⑦콘솔오류없음", not real_errors(errors), real_errors(errors)[:3])
     page.close()
     context.close()

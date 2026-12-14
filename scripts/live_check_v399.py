@@ -45,7 +45,9 @@ def check(name: str, ok: bool, detail=None) -> bool:
 
 
 def api_json(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=15) as response:  # noqa: S310 - 고정 주소
+    # Cloudflare 가 브라우저가 아닌 기본 파이썬 User-Agent 를 403 으로 막습니다 — 같은 모양으로 보냅니다.
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (taerin-v399-live-check)"})
+    with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310 - 고정 주소
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -192,7 +194,9 @@ def main() -> int:
             page.wait_for_timeout(400)
 
             print("... ④ 귓속말 분홍 카드", flush=True)
-            page.wait_for_timeout(2800)
+            # 검사하는 바로 이 순간에 귓속말을 보냅니다(카드는 9초만 떠 있습니다).
+            WHISPER["pending"] = True
+            page.wait_for_timeout(2600)
             alert = page.locator(".taerin-whisper-alert")
             check("④분홍 귓속말 카드", alert.count() > 0, alert.count())
             if alert.count():
