@@ -248,6 +248,22 @@ def draw_run(browser, base: str, out: str, rounds: int = 5) -> None:
 
         if round_index == 0:
             page.screenshot(path=os.path.join(out, "398-05-lite-result.png"))
+        if round_index == 0:
+            # v3.9.8 — 문제 화면 첫 줄의 '라이트 모드' 칩이 나가기 단추 뒤에 가리지 않는지.
+            boxes = page.evaluate(
+                """() => {
+                  const exit = document.querySelector('.taerin-exit.is-floating');
+                  const chip = document.querySelector('.mode-chip');
+                  const rect = (el) => { const r = el.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
+                  if (!exit || !chip) return null;
+                  return { exit: rect(exit), chip: rect(chip) };
+                }"""
+            )
+            if boxes:
+                a, b = boxes["exit"], boxes["chip"]
+                dx = min(a["r"], b["r"]) - max(a["l"], b["l"])
+                dy = min(a["b"], b["b"]) - max(a["t"], b["t"])
+                check("③나가기↔모드 칩 안 겹침", dx <= 0 or dy <= 0, boxes)
 
         stored = page.evaluate("() => localStorage.getItem('bc:quiz:drawn:v1')")
         count = len((json.loads(stored or "{}").get("lite", {}) or {}).get("ids", []))

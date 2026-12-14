@@ -4542,6 +4542,20 @@ button.picker-card:focus-visible,
   padding-left: 92px;
 }
 
+/* v3.9.8 — 같은 이유로 테스트·결과 화면 첫 줄도 [← 마을로] 오른쪽에서 시작합니다.
+   (예전에는 '라이트 모드'·'라이트 분석 결과' 칩이 나가기 단추 뒤에 반쯤 가렸습니다) */
+.game-shell .hud-top,
+.result-shell .result-head {
+  padding-left: 92px;
+}
+
+@media (max-width: 360px) {
+  .game-shell .hud-top,
+  .result-shell .result-head {
+    padding-left: 84px;
+  }
+}
+
 .survival-back {
   padding: 6px 10px;
   border-radius: 10px;
