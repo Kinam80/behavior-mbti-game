@@ -53,6 +53,14 @@ def main() -> int:
             lambda r: assets.append(r.url) if r.request.resource_type in ("script", "stylesheet") else None,
         )
 
+        # 조이스틱은 아바타가 있을 때만 그려집니다 — 기기에만 이름을 심습니다(서버 저장 없음, qa=1 은 통계 제외).
+        page.add_init_script(
+            "(() => {"
+            "localStorage.setItem('taerin:avatar:name', 'qa');"
+            "localStorage.setItem('taerin:avatar:key', 'qa');"
+            "localStorage.setItem('taerin:avatar:config', JSON.stringify({version:1, parts:{gender:'girl'}}));"
+            "})()"
+        )
         page.goto(f"{SITE}?qa=1#/taerin", wait_until="domcontentloaded")
         page.wait_for_selector(".taerin-world.is-ready .taerin-world-canvas", timeout=90000)
         page.wait_for_function("() => Boolean(window.__taerinTouch)", timeout=90000)
@@ -85,7 +93,8 @@ def main() -> int:
                 pass
         check("라이브-CSS-86dvh", "86dvh" in css_text, None)
         check("라이브-CSS-관리실제목sticky", ".taerin-admin-head" in css_text, None)
-        check("라이브-CSS-닫기히트영역", "inset: -6px" in css_text, None)
+        # 배포본은 압축(minify)되어 `inset:-6px` 처럼 띄어쓰기가 빠집니다.
+        check("라이브-CSS-닫기히트영역", "inset:-6px" in css_text or "inset: -6px" in css_text, None)
 
         # 3) 조이스틱 데드존 — 실제 값으로
         stick = page.evaluate(
