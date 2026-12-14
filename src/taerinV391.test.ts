@@ -135,7 +135,7 @@ describe("🞞 v3.9.1 — 걷기 팔 스윙은 몸의 좌우축 기준", () => {
 });
 
 describe("🏷️ v3.9.1 — 버전", () => {
-  it("화면 버전 배지가 v3.9.1", () => {
-    expect(TAERIN_VERSION).toBe("v3.9.1");
+  it("화면 버전 배지는 v3.9.1 이후로 이어진다", () => {
+    expect(TAERIN_VERSION >= "v3.9.1").toBe(true);
   });
 });

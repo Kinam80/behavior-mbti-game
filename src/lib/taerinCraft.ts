@@ -16,12 +16,14 @@ import {
   FALLBACK_ZONES,
   KIND_LABEL,
   TOOL_LABEL,
+  storageForKind,
   type CraftKind,
+  type CraftStorage,
 } from "./taerinCraftData";
 
 export const CRAFT_API = `${BOARDS_API_BASE}/api/taerin/craft`;
 
-export type { CraftKind };
+export type { CraftKind, CraftStorage, CraftStorage as CraftStorageInfo };
 
 export interface CraftPath {
   kind: "gather" | "hunt" | "craft" | "shop" | "basic";
@@ -52,6 +54,12 @@ export interface CraftItem {
   w?: number;
   h?: number;
   price?: number;
+  /** 무기·갑옷이면 장비 id, 옷·소품이면 `part`/`value` (v3.9.2) */
+  gear?: string;
+  part?: string;
+  value?: string;
+  /** 만들면 어느 보관함으로 바로 가는지(서버가 내려 줍니다) */
+  storage?: CraftStorage;
   paths: CraftPath[];
   used_in?: { recipe: string; out: string; out_name: string; emoji: string; qty: number }[];
 }
@@ -204,6 +212,10 @@ function buildFallbackMaster(): CraftMaster {
     desc: item.desc,
     w: item.w,
     h: item.h,
+    gear: item.gear,
+    part: item.part,
+    value: item.value,
+    storage: storageForKind(item.kind),
     paths: paths[item.id] ?? [],
     used_in: FALLBACK_RECIPES.filter((recipe) => recipe.cost.some(([id]) => id === item.id)).map(
       (recipe) => ({
@@ -278,6 +290,7 @@ function normalizeMaster(raw: unknown): CraftMaster {
       paths: item.paths ?? [],
       used_in: item.used_in ?? [],
       kind_name: item.kind_name ?? KIND_LABEL[item.kind] ?? item.kind,
+      storage: item.storage ?? storageForKind(item.kind),
     })),
     recipes: body.recipes as CraftRecipe[],
     tools: body.tools ?? TOOL_LABEL,
@@ -414,7 +427,16 @@ export async function huntMonster(
 export interface MakeResult {
   ok: boolean;
   recipe: CraftRecipe;
-  made: { item: string; name: string; emoji: string; kind: CraftKind; qty: number; goes_to_home: boolean };
+  made: {
+    item: string;
+    name: string;
+    emoji: string;
+    kind: CraftKind;
+    qty: number;
+    goes_to_home: boolean;
+    /** 🏠 v3.9.2 — 어느 보관함으로 바로 들어갔는지(완료 안내가 그대로 씁니다) */
+    storage?: CraftStorage;
+  };
   inventory: BagEntry[];
 }
 

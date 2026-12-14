@@ -19,6 +19,35 @@ export const PRESENCE_API = `${BOARDS_API_BASE}/api/taerin/presence`;
 /** ping 주기 — 서버가 보는 90초 창 안에 두 번은 들어가야 잠깐 끊겨도 접속 중으로 남습니다. */
 export const PING_INTERVAL_MS = 35_000;
 
+/**
+ * 🧪 라이브 점검·자동화 브라우저인가(v3.9.2) — 방문자 카운터에서 뺍니다.
+ *
+ * 2026-12-14 사용자 요청: "앞으로 Playwright 같은 자동 검사로 들어오는 접속은
+ * 방문자 숫자에 안 들어가게 해 달라. 이미 쌓인 숫자는 건드리지 말고."
+ *
+ * 판단 기준은 둘입니다.
+ * 1. `navigator.webdriver === true` — Playwright·Puppeteer 가 띄운 브라우저
+ * 2. 주소에 `?qa=1` (또는 해시 `#/...?qa=1`) — 내가 일부러 켠 점검 모드
+ */
+export function isQaVisit(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (typeof navigator !== "undefined" && navigator.webdriver === true) return true;
+  } catch {
+    /* webdriver 를 못 읽어도 주소로 계속 판단 */
+  }
+  try {
+    const search = new URLSearchParams(window.location.search || "");
+    if (search.get("qa") === "1") return true;
+    const hash = window.location.hash || "";
+    const query = hash.split("?")[1] ?? "";
+    if (new URLSearchParams(query).get("qa") === "1") return true;
+  } catch {
+    /* 주소를 못 읽으면 일반 방문으로 둡니다 */
+  }
+  return false;
+}
+
 /** 세션 id 를 기기에 남기는 자리 — 날이 바뀌면 새 세션으로 다시 셉니다. */
 export const PRESENCE_STORAGE_KEY = "taerin:presence:v1";
 
@@ -135,7 +164,7 @@ export async function sendPresencePing(
     const response = await fetch(`${PRESENCE_API}/ping`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: sessionId, page, view }),
+      body: JSON.stringify({ session_id: sessionId, page, view, qa: isQaVisit() }),
       keepalive: true,
     });
     return response.ok;
@@ -152,6 +181,8 @@ export function useTaerinPresence(page: string): void {
        서버를 대신하고 "진짜 api.hancum.com 은 부르지 않는다"를 지키기 위해서입니다.
        ping 자체는 sendPresencePing 단위 테스트가 검사합니다. */
     if (import.meta.env?.MODE === "test") return;
+    /* 🧪 라이브 점검·자동화 브라우저는 ping 을 아예 보내지 않습니다 — 방문자 숫자를 건드리지 않게. */
+    if (isQaVisit()) return;
     const session = presenceSession();
     /** 이 화면을 연 표식 — 새로고침·다시 들어와도 조회수가 한 번 더 올라갑니다. */
     const view = randomId(12);

@@ -70,6 +70,7 @@ import {
   type DailyReport,
 } from "../lib/taerinDailyMbti";
 import { TaerinTvReport } from "./TaerinTvReport";
+import { TaerinHomeDeco, type DecoKind } from "./TaerinHomeDeco";
 
 const TaerinHome3D = lazy(() =>
   import("./TaerinHome3D").then((module) => ({ default: module.TaerinHome3D })),
@@ -185,6 +186,14 @@ export function TaerinHome() {
   /* 🏡 3D 방 · 🛋️ 배치 모드 · ↩ 실행 취소 · 🧱 앞벽 · 🛡️ 관리실 · 🚨 신고 */
   const [flat3d, setFlat3d] = useState(() => !supportsWebGL());
   const [placeMode, setPlaceMode] = useState(false);
+  /** 🛋️ v3.9.2 — 3D 방 **안쪽 아래**에 펴는 가구·꾸미기 바(미리보기 → 적용) */
+  const [decorOpen, setDecorOpen] = useState(false);
+  const decorBase = useRef<{
+    wallpaper: string;
+    floor: string;
+    bgm: string;
+    furniture: PlacedFurniture[];
+  } | null>(null);
   const [frontWall, setFrontWall] = useState<"hidden" | "ghost">("hidden");
   const [nearItem, setNearItem] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -276,6 +285,7 @@ export function TaerinHome() {
       __taerinDaily?: () => unknown;
       __taerinHomeTv?: () => unknown;
       __taerinHit?: (ndcX: number, ndcY: number) => unknown;
+      __taerinHomeDeco?: () => unknown;
     };
     holder.__taerinDaily = () => ({
       total: daily?.total_actions ?? 0,
@@ -288,7 +298,20 @@ export function TaerinHome() {
     holder.__taerinHomeTv = () => api3d.current?.tvState() ?? null;
     holder.__taerinHit = (ndcX: number, ndcY: number) =>
       api3d.current?.hitTest(ndcX, ndcY) ?? null;
-  }, [daily, tvOpen, tvOn]);
+    /* 🛋️ v3.9.2 — 검사용: 방 안쪽 가구 바가 열렸는지·고른 가구·놓인 가구 상태 */
+    holder.__taerinHomeDeco = () => ({
+      open: decorOpen,
+      tab,
+      pending: dirty,
+      saving,
+      selected: selected ?? null,
+      carry: carry?.item ?? null,
+      wallpaper: home?.wallpaper ?? "",
+      floor: home?.floor ?? "",
+      bgm: home?.bgm ?? "",
+      furniture: (home?.furniture ?? []).map((entry) => ({ ...entry })),
+    });
+  }, [daily, tvOpen, tvOn, decorOpen, tab, dirty, saving, selected, carry, home]);
 
   const owner = who || identity?.nickname || "";
   const isMine = Boolean(identity && owner && identity.nickname === owner);
@@ -453,15 +476,16 @@ export function TaerinHome() {
     }
   };
 
-  /* 바꾸면 잠시 뒤 자동 저장 */
+  /* 바꾸면 잠시 뒤 자동 저장 — 단, 가구 바에서 **미리보기 중**일 때는 저장하지 않습니다.
+     [✅ 적용하기] 를 눌러야 확정 저장되고, [↩️ 되돌리기] 로 되돌릴 수 있습니다(v3.9.2). */
   useEffect(() => {
-    if (!dirty || !identity || !isMine || !home) return;
+    if (!dirty || !identity || !isMine || !home || decorOpen) return;
     const timer = window.setTimeout(() => {
       void persist(home);
     }, 900);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty, home, identity, isMine]);
+  }, [dirty, home, identity, isMine, decorOpen]);
 
   const update = (patch: Partial<HomeState>) => {
     if (!home || !isMine) return;
@@ -597,6 +621,146 @@ export function TaerinHome() {
     setPlaceMsg(null);
   };
 
+  /* ---------------- 🛋️ v3.9.2 — 방 안쪽 가구 바(미리보기 → 적용) ---------------- */
+
+  const snapshotHome = useCallback((): { wallpaper: string; floor: string; bgm: string; furniture: PlacedFurniture[] } | null => {
+    if (!home) return null;
+    return {
+      wallpaper: home.wallpaper,
+      floor: home.floor,
+      bgm: home.bgm,
+      furniture: home.furniture.map((entry) => ({ ...entry })),
+    };
+  }, [home]);
+
+  /** 🛋️ 가구 배치 — 방 화면 안쪽 아래에 가구·벽지·바닥·음악 바를 폅니다. */
+  const openDecor = useCallback(() => {
+    decorBase.current = snapshotHome();
+    setDecorOpen(true);
+    setPlaceMode(true);
+    setPanel(null);
+    setTab("furniture");
+    playTownSound("sparkle");
+  }, [snapshotHome]);
+
+  const closeDecor = useCallback(() => {
+    setDecorOpen(false);
+    setPlaceMode(false);
+    setCarry(null);
+    setSelected(null);
+  }, []);
+
+  const toggleDecor = useCallback(() => {
+    if (decorOpen) closeDecor();
+    else openDecor();
+  }, [closeDecor, decorOpen, openDecor]);
+
+  /** ✅ 적용하기 — 지금 보이는 모습(미리보기)을 내 집에 **확정 저장**합니다. */
+  const applyDecor = useCallback(() => {
+    if (!home || !isMine) return;
+    void (async () => {
+      await persist(home);
+      if (!alive.current) return;
+      decorBase.current = snapshotHome();
+      setPlaceMode(false);
+      setCarry(null);
+      setHistory([]);
+      playTownSound("sparkle");
+      showToast("✅ 적용했어요 — 내 집에 저장했어요");
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [home, isMine, snapshotHome, showToast]);
+
+  /** ↩️ 되돌리기 — 이번에 바꾸기 전 모습으로 되돌립니다(저장 안 된 미리보기 버리기). */
+  const revertDecor = useCallback(() => {
+    const base = decorBase.current;
+    if (!home || !base) return;
+    setHome({ ...home, ...base });
+    setDirty(false);
+    setCarry(null);
+    setSelected(null);
+    setPlaceMsg(null);
+    setHistory([]);
+    playTownSound("sparkle");
+    showToast("↩️ 처음 모습으로 되돌렸어요");
+  }, [home, showToast]);
+
+  /** 바깥 아이템을 골랐을 때 — 방에서 고른 가구가 있으면 **그 자리에 교체**합니다. */
+  const replaceSelected = (itemId: string) => {
+    if (!home || !selected || !isMine) return;
+    const from = placedEntry(selected);
+    if (!from) {
+      pickFromBag(itemId);
+      return;
+    }
+    if (itemId === selected) {
+      showToast("같은 가구예요 — 다른 가구를 골라 주세요");
+      return;
+    }
+    const target = placedEntry(itemId);
+    if (target) {
+      // 둘 다 방에 있으면 자리를 맞바꿉니다(모양이 다르면 놓을 자리를 다시 고르기).
+      const swapOk =
+        canPlace(itemId, from.rot ?? 0, from.x, from.y, selected) &&
+        canPlace(selected, target.rot ?? 0, target.x, target.y, itemId);
+      if (swapOk) {
+        rememberFurniture();
+        update({
+          furniture: home.furniture.map((row) => {
+            if (row.item === selected) return { ...row, item: itemId };
+            if (row.item === itemId) return { ...row, item: selected };
+            return row;
+          }),
+        });
+        setSelected(itemId);
+        showToast(`🔄 ${itemName(selected)} ↔ ${itemName(itemId)} 자리를 바꿨어요`);
+        playTownSound("sparkle");
+        return;
+      }
+      showToast("그 가구는 이미 방에 있어요 — 옮길 자리를 먼저 비워 주세요");
+      return;
+    }
+    const rot = from.rot ?? 0;
+    if (canPlace(itemId, rot, from.x, from.y, selected)) {
+      rememberFurniture();
+      update({
+        furniture: home.furniture.map((row) =>
+          row.item === selected ? { item: itemId, x: row.x, y: row.y, rot } : row,
+        ),
+      });
+      setSelected(itemId);
+      showToast(`🔄 ${itemName(itemId)}(으)로 바꿨어요`);
+      playTownSound("sparkle");
+      return;
+    }
+    // 자리가 좁으면 들고 다시 놓게 합니다(무반응 금지).
+    setCarry({ item: itemId, rot });
+    setSelected(null);
+    showToast("자리가 좁아요 — 초록 칸을 눌러 놓아 주세요");
+  };
+
+  /** 가구 바에서 가구를 눌렀을 때 — 고른 가구가 있으면 교체, 없으면 기존 규칙대로. */
+  const pickFromDeco = (itemId: string) => {
+    if (!isMine) return;
+    if (carry?.item === itemId) {
+      setCarry(null);
+      return;
+    }
+    if (selected && selected !== itemId) {
+      replaceSelected(itemId);
+      return;
+    }
+    if (placedEntry(itemId) && selected !== itemId) {
+      selectPlaced(itemId);
+      return;
+    }
+    if (placedEntry(itemId)) {
+      selectPlaced(itemId);
+      return;
+    }
+    pickFromBag(itemId);
+  };
+
   /** 🔄 90도씩 돌립니다 — 들고 있으면 그림을, 놓인 가구는 그 자리에서 돌려 봅니다. */
   const rotateCurrent = () => {
     if (!home || !isMine) return;
@@ -698,7 +862,7 @@ export function TaerinHome() {
   const tapCell = (cx: number, cy: number) => {
     if (!isMine) return;
     if (!carry) {
-      showToast("아래 가방에서 가구를 골라 주세요");
+      showToast("아래 가구 바에서 가구를 골라 주세요");
       return;
     }
     placeAt(cx, cy);
@@ -1195,18 +1359,19 @@ export function TaerinHome() {
           ) : null}
 
           {!flat3d ? (
-            <div className="taerin-home-3d-area">
+            <div
+              className={`taerin-home-3d-area${decorOpen ? " is-deco-open" : ""}`}
+              data-edit-id="home-3d-area"
+            >
               <div className="taerin-home-3d-bar" role="group" aria-label="3D 방 도구">
                 <button
                   type="button"
-                  className={placeMode ? "is-on" : ""}
-                  aria-pressed={placeMode}
-                  onClick={() => {
-                    setPlaceMode((on) => !on);
-                    cancelEdit();
-                  }}
+                  className={decorOpen ? "is-on" : ""}
+                  aria-pressed={decorOpen}
+                  data-edit-id="home-deco-button"
+                  onClick={toggleDecor}
                 >
-                  🛋️ {placeMode ? "배치 끝내기" : "가구 배치"}
+                  🛋️ {decorOpen ? "배치 끝내기" : "가구 배치"}
                 </button>
                 {isMine ? (
                   <button type="button" onClick={undo} disabled={history.length === 0}>
@@ -1331,6 +1496,83 @@ export function TaerinHome() {
                 <p className="taerin-home-3d-toast" role="status">
                   {toast}
                 </p>
+              ) : null}
+
+              {/* 🛋️ v3.9.2 — 방을 보면서 가구·벽지·바닥·음악을 고르는 **방 안쪽 아래** 슬림 바 */}
+              {isMine || visiting ? (
+                <TaerinHomeDeco
+                  open={decorOpen}
+                  tab={tab as DecoKind}
+                  canEdit={isMine}
+                  pending={dirty}
+                  saving={saving}
+                  selectedName={selected ? itemName(selected) : carry ? `${itemName(carry.item)} (손에 듦)` : null}
+                  selectedPlaced={Boolean(selected && placedEntry(selected))}
+                  furniture={furnitureOwned.map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                    emoji: item.emoji,
+                    price: item.price,
+                    placed: Boolean(placedEntry(item.id)),
+                  }))}
+                  wallpapers={wallpapers.map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                    emoji: item.emoji,
+                    price: item.price,
+                    active: home.wallpaper === item.id,
+                  }))}
+                  floors={floors.map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                    emoji: item.emoji,
+                    price: item.price,
+                    active: home.floor === item.id,
+                  }))}
+                  tracks={tracks.map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                    emoji: item.emoji,
+                    price: item.price,
+                    file: item.file,
+                    active: home.bgm === item.id,
+                    playing: Boolean(bgm.playing && item.file && bgm.playing === item.file),
+                  }))}
+                  onTab={(next) => {
+                    setTab(next);
+                    if (next !== "furniture") {
+                      setCarry(null);
+                      setSelected(null);
+                    }
+                  }}
+                  onToggle={toggleDecor}
+                  onPickFurniture={pickFromDeco}
+                  onWallpaper={(id) => {
+                    update({ wallpaper: id });
+                    playTownSound("sparkle");
+                  }}
+                  onFloor={(id) => {
+                    update({ floor: id });
+                    playTownSound("sparkle");
+                  }}
+                  onTrack={(id, file) => chooseTrack(id, file)}
+                  onMove={() => {
+                    startMove();
+                    setPlaceMode(true);
+                  }}
+                  onRotate={rotateCurrent}
+                  onRemove={removeSelected}
+                  onCancelSelect={cancelEdit}
+                  onApply={applyDecor}
+                  onRevert={revertDecor}
+                  hint={
+                    carry
+                      ? "초록 칸을 눌러 놓으세요 · 끌어서 방을 돌려 볼 수 있어요"
+                      : selected
+                        ? "다른 가구를 누르면 이 자리에 교체돼요"
+                        : "가구를 누르면 방에서 반짝 골라져요 · 바닥을 눌러 걸어가요"
+                  }
+                />
               ) : null}
               {/* 🧩 v3.8.0 — 예전 가로 4버튼은 없앴습니다. 방명록·가구·옷장·상점은
                   3D 방 아래 **세로 아코디언 카드**로 하나만 남깁니다. */}
@@ -1632,183 +1874,187 @@ export function TaerinHome() {
               </div>
             </section>
 
-            <section className={`taerin-home-acc${panel === "decor" ? " is-open" : ""}`}>
-              <button
-                type="button"
-                className="taerin-home-acc-head"
-                aria-expanded={panel === "decor"}
-                aria-controls="taerin-home-acc-decor"
-                onClick={() => {
-                  cancelEdit();
-                  setPanel((current) => (current === "decor" ? null : "decor"));
-                }}
-              >
-                <span className="taerin-home-acc-label">🛋️ 가구·꾸미기</span>
-                <span className="taerin-home-acc-caret" aria-hidden="true">{panel === "decor" ? "▴" : "▾"}</span>
-              </button>
-              <div className="taerin-home-acc-body" id="taerin-home-acc-decor" hidden={panel !== "decor"}>
-          <nav className="taerin-home-tabs" aria-label="집 꾸미기 종류" hidden={panel !== "decor"}>
-            {TABS.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className={tab === entry.id ? "is-on" : ""}
-                aria-pressed={tab === entry.id}
-                onClick={() => {
-                  setTab(entry.id);
-                  if (entry.id !== "furniture") cancelEdit();
-                }}
-              >
-                <span aria-hidden="true">{entry.emoji}</span> {entry.label}
-              </button>
-            ))}
-          </nav>
+            {/* 🛋️ v3.9.2 — 3D 방이 있으면 가구·꾸미기는 **방 안쪽 아래 바**가 맡습니다.
+                아래 아코디언은 WebGL 을 못 쓰는 기기의 2D 방에서만 남깁니다. */}
+            {flat3d ? (
+              <section className={`taerin-home-acc${panel === "decor" ? " is-open" : ""}`}>
+                <button
+                  type="button"
+                  className="taerin-home-acc-head"
+                  aria-expanded={panel === "decor"}
+                  aria-controls="taerin-home-acc-decor"
+                  onClick={() => {
+                    cancelEdit();
+                    setPanel((current) => (current === "decor" ? null : "decor"));
+                  }}
+                >
+                  <span className="taerin-home-acc-label">🛋️ 가구·꾸미기</span>
+                  <span className="taerin-home-acc-caret" aria-hidden="true">{panel === "decor" ? "▴" : "▾"}</span>
+                </button>
+                <div className="taerin-home-acc-body" id="taerin-home-acc-decor" hidden={panel !== "decor"}>
+            <nav className="taerin-home-tabs" aria-label="집 꾸미기 종류" hidden={panel !== "decor"}>
+              {TABS.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className={tab === entry.id ? "is-on" : ""}
+                  aria-pressed={tab === entry.id}
+                  onClick={() => {
+                    setTab(entry.id);
+                    if (entry.id !== "furniture") cancelEdit();
+                  }}
+                >
+                  <span aria-hidden="true">{entry.emoji}</span> {entry.label}
+                </button>
+              ))}
+            </nav>
 
-          <section
-            className="taerin-home-drawer"
-            aria-label={`${TABS.find((entry) => entry.id === tab)?.label ?? ""} 목록`}
-            hidden={panel !== "decor"}
-          >
-            {tab === "furniture" ? (
-              furnitureOwned.length === 0 ? (
-                <p className="taerin-home-hint">가구가 없어요. 상점에서 별로 사 보세요.</p>
-              ) : (
-                <ul className="taerin-home-items is-furniture">
-                  {furnitureOwned.map((item) => {
-                    const placed = placedEntry(item.id);
-                    const isPicked = selected === item.id || carry?.item === item.id;
-                    return (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          className={`${isPicked ? "is-on" : ""}${placed ? " is-placed" : ""}`}
-                          onClick={() => pickFromBag(item.id)}
-                          disabled={!isMine}
-                          aria-pressed={isPicked}
-                          aria-label={`${item.name}${placed ? " — 방에 놓여 있어요. 누르면 고르고 옮길 수 있어요" : " — 누르면 방에 놓아요"}`}
-                        >
-                          <span className="taerin-home-item-art" aria-hidden="true">
-                            <FurnitureArt item={item.id} />
-                          </span>
-                          <b>{item.name}</b>
-                          <em>
-                            {placed
-                              ? "방에 있음 · 눌러서 옮기기"
-                              : item.price
-                                ? `⭐ ${item.price}`
-                                : "기본"}
-                          </em>
-                        </button>
-                        {isPicked ? (
-                          <div className="taerin-home-item-actions">
-                            {carry?.item === item.id ? (
-                              <button type="button" className="btn btn--ghost" onClick={cancelEdit}>
-                                ✖ 그만두기
+            <section
+              className="taerin-home-drawer"
+              aria-label={`${TABS.find((entry) => entry.id === tab)?.label ?? ""} 목록`}
+              hidden={panel !== "decor"}
+            >
+              {tab === "furniture" ? (
+                furnitureOwned.length === 0 ? (
+                  <p className="taerin-home-hint">가구가 없어요. 상점에서 별로 사 보세요.</p>
+                ) : (
+                  <ul className="taerin-home-items is-furniture">
+                    {furnitureOwned.map((item) => {
+                      const placed = placedEntry(item.id);
+                      const isPicked = selected === item.id || carry?.item === item.id;
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            className={`${isPicked ? "is-on" : ""}${placed ? " is-placed" : ""}`}
+                            onClick={() => pickFromBag(item.id)}
+                            disabled={!isMine}
+                            aria-pressed={isPicked}
+                            aria-label={`${item.name}${placed ? " — 방에 놓여 있어요. 누르면 고르고 옮길 수 있어요" : " — 누르면 방에 놓아요"}`}
+                          >
+                            <span className="taerin-home-item-art" aria-hidden="true">
+                              <FurnitureArt item={item.id} />
+                            </span>
+                            <b>{item.name}</b>
+                            <em>
+                              {placed
+                                ? "방에 있음 · 눌러서 옮기기"
+                                : item.price
+                                  ? `⭐ ${item.price}`
+                                  : "기본"}
+                            </em>
+                          </button>
+                          {isPicked ? (
+                            <div className="taerin-home-item-actions">
+                              {carry?.item === item.id ? (
+                                <button type="button" className="btn btn--ghost" onClick={cancelEdit}>
+                                  ✖ 그만두기
+                                </button>
+                              ) : (
+                                <button type="button" className="btn btn--ghost" onClick={startMove}>
+                                  ↔️ 옮기기
+                                </button>
+                              )}
+                              <button type="button" className="btn btn--ghost" onClick={rotateCurrent}>
+                                🔄 회전
                               </button>
-                            ) : (
-                              <button type="button" className="btn btn--ghost" onClick={startMove}>
-                                ↔️ 옮기기
-                              </button>
-                            )}
-                            <button type="button" className="btn btn--ghost" onClick={rotateCurrent}>
-                              🔄 회전
-                            </button>
-                            {carry?.item === item.id ? null : (
-                              <button type="button" className="btn btn--ghost" onClick={removeSelected}>
-                                🧺 치우기
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-                      </li>
-                    );
-                  })}
+                              {carry?.item === item.id ? null : (
+                                <button type="button" className="btn btn--ghost" onClick={removeSelected}>
+                                  🧺 치우기
+                                </button>
+                              )}
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )
+              ) : null}
+
+              {tab === "wallpaper" ? (
+                <ul className="taerin-home-items is-surface">
+                  {wallpapers.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={home.wallpaper === item.id ? "is-on" : ""}
+                        onClick={() => {
+                          update({ wallpaper: item.id });
+                          playTownSound("sparkle");
+                        }}
+                        disabled={!isMine}
+                      >
+                        <span aria-hidden="true">{item.emoji}</span>
+                        <b>{item.name}</b>
+                        <em>{home.wallpaper === item.id ? "지금 벽지" : item.price ? `⭐ ${item.price}` : "기본"}</em>
+                      </button>
+                    </li>
+                  ))}
                 </ul>
-              )
-            ) : null}
+              ) : null}
 
-            {tab === "wallpaper" ? (
-              <ul className="taerin-home-items is-surface">
-                {wallpapers.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={home.wallpaper === item.id ? "is-on" : ""}
-                      onClick={() => {
-                        update({ wallpaper: item.id });
-                        playTownSound("sparkle");
-                      }}
-                      disabled={!isMine}
-                    >
-                      <span aria-hidden="true">{item.emoji}</span>
-                      <b>{item.name}</b>
-                      <em>{home.wallpaper === item.id ? "지금 벽지" : item.price ? `⭐ ${item.price}` : "기본"}</em>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+              {tab === "floor" ? (
+                <ul className="taerin-home-items is-surface">
+                  {floors.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={home.floor === item.id ? "is-on" : ""}
+                        onClick={() => {
+                          update({ floor: item.id });
+                          playTownSound("sparkle");
+                        }}
+                        disabled={!isMine}
+                      >
+                        <span aria-hidden="true">{item.emoji}</span>
+                        <b>{item.name}</b>
+                        <em>{home.floor === item.id ? "지금 바닥" : item.price ? `⭐ ${item.price}` : "기본"}</em>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
 
-            {tab === "floor" ? (
-              <ul className="taerin-home-items is-surface">
-                {floors.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={home.floor === item.id ? "is-on" : ""}
-                      onClick={() => {
-                        update({ floor: item.id });
-                        playTownSound("sparkle");
-                      }}
-                      disabled={!isMine}
-                    >
-                      <span aria-hidden="true">{item.emoji}</span>
-                      <b>{item.name}</b>
-                      <em>{home.floor === item.id ? "지금 바닥" : item.price ? `⭐ ${item.price}` : "기본"}</em>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+              {tab === "music" ? (
+                <ul className="taerin-home-items is-music">
+                  {tracks.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`${home.bgm === item.id ? "is-on" : ""}${
+                          bgm.playing && bgm.playing === item.file ? " is-playing" : ""
+                        }`}
+                        onClick={() => chooseTrack(item.id, item.file)}
+                        disabled={!isMine && !item.file}
+                      >
+                        <span aria-hidden="true">
+                          {bgm.playing && bgm.playing === item.file ? "⏸" : "▶️"}
+                        </span>
+                        <b>{item.name}</b>
+                        <em>{item.price ? `⭐ ${item.price}` : "기본"}</em>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
 
-            {tab === "music" ? (
-              <ul className="taerin-home-items is-music">
-                {tracks.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={`${home.bgm === item.id ? "is-on" : ""}${
-                        bgm.playing && bgm.playing === item.file ? " is-playing" : ""
-                      }`}
-                      onClick={() => chooseTrack(item.id, item.file)}
-                      disabled={!isMine && !item.file}
-                    >
-                      <span aria-hidden="true">
-                        {bgm.playing && bgm.playing === item.file ? "⏸" : "▶️"}
-                      </span>
-                      <b>{item.name}</b>
-                      <em>{item.price ? `⭐ ${item.price}` : "기본"}</em>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            {isMine ? (
-              <p className="taerin-home-save" role="status">
-                {saving ? "저장 중…" : dirty ? "바꾼 내용을 저장하고 있어요" : savedAt ? `${savedAt} 저장됨` : "자동 저장돼요"}
-              </p>
-            ) : (
-              <p className="taerin-home-save">친구 집은 구경만 할 수 있어요</p>
-            )}
-            {error && home ? (
-              <p className="taerin-home-error" role="status">
-                {error}
-              </p>
-            ) : null}
-          </section>
-              </div>
+              {isMine ? (
+                <p className="taerin-home-save" role="status">
+                  {saving ? "저장 중…" : dirty ? "바꾼 내용을 저장하고 있어요" : savedAt ? `${savedAt} 저장됨` : "자동 저장돼요"}
+                </p>
+              ) : (
+                <p className="taerin-home-save">친구 집은 구경만 할 수 있어요</p>
+              )}
+              {error && home ? (
+                <p className="taerin-home-error" role="status">
+                  {error}
+                </p>
+              ) : null}
             </section>
+                </div>
+              </section>
+            ) : null}
 
             <section className={`taerin-home-acc${panel === "closet" ? " is-open" : ""}`}>
               <button

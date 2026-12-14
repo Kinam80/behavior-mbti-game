@@ -115,7 +115,10 @@ export function TaerinHome3D({
         vrm: readVrmEnabled(),
         onExit: () => exitRef.current?.(),
       });
-    } catch {
+    } catch (caught) {
+      /* 3D 를 못 열면 2D 방으로 내려갑니다. 원인은 콘솔에 한 줄만 남겨 두어
+         다음에 제보가 왔을 때 바로 알 수 있게 합니다(v3.9.2). */
+      console.warn("3D 내 집을 열지 못했어요 — 2D 방으로 보여 줍니다", caught);
       setFailure("3D 화면을 열지 못했어요");
       onFail();
       return;

@@ -13,24 +13,29 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AdminError,
   adminActions,
+  adminAvatarList,
   adminOverview,
   adminPassword,
+  adminResetAvatarKey,
   adminSanction,
   adminStars,
   fetchReports,
   type AdminAction,
+  type AdminAvatar,
   type AdminOverview,
   type AdminReport,
   type SanctionAction,
 } from "../lib/taerinAdmin";
 import { rememberAdminKeySession } from "../lib/taerinAvatar";
 
-type Tab = "overview" | "stars" | "reports" | "password";
+type Tab = "overview" | "stars" | "reports" | "avatars" | "password";
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: "overview", label: "개요", emoji: "📊" },
   { id: "stars", label: "별", emoji: "⭐" },
   { id: "reports", label: "신고", emoji: "🚨" },
+  /* 👥 v3.9.2 — 생성된 닉네임을 보고 아는 사람의 접속 키를 1111 로 초기화 */
+  { id: "avatars", label: "닉네임", emoji: "👥" },
   { id: "password", label: "비밀번호", emoji: "🔑" },
 ];
 
@@ -62,6 +67,11 @@ export function TaerinAdminPanel({ open, pass, onClose, onPassChanged }: TaerinA
   const [oldPass, setOldPass] = useState("");
   const [newPass, setNewPass] = useState("");
   const [newPass2, setNewPass2] = useState("");
+  /* 👥 v3.9.2 — 닉네임 목록 · 접속 키 초기화 */
+  const [avatars, setAvatars] = useState<AdminAvatar[]>([]);
+  const [avatarTotal, setAvatarTotal] = useState(0);
+  const [avatarAsk, setAvatarAsk] = useState<string | null>(null);
+  const [resetKeyValue, setResetKeyValue] = useState("1111");
 
   const fail = useCallback((caught: unknown) => {
     if (caught instanceof AdminError) {
@@ -100,6 +110,45 @@ export function TaerinAdminPanel({ open, pass, onClose, onPassChanged }: TaerinA
     }
   }, [activePass, statusFilter, fail]);
 
+  /* 👥 v3.9.2 — 닉네임 목록(접속 키는 서버도 보내지 않습니다) */
+  const loadAvatars = useCallback(async () => {
+    if (!activePass) {
+      setNeedPass(true);
+      return;
+    }
+    try {
+      const data = await adminAvatarList(activePass);
+      setAvatars(data.avatars ?? []);
+      setAvatarTotal(data.total ?? (data.avatars ?? []).length);
+      if (data.reset_key) setResetKeyValue(data.reset_key);
+      setNeedPass(false);
+    } catch (caught) {
+      fail(caught);
+    }
+  }, [activePass, fail]);
+
+  /** 🔑 접속 키 초기화 — 두 번 눌러 확인한 뒤 바꿉니다(실수 방지). */
+  const resetAvatarKey = async (nickname: string) => {
+    if (!nickname) return;
+    if (avatarAsk !== nickname) {
+      setAvatarAsk(nickname);
+      setMessage(`${nickname} 님의 접속 키를 ${resetKeyValue} 로 초기화할까요? 한 번 더 누르면 바뀝니다.`);
+      return;
+    }
+    setAvatarAsk(null);
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await adminResetAvatarKey(activePass, nickname);
+      setMessage(result.message || `${nickname} 님의 접속 키를 초기화했어요`);
+      await loadAvatars();
+    } catch (caught) {
+      fail(caught);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     setError(null);
@@ -110,12 +159,13 @@ export function TaerinAdminPanel({ open, pass, onClose, onPassChanged }: TaerinA
   useEffect(() => {
     if (!open) return;
     if (tab === "reports") void loadReports();
+    if (tab === "avatars") void loadAvatars();
     if (tab === "overview") {
       void adminActions(activePass)
         .then((data) => setActions(data.actions ?? []))
         .catch(() => undefined);
     }
-  }, [open, tab, activePass, loadReports]);
+  }, [open, tab, activePass, loadReports, loadAvatars]);
 
   if (!open) return null;
 
@@ -320,8 +370,7 @@ export function TaerinAdminPanel({ open, pass, onClose, onPassChanged }: TaerinA
                 maxLength={12}
                 placeholder="예: 태린"
               />
-            </label>
-            <label className="taerin-admin-field">
+            </label>            <label className="taerin-admin-field">
               <span>별 개수</span>
               <input
                 type="number"
@@ -348,6 +397,48 @@ export function TaerinAdminPanel({ open, pass, onClose, onPassChanged }: TaerinA
                 ↩ 회수하기
               </button>
             </div>
+          </div>
+        ) : null}
+
+        {tab === "avatars" ? (
+          <div className="taerin-admin-pane">
+            <p className="taerin-admin-note">
+              만들어 둔 닉네임 {avatarTotal}개 · 지인: 다른 사람이 자기 접속 키를 잊었을 때
+              <b> [🔑 접속 키 초기화]</b> 를 누르면 키가 <b>{resetKeyValue}</b> 로 바뀝니다
+              (아바타·별·집은 그대로).
+            </p>
+            <div className="taerin-admin-actions">
+              <button type="button" className="btn btn--ghost" onClick={() => void loadAvatars()} disabled={busy}>
+                🔄 목록 새로 고침
+              </button>
+            </div>
+            {avatars.length === 0 ? (
+              <p className="taerin-admin-empty">아직 저장된 닉네임이 없어요</p>
+            ) : (
+              <ul className="taerin-admin-avatars">
+                {avatars.map((entry) => (
+                  <li key={entry.nickname}>
+                    <b>
+                      {entry.is_admin ? "👑 " : ""}
+                      {entry.nickname}
+                    </b>
+                    <em>{entry.updated_at.slice(0, 10)}</em>
+                    <span className="taerin-admin-avatar-note">
+                      {entry.has_recovery ? "복구 질문 ✓" : "복구 질문 없음"}
+                    </span>
+                    <button
+                      type="button"
+                      className={`taerin-admin-reset${avatarAsk === entry.nickname ? " is-ask" : ""}`}
+                      data-edit-id={`admin-reset-${entry.nickname}`}
+                      onClick={() => void resetAvatarKey(entry.nickname)}
+                      disabled={busy}
+                    >
+                      {avatarAsk === entry.nickname ? `정말 ${resetKeyValue} 로?` : "🔑 접속 키 초기화"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         ) : null}
 

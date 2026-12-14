@@ -631,19 +631,88 @@ export interface SaveResult {
   nickname: string;
   created: boolean;
   updated_at: string;
+  /** 🔑 v3.9.2 — 저장된 복구 질문(없으면 빈 값) */
+  recovery_question?: string;
+  has_recovery?: boolean;
 }
 
+/**
+ * 🔑 v3.9.2 — 계정 저장에 **복구 질문·답**을 함께 실어 보낼 수 있습니다.
+ * 복구 질문을 넣으려면 `recoveryAgree`(경고를 읽었다는 체크)가 참이어야 서버도 저장합니다.
+ */
 export async function saveAvatarToServer(input: {
   nickname: string;
   key: string;
   config: AvatarConfig;
   adminKey?: string;
+  recoveryQuestion?: string;
+  recoveryAnswer?: string;
+  recoveryAgree?: boolean;
 }): Promise<SaveResult> {
   return post<SaveResult>("/save", {
     nickname: input.nickname,
     key: input.key,
     avatar: input.config,
     admin_key: input.adminKey ?? "",
+    recovery_question: input.recoveryQuestion ?? "",
+    recovery_answer: input.recoveryAnswer ?? "",
+    recovery_agree: Boolean(input.recoveryAgree),
+  });
+}
+
+/** 🔑 로그인한 상태에서 접속 키 바꾸기 — 지금 키가 맞아야 합니다. */
+export async function changeAvatarKey(input: {
+  nickname: string;
+  key: string;
+  newKey: string;
+}): Promise<{ ok: boolean; nickname: string; changed: boolean; message: string }> {
+  return post("/key/change", {
+    nickname: input.nickname,
+    key: input.key,
+    new_key: input.newKey,
+  });
+}
+
+/** ❓ 비밀번호 찾기 1단계 — 닉네임의 복구 질문만 받아 옵니다(답은 서버도 모릅니다). */
+export async function fetchRecoveryQuestion(nickname: string): Promise<{
+  ok: boolean;
+  nickname: string;
+  question: string;
+  has_recovery: boolean;
+  message: string;
+}> {
+  return post("/recovery/question", { nickname, key: "" });
+}
+
+/** 🔑 복구 질문·답 저장(또는 지우기) — 경고를 읽은 동의 체크가 필요합니다. */
+export async function saveRecovery(input: {
+  nickname: string;
+  key: string;
+  question: string;
+  answer: string;
+  agree: boolean;
+}): Promise<{ ok: boolean; nickname: string; recovery_question: string; has_recovery: boolean; message: string }> {
+  return post("/recovery/set", {
+    nickname: input.nickname,
+    key: input.key,
+    recovery_question: input.question,
+    recovery_answer: input.answer,
+    agree: input.agree,
+  });
+}
+
+/** ❓ 비밀번호 찾기 2단계 — 답이 맞으면 새 접속 키를 바로 정합니다. */
+export async function resetKeyWithRecovery(input: {
+  nickname: string;
+  answer: string;
+  newKey: string;
+  agree: boolean;
+}): Promise<{ ok: boolean; nickname: string; changed: boolean; message: string }> {
+  return post("/recovery/reset", {
+    nickname: input.nickname,
+    answer: input.answer,
+    new_key: input.newKey,
+    agree: input.agree,
   });
 }
 

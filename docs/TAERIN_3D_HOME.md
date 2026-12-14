@@ -51,7 +51,8 @@
 | `src/lib/taerinHome3DData.ts` | 방 칸·가구 크기·상호작용·벽지/바닥 색(three 없음, 테스트 가능) |
 | `src/lib/taerinHome3D.ts` | 3D 방 엔진(방·가구·아바타·카메라·격자·미리보기) |
 | `src/components/TaerinHome3D.tsx` | 캔버스·포인터(끌기/핀치/탭)·조이스틱·키보드 |
-| `src/components/TaerinHome.tsx` | 꾸미기 상태·자동 저장·실행 취소·상점·방명록·신고·관리실 진입 |
+| `src/components/TaerinHome.tsx` | 꾸미기 상태·미리보기/적용·자동 저장·실행 취소·상점·방명록·신고·관리실 진입 |
+| `src/components/TaerinHomeDeco.tsx` | 🛋️ **방 안쪽 아래** 가구·벽지·바닥·음악 슬림 바(v3.9.2, 보여 주기만) |
 | `src/components/TaerinAdminPanel.tsx` | 🛡️ 마을 관리실 시트 |
 | `src/lib/taerinAdmin.ts` | 관리실 API(`X-Admin-Pass`) |
 | `src/lib/taerinVersion.ts` | 화면 버전 배지 값(배포 때 올림) |
@@ -83,3 +84,17 @@ python3 scripts/check_predeploy_world.py http://127.0.0.1:8321 <out>  # 마을 �
 ```
 
 스크린샷은 `downloads/taerin-3d-home-v1/` 에 쌓입니다.
+
+
+## 🛋️ v3.9.2 — 방을 보면서 꾸미는 바 (2026-12-14)
+
+사용자 제보: *"가구·꾸미기가 방 화면 아래에 있어서 스크롤을 내리면 3D 방이 안 보인다."*
+
+- 상단 `🛋️ 가구 배치` → 3D 영역 **안쪽 아래**에 `가구 · 벽지 · 바닥 · 음악` 가로 한 줄 바가 펼쳐집니다(`TaerinHomeDeco`).
+- 고른 탭의 아이템은 가로 스트립으로 나오고, **방에서 즉시 미리보기**로 바뀝니다.
+  미리보기 동안에는 자동 저장을 멈추고(`decorOpen`), 접어 두어도 `👀 미리보기 중` 알약이 남습니다.
+- `[✅ 적용하기]` = 지금 모습을 서버에 확정 저장(`persist`) · `[↩️ 되돌리기]` = 바를 열 때의 스냅샷으로 복구.
+- 놓인 가구를 고르면 `↔️ 옮기기 · 🔄 회전 · 🧺 치우기`, 다른 가구를 누르면 **그 자리에 교체**(자리가 좁으면 손에 들려 안내).
+- 바를 펼친 동안에는 걷기 조이스틱·안내 줄을 숨깁니다(겹침 방지).
+- 아래 아코디언 `🛋️ 가구·꾸미기` 는 **WebGL 을 못 쓰는 2D 방에서만** 남습니다.
+- 검사용 손잡이: `window.__taerinHomeDeco()` → `{open, tab, pending, saving, selected, carry, wallpaper, floor, bgm, furniture}`.

@@ -23,7 +23,15 @@ import {
 import { TaerinItemDetail } from "./TaerinItemDetail";
 import { TaerinForgeSheet } from "./TaerinForgeSheet";
 
-export type CraftTab = "process" | "build" | "forge" | "snack" | "bag" | "book";
+export type CraftTab =
+  | "process"
+  | "build"
+  | "outfit"
+  | "gear"
+  | "forge"
+  | "snack"
+  | "bag"
+  | "book";
 
 export interface TaerinCraftSheetProps {
   open: boolean;
@@ -43,6 +51,9 @@ export interface TaerinCraftSheetProps {
 const TABS: { id: CraftTab; label: string; emoji: string }[] = [
   { id: "process", label: "1차 가공", emoji: "⚙️" },
   { id: "build", label: "가구·전자", emoji: "🛋️" },
+  /* v3.9.2 — 만든 것이 종류에 맞는 보관함으로 바로 들어갑니다(가방에서 옮길 필요 없음) */
+  { id: "outfit", label: "옷·소품", emoji: "👗" },
+  { id: "gear", label: "무기·갑옷", emoji: "⚔️" },
   // ⚒️ v3.6.0 — 제작과 강화를 한 곳에서: 공동 작업실 안의 '제련소' 탭
   { id: "forge", label: "⚒️ 제련소", emoji: "" },
   { id: "snack", label: "간식", emoji: "🍬" },
@@ -113,6 +124,19 @@ export function TaerinCraftSheet({
     () => master.recipes.filter((recipe) => recipe.station === "build" && recipe.out_kind === "snack"),
     [master],
   );
+  /** v3.9.2 — 옷·소품 / 무기·갑옷도 같은 '만들기' 흐름을 씁니다(보관함만 다름). */
+  const outfitRecipes = useMemo(
+    () => master.recipes.filter((recipe) => recipe.station === "build" && recipe.out_kind === "outfit"),
+    [master],
+  );
+  const gearRecipes = useMemo(
+    () =>
+      master.recipes.filter(
+        (recipe) =>
+          recipe.station === "build" && (recipe.out_kind === "weapon" || recipe.out_kind === "armor"),
+      ),
+    [master],
+  );
 
   if (!open) return null;
 
@@ -128,11 +152,10 @@ export function TaerinCraftSheet({
     setMaking(recipe.id);
     try {
       const result = await makeRecipe(identity, recipe.id, recipe.station);
-      onToast(
-        result.made.goes_to_home
-          ? `${result.made.emoji} ${result.made.name} 완성! 내 집 가방에 넣었어요`
-          : `${result.made.emoji} ${result.made.name} 완성!`,
-      );
+      /* 🏠 v3.9.2 — **어느 보관함으로 바로 들어갔는지**를 완료 안내에 그대로 보여 줍니다. */
+      const storage = result.made.storage;
+      const where = storage?.message ?? (result.made.goes_to_home ? "내 집 가방에 넣었어요" : "");
+      onToast(`${result.made.emoji} ${result.made.name} 완성!${where ? ` ${where}` : ""}`);
       onRefresh();
     } catch (error) {
       onToast(error instanceof EconomyError ? error.message : "만들지 못했어요. 잠시 뒤 다시 해 봐요");
@@ -188,6 +211,8 @@ export function TaerinCraftSheet({
     { kind: "part", label: "⚔️ 사냥 부품", items: master.items.filter((item) => item.kind === "part") },
     { kind: "processed", label: "⚙️ 가공품", items: master.items.filter((item) => item.kind === "processed") },
     { kind: "furniture", label: "🛋️ 가구·전자제품", items: master.items.filter((item) => item.kind === "furniture") },
+    { kind: "outfit", label: "👗 옷·소품", items: master.items.filter((item) => item.kind === "outfit") },
+    { kind: "weapon", label: "⚔️ 무기·갑옷", items: master.items.filter((item) => item.kind === "weapon" || item.kind === "armor") },
     { kind: "snack", label: "🍬 간식", items: master.items.filter((item) => item.kind === "snack") },
     { kind: "decor", label: "🎨 꾸미기·상점", items: master.items.filter((item) => item.kind === "decor") },
   ];
@@ -269,9 +294,29 @@ export function TaerinCraftSheet({
               {tab === "build" ? (
                 <>
                   <p className="taerin-craft-note">
-                    완성한 가구는 <b>내 집 가방</b>으로 들어가요 — 집에서 바로 놓을 수 있어요.
+                    완성한 가구는 <b>내 집 가구 보관함</b>으로 바로 들어가요 — 가방에서 옮길 필요 없이
+                    집에서 바로 놓을 수 있어요.
                   </p>
                   <ul className="taerin-recipe-list">{buildRecipes.map(recipeRow)}</ul>
+                </>
+              ) : null}
+
+              {tab === "outfit" ? (
+                <>
+                  <p className="taerin-craft-note">
+                    완성한 옷·소품은 <b>내 집 옷장</b>에 바로 걸려요 — 옷장에서 한 번에 입을 수 있어요.
+                  </p>
+                  <ul className="taerin-recipe-list">{outfitRecipes.map(recipeRow)}</ul>
+                </>
+              ) : null}
+
+              {tab === "gear" ? (
+                <>
+                  <p className="taerin-craft-note">
+                    완성한 무기·갑옷은 <b>무기·갑옷 장비칸</b>으로 바로 들어가요 — 자리가 비어 있으면
+                    그대로 착용합니다.
+                  </p>
+                  <ul className="taerin-recipe-list">{gearRecipes.map(recipeRow)}</ul>
                 </>
               ) : null}
 

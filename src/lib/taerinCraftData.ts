@@ -8,7 +8,17 @@
  * 에 쓰입니다. 그래서 필드 좌표(`x`,`z`)도 여기가 기준입니다.
  */
 
-export type CraftKind = "material" | "part" | "processed" | "furniture" | "snack" | "tool" | "decor";
+export type CraftKind =
+  | "material"
+  | "part"
+  | "processed"
+  | "furniture"
+  | "snack"
+  | "tool"
+  | "decor"
+  | "weapon"
+  | "armor"
+  | "outfit";
 
 export interface FallbackDrop {
   item: string;
@@ -65,6 +75,11 @@ export interface FallbackItem {
   desc: string;
   w?: number;
   h?: number;
+  /** 무기·갑옷 — 장비칸에 들어갈 장비 id */
+  gear?: string;
+  /** 옷·소품 — 아바타 칸과 그 칸의 값 */
+  part?: string;
+  value?: string;
 }
 
 export interface FallbackRecipe {
@@ -449,6 +464,16 @@ export const FALLBACK_ITEMS: FallbackItem[] = [
   { id: "craft-clock-gear", name: "톱니 시계", emoji: "🕰️", kind: "furniture", desc: "톱니가 돌아가는 뻐꾸기 시계", w: 1, h: 1 },
   { id: "craft-plant-glow", name: "빛나는 화분", emoji: "🪴", kind: "furniture", desc: "마력으로 은은히 빛나는 화분", w: 1, h: 1 },
   { id: "craft-washer", name: "미니 세탁기", emoji: "🧺", kind: "furniture", desc: "작지만 힘센 세탁기", w: 1, h: 2 },
+  /* v3.9.2 — 만들면 **옷장**으로 바로 걸리는 옷·소품 */
+  { id: "craft-outfit-apron", name: "공방 앞치마", emoji: "🧵", kind: "outfit", desc: "판자와 솜으로 지은 작업복", part: "outfit", value: "overalls|butter" },
+  { id: "craft-outfit-cardigan", name: "라벤더 가디건", emoji: "🧶", kind: "outfit", desc: "구리선으로 잔 무늬를 넣은 가디건", part: "outfit", value: "cardigan|lavender" },
+  { id: "craft-acc-headphones", name: "공방 헤드셋", emoji: "🎧", kind: "outfit", desc: "톱니로 만든 귀마개 헤드셋", part: "accessory", value: "headphones" },
+  { id: "craft-back-butterfly", name: "수정 나비 날개", emoji: "🦋", kind: "outfit", desc: "수정 가루를 뿌린 반짝 날개", part: "back", value: "butterfly" },
+  /* v3.9.2 — 만들면 **무기·갑옷 장비칸**으로 바로 들어가는 장비 */
+  { id: "craft-sword-moon", name: "달빛 장검", emoji: "🗡️", kind: "weapon", desc: "은빛 판자를 벼려 만든 긴 검", gear: "weapon-moon-blade" },
+  { id: "craft-hammer-star", name: "별빛 망치", emoji: "🔨", kind: "weapon", desc: "금괴를 두드려 만든 묵직한 망치", gear: "weapon-star-hammer" },
+  { id: "craft-armor-bark", name: "나무껍질 갑옷", emoji: "🥋", kind: "armor", desc: "벽돌과 섬유로 짠 단단한 조끼", gear: "armor-bark-vest" },
+  { id: "craft-armor-crystal", name: "수정 갑주", emoji: "💎", kind: "armor", desc: "석영을 녹여 입힌 반짝 갑옷", gear: "armor-crystal-mail" },
   { id: "snack-berry-jam", name: "숲 딸기 잼", emoji: "🍓", kind: "snack", desc: "따끈한 빵에 발라 먹는 잼" },
   { id: "snack-grilled-fish", name: "노릇 생선구이", emoji: "🍽️", kind: "snack", desc: "숯불에 노릇하게 구운 생선" },
   { id: "snack-star-candy", name: "별사탕", emoji: "🍬", kind: "snack", desc: "입에 넣으면 반짝이는 사탕" },
@@ -470,6 +495,14 @@ export const FALLBACK_RECIPES: FallbackRecipe[] = [
   { id: "build-clock-gear", station: "build", out: "craft-clock-gear", out_qty: 1, cost: [["cog", 2], ["copper-wire", 2], ["gold-ingot", 1]] },
   { id: "build-plant-glow", station: "build", out: "craft-plant-glow", out_qty: 1, cost: [["brick", 1], ["fiber", 2], ["magic-crystal", 1]] },
   { id: "build-washer", station: "build", out: "craft-washer", out_qty: 1, cost: [["iron-ingot", 2], ["copper-wire", 1], ["glass", 1]] },
+  { id: "build-outfit-apron", station: "build", out: "craft-outfit-apron", out_qty: 1, cost: [["fiber", 3], ["cotton", 2]] },
+  { id: "build-outfit-cardigan", station: "build", out: "craft-outfit-cardigan", out_qty: 1, cost: [["cotton", 3], ["copper-wire", 1]] },
+  { id: "build-acc-headphones", station: "build", out: "craft-acc-headphones", out_qty: 1, cost: [["cog", 1], ["copper-wire", 1], ["plank", 1]] },
+  { id: "build-back-butterfly", station: "build", out: "craft-back-butterfly", out_qty: 1, cost: [["glass", 1], ["magic-crystal", 1], ["fiber", 2]] },
+  { id: "build-sword-moon", station: "build", out: "craft-sword-moon", out_qty: 1, cost: [["iron-ingot", 2], ["plank", 1], ["quartz", 1]] },
+  { id: "build-hammer-star", station: "build", out: "craft-hammer-star", out_qty: 1, cost: [["gold-ingot", 1], ["iron-ingot", 2], ["cog", 1]] },
+  { id: "build-armor-bark", station: "build", out: "craft-armor-bark", out_qty: 1, cost: [["brick", 2], ["fiber", 3]] },
+  { id: "build-armor-crystal", station: "build", out: "craft-armor-crystal", out_qty: 1, cost: [["quartz", 3], ["iron-ingot", 1], ["gold-ingot", 1]] },
   { id: "snack-berry-jam", station: "build", out: "snack-berry-jam", out_qty: 1, cost: [["berry", 3], ["glass", 1]] },
   { id: "snack-grilled-fish", station: "build", out: "snack-grilled-fish", out_qty: 1, cost: [["fish", 2], ["fiber", 1]] },
   { id: "snack-star-candy", station: "build", out: "snack-star-candy", out_qty: 1, cost: [["berry", 2], ["cotton", 1]] },
@@ -547,7 +580,66 @@ export const KIND_LABEL: Record<string, string> = {
   furniture: "가구·전자제품",
   snack: "간식",
   decor: "꾸미기",
+  weapon: "무기",
+  armor: "갑옷",
+  outfit: "옷·소품",
 };
+
+/**
+ * 🏠 v3.9.2 — 만든 것이 **어느 보관함으로 바로 들어가는지**.
+ * 서버(`taerin_craft.storage_for`)와 같은 값을 기기에도 적어 둡니다(서버가 꺼졌을 때 대비).
+ */
+export interface CraftStorage {
+  id: "home" | "gear" | "closet" | "bag";
+  label: string;
+  emoji: string;
+  where: string;
+  message: string;
+  /** 무기·갑옷만 — 빈 자리에 바로 착용했는지 */
+  equipped?: boolean;
+  slot?: string;
+  slot_label?: string;
+  gear?: string;
+}
+
+export const CRAFT_STORAGES: Record<CraftStorage["id"], CraftStorage> = {
+  home: {
+    id: "home",
+    label: "내 집 가구 보관함",
+    emoji: "🏠",
+    where: "내 집 › 🛋️ 가구 배치",
+    message: "내 집 가구 보관함에 넣었어요 — 내 집에서 바로 놓을 수 있어요",
+  },
+  gear: {
+    id: "gear",
+    label: "무기·갑옷 장비칸",
+    emoji: "⚔️",
+    where: "내 아바타 › ⚔️ 무기·갑옷",
+    message: "무기·갑옷 장비칸에 넣었어요 — 아바타에서 바로 낄 수 있어요",
+  },
+  closet: {
+    id: "closet",
+    label: "옷장",
+    emoji: "👗",
+    where: "내 집 › 👗 옷장",
+    message: "옷장에 넣었어요 — 내 집 옷장에서 바로 입을 수 있어요",
+  },
+  bag: {
+    id: "bag",
+    label: "가방",
+    emoji: "🎒",
+    where: "공동 작업실 › 🎒 가방",
+    message: "가방에 넣었어요",
+  },
+};
+
+/** 아이템 종류 → 보관함(서버가 보내 주지 않을 때의 기본값) */
+export function storageForKind(kind: string): CraftStorage {
+  if (kind === "furniture") return CRAFT_STORAGES.home;
+  if (kind === "weapon" || kind === "armor") return CRAFT_STORAGES.gear;
+  if (kind === "outfit") return CRAFT_STORAGES.closet;
+  return CRAFT_STORAGES.bag;
+}
 
 /** 화면이 먼저 그리는 기본 마스터 — 노드·몬스터는 넓어진 필드 기준으로 늘려 둡니다. */
 export const FALLBACK_ZONES: FallbackZone[] = BASE_ZONES.map((zone) => ({

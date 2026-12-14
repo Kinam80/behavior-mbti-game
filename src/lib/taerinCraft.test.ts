@@ -61,11 +61,37 @@ describe("기본 마스터", () => {
   });
 
   it("가구를 만드는 레시피는 모두 가구를 낸다(집 가방으로 들어감)", () => {
-    const furnitureRecipes = FALLBACK_MASTER.recipes.filter((recipe) => recipe.out.startsWith("craft-"));
+    const furnitureRecipes = FALLBACK_MASTER.recipes.filter(
+      (recipe) => itemById(FALLBACK_MASTER, recipe.out)?.kind === "furniture",
+    );
     expect(furnitureRecipes.length).toBeGreaterThanOrEqual(9);
     for (const recipe of furnitureRecipes) {
       expect(itemById(FALLBACK_MASTER, recipe.out)?.kind).toBe("furniture");
       expect(recipe.station).toBe("build");
+    }
+  });
+
+  /* 🏠 v3.9.2 — 만든 것이 종류에 맞는 보관함으로 **바로** 들어가는지(가방을 거치지 않음) */
+  it("옷·소품과 무기·갑옷도 만들 수 있고, 각자 자기 보관함으로 간다", () => {
+    const outfitRecipes = FALLBACK_MASTER.recipes.filter(
+      (recipe) => itemById(FALLBACK_MASTER, recipe.out)?.kind === "outfit",
+    );
+    const gearRecipes = FALLBACK_MASTER.recipes.filter((recipe) => {
+      const kind = itemById(FALLBACK_MASTER, recipe.out)?.kind;
+      return kind === "weapon" || kind === "armor";
+    });
+    expect(outfitRecipes.length).toBeGreaterThanOrEqual(3);
+    expect(gearRecipes.length).toBeGreaterThanOrEqual(4);
+    for (const recipe of outfitRecipes) {
+      const item = itemById(FALLBACK_MASTER, recipe.out)!;
+      expect(item.storage?.id).toBe("closet");
+      expect(item.part).toBeTruthy();
+      expect(item.value).toBeTruthy();
+    }
+    for (const recipe of gearRecipes) {
+      const item = itemById(FALLBACK_MASTER, recipe.out)!;
+      expect(item.storage?.id).toBe("gear");
+      expect(item.gear).toBeTruthy();
     }
   });
 });

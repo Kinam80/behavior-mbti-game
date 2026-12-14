@@ -885,3 +885,59 @@ python3 /workspace/taerin-v352/shot_boss.py http://127.0.0.1:8321 /workspace/dow
   [↩️ 되돌리기] 복구, 마을 적용본 반영, 걷기 팔 스윙, 사냥터 3구역 VRM, 콘솔 오류 0.
   스크린샷 `/workspace/downloads/taerin-v391/`. 아바타 API 는 **가로채 503** — 실서버 아바타를 만들지 않습니다.
 - `scripts/live_check_v391.py` — `https://mbti.hancum.com/` 에서 같은 흐름(같은 이유로 API 차단).
+
+## 12. 🛋️ v3.9.2 — 방 안쪽 가구 바 · 제작 자동 분류 · 접속 키/복구 질문 · 관리실 1111 · QA 방문자 제외 (2026-12-14)
+
+사용자가 사진 2장과 함께 보낸 제보가 출발점입니다.
+- **"가구·꾸미기가 방 화면 아래에 있어서 스크롤을 내리면 3D 방이 안 보인다"** — 방을 보면서 꾸미고 싶다.
+- **"가구 제작하면 가구 쪽에, 무기면 무기 쪽에 자동으로. 가방에서 옮기는 번거로움을 없애 달라"**.
+- **"접속 키 변경·복구 질문으로 비밀번호 찾기, 관리실에서 지인 키를 1111 로"**, **"Playwright 점검 접속은 방문자 숫자에서 빼 달라"**.
+
+### ① 3D 방 **안쪽 아래** 가구 바 (`TaerinHomeDeco.tsx` + `TaerinHome.tsx`)
+- [ ] 상단 `🛋️ 가구 배치` 를 누르면 `TaerinHomeDeco` 가 **3D 영역(`data-edit-id="home-3d-area"`)** 안에 겹쳐 뜬다.
+      위 한 줄은 `가구 · 벽지 · 바닥 · 음악` **가로 1줄**, 오른쪽 `⌄` 로 접고 편다.
+- [ ] 펼치면 고른 탭의 아이템이 **가로 한 줄 스트립**으로 나오고, 고른 가구가 있으면 `↔️ 옮기기 · 🔄 회전 · 🧺 치우기` 줄이 붙는다.
+- [ ] 방을 보면서 벽지·바닥·음악·가구가 **즉시 미리보기**로 적용된다. 그동안 **자동 저장을 멈춘다**
+      (`if (... || decorOpen) return;`). 접어 두어도 `👀 미리보기 중 — 아직 저장 안 됨` 알약과 적용/되돌리기가 남는다.
+- [ ] `[✅ 적용하기]` → `persist(home)` 로 확정 저장 + `✅ 적용했어요` 토스트. `[↩️ 되돌리기]` → 열 때 스냅샷(`decorBase`)으로 복구.
+- [ ] 놓인 가구를 고른 뒤 다른 가구를 누르면 **그 자리에 교체**(자리가 모자라면 손에 들려 초록 칸을 안내). 둘 다 방에 있으면 자리를 맞바꾼다.
+- [ ] 바를 펼치면 걷기 조이스틱·안내 줄은 숨긴다(`.is-deco-open`) — 겹치면 방이 가려진다.
+- [ ] 아래쪽 아코디언 `🛋️ 가구·꾸미기` 는 **WebGL 을 못 쓰는 2D 방에서만** 남긴다(`{flat3d ? ...}`).
+
+### ② 제작 → 보관함 자동 분류 (서버 `taerin_craft.py` · `taerin_craft_store.py`)
+- [ ] `storage_for(kind)` — 가구 → `home`(내 집 가구 보관함) · 무기/갑옷 → `gear`(장비칸) · 옷·소품 → `closet`(옷장) · 그 외 → `bag`.
+- [ ] `make()` 가 `_deliver()` 로 **가방을 거치지 않고** 넣는다. 무기·갑옷은 `taerin_defense_owned` 에 넣고 **빈 자리면 바로 장착**,
+      옷·소품은 `taerin_inventory` + `taerin_closet`. 응답 `made.storage` 에 `label·message·equipped` 가 실린다.
+- [ ] 화면 토스트: `{이모지} {이름} 완성! {storage.message}` — 어느 보관함으로 들어갔는지 그대로 말한다.
+- [ ] 새 레시피 — 옷·소품 4종(`craft-outfit-apron` · `craft-outfit-cardigan` · `craft-acc-headphones` · `craft-back-butterfly`),
+      무기·갑옷 4종(`craft-sword-moon` · `craft-star-hammer` · `craft-armor-bark` · `craft-armor-crystal`).
+      무기·갑옷 결과물의 `gear` 는 반드시 `taerin_defense.GEAR` 에 있어야 한다(테스트가 확인).
+- [ ] 검은별 교환소(`shop_payload`)는 **price > 0** 장비만 보여 준다 — 공방 장비가 교환소에 섞이지 않게.
+
+### ③ 🔑 접속 키 변경 · 복구 질문 · 비밀번호 찾기 (`taerin_store.py` · `routers/taerin_avatar.py`)
+- [ ] `taerin_avatars` 에 `recovery_question / recovery_salt / recovery_hash` 를 **마이그레이션**으로 더한다(답은 해시로만).
+- [ ] `POST /api/taerin/avatar/key/change` — 지금 키가 맞아야 새 키로 바뀐다(틀리면 403).
+- [ ] `POST /api/taerin/avatar/recovery/set` — 질문·답 저장(빈 질문이면 지움). **`agree` 없으면 400**.
+- [ ] `POST /api/taerin/avatar/recovery/question` — **질문만** 돌려준다(답은 절대 내보내지 않음).
+- [ ] `POST /api/taerin/avatar/recovery/reset` — 답이 맞으면(공백·대소문자 무시) 새 접속 키를 바로 정한다. 5회 틀리면 60초 쉼.
+- [ ] 화면: 계정 카드에 `🔑 접속 키 변경` · `🧩 복구 질문` · `❓ 비밀번호 찾기`.
+      경고 문구 **"접속 키와 복구 질문·답까지 잊어버리면 영영 계정을 찾을 수 없으니 꼭 기억해 두세요."** 와
+      **"☑️ 위 내용을 읽었으며 동의합니다"** 체크가 있어야 저장·설정이 진행된다(클라이언트 + 서버 양쪽).
+
+### ④ 관리실 — 닉네임 목록 · 접속 키 1111 초기화
+- [ ] `GET /api/taerin/admin/avatars` — 닉네임·최근 갱신·복구 질문 유무(접속 키는 내보내지 않음), `reset_key: "1111"`.
+- [ ] `POST /api/taerin/admin/avatars/key-reset` — 그 계정 키를 **무조건 `1111`** 로(아바타·별·집은 그대로), 관리실 기록에 남긴다.
+- [ ] 화면 `👥 닉네임` 탭 — `[🔑 접속 키 초기화]` 는 **두 번 눌러** 확인한다(실수 방지).
+
+### ⑤ QA/봇 방문자 제외
+- [ ] 클라이언트 `isQaVisit()` — `navigator.webdriver === true` 또는 `?qa=1`(해시 포함)이면 **ping 을 보내지 않는다**.
+- [ ] 서버 `POST /api/taerin/presence/ping` — `qa: true` 이거나 User-Agent 에 `headlesschrome·playwright·puppeteer·phantomjs·selenium` 이 있으면
+      **기록하지 않고** `{ok:true, qa:true, counted:false}`. 이미 쌓인 방문자 숫자는 건드리지 않는다.
+
+### 검증 (390×844)
+```bash
+npx tsc --noEmit && npm test && npm run build
+python3 scripts/check_v392.py            # 내 집 가구 바 · 계정 · 관리실 · QA (가짜 API)
+python3 scripts/live_check_v392.py       # 라이브 버전 배지·바·QA (실서버는 읽기만)
+```
+스크린샷은 `downloads/taerin-v392/` 에 쌓입니다.

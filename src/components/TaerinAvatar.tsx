@@ -40,9 +40,11 @@ import {
   type AvatarParts,
   type AvatarSlot,
   applyOutfitSet,
+  changeAvatarKey,
   clearStoredAvatar,
   defaultAvatar,
   deleteAvatarFromServer,
+  fetchRecoveryQuestion,
   hasAdminPart,
   isAdminUnlocked,
   loadAvatarFromServer,
@@ -53,7 +55,9 @@ import {
   recallAvatarName,
   rememberAdminKeySession,
   rememberAvatarAccount,
+  resetKeyWithRecovery,
   saveAvatarToServer,
+  saveRecovery,
   sanitizeAvatar,
   setAdminConsole,
   setAdminUnlocked,
@@ -106,6 +110,28 @@ export function TaerinAvatarScreen() {
   const [switching, setSwitching] = useState(false);
   /** 🔑 계정/로그인 카드 — 평소엔 한 줄로 접어 두고, 누르면 펼칩니다(v3.8.0). */
   const [accountOpen, setAccountOpen] = useState(false);
+  /* 🔑 v3.9.2 — 접속 키 변경 · ❓ 비밀번호 찾기 · 복구 질문 설정 */
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [keyNow, setKeyNow] = useState("");
+  const [keyNew, setKeyNew] = useState("");
+  const [keyNew2, setKeyNew2] = useState("");
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyNotice, setKeyNotice] = useState<string | null>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findName, setFindName] = useState("");
+  const [findQuestion, setFindQuestion] = useState("");
+  const [findAnswer, setFindAnswer] = useState("");
+  const [findNewKey, setFindNewKey] = useState("");
+  const [findAgree, setFindAgree] = useState(false);
+  const [findBusy, setFindBusy] = useState(false);
+  const [findNotice, setFindNotice] = useState<string | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryQ, setRecoveryQ] = useState("");
+  const [recoveryA, setRecoveryA] = useState("");
+  const [recoveryAgree, setRecoveryAgree] = useState(false);
+  const [recoverySaved, setRecoverySaved] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
   /** 옷장 두 상자 중 지금 열어 본 상자 */
   const [activeBox, setActiveBox] = useState<"common" | "taerin">("common");
   /* v3.7.0 — 카테고리 탭: 고른 칸만 보여 주고, 미리보기는 위에 붙여 둡니다. */
@@ -288,6 +314,15 @@ export function TaerinAvatarScreen() {
       setStatus({ tone: "warn", text: "태린 전용 파츠는 접속 키를 한 번 넣어야 저장돼요." });
       return;
     }
+    /* 🔑 v3.9.2 — 복구 질문을 함께 적었으면 경고 동의 체크가 있어야 저장합니다. */
+    const withRecovery = Boolean(recoveryQ.trim() && recoveryA.trim());
+    if (withRecovery && !recoveryAgree) {
+      setStatus({
+        tone: "warn",
+        text: "복구 질문도 함께 저장하려면 경고를 읽고 '위 내용을 읽었으며 동의합니다'를 체크해 주세요.",
+      });
+      return;
+    }
     setBusy("save");
     /* 🎨 v3.9.1 — 지금 보이는 조합(draft)을 저장합니다. 계정을 새로 만들면서 꾸민 모습이 사라지지 않게. */
     const next: AvatarConfig = { version: 1, parts: draft };
@@ -295,11 +330,20 @@ export function TaerinAvatarScreen() {
     setConfig(next);
     broadcastVrmLook(next.parts);
     try {
-      const result = await saveAvatarToServer({ nickname, key, config: next, adminKey });
+      const result = await saveAvatarToServer({
+        nickname,
+        key,
+        config: next,
+        adminKey,
+        recoveryQuestion: withRecovery ? recoveryQ.trim() : "",
+        recoveryAnswer: withRecovery ? recoveryA.trim() : "",
+        recoveryAgree: withRecovery ? recoveryAgree : false,
+      });
       rememberAvatarAccount(result.nickname, key);
       setName(result.nickname);
       setIdentity(result.nickname);
       setSwitching(false);
+      if (result.recovery_question) setRecoverySaved(result.recovery_question);
       if (result.is_admin) applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
       /* 🎨 `편집자` + 전용 키 — 이 기기에서 편집기를 엽니다(다른 계정은 그대로 꺼짐). */
       setEditorSession(Boolean(result.is_editor));
@@ -315,7 +359,7 @@ export function TaerinAvatarScreen() {
     } finally {
       setBusy(null);
     }
-  }, [adminKey, adminOwned, applyAdminState, draft, name, passKey]);
+  }, [adminKey, adminOwned, applyAdminState, draft, name, passKey, recoveryA, recoveryAgree, recoveryQ]);
 
   const handleLoad = useCallback(async () => {
     const nickname = name.trim();
@@ -415,6 +459,148 @@ export function TaerinAvatarScreen() {
       setStatus({ tone: "ok", text: note });
     }
   }, [applyAdminState, identity]);
+
+  /* ---------------- 🔑 v3.9.2 — 접속 키 변경 · 비밀번호 찾기 · 복구 질문 ---------------- */
+
+  /** 🔑 접속 키 변경 — 지금 키를 확인한 뒤 새 키로 바꿉니다(로그인 상태에서). */
+  const handleKeyChange = useCallback(async () => {
+    const nickname = identity || recallAvatarName();
+    if (!nickname) {
+      setKeyNotice("먼저 아바타를 저장하거나 불러와 주세요.");
+      return;
+    }
+    if (keyNow.trim().length < AVATAR_KEY_MIN) {
+      setKeyNotice("지금 쓰는 접속 키을 넣어 주세요.");
+      return;
+    }
+    if (keyNew.trim().length < AVATAR_KEY_MIN) {
+      setKeyNotice(`새 접속 키는 ${AVATAR_KEY_MIN}자부터예요.`);
+      return;
+    }
+    if (keyNew.trim() !== keyNew2.trim()) {
+      setKeyNotice("새 접속 키가 서로 달라요 — 다시 확인해 주세요.");
+      return;
+    }
+    setKeyBusy(true);
+    setKeyNotice(null);
+    try {
+      const result = await changeAvatarKey({ nickname, key: keyNow.trim(), newKey: keyNew.trim() });
+      rememberAvatarAccount(nickname, keyNew.trim());
+      setPassKey(keyNew.trim());
+      setKeyNow("");
+      setKeyNew("");
+      setKeyNew2("");
+      setKeyOpen(false);
+      setStatus({ tone: "ok", text: result.message || "접속 키를 바꿨어요 — 다음부터 새 키로 들어오세요." });
+    } catch (error) {
+      setKeyNotice(error instanceof AvatarError ? error.message : "접속 키를 바꾸지 못했어요.");
+    } finally {
+      setKeyBusy(false);
+    }
+  }, [identity, keyNew, keyNew2, keyNow]);
+
+  /** ❓ 비밀번호 찾기 1단계 — 그 닉네임의 복구 질문을 받아 옵니다. */
+  const handleFindQuestion = useCallback(async () => {
+    const nickname = findName.trim();
+    if (!nickname) {
+      setFindNotice("닉네임을 넣어 주세요.");
+      return;
+    }
+    setFindBusy(true);
+    setFindNotice(null);
+    try {
+      const result = await fetchRecoveryQuestion(nickname);
+      setFindQuestion(result.question);
+      setFindNotice(
+        result.has_recovery ? null : "이 계정에는 복구 질문이 없어요 — 관리실에 접속 키 초기화(1111)를 부탁해 주세요.",
+      );
+    } catch (error) {
+      setFindQuestion("");
+      setFindNotice(error instanceof AvatarError ? error.message : "복구 질문을 불러오지 못했어요.");
+    } finally {
+      setFindBusy(false);
+    }
+  }, [findName]);
+
+  /** ❓ 비밀번호 찾기 2단계 — 답을 맞히면 새 접속 키를 바로 정합니다. */
+  const handleRecoveryReset = useCallback(async () => {
+    const nickname = findName.trim();
+    if (!nickname || !findAnswer.trim()) {
+      setFindNotice("닉네임과 복구 질문의 답을 넣어 주세요.");
+      return;
+    }
+    if (findNewKey.trim().length < AVATAR_KEY_MIN) {
+      setFindNotice(`새 접속 키는 ${AVATAR_KEY_MIN}자부터예요.`);
+      return;
+    }
+    if (!findAgree) {
+      setFindNotice("아래 경고를 읽고 '동의합니다'를 체크해 주세요.");
+      return;
+    }
+    setFindBusy(true);
+    setFindNotice(null);
+    try {
+      const result = await resetKeyWithRecovery({
+        nickname,
+        answer: findAnswer.trim(),
+        newKey: findNewKey.trim(),
+        agree: true,
+      });
+      rememberAvatarAccount(result.nickname, findNewKey.trim());
+      setName(result.nickname);
+      setIdentity(result.nickname);
+      setPassKey(findNewKey.trim());
+      setFindOpen(false);
+      setFindAnswer("");
+      setFindNewKey("");
+      setFindAgree(false);
+      setStatus({
+        tone: "ok",
+        text: result.message || "새 접속 키를 정했어요 — 이제 그 키로 들어오세요.",
+      });
+    } catch (error) {
+      setFindNotice(error instanceof AvatarError ? error.message : "새 접속 키를 정하지 못했어요.");
+    } finally {
+      setFindBusy(false);
+    }
+  }, [findAgree, findAnswer, findName, findNewKey]);
+
+  /** 🔑 복구 질문·답 저장 — 경고를 읽었다는 체크가 꼭 있어야 저장됩니다. */
+  const handleRecoverySave = useCallback(async () => {
+    const nickname = identity || recallAvatarName();
+    const key = recallAvatarKey();
+    if (!nickname) {
+      setRecoveryNotice("먼저 아바타를 저장하거나 불러와 주세요.");
+      return;
+    }
+    if (!recoveryQ.trim() || !recoveryA.trim()) {
+      setRecoveryNotice("복구 질문과 답을 모두 넣어 주세요.");
+      return;
+    }
+    if (!recoveryAgree) {
+      setRecoveryNotice("경고를 읽고 '위 내용을 읽었으며 동의합니다'를 체크해 주세요.");
+      return;
+    }
+    setRecoveryBusy(true);
+    setRecoveryNotice(null);
+    try {
+      const result = await saveRecovery({
+        nickname,
+        key,
+        question: recoveryQ.trim(),
+        answer: recoveryA.trim(),
+        agree: true,
+      });
+      setRecoverySaved(result.recovery_question);
+      setRecoveryA("");
+      setRecoveryOpen(false);
+      setStatus({ tone: "ok", text: result.message || "복구 질문을 저장했어요." });
+    } catch (error) {
+      setRecoveryNotice(error instanceof AvatarError ? error.message : "복구 질문을 저장하지 못했어요.");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }, [identity, recoveryA, recoveryAgree, recoveryQ]);
 
   /* ---------------- 🎨 v3.9.1 — 미리보기 → [✅ 적용하기] 확정 저장 ---------------- */
 
@@ -663,6 +849,249 @@ export function TaerinAvatarScreen() {
               </button>
             ) : null}
           </div>
+
+          {/* 🔑 v3.9.2 — 접속 키 변경 · 복구 질문 · 비밀번호 찾기 */}
+          <div className="taerin-av-account-tools" role="group" aria-label="계정 보호">
+            <button
+              type="button"
+              className="taerin-av-tool"
+              aria-expanded={keyOpen}
+              data-edit-id="av-key-change"
+              onClick={() => {
+                setKeyOpen((open) => !open);
+                setFindOpen(false);
+                setKeyNotice(null);
+              }}
+              disabled={!identity}
+            >
+              🔑 접속 키 변경
+            </button>
+            <button
+              type="button"
+              className="taerin-av-tool"
+              aria-expanded={recoveryOpen}
+              onClick={() => {
+                setRecoveryOpen((open) => !open);
+                setFindOpen(false);
+                setRecoveryNotice(null);
+              }}
+              disabled={!identity}
+            >
+              🧩 복구 질문 {recoverySaved ? "✓" : "설정"}
+            </button>
+            <button
+              type="button"
+              className="taerin-av-tool is-find"
+              aria-expanded={findOpen}
+              data-edit-id="av-find-key"
+              onClick={() => {
+                setFindOpen((open) => !open);
+                setKeyOpen(false);
+                setRecoveryOpen(false);
+                setFindName((current) => current || identity || "");
+                setFindNotice(null);
+              }}
+            >
+              ❓ 비밀번호 찾기
+            </button>
+          </div>
+
+          {recoverySaved ? (
+            <p className="taerin-av-recovery-saved">🔑 복구 질문: <b>{recoverySaved}</b></p>
+          ) : null}
+
+          {keyOpen ? (
+            <section className="taerin-av-keybox" aria-label="접속 키 변경">
+              <p className="taerin-av-keybox-hint">
+                지금 쓰는 키를 한 번 더 넣고, 새 키를 정해 주세요. 바꾸면 이 기기도 새 키로 기억합니다.
+              </p>
+              <label className="taerin-av-field is-compact">
+                <span>지금 접속 키</span>
+                <input
+                  type="password"
+                  value={keyNow}
+                  maxLength={32}
+                  autoComplete="current-password"
+                  placeholder="지금 쓰는 키"
+                  onChange={(event) => setKeyNow(event.target.value)}
+                />
+              </label>
+              <label className="taerin-av-field is-compact">
+                <span>새 접속 키</span>
+                <input
+                  type="password"
+                  value={keyNew}
+                  maxLength={32}
+                  autoComplete="new-password"
+                  placeholder={`${AVATAR_KEY_MIN}자 이상`}
+                  onChange={(event) => setKeyNew(event.target.value)}
+                />
+              </label>
+              <label className="taerin-av-field is-compact">
+                <span>새 접속 키 확인</span>
+                <input
+                  type="password"
+                  value={keyNew2}
+                  maxLength={32}
+                  autoComplete="new-password"
+                  placeholder="한 번 더"
+                  onChange={(event) => setKeyNew2(event.target.value)}
+                />
+              </label>
+              <div className="taerin-av-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  data-edit-id="av-key-change-go"
+                  onClick={() => void handleKeyChange()}
+                  disabled={keyBusy}
+                >
+                  {keyBusy ? "바꾸는 중…" : "🔑 접속 키 바꾸기"}
+                </button>
+              </div>
+              {keyNotice ? (
+                <p className="taerin-av-keybox-note" role="status">{keyNotice}</p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {recoveryOpen ? (
+            <section className="taerin-av-keybox" aria-label="복구 질문 설정">
+              <p className="taerin-av-keybox-hint">
+                나중에 접속 키를 잊어도 <b>복구 질문의 답</b>으로 새 키를 정할 수 있게 해 둡니다.
+              </p>
+              <label className="taerin-av-field is-compact">
+                <span>복구 질문</span>
+                <input
+                  type="text"
+                  value={recoveryQ}
+                  maxLength={80}
+                  placeholder="예: 내가 가장 좋아하는 색은?"
+                  onChange={(event) => setRecoveryQ(event.target.value)}
+                />
+              </label>
+              <label className="taerin-av-field is-compact">
+                <span>복구 답(힌트)</span>
+                <input
+                  type="text"
+                  value={recoveryA}
+                  maxLength={60}
+                  placeholder="나만 아는 답"
+                  onChange={(event) => setRecoveryA(event.target.value)}
+                />
+              </label>
+              <p className="taerin-av-warn">
+                ⚠️ 접속 키와 복구 질문·답까지 잊어버리면 영영 계정을 찾을 수 없으니 꼭 기억해 두세요.
+              </p>
+              <label className="taerin-av-agree">
+                <input
+                  type="checkbox"
+                  checked={recoveryAgree}
+                  data-edit-id="av-recovery-agree"
+                  onChange={(event) => setRecoveryAgree(event.target.checked)}
+                />
+                <span>☑️ 위 내용을 읽었으며 동의합니다</span>
+              </label>
+              <div className="taerin-av-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  data-edit-id="av-recovery-save"
+                  onClick={() => void handleRecoverySave()}
+                  disabled={recoveryBusy}
+                >
+                  {recoveryBusy ? "저장 중…" : "🧩 복구 질문 저장"}
+                </button>
+              </div>
+              {recoveryNotice ? (
+                <p className="taerin-av-keybox-note" role="status">{recoveryNotice}</p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {findOpen ? (
+            <section className="taerin-av-keybox is-find" aria-label="비밀번호 찾기">
+              <p className="taerin-av-keybox-hint">
+                닉네임을 넣고 <b>질문 보기</b>를 누른 뒤, 복구 질문의 답을 맞히면 새 접속 키를 바로 정할 수 있어요.
+              </p>
+              <div className="taerin-av-find-row">
+                <label className="taerin-av-field is-compact">
+                  <span>닉네임</span>
+                  <input
+                    type="text"
+                    value={findName}
+                    maxLength={12}
+                    placeholder="예: 태린"
+                    onChange={(event) => {
+                      setFindName(event.target.value);
+                      setFindQuestion("");
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  data-edit-id="av-find-question"
+                  onClick={() => void handleFindQuestion()}
+                  disabled={findBusy}
+                >
+                  ❓ 질문 보기
+                </button>
+              </div>
+              {findQuestion ? (
+                <p className="taerin-av-find-question">
+                  복구 질문: <b>{findQuestion}</b>
+                </p>
+              ) : null}
+              <label className="taerin-av-field is-compact">
+                <span>복구 질문의 답</span>
+                <input
+                  type="text"
+                  value={findAnswer}
+                  maxLength={60}
+                  placeholder="답을 넣어 주세요"
+                  onChange={(event) => setFindAnswer(event.target.value)}
+                />
+              </label>
+              <label className="taerin-av-field is-compact">
+                <span>새 접속 키</span>
+                <input
+                  type="password"
+                  value={findNewKey}
+                  maxLength={32}
+                  autoComplete="new-password"
+                  placeholder={`${AVATAR_KEY_MIN}자 이상`}
+                  onChange={(event) => setFindNewKey(event.target.value)}
+                />
+              </label>
+              <p className="taerin-av-warn">
+                ⚠️ 접속 키와 복구 질문·답까지 잊어버리면 영영 계정을 찾을 수 없으니 꼭 기억해 두세요.
+              </p>
+              <label className="taerin-av-agree">
+                <input
+                  type="checkbox"
+                  checked={findAgree}
+                  data-edit-id="av-find-agree"
+                  onChange={(event) => setFindAgree(event.target.checked)}
+                />
+                <span>☑️ 위 내용을 읽었으며 동의합니다</span>
+              </label>
+              <div className="taerin-av-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  data-edit-id="av-find-go"
+                  onClick={() => void handleRecoveryReset()}
+                  disabled={findBusy}
+                >
+                  {findBusy ? "확인 중…" : "❓ 새 접속 키 정하기"}
+                </button>
+              </div>
+              {findNotice ? (
+                <p className="taerin-av-keybox-note" role="status">{findNotice}</p>
+              ) : null}
+            </section>
+          ) : null}
         </section>
         </div>
 

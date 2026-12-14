@@ -166,6 +166,8 @@ describe("접속 현황 보내기", () => {
       session_id: "sessionabc123",
       page: "world",
       view: "view1",
+      // 🧪 v3.9.2 — 라이브 점검 여부를 함께 알립니다(서버가 방문자에서 뺍니다)
+      qa: false,
     });
   });
 

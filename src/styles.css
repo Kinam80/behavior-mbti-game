@@ -21441,3 +21441,451 @@ body.is-taerin-world {
 .taerin-avatar-inner {
   padding-bottom: 104px;
 }
+
+/* ================================================================
+ * 🛋️ v3.9.2 — 내 집 3D 방 안쪽 아래 '가구·꾸미기' 슬림 바
+ *   2026-12-14 제보: "스크롤을 내리면 3D 방이 안 보인다" → 방 위에 겹쳐 띄웁니다.
+ * ================================================================ */
+.taerin-home-deco {
+  position: absolute;
+  z-index: 6;
+  left: 6px;
+  right: 6px;
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 5px;
+  pointer-events: none;
+}
+
+/* 탭 4개가 **가로 1줄** */
+.taerin-home-deco-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 5px;
+  border-radius: 14px;
+  background: rgba(16, 19, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.taerin-home-deco-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.taerin-home-deco-bar button {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #e7ebf7;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.taerin-home-deco-bar button.is-on {
+  color: #14312a;
+  background: linear-gradient(180deg, #a9f0d0, #6fd6b0);
+  border-color: #4fbb96;
+}
+
+.taerin-home-deco-fold {
+  flex: 0 0 auto !important;
+  min-width: 34px;
+  font-size: 12px !important;
+}
+
+/* 펼친 판 — 방 위에 겹쳐 뜨는 유리판 */
+.taerin-home-deco-sheet {
+  pointer-events: auto;
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 16px;
+  background: rgba(13, 16, 24, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 -14px 30px -22px rgba(0, 0, 0, 0.9);
+  animation: taerin-deco-up 160ms ease-out;
+}
+
+@keyframes taerin-deco-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.taerin-home-deco-strip {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.taerin-home-deco-item {
+  flex: 0 0 auto;
+  width: 62px;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 5px 3px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e9edf8;
+  cursor: pointer;
+}
+
+.taerin-home-deco-item.is-on {
+  background: rgba(111, 214, 176, 0.18);
+  border-color: #6fd6b0;
+}
+
+.taerin-home-deco-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.taerin-home-deco-item-art {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.taerin-home-deco-item b {
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.taerin-home-deco-item em {
+  font-size: 8.5px;
+  font-style: normal;
+  color: #a9f0d0;
+}
+
+.taerin-home-deco-item.is-on em {
+  color: #d6ffe9;
+}
+
+.taerin-home-deco-empty {
+  margin: 0;
+  padding: 8px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.66);
+  text-align: center;
+}
+
+.taerin-home-deco-hint {
+  margin: 0;
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
+}
+
+/* 고른 가구 한 줄 — 옮기기·회전·치우기 */
+.taerin-home-deco-selected {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.taerin-home-deco-selected b {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 900;
+  color: #f6f1e4;
+  padding-right: 2px;
+}
+
+.taerin-home-deco-selected button {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #14312a;
+  border-radius: 999px;
+  background: rgba(169, 240, 208, 0.9);
+  border: 1px solid #4fbb96;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.taerin-home-deco-selected button.is-plain {
+  color: #e7ebf7;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* 맨 아래 적용/되돌리기 */
+.taerin-home-deco-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.taerin-home-deco-actions button {
+  padding: 8px 6px;
+  font-size: 11.5px;
+  font-weight: 900;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.taerin-home-deco-actions .is-apply {
+  color: #14312a;
+  background: linear-gradient(180deg, #b6f5d9, #6fd6b0);
+  border: 1px solid #4fbb96;
+}
+
+.taerin-home-deco-actions .is-revert {
+  color: #f6e7d8;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.taerin-home-deco-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* 접어 둔 채 저장 전이면 — 미리보기 알약 + 적용/되돌리기 */
+.taerin-home-deco-pending {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: rgba(24, 27, 38, 0.86);
+  border: 1px solid rgba(255, 214, 138, 0.5);
+}
+
+.taerin-home-deco-pending span {
+  flex: 1 1 auto;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #ffe1a8;
+}
+
+.taerin-home-deco-pending button {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 900;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.taerin-home-deco-pending .is-apply {
+  color: #14312a;
+  background: linear-gradient(180deg, #b6f5d9, #6fd6b0);
+  border: 1px solid #4fbb96;
+}
+
+.taerin-home-deco-pending .is-revert {
+  color: #f6e7d8;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+/* 가구 바를 폈을 때는 걷기 조이스틱·안내 줄을 잠시 숨겨 겹치지 않게 */
+.taerin-home-3d-area.is-deco-open .taerin-home-3d-joy,
+.taerin-home-3d-area.is-deco-open .taerin-home-3d-hint {
+  display: none;
+}
+
+/* ================================================================
+ * 🔑 v3.9.2 — 아바타 계정 카드: 접속 키 변경 · 복구 질문 · 비밀번호 찾기
+ * ================================================================ */
+.taerin-av-account-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.taerin-av-tool {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #6b4a00;
+  border-radius: 999px;
+  background: #fff6e3;
+  border: 1px solid rgba(231, 189, 106, 0.7);
+  cursor: pointer;
+}
+
+.taerin-av-tool.is-find {
+  color: #3d4a66;
+  background: #f2f6ff;
+  border-color: rgba(120, 150, 210, 0.5);
+}
+
+.taerin-av-tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.taerin-av-keybox {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 9px;
+  border-radius: 14px;
+  background: #fffdf7;
+  border: 1px solid rgba(160, 140, 110, 0.3);
+}
+
+.taerin-av-keybox.is-find {
+  background: #f7faff;
+  border-color: rgba(120, 150, 210, 0.4);
+}
+
+.taerin-av-keybox-hint {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #6d6350;
+  line-height: 1.45;
+}
+
+.taerin-av-keybox-note {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #b4531f;
+}
+
+.taerin-av-warn {
+  margin: 0;
+  padding: 7px 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  color: #8a2f2f;
+  border-radius: 10px;
+  background: #fff0ee;
+  border: 1px solid rgba(210, 120, 110, 0.4);
+}
+
+.taerin-av-agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #4a4436;
+  cursor: pointer;
+}
+
+.taerin-av-agree input {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  accent-color: #e7a13c;
+}
+
+.taerin-av-find-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.taerin-av-find-row .taerin-av-field {
+  flex: 1 1 auto;
+}
+
+.taerin-av-find-question {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #2f4470;
+}
+
+.taerin-av-recovery-saved {
+  margin: 6px 0 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #4f6b3f;
+}
+
+/* ================================================================
+ * 👥 v3.9.2 — 관리실: 닉네임 목록 · 🔑 접속 키 초기화
+ * ================================================================ */
+.taerin-admin-avatars {
+  display: grid;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-admin-avatars li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: #fffdf7;
+  border: 1px solid rgba(160, 140, 110, 0.26);
+}
+
+.taerin-admin-avatars b {
+  font-size: 12px;
+  font-weight: 900;
+  color: #3c3527;
+}
+
+.taerin-admin-avatars em {
+  font-size: 10px;
+  font-style: normal;
+  color: #8c8271;
+}
+
+.taerin-admin-avatar-note {
+  flex: 1 1 auto;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #8c8271;
+  text-align: right;
+}
+
+.taerin-admin-reset {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #6b4a00;
+  border-radius: 999px;
+  background: #fff2d4;
+  border: 1px solid rgba(231, 189, 106, 0.8);
+  cursor: pointer;
+}
+
+.taerin-admin-reset.is-ask {
+  color: #7a1f1f;
+  background: #ffe3e0;
+  border-color: rgba(200, 110, 100, 0.7);
+}

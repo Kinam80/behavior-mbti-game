@@ -169,3 +169,37 @@ export async function adminActions(pass: string): Promise<{
 }> {
   return adminRequest("/actions", pass, { method: "GET" });
 }
+
+/* ---------------- 👥 v3.9.2 — 닉네임 목록 · 🔑 접속 키 초기화 ---------------- */
+
+export interface AdminAvatar {
+  nickname: string;
+  is_admin: boolean;
+  created_at: string;
+  updated_at: string;
+  has_recovery: boolean;
+}
+
+/** 관리실 — 만들어 둔 닉네임 목록(접속 키는 서버도 보내지 않습니다). */
+export async function adminAvatarList(pass: string): Promise<{
+  ok: boolean;
+  avatars: AdminAvatar[];
+  total: number;
+  reset_key: string;
+}> {
+  return adminRequest("/avatars", pass, { method: "GET" });
+}
+
+/**
+ * 🔑 접속 키 초기화 — 아는 사람이 키를 잊었을 때 **`1111`** 로 되돌립니다.
+ * 계정(아바타·별·집)은 그대로 두고 키만 바뀝니다.
+ */
+export async function adminResetAvatarKey(
+  pass: string,
+  nickname: string,
+): Promise<{ ok: boolean; nickname: string; reset_key: string; message: string }> {
+  return adminRequest("/avatars/key-reset", pass, {
+    method: "POST",
+    body: { nickname },
+  });
+}
