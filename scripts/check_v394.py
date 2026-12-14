@@ -217,6 +217,19 @@ FREE_POINT = """() => {
   return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
 }"""
 POSE = """() => window.__taerinPose ? window.__taerinPose() : null"""
+FREE_FIELD_POINT = """() => {
+  const canvas = document.querySelector('.taerin-field-canvas');
+  if (!canvas) return null;
+  const rect = canvas.getBoundingClientRect();
+  for (let gy = 0.25; gy <= 0.7; gy += 0.05) {
+    for (let gx = 0.2; gx <= 0.8; gx += 0.05) {
+      const x = Math.round(rect.left + rect.width * gx);
+      const y = Math.round(rect.top + rect.height * gy);
+      if (document.elementFromPoint(x, y) === canvas) return { x, y };
+    }
+  }
+  return null;
+}"""
 
 
 def touch_state(page):
@@ -428,6 +441,78 @@ def camera_run(browser, base: str, out: str) -> None:
         {"max": high_pitch, "min": low_pitch},
     )
     check("②콘솔오류-0", len(error_list) == 0, error_list[:4])
+    page.close()
+    context.close()
+
+
+# ---------------------------------------------------------------- ①-2 외곽 필드
+def field_run(browser, base: str, out: str) -> None:
+    print("... 390×844 · ①-2 외곽 필드 — 같은 조이스틱 규칙(데드존·클램프·시점)", flush=True)
+    mock = MockApi()
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True
+    )
+    error_list: list[str] = []
+    page = context.new_page()
+    attach(page, mock, error_list)
+    seed(page)
+    page.goto(f"{base}#/taerin-field", wait_until="domcontentloaded")
+    page.wait_for_selector(".taerin-field-action", timeout=90000)
+    page.wait_for_timeout(2500)
+
+    stick = page.evaluate(
+        """() => {
+          const base = document.querySelector('.taerin-field-stick-base');
+          const knob = document.querySelector('.taerin-field-stick-knob');
+          if (!base) return null;
+          const r = base.getBoundingClientRect();
+          const kw = knob ? knob.offsetWidth : 0;
+          return {x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width,
+                  travel: Math.max(16, (r.width - kw) / 2)};
+        }"""
+    )
+    check("①-2필드-조이스틱찾음", bool(stick) and stick["w"] >= 80, stick)
+    if not stick:
+        page.close()
+        context.close()
+        return
+
+    start = page.evaluate("() => window.__taerinField().pose")
+    page.mouse.move(stick["x"], stick["y"])
+    page.mouse.down()
+    page.mouse.move(stick["x"], stick["y"] - stick["travel"] * 0.08, steps=3)
+    page.wait_for_timeout(240)
+    tremor = page.evaluate("() => window.__taerinField().touch.magnitude")
+    page.mouse.move(stick["x"], stick["y"] - stick["travel"] * 1.6, steps=5)
+    page.wait_for_timeout(1300)
+    full = page.evaluate("() => window.__taerinField().touch.magnitude")
+    during = page.evaluate("() => window.__taerinField().pose")
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    released = page.evaluate("() => window.__taerinField().touch.magnitude")
+    check("①-2필드-데드존8%(입력0)", tremor == 0, tremor)
+    check("①-2필드-원밖-세기1", isinstance(full, (int, float)) and full > 0.97, full)
+    check(
+        "①-2필드-실제로걸음",
+        abs(during.get("z", 0) - start.get("z", 0)) > 0.3,
+        {"start": start, "during": during},
+    )
+    check("①-2필드-손떼면0", released == 0, released)
+
+    free = page.evaluate(FREE_FIELD_POINT) or {"x": 200, "y": 300}
+    yaw_before = page.evaluate("() => window.__taerinField().touch.yaw")
+    page.mouse.move(free["x"], free["y"])
+    page.mouse.down()
+    for step in range(1, 7):
+        page.mouse.move(free["x"] - step * 25, free["y"], steps=2)
+        page.wait_for_timeout(40)
+    page.wait_for_timeout(200)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    yaw_after = page.evaluate("() => window.__taerinField().touch.yaw")
+    check("①-2필드-시점회전", abs(yaw_after - yaw_before) > 0.2, {"before": yaw_before, "after": yaw_after})
+    page.screenshot(path=os.path.join(out, "394-05-field-390.png"))
+    check("①-2필드-콘솔오류-0", len(error_list) == 0, error_list[:4])
     page.close()
     context.close()
 
@@ -681,6 +766,7 @@ def main() -> int:
         browser = p.chromium.launch(args=LAUNCH)
         try:
             stick_run(browser, base, args.out)
+            field_run(browser, base, args.out)
             camera_run(browser, base, args.out)
             modal_run(browser, base, args.out)
             clock_run(browser, base, args.out)

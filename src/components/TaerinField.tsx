@@ -328,7 +328,8 @@ export function TaerinField() {
           boss: state?.boss ?? false,
         };
       });
-      return { pose, near: world.near(), bossId: world.bossId(), monsters, vrm: world.vrmState() };
+      // 🕹️ v3.9.4 — touch: 조이스틱 입력·시점 각도(데드존·회전 한계 검사)
+      return { pose, near: world.near(), bossId: world.bossId(), monsters, vrm: world.vrmState(), touch: world.touchState() };
     };
     /* ⚔️ v3.9.3 — 검사용: 프레임마다 잰 팔 각도(최소·최대)를 0 으로 되돌립니다. */
     (window as unknown as { __taerinFieldResetArm?: () => void }).__taerinFieldResetArm = () => world.resetArmPeak();
