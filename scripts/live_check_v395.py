@@ -109,7 +109,11 @@ def main() -> int:
         check("라이브-CSS-입질느낌표", ".taerin-lake-bang" in css_text, None)
         check("라이브-CSS-화면한번터치", ".taerin-lake-tap" in css_text, None)
         check("라이브-CSS-보기44px", "min-height:44px" in css_text or "min-height: 44px" in css_text, None)
-        check("라이브-CSS-나가기히트44px", "top:-8px" in css_text or "top: -8px" in css_text, None)
+        check(
+            "라이브-CSS-나가기히트44px",
+            "inset:-8px 0" in css_text or "top:-8px" in css_text or "top: -8px" in css_text,
+            None,
+        )
         check("라이브-CSS-터치지연없음", "touch-action:manipulation" in css_text or "touch-action: manipulation" in css_text, None)
 
         # 3) 호수 — 입질 순간 `!`
