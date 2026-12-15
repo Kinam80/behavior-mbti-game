@@ -49,8 +49,12 @@ function fakeHost(): VrmLookHost {
     rightUpperArm: [0.1089, 1.2731, 0.006],
     leftLowerArm: [-0.3274, 1.2629, 0.0041],
     rightLowerArm: [0.3279, 1.2629, 0.0041],
+    upperChest: [0, 1.2007, -0.0161],
     leftUpperLeg: [-0.0769, 0.8698, -0.0023],
     rightUpperLeg: [0.0774, 0.8698, -0.0023],
+    /* 🆕 v3.10.1 — 바지 아래 통·긴팔 소매가 붙는 무릎 뼈 */
+    leftLowerLeg: [-0.07, 0.5, -0.002],
+    rightLowerLeg: [0.07, 0.5, -0.002],
     leftEye: [-0.018, 1.4484, -0.0217],
     rightEye: [0.0185, 1.4484, -0.0217],
     leftHand: [-0.48, 1.25, 0],
@@ -83,6 +87,14 @@ function fakeHost(): VrmLookHost {
   addMesh("F00_001_01_Bottoms_01_CLOTH");
   addMesh("F00_001_01_Shoes_01_CLOTH");
   addMesh("F00_000_00_Face_00_SKIN");
+  /* 🆕 v3.10.1 — 옷을 짓는 **피부 실측**용 몸 메쉬(원기둥) — 실제 `.vrm` 의 Body_00_SKIN 자리 */
+  const skinGeometry = new THREE.CylinderGeometry(0.13, 0.15, 1.28, 12, 6);
+  const skinMaterial = new THREE.MeshStandardMaterial({ color: "#ffe6d8" });
+  skinMaterial.name = "F00_000_00_Body_00_SKIN";
+  const skin = new THREE.Mesh(skinGeometry, skinMaterial);
+  skin.name = "Body";
+  skin.position.set(0, 0.75, 0);
+  model.add(skin);
   root.add(model);
   root.updateMatrixWorld(true);
   return { root, model, bones, materials };
@@ -251,8 +263,9 @@ describe("🎨 v3.10.0 — 꾸미기 화면 화질 · 무기 숨김 · 카드 �
 });
 
 describe("🏷️ v3.10.0 — 버전", () => {
-  it("화면 버전은 v3.10.0 이고 설명에 이번 작업이 들어 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.10.0");
+  it("화면 버전은 v3.10.x 이고 설명에 이번 작업이 들어 있다", () => {
+    /* v3.10.1 에서도 v3.10.0 의 설명은 그대로 남습니다 */
+    expect(TAERIN_VERSION).toMatch(/^v3\.10\.\d+$/);
     expect(TAERIN_VERSION_NOTE).toContain("v3.10.0");
     expect(TAERIN_VERSION_NOTE).toContain("HAIR_SPECS");
     expect(TAERIN_VERSION_NOTE).toContain("머리색");

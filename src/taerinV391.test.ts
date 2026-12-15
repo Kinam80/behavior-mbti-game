@@ -44,7 +44,8 @@ describe("🎨 v3.9.1 — VRM 재질 이름으로 머리·옷 색을 바꾼다",
     expect(lookRaw).toContain('bone: "chest"');
     expect(lookRaw).toContain('bone: "rightHand"');
     expect(lookRaw).toContain('frameAt(host.model, host.bones[name], origin)');
-    expect(lookRaw).toContain("local.decompose(");
+    /* 🐞 v3.10.1 — 분해(decompose) 대신 **행렬을 그대로**: VRM 뼈 사슬의 기울임(shear)을 살립니다 */
+    expect(lookRaw).toContain("group.matrix.copy(local)");
   });
 
   it("붙이기 전에 지난 장식을 먼저 떼고 잰다(장식이 머리 위로 날아가지 않게)", () => {

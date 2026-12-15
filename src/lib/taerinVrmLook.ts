@@ -57,6 +57,16 @@
 import * as THREE from "three";
 import { AVATAR_OPTIONS, loadStoredAvatar, type AvatarParts, type AvatarSlot } from "./taerinAvatar";
 import { clothTexture, debugQuadrantTexture, shadeHex, type ClothDesign, type ClothKind, type ClothPattern } from "./taerinClothTexture";
+import {
+  bodyBack,
+  bodyFront,
+  buildGarment,
+  measureBodyProfile,
+  sliceAt,
+  type BodyProfile,
+  type GarmentPalette,
+  type GarmentSpec,
+} from "./taerinVrmGarment";
 
 /**
  * VRM 인스턴스가 들고 있는 재질 한 벌(이름 → 클론된 재질).
@@ -124,6 +134,12 @@ export interface VrmLookState {
   masked: { tops: boolean; bottoms: boolean; shoes: boolean };
   /** 🎨 v3.9.6 — 어떤 그림을 입었는지(`tops:sport` 등) — 검사·안내용 */
   designs: { tops: string; bottoms: string; shoes: string };
+  /** 🆕 v3.10.1 — VRM 기본 후드티·바지를 감췄는지(후드 잔상 금지) + 감춘 메쉬 이름 */
+  hiddenBase: string[];
+  /** 🆕 v3.10.1 — 새로 지은 3D 의상 조각 이름(`garment:top-lower` …) — 검사용 */
+  garmentNames: string[];
+  /** 🆕 v3.10.1 — 옷 모양(명세표) — 검사용 */
+  garment: GarmentSpec | null;
   /** 실제로 붙은 소품 수 */
   decor: number;
   /** 검사용 — 붙은 소품 이름(`head:ribbon` · `face:mask` · `back:angel` · `hair:pony` 등) */
@@ -181,9 +197,19 @@ export interface VrmLookMeasure {
     shoulderR: [number, number, number];
     elbowL: [number, number, number];
     elbowR: [number, number, number];
+    /** 🆕 v3.10.1 — 손목·무릎 — 소매·바지 통을 **실제 뼈 위치**에 이어 붙이는 자리 */
+    wristL: [number, number, number];
+    wristR: [number, number, number];
+    kneeL: [number, number, number];
+    kneeR: [number, number, number];
     legL: [number, number, number];
     legR: [number, number, number];
   };
+  /** 🆕 v3.10.1 — 옷 아래 **피부 실측**(몸통·다리 단면·팔 두께) — 3D 의상을 짓는 기준 */
+  body: BodyProfile;
+  /** 🆕 v3.10.1 — 허리·힙·발목 높이(옷 기장 계산) */
+  waistY: number;
+  ankleY: number;
   /** 어깨 반폭 */
   bodyHalfWidth: number;
 }
@@ -234,6 +260,8 @@ const SEG = {
 
 class Decor {
   group = new THREE.Group();
+  /** 🆕 v3.10.1 — 이 장식의 이름(`garment:sleeve-left` …) — 메쉬 이름으로 남겨 검사·디버그가 찾습니다 */
+  label = "";
   private mats = new Map<string, THREE.MeshStandardMaterial>();
   private count = 0;
 
@@ -258,6 +286,7 @@ class Decor {
   }
 
   private add(mesh: THREE.Mesh, pos: Vec3, rot?: Vec3): THREE.Mesh {
+    mesh.name = this.label ? `${this.label}#${this.count}` : mesh.name;
     mesh.position.set(pos[0], pos[1], pos[2]);
     if (rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
     mesh.castShadow = false;
@@ -314,6 +343,14 @@ class Decor {
   /** 납작한 판(날개·깃·옷자락) */
   plate(size: Vec3, color: string, pos: Vec3, rot?: Vec3, opts?: { emissive?: string; opacity?: number }) {
     return this.add(new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]), this.mat(color, 0.02, opts)), pos, rot);
+  }
+
+  /**
+   * 🆕 v3.10.1 — **직접 만든 기하**(옷 통·소매)를 그대로 붙입니다.
+   * 좌표가 이미 모델 좌표라 위치는 0 — `taerinVrmGarment` 가 실측 단면으로 만든 조각을 답니다.
+   */
+  raw(geometry: THREE.BufferGeometry, color: string, opts?: { opacity?: number }) {
+    return this.add(new THREE.Mesh(geometry, this.mat(color, 0.03, opts)), [0, 0, 0]);
   }
 
   /** 별 — 마법소품·머리띠 장식 */
@@ -394,11 +431,16 @@ function frameAt(
   if (origin === "bone") return { group, bone };
 
   /* 홀더의 **월드 변환이 모델의 월드 변환과 똑같아지도록** 뼈 기준 로컬 행렬을 계산합니다.
-     (위치·회전·배율을 한 번에 맞춥니다. 뼈마다 회전·배율이 달라도 안전합니다.) */
+     (위치·회전·배율을 한 번에 맞춥니다. 뼈마다 회전·배율이 달라도 안전합니다.)
+     🐞 v3.10.1 — **분해(decompose) 금지**: VRM 뼈 사슬에는 비균일 배율이 섞여 있어
+     행렬에 *기울임(shear)* 이 들어갑니다. 분해하면 그 성분이 사라져 소매가 몸을 가로질러
+     늘어났습니다(2026-12-15 실측: 소매 상자가몸 폭 0.5m). 행렬을 **그대로** 씁니다. */
   const boneWorld = new THREE.Matrix4().copy(bone.matrixWorld);
   const modelWorld = new THREE.Matrix4().copy(model.matrixWorld);
   const local = boneWorld.invert().multiply(modelWorld);
-  local.decompose(group.position, group.quaternion, group.scale);
+  group.matrixAutoUpdate = false;
+  group.matrix.copy(local);
+  group.matrixWorldNeedsUpdate = true;
   return { group, bone };
 }
 
@@ -561,18 +603,41 @@ function measureModel(host: VrmLookHost): VrmLookMeasure {
   const eyeZ = eyeL && eyeR ? (eyeL.z + eyeR.z) / 2 : face.frontZ + 0.05;
   const eyeGap = eyeL && eyeR ? Math.abs(eyeR.x - eyeL.x) : face.halfWidth * 0.36;
 
+  const shoulderY = shoulder?.y ?? headY - 0.22;
+  const chestY = chest?.y ?? headY - 0.32;
+  const hipsY = hips?.y ?? local.min.y + 0.78;
+  const neckY = neck?.y ?? headY - 0.09;
+
+  /* 🆕 v3.10.1 — **옷 아래 피부**를 재서 옷을 지을 단면을 뽑습니다(후드티 메쉬는 이미 감춘 뒤). */
+  const body = measureBodyProfile(model, {
+    hipsY,
+    neckY,
+    shoulderY,
+    chestY,
+    ankleY: local.min.y + 0.05,
+    /* 다리 뼈 높이 — 사타구니(바지 위통 경계)를 정확히 잡습니다 */
+    legY: modelLocal(model, bones.leftUpperLeg)?.y ?? modelLocal(model, bones.rightUpperLeg)?.y,
+    /* 어깨 관절 — 팔 두께를 재는 기준 */
+    shoulderX: Math.abs(shoulder?.x ?? -0.108),
+  });
+
+  /* 몸 앞·뒤면 — 옷 통이 피부보다 `0.014` 밖에 있으므로, 장식은 그 **바깥**에 붙입니다. */
+  const chestSlice = sliceAt(body.torso, chestY) ?? null;
+  const torsoFront = body.vertices > 0 && chestSlice ? bodyFront(body, chestY) - 0.004 : local.min.z * 0.94;
+  const torsoBack = body.vertices > 0 && chestSlice ? bodyBack(body, chestY) + 0.004 : local.max.z * 0.9;
+
   return {
     height: local.max.y - local.min.y,
     topY,
     headY,
-    shoulderY: shoulder?.y ?? headY - 0.22,
-    chestY: chest?.y ?? headY - 0.32,
-    hipsY: hips?.y ?? local.min.y + 0.78,
+    shoulderY,
+    chestY,
+    hipsY,
     shoulderSpan: shoulder && shoulderRight ? Math.abs(shoulderRight.x - shoulder.x) : 0.32,
-    /* 몸 앞면(z) — 모델이 -Z 를 보므로 상자의 **가장 앞** 값입니다. */
-    torsoFront: local.min.z * 0.94,
-    torsoBack: local.max.z * 0.9,
-    neckY: neck?.y ?? headY - 0.09,
+    /* 몸 앞면(z) — 모델이 -Z 를 보므로 **피부 앞면**이 기준입니다(예전엔 옷·머리 상자라 장식이 떴습니다). */
+    torsoFront,
+    torsoBack,
+    neckY,
     neckRadius: face.halfWidth * 0.42,
     face,
     hair,
@@ -590,9 +655,16 @@ function measureModel(host: VrmLookHost): VrmLookMeasure {
       shoulderR: vec3(shoulderRight, [0.11, headY - 0.11, 0]),
       elbowL: vec3(modelLocal(model, bones.leftLowerArm), [-0.16, headY - 0.2, 0]),
       elbowR: vec3(modelLocal(model, bones.rightLowerArm), [0.16, headY - 0.2, 0]),
+      wristL: vec3(modelLocal(model, bones.leftHand), [-0.3, headY - 0.25, 0]),
+      wristR: vec3(modelLocal(model, bones.rightHand), [0.3, headY - 0.25, 0]),
+      kneeL: vec3(modelLocal(model, bones.leftLowerLeg), [-0.08, (local.min.y + hipsY) / 2, 0]),
+      kneeR: vec3(modelLocal(model, bones.rightLowerLeg), [0.08, (local.min.y + hipsY) / 2, 0]),
       legL: vec3(modelLocal(model, bones.leftUpperLeg), [-0.08, local.min.y + 0.78, 0]),
       legR: vec3(modelLocal(model, bones.rightUpperLeg), [0.08, local.min.y + 0.78, 0]),
     },
+    body,
+    waistY: hipsY + 0.06,
+    ankleY: body.ankleY,
     bodyHalfWidth: shoulder && shoulderRight ? Math.abs(shoulderRight.x - shoulder.x) * 0.5 : 0.11,
   };
 }
@@ -906,6 +978,13 @@ interface OutfitSpec {
   tops: ClothPart;
   bottoms: ClothPart;
   shoes: ClothPart;
+  /**
+   * 🆕 v3.10.1 — 옷의 **3D 모양**(소매·기장·바지/치마·망토·후드).
+   * 이 칸이 없으면 옷이 입혀지지 않으므로 **필수**입니다(반쪽 적용 금지).
+   */
+  garment: GarmentSpec;
+  /** 🆕 v3.10.1 — 소매만 다른 색(야구 점퍼 배색처럼 몸판과 다른 소매) */
+  sleeveColor?: (color: string) => string;
   /** 🆕 v3.10.0 — 옷의 3D 부속(넥타이·리본·망토·후드·멜빵·가운 자락…) */
   decor?: OutfitDecor[];
 }
@@ -917,9 +996,15 @@ const TEE_SPEC: OutfitSpec = {
   tops: { base: () => "#f9fafc", band: () => "#eef1f6", collar: () => "#e9edf4" },
   bottoms: { base: () => "#3d465a", band: () => "#333b4c" },
   shoes: { base: () => "#fdfefe", accent: () => "#dde4ee" },
+  garment: { sleeve: "short", length: "hip", bottom: "pants" },
 };
 
 /* ---------------- 옷 부속 그리기 도구 ---------------- */
+
+/**
+ * 🐞 v3.10.1 — 옷 부속은 **피부 실측 표면**(`m.torsoFront`)에 붙입니다.
+ * 예전엔 옷·머리까지 포함한 모델 상자를 기준으로 잡아, 부속이 몸 밖에 떠 보였습니다.
+ */
 
 /** 목깃 둘레 — 목 뼈 자리에 얇은 띠 */
 function collarRing(deco: Decor, m: VrmLookMeasure, color: string, radius = 1.25): void {
@@ -930,73 +1015,56 @@ function collarRing(deco: Decor, m: VrmLookMeasure, color: string, radius = 1.25
 function necktie(deco: Decor, m: VrmLookMeasure, color: string, length = 0.15): void {
   const front = m.torsoFront - 0.012;
   const top = m.neckY - 0.02;
-  deco.box([0.03, 0.03, 0.02], color, [0, top, front]);
-  deco.box([0.026, length, 0.014], color, [0, top - length / 2 - 0.012, front], [0.02, 0, 0]);
-  deco.box([0.03, 0.022, 0.014], color, [0, top - length - 0.02, front]);
+  deco.box([0.03, 0.03, 0.018], color, [0, top, front]);
+  deco.box([0.026, length, 0.012], color, [0, top - length / 2 - 0.012, front], [0.02, 0, 0]);
+  deco.box([0.03, 0.022, 0.012], color, [0, top - length - 0.02, front]);
 }
 
 /** 리본 — 목 아래 리본(교복·아이돌) */
 function chestRibbon(deco: Decor, m: VrmLookMeasure, color: string): void {
-  const front = m.torsoFront - 0.014;
+  const front = m.torsoFront - 0.013;
   const y = m.neckY - 0.035;
   deco.sphere(0.012, color, [0, y, front]);
   for (const side of [-1, 1] as const) {
     deco.cone(0.026, 0.055, color, [side * 0.032, y, front], [0, 0, side * 1.35]);
   }
-  deco.box([0.016, 0.05, 0.012], color, [-0.012, y - 0.045, front], [0, 0, 0.2]);
-  deco.box([0.016, 0.05, 0.012], color, [0.012, y - 0.045, front], [0, 0, -0.2]);
+  deco.box([0.016, 0.05, 0.01], color, [-0.012, y - 0.045, front], [0, 0, 0.2]);
+  deco.box([0.016, 0.05, 0.01], color, [0.012, y - 0.045, front], [0, 0, -0.2]);
 }
 
-/** 치마 — 허리에서 퍼지는 짧은 통(플리츠 느낌의 세로 결) */
-function skirt(deco: Decor, m: VrmLookMeasure, color: string, length = 0.22): void {
-  const top = m.hipsY + 0.08;
-  const radiusTop = m.bodyHalfWidth * 0.82;
-  const radiusBottom = radiusTop * 1.62;
-  deco.cyl(radiusTop, radiusBottom, length, color, [0, top - length / 2, 0], undefined, { segments: 32 });
-  /* 주름 — 얇은 세로 줄 12개 */
-  for (let index = 0; index < 12; index += 1) {
-    const angle = (index / 12) * Math.PI * 2;
-    deco.box([0.008, length * 0.96, 0.008], shade(color, 0.86), [
-      Math.cos(angle) * (radiusBottom * 0.82),
-      top - length / 2,
-      Math.sin(angle) * (radiusBottom * 0.82),
-    ]);
-  }
-}
-
-/** 가슴 앞판(셔츠·조끼) — 가슴 곡면을 따라 **둥근 판**(옆에서 봐도 떠 보이지 않게) */
-function frontPanel(deco: Decor, m: VrmLookMeasure, color: string, width = 0.5, topOffset = 0.0, height = 0.16): void {
-  const top = m.shoulderY + topOffset;
-  /* 목 아래는 넓고 가슴으로 갈수록 좁아지는 **V 자 셔츠** — 타원 하나로 그리면 달걀처럼 보입니다 */
-  const steps = 3;
-  for (let index = 0; index < steps; index += 1) {
-    const t = index / (steps - 1);
-    deco.ellipsoid(color, [0, top - height * (0.18 + 0.64 * t), m.torsoFront + 0.012], [
-      m.bodyHalfWidth * width * (1 - 0.5 * t),
-      height * 0.3,
-      0.028,
-    ]);
-  }
-}
-
-/** 소매 — 어깨에서 팔꿈치까지 색을 입힙니다(야구점퍼 배색 소매) */
-function sleeve(deco: Decor, m: VrmLookMeasure, color: string, side: -1 | 1, length = 0.72, radiusScale = 1): void {
-  const from = side < 0 ? m.points.shoulderL : m.points.shoulderR;
-  const to = side < 0 ? m.points.elbowL : m.points.elbowR;
-  const end: Vec3 = [from[0] + (to[0] - from[0]) * length, from[1] + (to[1] - from[1]) * length, from[2] + (to[2] - from[2]) * length];
-  deco.limb(from, end, m.bodyHalfWidth * 0.42 * radiusScale, color);
-}
-
-/** 코트 자락 — 아래로 길게 떨어지는 앞판 두 장 */
-function coatTails(deco: Decor, m: VrmLookMeasure, color: string, bottom: number, width = 0.42): void {
-  const top = m.shoulderY - 0.02;
-  const height = Math.max(0.1, top - bottom);
+/** 션츠 앞섶 — 가슴 한가운데 **얇은 흰 띠**(예전 달걀 모양 타원 대신) */
+function shirtFront(deco: Decor, m: VrmLookMeasure, color: string, width = 0.3, height = 0.15): void {
+  const front = m.torsoFront - 0.006;
+  const top = m.neckY - 0.02;
+  deco.plate([m.bodyHalfWidth * 2 * width, height, 0.01], color, [0, top - height / 2, front]);
+  /* 깃 — 목 둘레에서 **안쪽으로 꺾인** 두 장(밖으로 벌어지면 스카프처럼 보입니다) */
   for (const side of [-1, 1] as const) {
-    deco.plate([m.bodyHalfWidth * 2 * width, height, 0.035], color, [
-      side * m.bodyHalfWidth * (0.96 - width * 0.5),
+    deco.plate([m.bodyHalfWidth * 0.28, 0.032, 0.01], color, [
+      side * m.bodyHalfWidth * 0.16,
+      top + 0.004,
+      front - 0.002,
+    ], [0, 0, side * 0.7]);
+  }
+}
+
+/** 옷깃 — 목에서 가슴으로 내려오는 **두 장의 V 깃**(자켓·가운·정장) */
+function lapels(deco: Decor, m: VrmLookMeasure, color: string, spread = 0.3): void {
+  const top = m.neckY - 0.05;
+  const height = 0.13;
+  for (const side of [-1, 1] as const) {
+    deco.plate([m.bodyHalfWidth * 0.28, height, 0.008], color, [
+      side * m.bodyHalfWidth * spread,
       top - height / 2,
-      m.torsoFront - 0.012,
-    ], [0, 0, side * 0.02]);
+      m.torsoFront - 0.006,
+    ], [0, 0, side * 0.26]);
+  }
+}
+
+/** 단추 — 가슴 한가운데 세로 한 줄 */
+function buttonRow(deco: Decor, m: VrmLookMeasure, color: string, count = 3, radius = 0.008): void {
+  const front = m.torsoFront - 0.016;
+  for (let index = 0; index < count; index += 1) {
+    deco.sphere(radius, color, [0, m.chestY + 0.07 - index * 0.045, front]);
   }
 }
 
@@ -1019,28 +1087,18 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 1.02), band: (color) => shade(color, 0.92), collar: (color) => shade(color, 0.7) },
     bottoms: { base: (color) => shade(color, 0.58), band: (color) => shade(color, 0.48), pattern: "pleat" },
     shoes: { base: () => "#332f3c", accent: () => "#221f2b" },
+    garment: { sleeve: "long", length: "hip", bottom: "skirt", skirtLength: 0.2, skirtFlare: 1.5 },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          /* 흰 셔츠 + 깃 + 넥타이 + 단추 */
-          frontPanel(deco, m, "#f7f8fb", 0.26, -0.01, 0.13);
-          for (const side of [-1, 1] as const) {
-            deco.plate([m.bodyHalfWidth * 0.5, 0.075, 0.02], shade(color, 0.72), [
-              side * m.bodyHalfWidth * 0.42,
-              m.neckY - 0.035,
-              m.torsoFront - 0.016,
-            ], [0, 0, side * 0.32]);
-          }
+          /* 흰 셔츠 + V 깃 + 넥타이 + 금색 단추 */
+          shirtFront(deco, m, "#f7f8fb", 0.34, 0.16);
+          lapels(deco, m, shade(color, 0.74));
           necktie(deco, m, "#b03648", 0.14);
-          for (let index = 0; index < 3; index += 1) {
-            deco.sphere(0.007, "#e8c15a", [0, m.chestY + 0.01 - index * 0.045, m.torsoFront - 0.02]);
-          }
-          sleeve(deco, m, shade(color, 1.02), -1, 0.9, 0.86);
-          sleeve(deco, m, shade(color, 1.02), 1, 0.9, 0.86);
+          buttonRow(deco, m, "#e8c15a", 3);
         },
       },
-      { bone: "hips", draw: (deco, m, color) => skirt(deco, m, shade(color, 0.58), 0.2) },
     ],
   },
   /* 👚 하복 교복 — 반팔 흰 셔츠 + 체크 치마 + 리본 */
@@ -1050,28 +1108,26 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: () => "#fbfaf5", band: () => "#f2f0e6", collar: (color) => shade(color, 0.52), pattern: "plain" },
     bottoms: { base: (color) => shade(color, 0.7), band: (color) => shade(color, 0.56), pattern: "check" },
     shoes: { base: () => "#3a3448", accent: () => "#2a2536" },
+    garment: { sleeve: "short", length: "waist", bottom: "skirt", skirtLength: 0.22, skirtFlare: 1.6 },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          /* 세일러 깃 — 어깨를 덮는 네모 깃 + 가슴 리본 */
-          deco.plate([m.bodyHalfWidth * 2.1, 0.075, 0.03], shade(color, 0.62), [0, m.neckY - 0.01, m.torsoBack - 0.01]);
+          /* 세일러 깃 — 등 뒤 네모 깃 + 앞으로 내려온 두 장 + 가슴 리본 */
+          deco.plate([m.bodyHalfWidth * 2.2, 0.08, 0.016], shade(color, 0.6), [0, m.neckY - 0.03, m.torsoBack - 0.01]);
           for (const side of [-1, 1] as const) {
-            deco.plate([m.bodyHalfWidth * 0.7, 0.1, 0.02], shade(color, 0.62), [
-              side * m.bodyHalfWidth * 0.5,
-              m.neckY - 0.05,
-              m.torsoFront - 0.012,
-            ], [0, 0, side * 0.36]);
+            deco.plate([m.bodyHalfWidth * 0.66, 0.11, 0.012], shade(color, 0.6), [
+              side * m.bodyHalfWidth * 0.46,
+              m.neckY - 0.075,
+              m.torsoFront - 0.006,
+            ], [0, 0, side * 0.34]);
           }
           chestRibbon(deco, m, shade(color, 0.5));
-          sleeve(deco, m, "#fbfaf5", -1, 0.34, 0.78);
-          sleeve(deco, m, "#fbfaf5", 1, 0.34, 0.78);
         },
       },
-      { bone: "hips", draw: (deco, m, color) => skirt(deco, m, shade(color, 0.7), 0.22) },
     ],
   },
-  /* 🏃 삼선 체육복 — 산뜻한 트랙탑 + 세 줄 스트라이프 + 체육복 바지 */
+  /* 🏃 삼선 체육복 — 산뜻한 트랙탑 + 지퍼 + 체육복 바지 */
   gym: {
     roughness: 0.9,
     metalness: 0.02,
@@ -1083,21 +1139,27 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
       pattern: "sport",
     },
     bottoms: {
-      base: (color) => shade(vivid(color), 0.55),
-      band: (color) => shade(vivid(color), 0.42),
+      base: (color) => shade(vivid(color), 0.4),
+      band: (color) => shade(vivid(color), 0.3),
       stripes: () => ["#ffffff", "#ffe066"],
     },
     shoes: { base: () => "#ffffff", accent: (color) => shade(vivid(color), 0.78) },
+    garment: { sleeve: "long", length: "hip", fit: "loose", bottom: "pants" },
     decor: [
       {
         bone: "chest",
         draw: (deco, m) => {
-          /* 세 번째 줄 + 지퍼 손잡이 — 삼선 체육복 */
-          for (const side of [-1, 1] as const) {
-            const from = side < 0 ? m.points.shoulderL : m.points.shoulderR;
-            deco.box([0.012, 0.2, 0.012], "#ffffff", [from[0] * 1.42, from[1] - 0.05, from[2] - 0.028]);
+          /* 지퍼 — 목에서 가슴까지 세로 한 줄 + 손잡이 */
+          deco.box([0.012, 0.2, 0.012], "#ffffff", [0, m.neckY - 0.11, m.torsoFront - 0.008]);
+          deco.box([0.018, 0.03, 0.016], "#f2c94c", [0, m.neckY - 0.075, m.torsoFront - 0.014]);
+          /* 가슴 왼쪽 삼선 마크 */
+          for (let index = 0; index < 3; index += 1) {
+            deco.box([0.03, 0.006, 0.006], ["#ffffff", "#ffe066", "#ffffff"][index], [
+              m.bodyHalfWidth * 0.55,
+              m.chestY + 0.1 - index * 0.014,
+              m.torsoFront - 0.01,
+            ]);
           }
-          deco.box([0.016, 0.036, 0.014], "#f2c94c", [0, m.neckY - 0.075, m.torsoFront - 0.014]);
         },
       },
     ],
@@ -1109,32 +1171,17 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 0.86), band: (color) => shade(color, 0.74), collar: () => "#f2c94c" },
     bottoms: { base: (color) => shade(color, 0.5), band: (color) => shade(color, 0.42), pattern: "pleat" },
     shoes: { base: () => "#2f2a3c", accent: () => "#201c2b" },
+    garment: { sleeve: "long", length: "thigh", bottom: "pants", capeLength: 0.5, capeFlare: 1.3 },
     decor: [
       {
         bone: "chest",
-        draw: (deco, m, color) => {
-          const top = m.shoulderY + 0.02;
-          const bottom = m.hipsY - 0.22;
-          const height = top - bottom;
-          /* 망토 — 등 뒤로 크게 떨어지는 천 + 금색 테두리 */
-          deco.plate([m.bodyHalfWidth * 3.1, height, 0.03], shade(color, 0.92), [0, top - height / 2, m.torsoBack + 0.02], [0.08, 0, 0]);
-          deco.plate([m.bodyHalfWidth * 3.1, 0.022, 0.032], "#f2c94c", [0, bottom, m.torsoBack + 0.03], [0.08, 0, 0]);
+        draw: (deco, m) => {
+          /* 망토 걸이(어깨 금색 단추) + 가슴 별 휘장 */
           for (const side of [-1, 1] as const) {
-            deco.plate([0.02, height, 0.03], "#f2c94c", [side * m.bodyHalfWidth * 1.55, top - height / 2, m.torsoBack + 0.02], [0.08, 0, 0]);
+            deco.sphere(0.014, "#f2c94c", [side * m.bodyHalfWidth * 0.86, m.neckY - 0.05, m.torsoFront - 0.006]);
           }
-          /* 어깨 망토 걸이 + 가슴 별 휘장 */
-          for (const side of [-1, 1] as const) {
-            deco.sphere(0.014, "#f2c94c", [side * m.bodyHalfWidth * 0.9, m.shoulderY - 0.005, m.torsoFront - 0.02]);
-          }
-          deco.star(0.03, "#ffe9a8", [0, m.chestY + 0.06, m.torsoFront - 0.02]);
+          deco.star(0.026, "#ffe9a8", [0, m.chestY + 0.07, m.torsoFront - 0.012]);
           collarRing(deco, m, "#f2c94c", 1.3);
-        },
-      },
-      {
-        bone: "head",
-        draw: (deco, m, color) => {
-          /* 뒤로 넘긴 후드 */
-          deco.ellipsoid(shade(color, 0.8), [0, m.neckY + 0.02, m.face.centerZ + 0.09], [m.face.halfWidth * 1.2, 0.075, 0.06]);
         },
       },
     ],
@@ -1146,32 +1193,17 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => color, band: (color) => shade(color, 0.86), collar: (color) => shade(color, 0.8) },
     bottoms: { base: (color) => shade(color, 0.5), band: (color) => shade(color, 0.4) },
     shoes: { base: () => "#efe9df", accent: () => "#d8d1c5" },
+    garment: { sleeve: "long", length: "hip", fit: "loose", bottom: "pants", hood: true },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          /* 등 뒤 후드 덩어리 + 앞 후드 테두리 + 끈 + 캥거루 주머니 */
-          deco.ellipsoid(shade(color, 0.9), [0, m.neckY + 0.01, m.torsoBack - 0.02], [m.bodyHalfWidth * 1.5, 0.085, 0.07]);
-          deco.torus(m.neckRadius * 1.35, 0.014, shade(color, 0.82), [0, m.neckY - 0.005, m.face.centerZ * 0.2], [Math.PI / 2 - 0.12, 0, 0]);
+          /* 후드 끈 두 줄 + 캥거루 주머니 */
           for (const side of [-1, 1] as const) {
-            deco.box([0.008, 0.1, 0.008], "#f4f1e8", [side * 0.022, m.neckY - 0.075, m.torsoFront - 0.014], [0.06, 0, side * 0.05]);
-            deco.sphere(0.009, "#d9d3c4", [side * 0.024, m.neckY - 0.13, m.torsoFront - 0.015]);
+            deco.box([0.008, 0.09, 0.008], "#f4f1e8", [side * 0.026, m.neckY - 0.075, m.torsoFront - 0.006], [0.06, 0, side * 0.05]);
+            deco.sphere(0.009, "#d9d3c4", [side * 0.028, m.neckY - 0.125, m.torsoFront - 0.008]);
           }
-          deco.plate([m.bodyHalfWidth * 1.5, 0.075, 0.022], shade(color, 0.88), [0, m.chestY - 0.02, m.torsoFront - 0.01]);
-        },
-      },
-      {
-        bone: "leftUpperLeg",
-        draw: (deco, m, color) => {
-          const leg = m.points.legL;
-          deco.plate([0.055, 0.075, 0.02], shade(color, 0.34), [leg[0] - 0.045, leg[1] - 0.2, leg[2] + 0.045], [0, 0.2, 0]);
-        },
-      },
-      {
-        bone: "rightUpperLeg",
-        draw: (deco, m, color) => {
-          const leg = m.points.legR;
-          deco.plate([0.055, 0.075, 0.02], shade(color, 0.34), [leg[0] + 0.045, leg[1] - 0.2, leg[2] + 0.045], [0, -0.2, 0]);
+          deco.plate([m.bodyHalfWidth * 1.5, 0.075, 0.014], shade(color, 0.88), [0, m.chestY - 0.045, m.torsoFront - 0.004]);
         },
       },
     ],
@@ -1188,16 +1220,17 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     },
     bottoms: { base: (color) => shade(color, 0.62), band: (color) => shade(color, 0.54) },
     shoes: { base: () => "#ffffff", accent: () => "#e0e4ea" },
+    garment: { sleeve: "long", length: "hip", bottom: "pants" },
+    /* 소매는 몸판과 다른 색(배색) — 야구 점퍼의 핵심 */
+    sleeveColor: (color) => shade(color, 1.02),
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          /* 배색 소매(팔 전체) + 흰 몸판 + 가슴 와펜 + 시보리 */
-          sleeve(deco, m, shade(color, 1.05), -1, 0.98, 1.35);
-          sleeve(deco, m, shade(color, 1.05), 1, 0.98, 1.35);
-          deco.sphere(0.026, "#e0b64a", [-m.bodyHalfWidth * 0.5, m.chestY + 0.07, m.torsoFront - 0.026], [1, 1, 0.4]);
-          deco.torus(m.neckRadius * 1.2, 0.013, shade(color, 0.86), [0, m.neckY - 0.005, 0], [Math.PI / 2, 0, 0]);
-          deco.torus(m.bodyHalfWidth * 1.0, 0.014, shade(color, 0.86), [0, m.chestY - 0.11, 0], [Math.PI / 2, 0, 0]);
+          /* 가슴 와펜 + 시보리 목·밑단 띠 */
+          deco.sphere(0.024, "#e0b64a", [-m.bodyHalfWidth * 0.5, m.chestY + 0.07, m.torsoFront - 0.012], [1, 1, 0.4]);
+          deco.torus(m.neckRadius * 1.2, 0.012, shade(color, 0.86), [0, m.neckY + 0.005, 0], [Math.PI / 2, 0, 0]);
+          deco.plate([m.bodyHalfWidth * 1.9, 0.014, 0.014], shade(color, 0.86), [0, m.chestY - 0.13, m.torsoFront + 0.01]);
         },
       },
     ],
@@ -1209,25 +1242,17 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 0.96), band: (color) => shade(color, 0.86), collar: (color) => shade(color, 0.78) },
     bottoms: { base: (color) => shade(color, 0.6), band: (color) => shade(color, 0.5) },
     shoes: { base: () => "#efe9df", accent: () => "#d6cfc2" },
+    garment: { sleeve: "long", length: "hip", bottom: "pants" },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
           /* 흰 이너 + 깃 + 단추 + 스티치(밝은 실) */
-          frontPanel(deco, m, "#fbfbfd", 0.22, -0.005, 0.15);
-          for (const side of [-1, 1] as const) {
-            deco.plate([m.bodyHalfWidth * 0.55, 0.085, 0.02], shade(color, 0.74), [
-              side * m.bodyHalfWidth * 0.44,
-              m.neckY - 0.03,
-              m.torsoFront - 0.015,
-            ], [0, 0, side * 0.3]);
-          }
-          deco.box([0.006, 0.13, 0.006], "#e8d9a8", [0, m.chestY + 0.02, m.torsoFront - 0.02]);
+          shirtFront(deco, m, "#fbfbfd", 0.3, 0.16);
+          lapels(deco, m, shade(color, 0.74));
           for (let index = 0; index < 4; index += 1) {
-            deco.sphere(0.006, "#d9c48c", [0, m.chestY + 0.07 - index * 0.043, m.torsoFront - 0.022]);
+            deco.sphere(0.006, "#d9c48c", [0, m.chestY + 0.07 - index * 0.043, m.torsoFront - 0.018]);
           }
-          sleeve(deco, m, shade(color, 0.96), -1, 0.94, 0.82);
-          sleeve(deco, m, shade(color, 0.96), 1, 0.94, 0.82);
         },
       },
     ],
@@ -1239,25 +1264,26 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: () => "#f2eee2", band: () => "#e6e1d3", collar: () => "#dcd7c8" },
     bottoms: { base: (color) => color, band: (color) => shade(color, 0.86) },
     shoes: { base: () => "#ffffff", accent: () => "#e4e4e4" },
+    garment: { sleeve: "short", length: "waist", bottom: "pants" },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          const front = m.torsoFront - 0.012;
+          const front = m.torsoFront - 0.008;
           /* 가슴 판(비브) */
-          deco.plate([m.bodyHalfWidth * 1.1, 0.13, 0.024], shade(color, 1.04), [0, m.chestY + 0.025, front]);
+          deco.plate([m.bodyHalfWidth * 0.78, 0.14, 0.012], shade(color, 1.04), [0, m.chestY - 0.005, front]);
           /* 어깨끈 두 줄 — 어깨에서 가슴 판으로 */
           for (const side of [-1, 1] as const) {
             const shoulder = side < 0 ? m.points.shoulderL : m.points.shoulderR;
             deco.limb(
-              [shoulder[0] * 0.55, m.shoulderY + 0.01, front - 0.01],
-              [side * m.bodyHalfWidth * 0.42, m.chestY + 0.08, front + 0.004],
-              0.012,
+              [shoulder[0] * 0.55, m.neckY - 0.01, front - 0.004],
+              [side * m.bodyHalfWidth * 0.3, m.chestY + 0.06, front + 0.002],
+              0.01,
               shade(color, 0.92),
             );
-            deco.box([0.026, 0.022, 0.014], "#e8c15a", [side * m.bodyHalfWidth * 0.42, m.chestY + 0.078, front + 0.014]);
+            deco.box([0.022, 0.018, 0.012], "#e8c15a", [side * m.bodyHalfWidth * 0.3, m.chestY + 0.055, front + 0.008]);
           }
-          deco.box([0.06, 0.05, 0.01], shade(color, 0.9), [0, m.chestY - 0.01, front + 0.014]);
+          deco.box([0.045, 0.04, 0.008], shade(color, 0.9), [0, m.chestY - 0.045, front + 0.008]);
         },
       },
     ],
@@ -1269,27 +1295,25 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 1.12), band: (color) => shade(color, 1.02), collar: (color) => shade(color, 0.92) },
     bottoms: { base: (color) => shade(color, 0.5), band: (color) => shade(color, 0.42) },
     shoes: { base: () => "#5b4a3a", accent: () => "#463829" },
+    garment: { sleeve: "long", length: "hip", bottom: "skirt", skirtLength: 0.23, skirtFlare: 1.45 },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          /* V넥 — 두 장의 앞깃 + 단추 4개 + 흰 이너 */
-          frontPanel(deco, m, "#fdfbf7", 0.2, -0.005, 0.14);
+          /* V넥 — 흰 이너 + 두 장의 앞깃 + 단추 4개 */
+          shirtFront(deco, m, "#fdfbf7", 0.26, 0.15);
           for (const side of [-1, 1] as const) {
-            deco.plate([m.bodyHalfWidth * 0.62, 0.19, 0.02], shade(color, 1.04), [
-              side * m.bodyHalfWidth * 0.46,
-              m.chestY + 0.07,
-              m.torsoFront - 0.014,
-            ], [0, 0, side * 0.16]);
+            deco.plate([m.bodyHalfWidth * 0.56, 0.2, 0.012], shade(color, 1.06), [
+              side * m.bodyHalfWidth * 0.4,
+              m.chestY + 0.06,
+              m.torsoFront - 0.006,
+            ], [0, 0, side * 0.14]);
           }
           for (let index = 0; index < 4; index += 1) {
-            deco.sphere(0.0075, "#f4e3c8", [0, m.chestY + 0.05 - index * 0.045, m.torsoFront - 0.026]);
+            deco.sphere(0.0075, "#f4e3c8", [0, m.chestY + 0.05 - index * 0.045, m.torsoFront - 0.018]);
           }
-          sleeve(deco, m, shade(color, 1.12), -1, 0.92, 0.9);
-          sleeve(deco, m, shade(color, 1.12), 1, 0.92, 0.9);
         },
       },
-      { bone: "hips", draw: (deco, m, color) => skirt(deco, m, shade(color, 0.5), 0.23) },
     ],
   },
   /* 🦖 동물 잠옷 — 후드 귀 + 배색 배 + 꼬리 */
@@ -1299,23 +1323,27 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 1.06), band: (color) => shade(color, 0.9), collar: (color) => shade(color, 0.94) },
     bottoms: { base: (color) => shade(color, 0.86), band: (color) => shade(color, 0.74) },
     shoes: { base: () => "#fff6f0", accent: () => "#ecd9cf" },
+    garment: { sleeve: "long", length: "hip", fit: "loose", bottom: "pants", hood: true },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
           /* 배색 배(동글동글한 배) + 지퍼 줄 */
-          deco.ellipsoid("#fff3e4", [0, m.chestY - 0.06, m.torsoFront - 0.012], [m.bodyHalfWidth * 0.62, 0.085, 0.026]);
-          deco.box([0.008, 0.16, 0.008], shade(color, 0.8), [0, m.chestY + 0.06, m.torsoFront - 0.02]);
+          deco.ellipsoid("#fff3e4", [0, m.chestY - 0.06, m.torsoFront - 0.006], [m.bodyHalfWidth * 0.52, 0.075, 0.016]);
+          deco.box([0.008, 0.16, 0.008], shade(color, 0.8), [0, m.chestY + 0.06, m.torsoFront - 0.014]);
         },
       },
       {
         bone: "head",
         draw: (deco, m, color) => {
-          /* 후드 테두리(뒤통수) + 귀 두 개 — 얼굴을 가로지르지 않게 뒤로 물립니다 */
-          deco.torus(m.face.halfWidth * 1.06, 0.022, shade(color, 1.02), [0, m.earY - 0.01, m.face.centerZ + 0.06], [Math.PI / 2 - 0.1, 0, 0]);
+          /* 🐞 v3.10.1 — 후드는 **얼굴 테두리를 감싸는 고리** + 뒤통수 덮개로 그립니다.
+             예전엔 정수리에 납작한 고리를 얹어 머리띠처럼 보였습니다(2026-12-15 눈으로 확인). */
+          const faceY = (m.face.topY + m.face.bottomY) / 2;
+          deco.torus(m.face.halfWidth * 1.2, 0.026, shade(color, 1.04), [0, faceY + 0.005, m.face.centerZ + 0.012], [0, 0, 0]);
+          deco.ellipsoid(shade(color, 0.94), [0, faceY + 0.03, m.face.centerZ + 0.1], [m.face.halfWidth * 1.22, m.face.height * 0.62, 0.075]);
           for (const side of [-1, 1] as const) {
-            deco.cone(0.026, 0.06, shade(color, 0.86), [side * m.face.halfWidth * 0.6, m.hair.topY + 0.035, m.face.centerZ + 0.01], [0, 0, side * -0.3]);
-            deco.sphere(0.018, "#ffd9c4", [side * m.face.halfWidth * 0.6, m.hair.topY + 0.028, m.face.centerZ + 0.005]);
+            deco.cone(0.032, 0.075, shade(color, 0.86), [side * m.face.halfWidth * 0.7, m.face.topY + 0.075, m.face.centerZ + 0.06], [0.18, 0, side * -0.26]);
+            deco.sphere(0.02, "#ffd9c4", [side * m.face.halfWidth * 0.7, m.face.topY + 0.068, m.face.centerZ + 0.05]);
           }
         },
       },
@@ -1337,25 +1365,17 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: () => "#fbfcfe", band: () => "#eef2f8", collar: () => "#ffffff" },
     bottoms: { base: (color) => shade(color, 0.66), band: (color) => shade(color, 0.56) },
     shoes: { base: () => "#f2f4f8", accent: () => "#dbe0e8" },
+    garment: { sleeve: "long", length: "thigh", bottom: "pants" },
     decor: [
       {
         bone: "chest",
-        draw: (deco, m, color) => {
-          /* 가운 앞자락 두 장 — 무릎까지 */
-          coatTails(deco, m, "#fbfcfe", m.hipsY - 0.3, 0.38);
-          for (const side of [-1, 1] as const) {
-            deco.plate([m.bodyHalfWidth * 0.5, 0.1, 0.022], "#f2f6fb", [
-              side * m.bodyHalfWidth * 0.5,
-              m.neckY - 0.045,
-              m.torsoFront - 0.02,
-            ], [0, 0, side * 0.3]);
-          }
-          /* 명찰 + 넥타이 */
-          deco.box([0.05, 0.026, 0.008], "#ffffff", [m.bodyHalfWidth * 0.42, m.chestY + 0.03, m.torsoFront - 0.03]);
-          deco.box([0.038, 0.006, 0.004], "#3f6fbf", [m.bodyHalfWidth * 0.42, m.chestY + 0.033, m.torsoFront - 0.034]);
-          necktie(deco, m, shade(color, 0.7), 0.12);
-          sleeve(deco, m, "#fbfcfe", -1, 0.96, 0.86);
-          sleeve(deco, m, "#fbfcfe", 1, 0.96, 0.86);
+        draw: (deco, m) => {
+          /* 가운 앞섶 + 두 장 깃 + 명찰 + 넥타이 */
+          shirtFront(deco, m, "#f7faff", 0.24, 0.3);
+          lapels(deco, m, "#dfe7f3", 0.36);
+          deco.box([0.05, 0.024, 0.006], "#ffffff", [m.bodyHalfWidth * 0.5, m.chestY + 0.02, m.torsoFront - 0.02]);
+          deco.box([0.036, 0.006, 0.004], "#3f6fbf", [m.bodyHalfWidth * 0.5, m.chestY + 0.022, m.torsoFront - 0.023]);
+          necktie(deco, m, "#2b3c63", 0.12);
         },
       },
     ],
@@ -1367,25 +1387,24 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 1.02), band: (color) => shade(color, 0.9), collar: () => "#ffffff" },
     bottoms: { base: (color) => color, band: (color) => shade(color, 0.86) },
     shoes: { base: () => "#f5eefc", accent: () => "#e2d6f2" },
+    garment: { sleeve: "puff", length: "waist", bottom: "skirt", skirtLength: 0.16, skirtFlare: 1.7 },
     decor: [
       {
         bone: "chest",
-        draw: (deco, m, color) => {
+        draw: (deco, m) => {
+          /* 금색 견장 + 별 장식 + 리본 */
           for (const side of [-1, 1] as const) {
-            deco.plate([0.06, 0.018, 0.03], "#f2c94c", [side * m.bodyHalfWidth * 0.92, m.shoulderY - 0.005, m.torsoFront - 0.005], [0, 0, side * 0.12]);
-            deco.star(0.016, "#ffe9a8", [side * m.bodyHalfWidth * 0.62, m.chestY + 0.1, m.torsoFront - 0.02]);
+            deco.plate([0.05, 0.016, 0.026], "#f2c94c", [side * m.bodyHalfWidth * 0.82, m.neckY - 0.045, m.torsoFront - 0.004], [0, 0, side * 0.12]);
+            deco.star(0.016, "#ffe9a8", [side * m.bodyHalfWidth * 0.6, m.chestY + 0.09, m.torsoFront - 0.012]);
           }
-          deco.star(0.022, "#ffe9a8", [0, m.chestY + 0.06, m.torsoFront - 0.02]);
-          chestRibbon(deco, m, shade(color, 0.72));
-          sleeve(deco, m, shade(color, 1.02), -1, 0.9, 0.82);
-          sleeve(deco, m, shade(color, 1.02), 1, 0.9, 0.82);
+          deco.star(0.022, "#ffe9a8", [0, m.chestY + 0.05, m.torsoFront - 0.012]);
+          chestRibbon(deco, m, "#f2c94c");
         },
       },
       {
         bone: "hips",
-        draw: (deco, m, color) => {
-          deco.torus(m.bodyHalfWidth * 0.9, 0.012, "#f2c94c", [0, m.hipsY + 0.05, 0], [Math.PI / 2, 0, 0]);
-          skirt(deco, m, shade(color, 0.94), 0.15);
+        draw: (deco, m) => {
+          deco.torus(m.bodyHalfWidth * 0.92, 0.01, "#f2c94c", [0, m.hipsY + 0.05, 0], [Math.PI / 2, 0, 0]);
         },
       },
     ],
@@ -1394,14 +1413,11 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
   dress: {
     roughness: 0.55,
     metalness: 0.02,
-    tops: { base: () => "#fbf5ea", band: () => "#f2ebdd", collar: () => "#ece3d2" },
+    tops: { base: (color) => shade(color, 1.18), band: () => "#fdf8ef", collar: () => "#fdf8ef" },
     bottoms: { base: (color) => color, band: (color) => shade(color, 0.86), pattern: "pleat" },
     shoes: { base: () => "#f6efe3", accent: () => "#e3d9c9" },
+    garment: { sleeve: "none", length: "waist", bottom: "none", skirtLength: 0.32, skirtFlare: 1.9 },
     decor: [
-      {
-        bone: "hips",
-        draw: (deco, m, color) => skirt(deco, m, color, 0.28),
-      },
       { bone: "chest", draw: (deco, m, color) => chestRibbon(deco, m, shade(color, 0.9)) },
     ],
   },
@@ -1412,20 +1428,16 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => color, band: (color) => shade(color, 0.84), collar: (color) => shade(color, 0.7) },
     bottoms: { base: (color) => shade(color, 0.6), band: (color) => shade(color, 0.52) },
     shoes: { base: () => "#3a3448", accent: () => "#2a2536" },
+    garment: { sleeve: "long", length: "thigh", bottom: "pants" },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          coatTails(deco, m, shade(color, 1.02), m.hipsY - 0.16, 0.4);
-          for (const side of [-1, 1] as const) {
-            deco.plate([m.bodyHalfWidth * 0.55, 0.11, 0.022], shade(color, 0.78), [
-              side * m.bodyHalfWidth * 0.45,
-              m.neckY - 0.04,
-              m.torsoFront - 0.018,
-            ], [0, 0, side * 0.28]);
-          }
-          for (let index = 0; index < 3; index += 1) {
-            deco.sphere(0.008, "#d8c48c", [0, m.chestY + 0.05 - index * 0.05, m.torsoFront - 0.024]);
+          /* 큰 깃 + 허리끈 + 단추 */
+          lapels(deco, m, shade(color, 0.78), 0.5);
+          deco.plate([m.bodyHalfWidth * 1.9, 0.02, 0.014], shade(color, 0.66), [0, m.hipsY + 0.12, m.torsoFront - 0.002]);
+          for (let index = 0; index < 2; index += 1) {
+            deco.sphere(0.008, "#d8c48c", [0, m.chestY + 0.06 - index * 0.05, m.torsoFront - 0.014]);
           }
         },
       },
@@ -1438,21 +1450,14 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 0.92), band: (color) => shade(color, 0.84), collar: () => "#ffffff" },
     bottoms: { base: (color) => shade(color, 0.68), band: (color) => shade(color, 0.6) },
     shoes: { base: () => "#2a2632", accent: () => "#1e1a26" },
+    garment: { sleeve: "long", length: "hip", bottom: "pants" },
     decor: [
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          frontPanel(deco, m, "#ffffff", 0.2, -0.005, 0.14);
-          for (const side of [-1, 1] as const) {
-            deco.plate([m.bodyHalfWidth * 0.6, 0.12, 0.02], shade(color, 0.8), [
-              side * m.bodyHalfWidth * 0.46,
-              m.neckY - 0.06,
-              m.torsoFront - 0.016,
-            ], [0, 0, side * 0.3]);
-          }
+          shirtFront(deco, m, "#ffffff", 0.28, 0.15);
+          lapels(deco, m, shade(color, 0.8), 0.42);
           necktie(deco, m, shade(color, 0.6), 0.13);
-          sleeve(deco, m, shade(color, 0.92), -1, 0.94, 0.84);
-          sleeve(deco, m, shade(color, 0.92), 1, 0.94, 0.84);
         },
       },
     ],
@@ -1464,15 +1469,16 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 1.14), band: (color) => shade(color, 1.04), collar: () => "#ffffff" },
     bottoms: { base: (color) => color, band: (color) => shade(color, 0.9), pattern: "pleat" },
     shoes: { base: () => "#f8eef6", accent: () => "#e6d6e4" },
+    garment: { sleeve: "puff", length: "waist", bottom: "none", skirtLength: 0.38, skirtFlare: 2.1 },
     decor: [
+      { bone: "chest", draw: (deco, m, color) => chestRibbon(deco, m, shade(color, 0.86)) },
       {
         bone: "hips",
         draw: (deco, m, color) => {
-          skirt(deco, m, color, 0.34);
-          deco.ellipsoid(shade(color, 1.1), [0, m.hipsY + 0.07, m.torsoFront - 0.01], [m.bodyHalfWidth * 0.9, 0.05, 0.03]);
+          /* 허리 장식 — 드레스 허리에 얹는 리본 띠 */
+          deco.ellipsoid(shade(color, 1.1), [0, m.hipsY + 0.06, m.torsoFront - 0.004], [m.bodyHalfWidth * 0.9, 0.045, 0.024]);
         },
       },
-      { bone: "chest", draw: (deco, m, color) => chestRibbon(deco, m, shade(color, 0.86)) },
     ],
   },
   /* 🌟 별빛 마법소녀 — 리본 + 스커트 + 스파클 */
@@ -1482,19 +1488,13 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: () => "#fdf8ff", band: (color) => shade(color, 1.1), collar: (color) => shade(color, 1.02) },
     bottoms: { base: (color) => color, band: (color) => shade(color, 0.88), pattern: "pleat" },
     shoes: { base: () => "#fdf1ff", accent: () => "#ebd9f2" },
+    garment: { sleeve: "puff", length: "waist", bottom: "skirt", skirtLength: 0.26, skirtFlare: 1.8 },
     decor: [
-      {
-        bone: "hips",
-        draw: (deco, m, color) => {
-          skirt(deco, m, color, 0.26);
-          deco.star(0.02, "#ffe9a8", [m.bodyHalfWidth * 0.7, m.hipsY + 0.14, m.torsoFront - 0.02]);
-        },
-      },
       {
         bone: "chest",
         draw: (deco, m, color) => {
           chestRibbon(deco, m, shade(color, 0.8));
-          deco.star(0.018, "#fff2c0", [0, m.chestY + 0.12, m.torsoFront - 0.02]);
+          deco.star(0.018, "#fff2c0", [0, m.chestY + 0.11, m.torsoFront - 0.012]);
         },
       },
     ],
@@ -1506,22 +1506,14 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
     tops: { base: (color) => shade(color, 1.1), band: (color) => shade(color, 1.0), collar: () => "#fdf8f2" },
     bottoms: { base: (color) => color, band: (color) => shade(color, 0.86), pattern: "pleat" },
     shoes: { base: () => "#f7e9de", accent: () => "#e4d4c6" },
+    garment: { sleeve: "long", length: "waist", bottom: "skirt", skirtLength: 0.36, skirtFlare: 1.9 },
     decor: [
-      {
-        bone: "hips",
-        draw: (deco, m, color) => {
-          /* 한복 치마 — 허리 위에서 크게 퍼짐 */
-          const top = m.hipsY + 0.14;
-          deco.cyl(m.bodyHalfWidth * 0.72, m.bodyHalfWidth * 1.9, 0.34, color, [0, top - 0.17, 0], undefined, { segments: 32 });
-          deco.torus(m.bodyHalfWidth * 0.8, 0.016, shade(color, 0.8), [0, top, 0], [Math.PI / 2, 0, 0]);
-        },
-      },
       {
         bone: "chest",
         draw: (deco, m, color) => {
           /* 저고리 고름 — 가슴 앞 리본끈 */
-          deco.box([0.03, 0.11, 0.014], "#fdf8f2", [0.02, m.chestY + 0.06, m.torsoFront - 0.02]);
-          deco.torus(0.02, 0.008, shade(color, 0.78), [0.02, m.chestY + 0.12, m.torsoFront - 0.024], [0, 0, 0]);
+          deco.box([0.03, 0.11, 0.012], "#fdf8f2", [0.02, m.chestY + 0.06, m.torsoFront - 0.012]);
+          deco.torus(0.02, 0.008, shade(color, 0.78), [0.02, m.chestY + 0.12, m.torsoFront - 0.016], [0, 0, 0]);
         },
       },
     ],
@@ -1539,6 +1531,22 @@ function clothOf(kind: ClothKind, part: ClothPart, color: string): ClothDesign {
     collar: part.collar?.(color),
     stripes: part.stripes?.(color),
     accent: part.accent?.(color) ?? shade(base, 0.85),
+  };
+}
+
+/** 옷 천 색 → 3D 의상 색 팔레트 — 옷 색(`outfitColor`)이 3D 의상에 반영되는 한 길잡이 */
+function garmentPalette(
+  designs: { tops: ClothDesign; bottoms: ClothDesign },
+  sleeve?: (color: string) => string,
+  colorHex?: string,
+): GarmentPalette {
+  return {
+    top: designs.tops.base,
+    topBand: designs.tops.band ?? shadeHex(designs.tops.base, 0.88),
+    topCollar: designs.tops.collar ?? shadeHex(designs.tops.base, 0.95),
+    bottom: designs.bottoms.base,
+    bottomBand: designs.bottoms.band ?? shadeHex(designs.bottoms.base, 0.85),
+    sleeve: sleeve && colorHex ? sleeve(colorHex) : designs.tops.base,
   };
 }
 
@@ -2076,6 +2084,26 @@ function hideBackHair(host: VrmLookHost): number {
 }
 
 /**
+ * 🐞 v3.10.1 — VRM 기본 **후드티(`Tops_01_CLOTH`)·바지(`Bottoms_01_CLOTH`)** 메쉬를 감춥니다.
+ *
+ * 제보 #19371: "옷 선택 시 3D 의상이 제대로 갈아입혀지지 않고 기존 후드/바지 위에 조각이 엉뚱하게 뜬다."
+ * 원인은 이 메쉬들이 **모자가 달린 두꺼운 후드티**라서, 천 그림만 바꿔서는 실루엣이 절대 바뀌지 않았던 것입니다.
+ * 신발(`Shoes_01_CLOTH`)은 그대로 둡니다 — 발 모양은 옷과 무관하고, 옷 색이 신발에도 반영됩니다.
+ */
+function hideBaseCloth(host: VrmLookHost): string[] {
+  const hidden: string[] = [];
+  host.model.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const names = materialNames(mesh);
+    if (!names.some((name) => /Tops_01_CLOTH|Bottoms_01_CLOTH/i.test(name))) return;
+    mesh.visible = false;
+    hidden.push(names.join("+"));
+  });
+  return hidden;
+}
+
+/**
  * 🎨 파츠를 VRM 에 입힙니다 — **한 번에 하나의 파이프라인**.
  *
  * 1) 이전 옷 그림·소품을 전부 비웁니다(`clearDecor` + `resetCloth`).
@@ -2087,6 +2115,9 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
   /* 1) 완전 초기화 — 남은 소품을 먼저 떼고(측정 전에!), 옷 재질도 원래대로 */
   clearDecor(host);
   resetCloth(host);
+  /* 🐞 v3.10.1 — 제보 #19371: 기본 **후드티·바지 메쉬**를 그대로 두고 그림만 갈아 끼워
+     어떤 옷을 골라도 후드 실루엣이 남았습니다. 이제 옷을 지을 때는 이 메쉬를 감춥니다. */
+  const hiddenBase = hideBaseCloth(host);
   const measure = measureModel(host);
 
   const hairHex = optionColor("hairColor", parts.hairColor, "#6b4a35");
@@ -2157,6 +2188,7 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
       return false;
     }
     const deco = new Decor();
+    deco.label = label;
     draw(deco);
     if (deco.size === 0) {
       deco.dispose();
@@ -2186,6 +2218,38 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
   for (const [index, decor] of (outfit.decor ?? []).entries()) {
     attach(decor.bone, `outfit:${parts.outfit}:${index}`, (deco) => decor.draw(deco, measure, outfitHex));
   }
+
+  /* 4-2) 🆕 v3.10.1 — **진짜 3D 의상**: 감춘 후드티 대신 피부 실측에 맞춘 옷 통·소매·바지·치마
+     옷 모양은 OUTFIT_SPECS 의 `garment` 한 칸이 정하고, 색은 같은 칸의 천 색을 그대로 씁니다. */
+  const garmentNames: string[] = [];
+  const palette = garmentPalette(designs, outfit.sleeveColor, outfitHex);
+  const pieces = buildGarment(garmentForGender(outfit.garment, parts.gender, parts.outfit), measure.body, palette, {
+    neckY: measure.neckY,
+    hipsY: measure.hipsY,
+    chestY: measure.chestY,
+    shoulderY: measure.shoulderY,
+    padding: 0.014,
+    arms: {
+      left: {
+        shoulder: measure.points.shoulderL,
+        elbow: measure.points.elbowL,
+        wrist: measure.points.wristL,
+      },
+      right: {
+        shoulder: measure.points.shoulderR,
+        elbow: measure.points.elbowR,
+        wrist: measure.points.wristR,
+      },
+    },
+  });
+  for (const piece of pieces) {
+    const ok = attach(piece.bone as BoneKey, piece.name, (deco) => {
+      deco.raw(piece.geometry, piece.color, { opacity: piece.opacity });
+    });
+    if (ok) garmentNames.push(piece.name);
+    else piece.geometry.dispose();
+  }
+  if (!pieces.length) unknown.push(`garment:${parts.outfit}:empty`);
 
   /* 6) 소품 — 명세표를 돌면서 붙입니다(새 소품은 표에 한 칸만 추가) */
   for (const slot of Object.keys(PROP_SPECS) as PropSlot[]) {
@@ -2237,12 +2301,20 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
       bottoms: `${designs.bottoms.kind}:${designs.bottoms.pattern}`,
       shoes: `${designs.shoes.kind}:${designs.shoes.pattern}`,
     },
+    hiddenBase,
+    garmentNames,
+    garment: outfit.garment,
     decor: decoNames.length,
     decorNames: decoNames,
     unknown,
     measure,
   };
   (host.root.userData as { taerinLook?: VrmLookState }).taerinLook = state;
+  /* 🧪 검사(E2E)·디버그 — 지금 입힌 호스트를 창에 남깁니다.
+     검사 스크립트가 "어떤 메쉬가 보이는지·어디에 있는지"를 직접 확인할 수 있게. */
+  if (typeof window !== "undefined") {
+    (window as unknown as { __taerinLookHosts?: VrmLookHost[] }).__taerinLookHosts = [host];
+  }
   return state;
 }
 
@@ -2264,9 +2336,24 @@ export function outfitDetail(outfit: string): { decor: number; styles: string[] 
   return { decor: (spec.decor ?? []).length, styles: (spec.decor ?? []).map((entry) => entry.bone) };
 }
 
+/**
+ * 🆕 v3.10.1 — **남자 아바타가 교복·가디건 같은 '치마' 옷을 고르면 바지로** 입습니다.
+ * (원피스·공주 드레스처럼 일부러 고른 드레스는 그대로 — 옷 자체가 드레스입니다.)
+ */
+export function garmentForGender(spec: GarmentSpec, gender: string, outfit: string): GarmentSpec {
+  if (gender !== "boy" || spec.bottom !== "skirt") return spec;
+  if (outfit === "dress" || outfit === "princess" || outfit === "magical") return spec;
+  return { ...spec, bottom: "pants" };
+}
+
 /** 명세표에 있는 옷 목록(검사·안내용) */
 export function outfitSpecIds(): string[] {
   return Object.keys(OUTFIT_SPECS);
+}
+
+/** 🆕 v3.10.1 — 옷 하나의 **3D 모양**(소매·기장·바지/치마·망토) — 검사·카드 그림이 읽습니다 */
+export function garmentOf(outfit: string): GarmentSpec {
+  return (OUTFIT_SPECS[outfit] ?? TEE_SPEC).garment;
 }
 
 /** 명세표에 있는 소품 목록(검사·안내용) */
