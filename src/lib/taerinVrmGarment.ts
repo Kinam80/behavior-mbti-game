@@ -37,6 +37,10 @@ export interface BodyProfile {
   /** 옷 아래에서 읽은 피부 정점 수 — 0 이면 피부를 못 찾아 어림값을 쓴 것입니다(검사용) */
   vertices: number;
   skin: { topY: number; bottomY: number; halfWidth: number; frontZ: number; backZ: number };
+  /** 목 반지름(실측) — 목선(옷깃)은 이 값으로 좁혀야 어깨가 드러나지 않습니다 */
+  neckRadius: number;
+  /** 어깨선 높이 — 몸의 어깨가 아직 넓은 마지막 높이(이 위는 목기둥만) */
+  shoulderLineY: number;
   /** 몸통 — 아래(허리) → 위(어깨) */
   torso: BodySlice[];
   /** 한쪽 다리 — 아래(발목) → 위(사타구니) */
@@ -47,6 +51,18 @@ export interface BodyProfile {
   crotchY: number;
   /** 발목 높이 */
   ankleY: number;
+  /** 발 상자(모델 좌표) — `Shoes` 메쉬가 없는 모델의 신발을 지을 때 */
+  feet: { left: FootBox | null; right: FootBox | null };
+}
+
+/** 한쪽 발이 차지하는 상자(모델 좌표) — 깊은 곳(y<발등)의 피부 정점에서 잽니다 */
+export interface FootBox {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
 }
 
 /** 옷 한 벌의 **모양** — 색은 `OUTFIT_SPECS` 의 천 색을 그대로 씁니다 */
@@ -69,6 +85,11 @@ export interface GarmentSpec {
   capeFlare?: number;
   /** 뒤통수 뒤 후드 덩어리 */
   hood?: boolean;
+  /**
+   * 🆕 v3.10.2 — 신발을 지을지. `auto`(기본)면 **`Shoes` 메쉬가 없는 모델**일 때만 지어
+   * (여자 VRM 처럼 이미 신발 메쉬가 있으면 그대로 두고) 발을 감싸는 신발을 입힙니다.
+   */
+  shoes?: "auto" | "none";
 }
 
 /** 옷 색 한 벌 — 천 종류별로 나눠 둡니다 */
@@ -80,6 +101,9 @@ export interface GarmentPalette {
   bottomBand: string;
   /** 소매 색 — 보통은 상의와 같고, 야구 점퍼처럼 배색이면 다릅니다 */
   sleeve?: string;
+  /** 🆕 v3.10.2 — 신발 색(갑피)과 밑창 색 — 옷 톤에 맞춰 로퍼/스니커즈가 됩니다 */
+  shoes?: string;
+  shoeSole?: string;
 }
 
 /** 옷을 지을 때 필요한 뼈 위치(모델 좌표) */
@@ -92,6 +116,8 @@ export interface GarmentAnchors {
   crotchY?: number;
   /** 옷 여유(모델 단위) — 이만큼 피부보다 크게 짓습니다 */
   padding?: number;
+  /** 🆕 v3.10.2 — 목 반지름(실측). 없으면 몸통 단면에서 어림합니다 */
+  neckRadius?: number;
   /** 소매·바지 다리 뼈 위치 */
   arms: {
     left: { shoulder: Vec3; elbow: Vec3; wrist: Vec3 };
@@ -133,9 +159,13 @@ function materialNames(mesh: THREE.Mesh): string[] {
  *
  * VRM 은 몸·옷·머리카락이 한 정점 버퍼를 나눠 쓰므로 `geometry` 전체를 쓰면 전신 상자가 나옵니다.
  */
-function skinPoints(model: THREE.Object3D): Float32Array {
+function skinPoints(model: THREE.Object3D): { points: Float32Array; raw: Float32Array } {
   const inverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
   const points: number[] = [];
+  /* 🆕 v3.10.2 — 중복 제거 **없이** 모은 정점. 남자 VRM 은 발 피부가
+     본체(`Body_00_SKIN` 2239정점, y≥0.14)가 아니라 **공유 버퍼 메쉬**(9825정점)에 있어,
+     정점 번호로 중복을 지우면 **발이 통째로 사라집니다**(그래서 발 상자가 발목만 잡혔습니다). */
+  const raw: number[] = [];
   const seen = new Set<string>();
   model.traverse((node) => {
     const mesh = node as THREE.Mesh;
@@ -149,20 +179,22 @@ function skinPoints(model: THREE.Object3D): Float32Array {
     const index = geometry.getIndex?.() ?? null;
     const matrix = new THREE.Matrix4().copy(mesh.matrixWorld).premultiply(inverse);
     const point = new THREE.Vector3();
-    const push = (vertex: number) => {
+    const add = (vertex: number, dedupe: boolean) => {
+      point.fromBufferAttribute(position, vertex).applyMatrix4(matrix);
+      raw.push(point.x, point.y, point.z);
+      if (!dedupe) return;
       const key = `${vertex}`;
       if (seen.has(key)) return;
       seen.add(key);
-      point.fromBufferAttribute(position, vertex).applyMatrix4(matrix);
       points.push(point.x, point.y, point.z);
     };
     if (index) {
-      for (let at = 0; at < index.count; at += 1) push(index.getX(at));
+      for (let at = 0; at < index.count; at += 1) add(index.getX(at), true);
     } else {
-      for (let at = 0; at < position.count; at += 1) push(at);
+      for (let at = 0; at < position.count; at += 1) add(at, true);
     }
   });
-  return new Float32Array(points);
+  return { points: new Float32Array(points), raw: new Float32Array(raw) };
 }
 
 const BAND = 0.035;
@@ -230,7 +262,8 @@ export function measureBodyProfile(
     shoulderX?: number;
   },
 ): BodyProfile {
-  const points = skinPoints(model);
+  const scanned = skinPoints(model);
+  const points = scanned.points;
   const count = points.length / 3;
 
   if (count < 40) {
@@ -256,13 +289,21 @@ export function measureBodyProfile(
         frontZ: -0.12,
         backZ: 0.08,
       },
+      neckRadius: 0.042,
+      shoulderLineY: fallback.shoulderY + 0.03,
       torso,
       legs: { left: leg(-1), right: leg(1) },
       arm: { upper: 0.035, lower: 0.03 },
       crotchY: fallback.hipsY - 0.16,
       ankleY: fallback.ankleY,
+      feet: { left: null, right: null },
     };
   }
+
+  /* 발바닥 높이는 **중복 포함 전체 정점**에서 잡습니다(발이 공유 버퍼에만 있는 모델) */
+  let skinBottom = Infinity;
+  for (let at = 1; at < scanned.raw.length; at += 3) skinBottom = Math.min(skinBottom, scanned.raw[at]);
+  if (!Number.isFinite(skinBottom)) skinBottom = Math.min(...Array.from({ length: Math.max(1, count) }, (_, i) => points[i * 3 + 1] ?? 0));
 
   let minX = Infinity;
   let maxX = -Infinity;
@@ -316,6 +357,21 @@ export function measureBodyProfile(
     right: slicesFrom(points, minY + 0.01, crotchY + 0.02, (x) => x > 0.006, 1.3),
   };
 
+  /* 🆕 v3.10.2 — 목 반지름·어깨선.
+     목선을 **몸통 단면(어깨 폭)** 으로 좁히던 v3.10.1 방식은 옷을 몸속으로 밀어넣어
+     어깨 피부가 드러났습니다(2026-12-15 눈으로 확인). 목기둥의 실제 폭을 재서 그 값으로만 좁힙니다. */
+  const bodyTop = torso[torso.length - 1];
+  const neckSlice = [...torso].reverse().find((slice) => slice.rx > 0) ?? bodyTop;
+  const neckRadius = Math.min(0.075, Math.max(0.028, neckSlice ? neckSlice.rx : 0.04));
+  const shoulderHalf = bodyHalfFrom(torso, fallback.shoulderY + 0.005) ?? 0.11;
+  let shoulderLineY = fallback.shoulderY + 0.03;
+  for (const slice of torso) {
+    if (slice.y <= fallback.shoulderY) continue;
+    if (slice.rx < shoulderHalf * 0.6) break;
+    shoulderLineY = slice.y + BAND / 2;
+  }
+  shoulderLineY = Math.min(shoulderLineY, fallback.neckY + 0.02);
+
   /* 팔 두께 — 어깨에서 바깥쪽으로 뻗은 부분(바인드 포즈 T포즈)의 세로·앞뒤 폭 */
   const shoulderX = fallback.shoulderX ?? Math.abs(minX) * 0.2 + 0.1;
   const armRadius = (from: number, to: number): number => {
@@ -347,6 +403,8 @@ export function measureBodyProfile(
   return {
     vertices: count,
     skin: { topY: maxY, bottomY: minY, halfWidth: Math.max(Math.abs(minX), Math.abs(maxX)), frontZ: minZ, backZ: maxZ },
+    neckRadius,
+    shoulderLineY,
     torso,
     legs,
     arm: {
@@ -355,7 +413,49 @@ export function measureBodyProfile(
     },
     crotchY,
     ankleY: minY,
+    feet: { left: footBox(scanned.raw, skinBottom, -1), right: footBox(scanned.raw, skinBottom, 1) },
   };
+}
+
+/** 몸통 단면에서 높이 y 의 반폭(없으면 null) */
+function bodyHalfFrom(slices: BodySlice[], y: number): number | null {
+  let best: BodySlice | null = null;
+  for (const slice of slices) {
+    if (!best || Math.abs(slice.y - y) < Math.abs(best.y - y)) best = slice;
+  }
+  return best ? best.rx : null;
+}
+
+/**
+ * 🆕 v3.10.2 — 한쪽 발 상자.
+ * 발등까지만(발바닥 + 6cm) 피부 정점을 모아 앞뒤·좌우·높이를 잽니다 — 종아리를 끌어들이지 않습니다.
+ */
+function footBox(points: Float32Array, soleY: number, side: -1 | 1): FootBox | null {
+  const limit = soleY + 0.06;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  let hits = 0;
+  for (let at = 0; at < points.length; at += 3) {
+    const x = points[at];
+    const y = points[at + 1];
+    const z = points[at + 2];
+    if (y > limit) continue;
+    if (side < 0 ? x > -0.005 : x < 0.005) continue;
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+    hits += 1;
+  }
+  /* 발 정점이 거의 없으면(발목까지만 있는 모델) 신발을 지을 근거가 없습니다 */
+  if (hits < 8 || maxZ - minZ < 0.05 || maxX - minX < 0.03) return null;
+  return { minX, maxX, minY, maxY, minZ, maxZ };
 }
 
 /* ==================================================================
@@ -479,6 +579,128 @@ export function loftGeometry(rings: BodySlice[], options: LoftOptions = {}): THR
 }
 
 /**
+ * 🆕 v3.10.2 — **방향이 있는 링** 하나. 링마다 축(u·v)이 달라도 이어 붙일 수 있습니다.
+ * (위가 수평이다가 어깨를 넘어 팔을 따라 기우는 소매 캡은 수평 링(loft)으로는 만들 수 없습니다.)
+ */
+export interface SweepRing {
+  center: Vec3;
+  /** 링의 첫 번째 축(가로) */
+  u: Vec3;
+  /** 링의 두 번째 축(깊이) */
+  v: Vec3;
+  /** u 축 반지름 */
+  ru: number;
+  /** v 축 반지름 */
+  rv: number;
+}
+
+/**
+ * 🆕 v3.10.2 — 방향이 있는 링을 이어 붙인 **관(sweep)**.
+ * 소매 어깨 캡(수평 → 어깨를 넘어 → 팔을 따라)과 신발(발길이 방향)을 한 조각으로 만듭니다.
+ */
+export function sweepGeometry(
+  rings: SweepRing[],
+  options: { segments?: number; capStart?: boolean; capEnd?: boolean } = {},
+): THREE.BufferGeometry {
+  const segments = Math.max(6, options.segments ?? 24);
+  const geometry = new THREE.BufferGeometry();
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  if (rings.length < 2) {
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute([], 3));
+    geometry.setIndex([]);
+    return geometry;
+  }
+
+  rings.forEach((ring, row) => {
+    for (let column = 0; column < segments; column += 1) {
+      const angle = (Math.PI * 2 * column) / segments;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      positions.push(
+        ring.center[0] + ring.u[0] * cos * ring.ru + ring.v[0] * sin * ring.rv,
+        ring.center[1] + ring.u[1] * cos * ring.ru + ring.v[1] * sin * ring.rv,
+        ring.center[2] + ring.u[2] * cos * ring.ru + ring.v[2] * sin * ring.rv,
+      );
+      uvs.push(column / segments, row / Math.max(1, rings.length - 1));
+    }
+  });
+
+  for (let row = 0; row < rings.length - 1; row += 1) {
+    for (let column = 0; column < segments; column += 1) {
+      const next = (column + 1) % segments;
+      const a = row * segments + column;
+      const b = row * segments + next;
+      const c = (row + 1) * segments + column;
+      const d = (row + 1) * segments + next;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const cap = (ring: SweepRing, rowStart: number, flip: boolean) => {
+    const center = positions.length / 3;
+    positions.push(ring.center[0], ring.center[1], ring.center[2]);
+    uvs.push(0.5, flip ? 1 : 0);
+    for (let column = 0; column < segments; column += 1) {
+      const next = (column + 1) % segments;
+      const a = rowStart + column;
+      const b = rowStart + next;
+      if (flip) indices.push(center, a, b);
+      else indices.push(center, b, a);
+    }
+  };
+  if (options.capStart) cap(rings[0], 0, false);
+  if (options.capEnd) cap(rings[rings.length - 1], (rings.length - 1) * segments, true);
+
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * 🆕 v3.10.2 — **각도 폭이 링마다 달라지는 앞섶 판**(브이넥 카디건·가운 깃).
+ * `loftGeometry` 는 모든 링의 각도 폭이 같아 V 자를 만들 수 없습니다.
+ */
+export interface PanelRing extends BodySlice {
+  /** 이 링이 그리는 각도 범위(라디안, -π/2 = 정면) */
+  from: number;
+  to: number;
+}
+
+export function panelGeometry(rings: PanelRing[], segments = 10): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const columns = segments + 1;
+  rings.forEach((ring, row) => {
+    for (let column = 0; column < columns; column += 1) {
+      const t = column / segments;
+      const angle = lerp(ring.from, ring.to, t);
+      positions.push(ring.cx + Math.cos(angle) * ring.rx, ring.y, ring.cz + Math.sin(angle) * ring.rz);
+      uvs.push(t, row / Math.max(1, rings.length - 1));
+    }
+  });
+  for (let row = 0; row < rings.length - 1; row += 1) {
+    for (let column = 0; column < segments; column += 1) {
+      const a = row * columns + column;
+      const b = row * columns + column + 1;
+      const c = (row + 1) * columns + column;
+      const d = (row + 1) * columns + column + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
  * 두 점을 잇는 **원기둥 통** — 소매·바지 다리.
  * 시작 반지름과 끝 반지름을 다르게 주면 팔·다리처럼 자연스럽게 좁아집니다.
  */
@@ -513,6 +735,30 @@ export function tubeGeometry(
  * ================================================================== */
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** 길이 1 로 만든 3D 벡터(0 벡터면 그대로) — 소매·신발의 링 축을 정규화할 때 */
+function normalize3(v: Vec3): Vec3 {
+  const length = Math.hypot(v[0], v[1], v[2]);
+  if (length < 1e-6) return [1, 0, 0];
+  return [v[0] / length, v[1] / length, v[2] / length];
+}
+
+/**
+ * 🆕 v3.10.2 — 목구멍(옷깃이 앉는 자리)의 단면.
+ * **어깨 폭이 아니라 실측 목 반지름**을 씁니다 — 어깨 폭으로 좁횚면 옷이 몸속으로 말려들어가
+ * 어깨 피부가 드러납니다(2026-12-15 눈으로 확인).
+ */
+function neckOpening(profile: BodyProfile, anchors: GarmentAnchors): BodySlice {
+  const radius = Math.min(0.062, Math.max(0.028, anchors.neckRadius ?? profile.neckRadius ?? 0.042));
+  const near = sliceAt(profile.torso, anchors.neckY);
+  return {
+    y: Math.max(anchors.neckY + 0.022, (profile.shoulderLineY ?? anchors.neckY) + 0.008),
+    cx: near?.cx ?? 0,
+    cz: (near?.cz ?? 0) + 0.004,
+    rx: radius * 1.12,
+    rz: radius * 1.05,
+  };
+}
 
 /** 높이 사이의 몸통 단면을 옷 여유만큼 키워 이어 붙입니다 */
 function torsoRings(
@@ -589,6 +835,13 @@ export function buildGarment(
         : anchors.hipsY - 0.02;
   const neckTop = anchors.neckY - 0.015;
   const splitY = Math.max(bottomY + 0.06, Math.min(anchors.chestY, neckTop - 0.08));
+  /**
+   * 🆕 v3.10.2 — 상의 통이 올라가는 **어깨선**.
+   * 몸의 어깨 폭이 남아 있는 마지막 높이(`profile.shoulderLineY`)까지 올립니다.
+   * v3.10.1 은 `neckY - 0.015`(어깨 뼈 아래)에서 멈춰 어깨 윗면이 드러났습니다.
+   */
+  const shoulderPool = bodyHalf(profile, anchors.shoulderY + 0.004);
+  const shoulderTop = Math.min(profile.shoulderLineY + 0.004, anchors.neckY + 0.028);
 
   const lower = torsoRings(profile, bottomY, splitY + 0.02, topPad + loose, 5);
   if (lower.length >= 2) {
@@ -610,21 +863,18 @@ export function buildGarment(
     }
   }
 
-  const upper = torsoRings(profile, splitY, neckTop, topPad + loose, 6);
+  const upper = torsoRings(profile, splitY, shoulderTop, topPad + loose, 7);
+  /* 목기둥이 섞인 단면(어깨 위)에서도 옷이 어깨 폭 아래로 좁아지지 않게 바닥값을 둡니다 */
+  for (const ring of upper) {
+    if (ring.y > anchors.shoulderY) ring.rx = Math.max(ring.rx, shoulderPool + topPad + loose);
+  }
   if (upper.length >= 2) {
-    /* 🐞 v3.10.1 — 목선은 **목 폭**으로 좁혀 내려갑니다.
-       실측 단면을 그대로 이으면 어깨 끝(0.10)에서 목(0.03)으로 갑자기 꺾여
-       **옷걸이 같은 선반**이 생겼습니다(2026-12-15 눈으로 확인). */
-    const neck = sliceAt(profile.torso, neckTop) ?? upper[upper.length - 1];
-    const neckRx = Math.min(neck.rx, bodyHalf(profile, anchors.chestY) * 0.62) + 0.006;
-    const neckRz = Math.min(neck.rz, neckRx * 0.8) + 0.006;
-    for (let index = Math.max(0, upper.length - 3); index < upper.length; index += 1) {
-      const t = (index - (upper.length - 3)) / 2; /* 0 → 1 (마지막 링) */
-      const ring = upper[index];
-      const k = Math.min(1, 0.35 + 0.65 * t);
-      ring.rx = lerp(ring.rx, neckRx, k);
-      ring.rz = lerp(ring.rz, neckRz, k);
-    }
+    /* 🐞 v3.10.2 — v3.10.1 은 **상의 윗단을 목 폭으로 좁혀** 어깨를 덮었습니다.
+       그랬더니 옷이 몸(어깨 실측 0.113)보다 안쪽(0.062)으로 말려들어가
+       어깨 피부가 드러나고, 그 위로 솟은 소매와의 사이에 **삼각형 빈틈**이 생겼습니다
+       (2026-12-15 `montage-required.png` 눈으로 확인).
+       이제 상의는 **어깨선(몸이 아직 넓은 마지막 높이)** 까지 그대로 올라가고,
+       목까지의 경사는 아래 `garment:yoke` 가 따로 덮습니다. */
     pieces.push({
       bone: "chest",
       name: "garment:top-upper",
@@ -632,20 +882,45 @@ export function buildGarment(
       color: palette.top,
     });
   }
-  /* 목깃 — 목 둘레를 한 바퀴 도는 띠 */
-  const collar = sliceAt(profile.torso, neckTop);
+  /* 어깨 요크 — 어깨선(넓음)에서 목(좁음)으로 **둥글게 기우는** 덮개.
+     이것이 없으면 상의 윗단이 뚫린 채라 목 옆으로 피부가 보입니다. */
+  const lineRing = upper[upper.length - 1] ?? sliceAt(profile.torso, shoulderTop);
+  if (lineRing) {
+    const neck = neckOpening(profile, anchors);
+    const yoke: BodySlice[] = [];
+    const steps = 3;
+    for (let index = 0; index <= steps; index += 1) {
+      const t = index / steps;
+      const ease = 1 - Math.pow(1 - t, 2.2); /* 위로 갈수록 빠르게 좁아져 어깨가 둥글게 */
+      yoke.push({
+        y: lerp(shoulderTop, neck.y, t),
+        cx: lerp(lineRing.cx, neck.cx, t),
+        cz: lerp(lineRing.cz, neck.cz, t),
+        rx: lerp(lineRing.rx * 0.995, neck.rx, ease),
+        rz: lerp(lineRing.rz * 0.995, neck.rz, ease),
+      });
+    }
+    pieces.push({
+      bone: "chest",
+      name: "garment:yoke",
+      geometry: loftGeometry(yoke, { capTop: false }),
+      color: palette.top,
+    });
+  }
+  /* 목깃 — **목 둘레**를 한 바퀴 도는 띠(어깨 폭이 아니라 목 폭) */
+  const collar = neckOpening(profile, anchors);
   if (collar) {
     const ring = (grow: number, y: number): BodySlice => ({
       y,
       cx: collar.cx,
       cz: collar.cz,
-      rx: collar.rx * 0.88 + grow,
-      rz: collar.rz * 0.82 + grow,
+      rx: collar.rx + grow,
+      rz: collar.rz + grow * 0.9,
     });
     pieces.push({
       bone: "chest",
       name: "garment:collar",
-      geometry: loftGeometry([ring(0.008, neckTop + 0.004), ring(0.01, neckTop - 0.03)], {
+      geometry: loftGeometry([ring(0.004, collar.y + 0.006), ring(0.007, collar.y - 0.018)], {
         segments: 24,
         capTop: true,
         capBottom: false,
@@ -654,77 +929,122 @@ export function buildGarment(
     });
   }
 
-  /* ---------------- 소매 ---------------- */
+  /* ---------------- 소매 (어깨 캡 + 팔 통) ---------------- */
   const sleeveColor = palette.sleeve ?? palette.top;
   const sleeveSpec = spec.sleeve;
   if (sleeveSpec !== "none") {
     const armPad = padding * 0.55 + loose * 0.5;
+    const puff = sleeveSpec === "puff" ? 1.22 : sleeveSpec === "short" ? 1.06 : 1;
     for (const side of ["left", "right"] as const) {
       const arm = anchors.arms[side];
       const bone = side === "left" ? "leftUpperArm" : "rightUpperArm";
       const lowerBone = side === "left" ? "leftLowerArm" : "rightLowerArm";
-      const upperR = profile.arm.upper + armPad;
+      const upperR = (profile.arm.upper + armPad) * puff;
       const lowerR = profile.arm.lower + armPad * 0.9;
       const cuffR = profile.arm.lower + armPad * 0.7;
 
-      /**
-       * 🐞 v3.10.1 — 소매는 **높이별 단면(loft)** 으로 짓습니다.
-       * 처음엔 원기둥을 회전시켜 붙였는데, 팔이 아래로 내려온 자세에서는 원기둥이
-       * 납작한 판처럼 서서 팔이 뚫고 나왔습니다(2026-12-15 눈으로 확인).
-       * 옷 통과 같은 방식(단면 잇기)이라 몸통 옷과 이음매 없이 붙습니다.
-       */
-      const armRings = (fromT: number, toT: number, r0: number, r1: number, steps = 4): BodySlice[] => {
-        const rings: BodySlice[] = [];
-        /* 어깨 → 팔꿈치 → 손목 길을 따라 (0 = 어깨, 1 = 손목) */
-        const at = (t: number): Vec3 => {
-          if (t <= 0.5) {
-            const k = t / 0.5;
-            return [lerp(arm.shoulder[0], arm.elbow[0], k), lerp(arm.shoulder[1], arm.elbow[1], k), lerp(arm.shoulder[2], arm.elbow[2], k)];
-          }
-          const k = (t - 0.5) / 0.5;
-          return [lerp(arm.elbow[0], arm.wrist[0], k), lerp(arm.elbow[1], arm.wrist[1], k), lerp(arm.elbow[2], arm.wrist[2], k)];
-        };
-        for (let index = 0; index <= steps; index += 1) {
-          const t = lerp(fromT, toT, index / steps);
-          const point = at(t);
-          const radius = lerp(r0, r1, index / steps);
-          rings.push({ y: point[1], cx: point[0], cz: point[2], rx: radius, rz: radius });
+      /* 팔 길 — 0 = 어깨, 1 = 손목 (어깨→팔꿈치→손목) */
+      const at = (t: number): Vec3 => {
+        if (t <= 0.5) {
+          const k = t / 0.5;
+          return [lerp(arm.shoulder[0], arm.elbow[0], k), lerp(arm.shoulder[1], arm.elbow[1], k), lerp(arm.shoulder[2], arm.elbow[2], k)];
         }
-        /* y 가 위→아래로 가도록(위에서 아래로) 정렬 — loft 는 순서대로 이어 붙입니다 */
-        return rings;
+        const k = (t - 0.5) / 0.5;
+        return [lerp(arm.elbow[0], arm.wrist[0], k), lerp(arm.elbow[1], arm.wrist[1], k), lerp(arm.elbow[2], arm.wrist[2], k)];
+      };
+      /* 팔 축에 수직인 가로축(모델 xy 평면) — 어깨에서 멀어질수록 바깥·아래 */
+      const armDir = normalize3([arm.elbow[0] - arm.shoulder[0], arm.elbow[1] - arm.shoulder[1], 0]);
+      const outward = Math.sign(arm.shoulder[0]) || 1;
+      const armU = normalize3([armDir[1] * -outward, armDir[0] * outward, 0]);
+      const DEPTH: Vec3 = [0, 0, 1];
+
+      /**
+       * 🐞 v3.10.2 — **겨드랑이 빈틈**.
+       * 팔 통을 그냥 원기둥으로 지으면, 어깨 아래에서 팔이 몸에서 멀어지는 만큼
+       * 소매 안쪽과 몸통 옷 사이가 벌어져 **피부가 불꽃 모양으로 드러납니다**
+       * (2026-12-15 `06-boy-uniform` 눈으로 확인).
+       * 어깨 쪽 몇 개 링은 **안쪽으로 넓히고 중심을 몸 쪽으로 당겨** 바깥선은 그대로 두어,
+       * 소매 밑동이 몸통 옷 밑으로 들어가게 합니다.
+       */
+      const rootWiden = (t: number): number => 1 + 0.32 * Math.max(0, 1 - t / 0.45);
+      /** 몸통 옷의 옆선(높이 y) — 소매 안쪽이 이 선 **안으로** 들어가야 빈틈이 안 보입니다 */
+      const sideSeam = (y: number): number => bodyHalf(profile, y, topPad + loose) - 0.003;
+      const ringAt = (point: Vec3, t: number, radius: number): SweepRing => {
+        /* 어깨 쪽은 조금 넓히고, 몸통 옆선보다 바깥이면 옆선 안까지 끌어옵니다(1.45배까지) */
+        const wanted = Math.max(radius * rootWiden(t), Math.abs(point[0]) - sideSeam(point[1]) + 0.002);
+        const ru = Math.min(radius * 1.18, Math.max(radius, wanted));
+        return {
+          center: [point[0] - outward * (ru - radius), point[1], point[2]],
+          u: armU,
+          v: DEPTH,
+          ru,
+          rv: radius * 1.04,
+        };
       };
 
-      if (sleeveSpec === "short") {
-        pieces.push({
-          bone,
-          name: `garment:sleeve-${side}`,
-          geometry: loftGeometry(armRings(-0.22, 0.34, upperR + 0.022, lerp(upperR, lowerR, 0.7), 5), {}),
-          color: sleeveColor,
+      const rings: SweepRing[] = [];
+      /* (1) 어깨 캡 — 목 옆에서 어깨 점까지 **둥근 4분원**을 넘는 링.
+             v3.10.1 은 소매를 어깨 위로 0.09m 뻗게 지어 어깨가 네모나게 솟았습니다. */
+      const jointX = arm.shoulder[0];
+      const jointY = arm.shoulder[1];
+      const capA = Math.max(0.02, Math.abs(jointX) * 0.5);
+      const capB = Math.max(0.03, shoulderTop + 0.003 - jointY + 0.004);
+      const centerX = jointX - outward * capA;
+      const centerY = jointY - 0.004;
+      const capSteps = 5;
+      for (let index = 0; index <= capSteps; index += 1) {
+        const t = index / capSteps; /* 0 = 목 옆(수평) → 1 = 어깨 점(팔 축) */
+        const phi = (Math.PI / 2) * (1 - t);
+        const center: Vec3 = [
+          centerX + outward * capA * Math.cos(phi),
+          centerY + capB * Math.sin(phi),
+          arm.shoulder[2],
+        ];
+        const u = normalize3([lerp(outward, armU[0], t), lerp(0, armU[1], t), 0]);
+        const ease = Math.pow(t, 1.35);
+        const ru = lerp(0.016, upperR, ease) * (1 + 0.32 * Math.pow(t, 2));
+        rings.push({
+          center: [center[0] - outward * Math.max(0, ru - upperR), center[1], center[2]],
+          u,
+          v: DEPTH,
+          ru,
+          rv: lerp(0.03, upperR * 1.08, Math.pow(t, 0.7)),
         });
-        continue;
       }
-      if (sleeveSpec === "puff") {
-        pieces.push({
-          bone,
-          name: `garment:sleeve-${side}`,
-          geometry: loftGeometry(armRings(-0.22, 0.4, upperR + 0.026, lerp(upperR, lowerR, 0.6), 5), {}),
-          color: sleeveColor,
-        });
-        continue;
+      /* (2) 팔 통 — 어깨 점에서 팔꿈치까지(위 체는 그대로 팔 축) */
+      const upperEnd = sleeveSpec === "short" ? 0.34 : sleeveSpec === "puff" ? 0.4 : 0.56;
+      const upperTo = lerp(upperR, sleeveSpec === "long" ? lerp(lowerR, cuffR, 0.5) : lerp(upperR, lowerR, 0.7), 1);
+      const armSteps = 5;
+      for (let index = 1; index <= armSteps; index += 1) {
+        const t = (upperEnd * index) / armSteps;
+        const point = at(t);
+        const radius = lerp(upperR, upperTo, index / armSteps) * (sleeveSpec === "puff" ? 1 + 0.06 * Math.sin(Math.PI * (index / armSteps)) : 1);
+        rings.push(ringAt(point, t, radius));
       }
-      /* 긴팔 — 어깨~팔꿈치(upperArm) · 팔꿈치~손목(lowerArm), 팔꿈치에서 겹치게 */
       pieces.push({
         bone,
         name: `garment:sleeve-${side}`,
-        geometry: loftGeometry(armRings(-0.22, 0.56, upperR + 0.02, lerp(lowerR, cuffR, 0.5), 5), {}),
+        geometry: sweepGeometry(rings, { segments: 20, capStart: true }),
         color: sleeveColor,
       });
-      pieces.push({
-        bone: lowerBone,
-        name: `garment:sleeve-lower-${side}`,
-        geometry: loftGeometry(armRings(0.44, 1.02, lowerR, cuffR, 4), {}),
-        color: sleeveColor,
-      });
+
+      /* 긴팔만 팔꿈치~손목 한 토막 더(팔꿈치에서 겹치게) */
+      if (sleeveSpec === "long") {
+        const lower: SweepRing[] = [];
+        const lowerSteps = 4;
+        for (let index = 0; index <= lowerSteps; index += 1) {
+          const t = lerp(0.44, 1.02, index / lowerSteps);
+          const point = at(t);
+          const radius = lerp(lowerR, cuffR, index / lowerSteps);
+          lower.push(ringAt(point, t, radius));
+        }
+        pieces.push({
+          bone: lowerBone,
+          name: `garment:sleeve-lower-${side}`,
+          geometry: sweepGeometry(lower, { segments: 20 }),
+          color: sleeveColor,
+        });
+      }
     }
   }
 
@@ -874,6 +1194,63 @@ export function buildGarment(
     geometry.scale(half * 1.05, 0.062, 0.052);
     geometry.translate(0, anchors.neckY - 0.02, back + 0.03);
     pieces.push({ bone: "chest", name: "garment:hood", geometry, color: palette.topBand });
+  }
+
+  /* ---------------- 신발 (Shoes 메쉬가 없는 모델) ---------------- */
+  if (spec.shoes !== "none") {
+    for (const side of ["left", "right"] as const) {
+      const box = profile.feet[side];
+      if (!box) continue;
+      const bone = side === "left" ? "leftFoot" : "rightFoot";
+      const width = box.maxX - box.minX;
+      const length = box.maxZ - box.minZ;
+      if (width < 0.02 || length < 0.06) continue;
+      const cx = (box.minX + box.maxX) / 2;
+      const sole = box.minY + 0.002;
+      const heel = box.maxZ + 0.008;
+      const toe = box.minZ - 0.012;
+      const halfW = width / 2 + 0.005;
+
+      /* 갑피 — 발등 높이에서 발길이를 따라 나아가는 링(밑은 밑창 상자에 감춥니다) */
+      const upperBottom = sole + 0.012;
+      const profileRows: { t: number; width: number; top: number }[] = [
+        { t: 0, width: 0.62, top: sole + 0.072 },
+        { t: 0.16, width: 0.9, top: sole + 0.09 },
+        { t: 0.42, width: 1, top: sole + 0.088 },
+        { t: 0.68, width: 0.94, top: sole + 0.068 },
+        { t: 0.88, width: 0.76, top: sole + 0.046 },
+        { t: 1, width: 0.5, top: sole + 0.03 },
+      ];
+      const rings: SweepRing[] = profileRows.map((row) => {
+        const half = Math.max(0.008, (row.top - upperBottom) / 2);
+        return {
+          center: [cx, upperBottom + half, lerp(heel, toe, row.t)],
+          u: [1, 0, 0],
+          v: [0, 1, 0],
+          ru: halfW * row.width,
+          rv: half,
+        };
+      });
+      pieces.push({
+        bone,
+        name: `garment:shoe-${side}`,
+        geometry: sweepGeometry(rings, { segments: 18, capStart: true, capEnd: true }),
+        color: palette.shoes ?? palette.bottom,
+      });
+      /* 밑창 — 신발 폭보다 지간하게 나온 **남작한 판**(발밑이 등그렇게 보이지 않게) */
+      const soleRings: SweepRing[] = [
+        { center: [cx, sole + 0.009, heel], u: [1, 0, 0], v: [0, 1, 0], ru: halfW * 0.8, rv: 0.009 },
+        { center: [cx, sole + 0.009, heel - length * 0.18], u: [1, 0, 0], v: [0, 1, 0], ru: halfW * 1.02, rv: 0.009 },
+        { center: [cx, sole + 0.009, toe + length * 0.22], u: [1, 0, 0], v: [0, 1, 0], ru: halfW * 1.02, rv: 0.009 },
+        { center: [cx, sole + 0.009, toe], u: [1, 0, 0], v: [0, 1, 0], ru: halfW * 0.72, rv: 0.009 },
+      ];
+      pieces.push({
+        bone,
+        name: `garment:sole-${side}`,
+        geometry: sweepGeometry(soleRings, { segments: 16, capStart: true, capEnd: true }),
+        color: palette.shoeSole ?? palette.topBand,
+      });
+    }
   }
 
   return pieces;

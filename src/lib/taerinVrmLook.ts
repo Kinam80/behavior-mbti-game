@@ -61,10 +61,14 @@ import {
   bodyBack,
   bodyFront,
   buildGarment,
+  loftGeometry,
   measureBodyProfile,
+  panelGeometry,
   sliceAt,
   type BodyProfile,
+  type BodySlice,
   type GarmentPalette,
+  type PanelRing,
   type GarmentSpec,
 } from "./taerinVrmGarment";
 
@@ -1006,65 +1010,167 @@ const TEE_SPEC: OutfitSpec = {
  * 예전엔 옷·머리까지 포함한 모델 상자를 기준으로 잡아, 부속이 몸 밖에 떠 보였습니다.
  */
 
-/** 목깃 둘레 — 목 뼈 자리에 얇은 띠 */
+/** 목깃 둘레 — **목 뼈 자리**에 얇은 띠(어깨 폭이 아니라 목 폭) */
 function collarRing(deco: Decor, m: VrmLookMeasure, color: string, radius = 1.25): void {
-  deco.torus(m.neckRadius * radius, 0.008, color, [0, m.neckY + 0.012, m.face.centerZ * 0.3], [Math.PI / 2 - 0.05, 0, 0]);
+  deco.torus(m.neckRadius * radius, 0.008, color, [0, neckTopY(m) - 0.012, m.face.centerZ * 0.3], [Math.PI / 2 - 0.05, 0, 0]);
 }
 
-/** 넥타이 — 목 아래에서 가슴까지 좁아지는 천 */
+/**
+ * 🆕 v3.10.2 — 옷깃·앞섶이 앉는 **목구멍 높이**.
+ * v3.10.1 은 `m.neckY - 0.02`(목 뼈 아래 = 어깨 한가운데)에 붙여, 깃이 가슴 가운데에 떠 있었습니다.
+ * 목 뼈는 몸속에 있어 실제 목구멍보다 낮습니다 — 그만큼 올려 잡습니다.
+ */
+function neckTopY(m: VrmLookMeasure): number {
+  return m.neckY + 0.022;
+}
+
+/**
+ * 🆕 v3.10.2 — **몸 곡면을 따라 휘는 앞섶 판**.
+ * 납작한 `plate` 는 가슴 가운데에만 닿고 옆으로 갈수록 몸 밖으로 떠 보였습니다
+ * (`montage-required.png` 의 흰 셔츠). 몸통 실측 단면을 잘라 만든 곡면이라 몸에 붙습니다.
+ *
+ * @param centerAngle 가운데 각도(라디안) — -π/2 가 정면(-Z)
+ * @param span 각도 폭(라디안)
+ */
+function frontPanel(
+  deco: Decor,
+  m: VrmLookMeasure,
+  color: string,
+  top: number,
+  height: number,
+  centerAngle: number,
+  span: number,
+  /** 몸 표면에서 띄울 거리(옷 통 0.018 보다 밖) */
+  lift = 0.006,
+): void {
+  const body = m.body;
+  const rings: BodySlice[] = [];
+  const steps = 3;
+  for (let index = 0; index <= steps; index += 1) {
+    const t = index / steps;
+    const y = top - height * t;
+    const slice = sliceAt(body.torso, y);
+    if (!slice) continue;
+    rings.push({ y, cx: slice.cx, cz: slice.cz, rx: slice.rx + lift + 0.014, rz: slice.rz + lift + 0.014 });
+  }
+  if (rings.length < 2) return;
+  deco.raw(
+    loftGeometry(rings, {
+      segments: 10,
+      angleFrom: centerAngle - span / 2,
+      angleTo: centerAngle + span / 2,
+    }),
+    color,
+  );
+}
+
+/**
+ * 🆕 v3.10.2 — **V 자로 모이는 앞섶 두 장**(브이넥 카디건·가운).
+ * 링마다 각도 폭을 좁혀 아래에서 만나게 그립니다 — 납작한 판 두 장을 얹으면
+ * 가슴 위에서 판자처럼 떠 보였습니다(2026-12-15 눈으로 확인).
+ *
+ * @param gapTop 위(목구멍)에서 두 장 사이가 벌어진 폭(라디안)
+ * @param gapBottom 아래에서 벌어진 폭(0 이면 만납니다)
+ */
+function frontV(
+  deco: Decor,
+  m: VrmLookMeasure,
+  color: string,
+  top: number,
+  height: number,
+  gapTop: number,
+  gapBottom: number,
+  lift = 0.012,
+): void {
+  const body = m.body;
+  const front = -Math.PI / 2;
+  const outerTop = 1.15;
+  const outerBottom = 1.25;
+  for (const side of [-1, 1] as const) {
+    const rings: PanelRing[] = [];
+    const steps = 3;
+    for (let index = 0; index <= steps; index += 1) {
+      const t = index / steps;
+      const y = top - height * t;
+      const slice = sliceAt(body.torso, y);
+      if (!slice) continue;
+      const inner = gapTop + (gapBottom - gapTop) * t;
+      const outer = outerTop + (outerBottom - outerTop) * t;
+      const from = front + side * inner / 2;
+      const to = front + side * outer;
+      rings.push({
+        y,
+        cx: slice.cx,
+        cz: slice.cz,
+        rx: slice.rx + lift + 0.014,
+        rz: slice.rz + lift + 0.014,
+        from: Math.min(from, to),
+        to: Math.max(from, to),
+      });
+    }
+    if (rings.length >= 2) deco.raw(panelGeometry(rings, 10), color);
+  }
+}
+
+/** 넥타이 — 목구멍 아래에서 가슴까지 **얇게** 내려오는 천(몸 곡면에 붙게) */
 function necktie(deco: Decor, m: VrmLookMeasure, color: string, length = 0.15): void {
-  const front = m.torsoFront - 0.012;
-  const top = m.neckY - 0.02;
-  deco.box([0.03, 0.03, 0.018], color, [0, top, front]);
-  deco.box([0.026, length, 0.012], color, [0, top - length / 2 - 0.012, front], [0.02, 0, 0]);
-  deco.box([0.03, 0.022, 0.012], color, [0, top - length - 0.02, front]);
+  const front = m.torsoFront - 0.01;
+  const top = neckTopY(m) - 0.014;
+  deco.box([0.024, 0.022, 0.008], color, [0, top, front]);
+  deco.box([0.02, length, 0.006], color, [0, top - length / 2 - 0.009, front], [0.03, 0, 0]);
+  deco.box([0.024, 0.016, 0.006], color, [0, top - length - 0.014, front]);
 }
 
 /** 리본 — 목 아래 리본(교복·아이돌) */
 function chestRibbon(deco: Decor, m: VrmLookMeasure, color: string): void {
-  const front = m.torsoFront - 0.013;
-  const y = m.neckY - 0.035;
-  deco.sphere(0.012, color, [0, y, front]);
+  const front = m.torsoFront - 0.012;
+  const y = neckTopY(m) - 0.026;
+  deco.sphere(0.011, color, [0, y, front]);
   for (const side of [-1, 1] as const) {
-    deco.cone(0.026, 0.055, color, [side * 0.032, y, front], [0, 0, side * 1.35]);
+    deco.cone(0.024, 0.05, color, [side * 0.03, y, front], [0, 0, side * 1.35]);
   }
-  deco.box([0.016, 0.05, 0.01], color, [-0.012, y - 0.045, front], [0, 0, 0.2]);
-  deco.box([0.016, 0.05, 0.01], color, [0.012, y - 0.045, front], [0, 0, -0.2]);
+  deco.box([0.014, 0.046, 0.007], color, [-0.011, y - 0.042, front], [0, 0, 0.2]);
+  deco.box([0.014, 0.046, 0.007], color, [0.011, y - 0.042, front], [0, 0, -0.2]);
 }
 
-/** 션츠 앞섶 — 가슴 한가운데 **얇은 흰 띠**(예전 달걀 모양 타원 대신) */
+/**
+ * 👔 셔츠 앞섶 — 가슴 한가운데 **몸을 감싸는 판** + 목구멍 양옆의 작은 깃.
+ * (v3.10.1: 납작한 상자 두 장이 가슴 밖에 떠서 목깃이 크게 벌어져 보였습니다)
+ */
 function shirtFront(deco: Decor, m: VrmLookMeasure, color: string, width = 0.3, height = 0.15): void {
-  const front = m.torsoFront - 0.006;
-  const top = m.neckY - 0.02;
-  deco.plate([m.bodyHalfWidth * 2 * width, height, 0.01], color, [0, top - height / 2, front]);
-  /* 깃 — 목 둘레에서 **안쪽으로 꺾인** 두 장(밖으로 벌어지면 스카프처럼 보입니다) */
+  const top = neckTopY(m) - 0.004;
+  const span = Math.min(0.62, Math.max(0.28, width * 1.0));
+  frontPanel(deco, m, color, top, height, -Math.PI / 2, span, 0.007);
+  /* 깃 — 목구멍 **바로 아래**에 작게, 안쪽으로 꺾어(크게 하면 나비 모양이 됩니다) */
+  const front = m.torsoFront - 0.012;
   for (const side of [-1, 1] as const) {
-    deco.plate([m.bodyHalfWidth * 0.28, 0.032, 0.01], color, [
-      side * m.bodyHalfWidth * 0.16,
-      top + 0.004,
-      front - 0.002,
-    ], [0, 0, side * 0.7]);
+    deco.plate([m.bodyHalfWidth * 0.14, 0.02, 0.005], color, [
+      side * m.bodyHalfWidth * 0.075,
+      top - 0.004,
+      front,
+    ], [0.08, 0, side * 0.32]);
   }
 }
 
-/** 옷깃 — 목에서 가슴으로 내려오는 **두 장의 V 깃**(자켓·가운·정장) */
+/**
+ * 옷깃 — 가슴에서 **안쪽으로 모이는 두 장의 V 깃**(자켓·가운·정장).
+ * 납작한 판 대신 몸 곡면을 따라 휘는 판 두 장이라 겨드랑이 쪽으로 뜨지 않습니다.
+ */
 function lapels(deco: Decor, m: VrmLookMeasure, color: string, spread = 0.3): void {
-  const top = m.neckY - 0.05;
+  const top = neckTopY(m) - 0.016;
   const height = 0.13;
+  const center = 0.2 + spread * 0.32;
   for (const side of [-1, 1] as const) {
-    deco.plate([m.bodyHalfWidth * 0.28, height, 0.008], color, [
-      side * m.bodyHalfWidth * spread,
-      top - height / 2,
-      m.torsoFront - 0.006,
-    ], [0, 0, side * 0.26]);
+    frontPanel(deco, m, color, top, height, -Math.PI / 2 + side * center, 0.44, 0.013);
   }
 }
 
 /** 단추 — 가슴 한가운데 세로 한 줄 */
 function buttonRow(deco: Decor, m: VrmLookMeasure, color: string, count = 3, radius = 0.008): void {
-  const front = m.torsoFront - 0.016;
+  const front = m.torsoFront - 0.019;
+  const top = neckTopY(m) - 0.06;
   for (let index = 0; index < count; index += 1) {
-    deco.sphere(radius, color, [0, m.chestY + 0.07 - index * 0.045, front]);
+    deco.sphere(radius, color, [0, top - index * 0.045, front]);
   }
 }
 
@@ -1093,8 +1199,9 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
         bone: "chest",
         draw: (deco, m, color) => {
           /* 흰 셔츠 + V 깃 + 넥타이 + 금색 단추 */
-          shirtFront(deco, m, "#f7f8fb", 0.34, 0.16);
-          lapels(deco, m, shade(color, 0.74));
+          shirtFront(deco, m, "#f7f8fb", 0.5, 0.125);
+          lapels(deco, m, shade(color, 0.9));
+          collarRing(deco, m, "#f7f8fb", 1.1);
           necktie(deco, m, "#b03648", 0.14);
           buttonRow(deco, m, "#e8c15a", 3);
         },
@@ -1300,15 +1407,9 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
       {
         bone: "chest",
         draw: (deco, m, color) => {
-          /* V넥 — 흰 이너 + 두 장의 앞깃 + 단추 4개 */
-          shirtFront(deco, m, "#fdfbf7", 0.26, 0.15);
-          for (const side of [-1, 1] as const) {
-            deco.plate([m.bodyHalfWidth * 0.56, 0.2, 0.012], shade(color, 1.06), [
-              side * m.bodyHalfWidth * 0.4,
-              m.chestY + 0.06,
-              m.torsoFront - 0.006,
-            ], [0, 0, side * 0.14]);
-          }
+          /* V넥 — 흰 이너 + **V 로 모이는 앞섶 두 장** + 단추 4개 */
+          shirtFront(deco, m, "#fdfbf7", 0.3, 0.16);
+          frontV(deco, m, shade(color, 1.06), neckTopY(m) - 0.028, 0.24, 0.62, 0.06, 0.013);
           for (let index = 0; index < 4; index += 1) {
             deco.sphere(0.0075, "#f4e3c8", [0, m.chestY + 0.05 - index * 0.045, m.torsoFront - 0.018]);
           }
@@ -1370,8 +1471,8 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
       {
         bone: "chest",
         draw: (deco, m) => {
-          /* 가운 앞섶 + 두 장 깃 + 명찰 + 넥타이 */
-          shirtFront(deco, m, "#f7faff", 0.24, 0.3);
+          /* 가운 앞섶 + 두 장 깃 + 명찰 + 넥타이 — 흰 가운 위에서도 보이게 살짝 회색 */
+          shirtFront(deco, m, "#e9eff9", 0.26, 0.3);
           lapels(deco, m, "#dfe7f3", 0.36);
           deco.box([0.05, 0.024, 0.006], "#ffffff", [m.bodyHalfWidth * 0.5, m.chestY + 0.02, m.torsoFront - 0.02]);
           deco.box([0.036, 0.006, 0.004], "#3f6fbf", [m.bodyHalfWidth * 0.5, m.chestY + 0.022, m.torsoFront - 0.023]);
@@ -1536,10 +1637,11 @@ function clothOf(kind: ClothKind, part: ClothPart, color: string): ClothDesign {
 
 /** 옷 천 색 → 3D 의상 색 팔레트 — 옷 색(`outfitColor`)이 3D 의상에 반영되는 한 길잡이 */
 function garmentPalette(
-  designs: { tops: ClothDesign; bottoms: ClothDesign },
+  designs: { tops: ClothDesign; bottoms: ClothDesign; shoes?: ClothDesign },
   sleeve?: (color: string) => string,
   colorHex?: string,
 ): GarmentPalette {
+  const shoes = designs.shoes;
   return {
     top: designs.tops.base,
     topBand: designs.tops.band ?? shadeHex(designs.tops.base, 0.88),
@@ -1547,6 +1649,9 @@ function garmentPalette(
     bottom: designs.bottoms.base,
     bottomBand: designs.bottoms.band ?? shadeHex(designs.bottoms.base, 0.85),
     sleeve: sleeve && colorHex ? sleeve(colorHex) : designs.tops.base,
+    /* 🆕 v3.10.2 — 신발 갑피·밑창 색(옷 톤: 교복은 어두운 로퍼, 체육복은 흰 스니커즈) */
+    shoes: shoes?.base ?? shadeHex(designs.bottoms.base, 0.62),
+    shoeSole: shoes?.accent ?? shadeHex(shoes?.base ?? designs.bottoms.base, 0.7),
   };
 }
 
@@ -1562,6 +1667,9 @@ type BoneKey =
   | "chest"
   | "spine"
   | "hips"
+  /* 🆕 v3.10.2 — 신발은 발 뼈에 붙입니다(`Shoes` 메쉬가 없는 모델) */
+  | "leftFoot"
+  | "rightFoot"
   | "leftUpperArm"
   | "rightUpperArm"
   | "leftLowerArm"
@@ -2044,6 +2152,14 @@ function paintCloth(material: VrmLookMaterial["material"], design: ClothDesign, 
   material.transparent = false;
   material.opacity = 1;
   material.depthWrite = true;
+  /**
+   * 🐞 v3.10.2 — 남자 VRM 이 **맨발**로 보이던 원인.
+   * `M00_007_01_Shoes_01_CLOTH` 재질은 원본의 `alphaTest = 0.5` 를 그대로 들고 있는데,
+   * 우리가 칠한 천 그림의 알파는 원본 마스크를 따라 **0.5 미만**이 되어(마스크가 반투명),
+   * 알파 컷에 전부 지워졌습니다. 그림 자체는 불투명하므로 컷 기준을 낮춥니다.
+   * (2026-12-15 눈으로 확인: alphaTest=0 으로 두자 신발이 그대로 나타남)
+   */
+  material.alphaTest = 0.02;
   material.needsUpdate = true;
   const alpha = Number(texture.userData?.alphaCoverage ?? 1);
   return { painted: true, alpha, masked: Boolean(texture.userData?.masked) };
@@ -2101,6 +2217,24 @@ function hideBaseCloth(host: VrmLookHost): string[] {
     hidden.push(names.join("+"));
   });
   return hidden;
+}
+
+/**
+ * 🆕 v3.10.2 — 지금 **보이는 `Shoes` 메쉬 수**.
+ *
+ * 남자 VRM 제보: "맨발로 보인다". 실은 `M00_007_01_Shoes_01_CLOTH` 메쉬가 있는데,
+ * 천 그림(map)의 알파가 0.5 미만이라 `alphaTest = 0.5` 가 전부 지워 버린 것이었습니다
+ * (2026-12-15 눈으로 확인: alphaTest 를 끄니 신발이 그대로 나타남).
+ * 그래서 신발은 ① 알파 컷을 고쳐 보이게 하고, ② 정말 메쉬가 없는 모델만 발 실측으로 짓습니다.
+ */
+function visibleShoeMeshes(host: VrmLookHost): number {
+  let count = 0;
+  host.model.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.visible) return;
+    if (materialNames(mesh).some((name) => /Shoes/i.test(name))) count += 1;
+  });
+  return count;
 }
 
 /**
@@ -2223,7 +2357,11 @@ export function applyVrmLook(host: VrmLookHost, parts: AvatarParts): VrmLookStat
      옷 모양은 OUTFIT_SPECS 의 `garment` 한 칸이 정하고, 색은 같은 칸의 천 색을 그대로 씁니다. */
   const garmentNames: string[] = [];
   const palette = garmentPalette(designs, outfit.sleeveColor, outfitHex);
-  const pieces = buildGarment(garmentForGender(outfit.garment, parts.gender, parts.outfit), measure.body, palette, {
+  /* 🆕 v3.10.2 — 신발: 이미 보이는 `Shoes` 메쉬가 있으면 그대로 두고, 없을 때만 발 실측으로 짓습니다 */
+  const shoeMeshes = visibleShoeMeshes(host);
+  const garment = { ...garmentForGender(outfit.garment, parts.gender, parts.outfit) };
+  if (shoeMeshes > 0 && garment.shoes !== "none") garment.shoes = "none";
+  const pieces = buildGarment(garment, measure.body, palette, {
     neckY: measure.neckY,
     hipsY: measure.hipsY,
     chestY: measure.chestY,
