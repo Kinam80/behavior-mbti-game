@@ -23454,3 +23454,620 @@ body.is-taerin-world {
   font-weight: 700;
   color: #e7f7ff;
 }
+
+/* ==================================================================== *
+ * 🏰 v3.12.0 — 파티 던전 방 (1~10번 보스 · 드롭 · +50 합성)
+ * ==================================================================== */
+
+.taerin-dungeon-boss-btn {
+  flex: 0 0 auto;
+  font-size: 17px;
+  line-height: 1;
+}
+
+/* 낚시 자리로 걸어가는 동안 — 게이지 자리에 짧은 안내 */
+.taerin-field-fish.is-walk {
+  border-color: rgba(127, 208, 234, 0.7);
+  background: rgba(18, 46, 66, 0.62);
+}
+
+.taerin-dungeon-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 430px;
+  max-height: min(88dvh, 720px);
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  border-radius: 22px;
+  background: linear-gradient(165deg, #262038 0%, #171325 100%);
+  color: #eee9ff;
+  box-shadow: 0 24px 60px -30px rgba(8, 4, 20, 0.95);
+  overflow: hidden;
+}
+
+.taerin-dungeon-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.taerin-dungeon-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #f4efff;
+}
+
+.taerin-dungeon-head > button {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f4efff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.taerin-dungeon-note {
+  margin: 8px 2px 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #c9c0e6;
+}
+
+.taerin-dungeon-note b {
+  color: #ffd166;
+}
+
+.taerin-boss-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 2px 4px 0;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.taerin-boss-rows li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(180, 156, 255, 0.18);
+}
+
+.taerin-boss-rows li.is-down {
+  opacity: 0.55;
+}
+
+.taerin-boss-no {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: linear-gradient(150deg, #b388ff, #7c5cd6);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.taerin-boss-emoji {
+  flex: 0 0 auto;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.taerin-boss-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.taerin-boss-text b {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f7f3ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taerin-boss-text em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #bdb2de;
+}
+
+.taerin-boss-text small {
+  font-size: 10px;
+  color: #9a8fc0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taerin-boss-go {
+  flex: 0 0 auto;
+  min-width: 48px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(150deg, #8b5cf6, #6d3fd6);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.taerin-boss-go:disabled {
+  background: rgba(255, 255, 255, 0.1);
+  color: #a79cc9;
+  cursor: default;
+}
+
+.taerin-dungeon-modal .taerin-sheet-close {
+  margin-top: 10px;
+  align-self: center;
+  color: #e7e0ff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* --- 드롭 결과 카드 --- */
+.taerin-craft-backdrop.is-dungeon-drop {
+  z-index: 70;
+}
+
+.taerin-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(320px, 88vw);
+  padding: 20px 18px 16px;
+  border-radius: 24px;
+  background: radial-gradient(circle at 50% 0%, #3a2f57 0%, #1b1629 62%);
+  border: 1px solid rgba(190, 165, 255, 0.35);
+  box-shadow: 0 26px 60px -28px rgba(8, 4, 20, 0.95);
+  color: #f4efff;
+  text-align: center;
+  animation: taerin-drop-pop 0.32s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes taerin-drop-pop {
+  from {
+    transform: scale(0.86) translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.taerin-drop-card.is-none {
+  background: radial-gradient(circle at 50% 0%, #35313d 0%, #1a1820 65%);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.taerin-drop-boss {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #c8bbef;
+}
+
+.taerin-drop-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 92px;
+  height: 92px;
+  border-radius: 999px;
+  font-size: 46px;
+  line-height: 1;
+  box-shadow: inset 0 0 30px -8px rgba(255, 255, 255, 0.35);
+}
+
+.taerin-drop-art.is-none {
+  font-size: 40px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.taerin-drop-name {
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.taerin-drop-kind {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  color: #b9acdf;
+}
+
+.taerin-drop-message {
+  margin: 2px 0 4px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #cfc6ea;
+}
+
+.taerin-drop-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.taerin-drop-actions button {
+  flex: 1 1 0;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.taerin-drop-actions .is-ghost {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e9e3ff;
+}
+
+.taerin-drop-actions .is-main {
+  background: linear-gradient(150deg, #ffd166, #f0a94a);
+  color: #3a2a08;
+}
+
+/* --- 던전 보관함 · 합성 --- */
+.taerin-dungeon-bag {
+  background: linear-gradient(170deg, #fdfbf6 0%, #f3eee6 100%);
+}
+
+.taerin-dungeon-bag .taerin-dungeon-head h2 {
+  color: #2f2a3d;
+}
+
+.taerin-dungeon-bag .taerin-dungeon-head > button {
+  background: rgba(0, 0, 0, 0.07);
+  color: #4b4458;
+}
+
+.taerin-dungeon-bag .taerin-dungeon-note {
+  color: #6b6278;
+}
+
+.taerin-dungeon-bag .taerin-dungeon-note b {
+  color: #7c4dff;
+}
+
+.taerin-dungeon-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+
+.taerin-dungeon-tabs button {
+  flex: 1 1 0;
+  height: 34px;
+  border: 1px solid rgba(90, 70, 140, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  color: #5b5270;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.taerin-dungeon-tabs button.is-on {
+  background: linear-gradient(150deg, #8b5cf6, #6d3fd6);
+  border-color: transparent;
+  color: #fff;
+}
+
+.taerin-dungeon-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.taerin-dungeon-empty {
+  margin: 14px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a8298;
+  text-align: center;
+}
+
+.taerin-dungeon-stacks,
+.taerin-dungeon-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-dungeon-items li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(90, 70, 140, 0.12);
+}
+
+.taerin-gear-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(90, 70, 140, 0.12);
+  background: rgba(255, 255, 255, 0.78);
+  text-align: left;
+  cursor: pointer;
+}
+
+.taerin-gear-row.is-on {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+
+.taerin-gear-emoji {
+  flex: 0 0 auto;
+  width: 26px;
+  font-size: 20px;
+  line-height: 1;
+  text-align: center;
+}
+
+.taerin-gear-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.taerin-gear-text b {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #332d44;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taerin-gear-text em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7c7290;
+}
+
+.taerin-gear-count {
+  flex: 0 0 auto;
+  min-width: 30px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  color: #5e5570;
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.taerin-gear-count.is-many {
+  background: rgba(139, 92, 246, 0.16);
+  color: #6d3fd6;
+}
+
+.taerin-gear-equip {
+  flex: 0 0 auto;
+  min-width: 54px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: #efe9ff;
+  color: #6d3fd6;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.taerin-gear-equip.is-on {
+  background: #6d3fd6;
+  color: #fff;
+  cursor: default;
+}
+
+.taerin-merge-panel {
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(90, 70, 140, 0.16);
+}
+
+.taerin-merge-target {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.taerin-merge-target span {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.taerin-merge-target b {
+  flex: 1 1 auto;
+  font-size: 13px;
+  font-weight: 900;
+  color: #2f2a3d;
+}
+
+.taerin-merge-target em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 900;
+  color: #6d3fd6;
+}
+
+.taerin-merge-bar {
+  height: 6px;
+  margin: 7px 0 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+.taerin-merge-bar.is-level i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c9a7ff, #7c4dff);
+  transition: width 0.25s ease;
+}
+
+.taerin-merge-odds {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.taerin-merge-odds > div {
+  display: grid;
+  grid-template-columns: 34px 1fr 46px;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.taerin-merge-odds span {
+  color: #5f5670;
+}
+
+.taerin-merge-odds i {
+  display: block;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.07);
+  overflow: hidden;
+  position: relative;
+}
+
+.taerin-merge-odds em {
+  font-style: normal;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.taerin-merge-odds .is-success i {
+  background: linear-gradient(90deg, #9be7a8, #35b56a);
+}
+
+.taerin-merge-odds .is-success em {
+  color: #22924f;
+}
+
+.taerin-merge-odds .is-fail i {
+  background: linear-gradient(90deg, #ffd98a, #e8a63a);
+}
+
+.taerin-merge-odds .is-fail em {
+  color: #a9741c;
+}
+
+.taerin-merge-odds .is-destroy i {
+  background: linear-gradient(90deg, #ff9b9b, #d63b3b);
+}
+
+.taerin-merge-odds .is-destroy em {
+  color: #b52c2c;
+}
+
+.taerin-merge-material {
+  margin: 10px 0 8px;
+  font-size: 11px;
+  color: #5f5670;
+}
+
+.taerin-merge-material b {
+  margin-left: 4px;
+  color: #6d3fd6;
+}
+
+.taerin-merge-run {
+  width: 100%;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(150deg, #ffd166, #f0a94a);
+  color: #3a2a08;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.taerin-merge-run:disabled {
+  background: rgba(0, 0, 0, 0.08);
+  color: #9a92a8;
+  cursor: default;
+}
+
+.taerin-merge-result {
+  margin: 9px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  background: rgba(139, 92, 246, 0.1);
+  color: #5b3fb0;
+}
+
+.taerin-merge-result.is-success {
+  background: rgba(53, 181, 106, 0.12);
+  color: #1f7d46;
+}
+
+.taerin-merge-result.is-destroy {
+  background: rgba(214, 59, 59, 0.12);
+  color: #a52424;
+}
+
+.taerin-merge-result small {
+  font-weight: 700;
+  opacity: 0.8;
+}

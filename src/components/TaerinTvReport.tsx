@@ -137,12 +137,13 @@ export function TaerinTvReport({
               ) : null}
 
               {rooms.total > 0 ? (
-                <div className="taerin-tv-rooms" aria-label="오늘 사냥터·채집터 기록">
-                  <span className="taerin-tv-rooms-title">🏞️ 사냥터·채집터에서 남긴 기록</span>
+                <div className="taerin-tv-rooms" aria-label="오늘 사냥터·채집터·던전 기록">
+                  <span className="taerin-tv-rooms-title">🏞️ 사냥터·채집터·던전에서 남긴 기록</span>
                   <ul>
                     {rooms.hunt ? <li>⚔️ 사냥 {rooms.hunt}</li> : null}
                     {rooms.gather ? <li>🪓 채집 {rooms.gather}</li> : null}
                     {rooms.fish ? <li>🎣 낚시 {rooms.fish}</li> : null}
+                    {rooms.dungeon ? <li>🏰 던전 {rooms.dungeon}</li> : null}
                   </ul>
                   {rooms.items.length ? (
                     <p className="taerin-tv-rooms-items">

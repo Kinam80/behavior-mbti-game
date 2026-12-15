@@ -289,6 +289,8 @@ export default function App() {
      *   🌾 채집·낚시 방(채집 필드 + 강가 다인원 낚시터) */
     if (route === "taerin-hunt") return <TaerinField room="hunt" />;
     if (route === "taerin-gather") return <TaerinField room="gather" />;
+    /** 🏰 v3.12.0 — 파티 던전: 1~10번 보스 · 드롭 · +50 합성 */
+    if (route === "taerin-dungeon") return <TaerinField room="dungeon" />;
 
     /** 🗺️ 첫 화면 · 태린이 마을 — 퀴즈·서바이벌 중이 아니면 3D 마을이 펼쳐집니다.
      *  (WebGL 을 못 쓰는 기기에서는 기존 2D 지도/카드 목록으로 조용히 내려갑니다) */

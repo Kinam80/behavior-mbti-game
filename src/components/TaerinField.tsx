@@ -70,6 +70,25 @@ import {
   type FishingSlot,
   type RoomId,
 } from "../lib/taerinRoomData";
+import {
+  DUNGEON_BOSSES,
+  addItem,
+  bossById,
+  dungeonPower,
+  gearById,
+  readInventory,
+  recordKill,
+  rollDrop,
+  saveInventory,
+  type DungeonInventory,
+} from "../lib/taerinDungeon";
+import {
+  TaerinBossList,
+  TaerinDropCard,
+  TaerinDungeonBag,
+  type BossRow,
+  type DropCardInfo,
+} from "./TaerinDungeonHud";
 import { rememberRoomRecord, roomReturnLine, roomSummary } from "../lib/taerinRoomLog";
 import {
   cast as castFishing,
@@ -142,17 +161,54 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   const fishRef = useRef<FishingState>(newFishing());
   const [fishView, setFishView] = useState<FishingState>(() => fishRef.current);
   const [fishActive, setFishActive] = useState(false);
+  /** 🎣 v3.12.0 — 낚시 자리로 걸어가는 중(도착하면 찌를 던집니다) */
+  const [fishWalking, setFishWalking] = useState(false);
   const pullingRef = useRef(false);
   const landedFor = useRef(0);
   const fishingSlotRef = useRef<FishingSlot | null>(null);
+  /** 🎣 v3.12.0 — 3D 가 "자리 도착"을 알릴 때 부를 함수(선언 순서 때문에 ref 로 잇습니다) */
+  const onFishArriveRef = useRef<(slotId: string) => void>(() => undefined);
   /** 검사용 거울 — effect 안에서 최신 낚시 상태를 읽습니다 */
-  const fishTimers = useRef({ active: false });
+  const fishTimers = useRef({ active: false, walking: false });
   const [catchCard, setCatchCard] = useState<{ name: string; emoji: string; kg: number; stars: number; message: string } | null>(null);
   fishTimers.current.active = fishActive;
+  fishTimers.current.walking = fishWalking;
+
+  /* ---------------- 🏰 v3.12.0 — 파티 던전 ---------------- */
+  const isDungeon = room === "dungeon";
+  const [dungeonInv, setDungeonInv] = useState<DungeonInventory>(() => readInventory());
+  const [dropCard, setDropCard] = useState<DropCardInfo | null>(null);
+  const dropCardRef = useRef<DropCardInfo | null>(null);
+  dropCardRef.current = dropCard;
+  const [bagOpen, setBagOpen] = useState(false);
+  const [bossListOpen, setBossListOpen] = useState(false);
+  const [dungeonRev, setDungeonRev] = useState(0);
+  const dungeonInvRef = useRef(dungeonInv);
+  dungeonInvRef.current = dungeonInv;
+  const dungeonPowerNow = useMemo(() => dungeonPower(dungeonInv), [dungeonInv]);
+  /** 👑 보스 목록을 열 때 그 순간의 보스 상태를 담아 둡니다(3D 는 ref 라 렌더 밖에서 읽어야 함) */
+  const [bossRows, setBossRows] = useState<BossRow[]>([]);
+  const writeDungeonInventory = useCallback((next: DungeonInventory) => {
+    setDungeonInv(next);
+    saveInventory(next);
+    setDungeonRev((count) => count + 1);
+  }, []);
 
   /* ---------------- ⚔️ 내 HP · 타격감 (v3.5.2) ---------------- */
   /** 장비(무기·갑옷)를 반영한 내 전투 값 — 무기가 세면 한 방이 커지고, 갑옷이 좋으면 덜 아픕니다 */
-  const profile = useMemo(() => combatProfile(recallEquipment()), []);
+  const profile = useMemo(() => {
+    const base = combatProfile(recallEquipment());
+    /* 🏰 v3.12.0 — 던전에서는 던전 보관함의 장착 장비(강화 포함)가 더해집니다. */
+    if (!isDungeon) return base;
+    return {
+      ...base,
+      attack: base.attack + dungeonPowerNow.attack,
+      guard: base.guard + dungeonPowerNow.guard,
+      maxHp: base.maxHp + dungeonPowerNow.hpBonus,
+      weaponName: dungeonPowerNow.weaponName,
+      armorName: dungeonPowerNow.armorName,
+    };
+  }, [isDungeon, dungeonPowerNow]);
   const [hp, setHp] = useState(() => profile.maxHp);
   const hpRef = useRef(profile.maxHp);
   const [faint, setFaint] = useState(false);
@@ -172,10 +228,38 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  /* 🧹 v3.12.0 — 방(사냥터·채집·던전)을 옮기면 앞 방의 낚시·드롭·창 상태를 모두 지웁니다.
+     같은 `TaerinField` 가 room 만 바꿔 다시 그려져, 낚시 카드가 던전 화면에 남아 보였습니다. */
+  useEffect(() => {
+    fishRef.current = newFishing();
+    setFishView(fishRef.current);
+    setFishActive(false);
+    setFishWalking(false);
+    setCatchCard(null);
+    fishingSlotRef.current = null;
+    setDrops([]);
+    setDropCard(null);
+    setBagOpen(false);
+    setBossListOpen(false);
+    setDetail(null);
+  }, [room]);
+
   useEffect(() => {
     if (query.zone && query.zone !== zoneId) setZoneId(query.zone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.zone]);
+
+  /* 🏰 v3.12.0 — 던전 장비를 바꾸면 3D 무기 한 방도 바로 바뀝니다.
+     최대 HP 는 늘어난 만큼만 허용하고, 줄었으면 그만큼만 내립니다. */
+  useEffect(() => {
+    worldRef.current?.setAttack(profile.attack);
+    setHp((current) => {
+      const next = Math.min(profile.maxHp, Math.max(1, current));
+      if (next === current) return current;
+      hpRef.current = next;
+      return next;
+    });
+  }, [profile.attack, profile.maxHp, dungeonRev]);
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -284,6 +368,40 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
 
   const finishHuntRef = useRef<(info: FieldHitInfo) => Promise<void>>(async () => undefined);
 
+  /** 🏰 v3.12.0 — 던전 보스 처치 — 드롭(무기·방어구·꽝)은 방 안에서만 정해집니다(서버 X). */
+  const onDungeonBossDown = useCallback(
+    (info: FieldHitInfo) => {
+      const boss = bossById(info.id);
+      const world = worldRef.current;
+      if (!boss) return;
+      const roll = rollDrop(boss);
+      let next = recordKill(dungeonInvRef.current, boss.no);
+      if (roll.gear) next = addItem(next, roll.gear).inventory;
+      dungeonInvRef.current = next;
+      writeDungeonInventory(next);
+      world?.harvest("monster", info.id, roll.gear ? [{ item: roll.gear.id, qty: 1, rare: true }] : []);
+      setDropCard({
+        bossNo: boss.no,
+        bossName: boss.name,
+        outcome: roll.outcome,
+        gear: roll.gear,
+        message: roll.message,
+      });
+      /* 🧾 마을로는 **아이템 + 행동 기록** 두 가지만 — 집 TV '1일 행동 MBTI'가 읽습니다. */
+      rememberRoomRecord({
+        room: "dungeon",
+        action: "dungeon",
+        items: roll.gear
+          ? [{ item: roll.gear.id, name: roll.gear.name, emoji: roll.gear.emoji, qty: 1, rare: roll.gear.grade !== "기본" }]
+          : [],
+        where: `${boss.no}번 방`,
+        note: `${boss.name} 처치${roll.gear ? ` · ${roll.gear.name}` : " · 꽝"}`,
+      });
+      playTownSound("sparkle");
+    },
+    [writeDungeonInventory],
+  );
+
   /** ⚔️ 몬스터를 때렸다 — 데미지 숫자를 띄우고, HP가 0이면 서버에 사냥을 알립니다. */
   const onMonsterHit = useCallback(
     (info: FieldHitInfo) => {
@@ -297,6 +415,17 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   finishHuntRef.current = async (info: FieldHitInfo) => {
     const who = identityRef.current;
     const world = worldRef.current;
+    /* 🏰 던전 — 아이디 없이도 혼자 도전할 수 있게 서버를 부르지 않습니다. */
+    if (isDungeon) {
+      if (huntingRef.current.has(info.id)) return;
+      huntingRef.current.add(info.id);
+      try {
+        onDungeonBossDown(info);
+      } finally {
+        window.setTimeout(() => huntingRef.current.delete(info.id), 900);
+      }
+      return;
+    }
     if (!who || huntingRef.current.has(info.id)) return;
     huntingRef.current.add(info.id);
     try {
@@ -391,6 +520,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         attack: profile.attack,
         onMonsterHit: (info) => hitRef.current(info),
         onPlayerHurt: (info) => hurtRef.current(info),
+        /* 🎣 v3.12.0 — 낚시 자리에 도착한 순간 찌를 던집니다. */
+        onFishingArrive: (slotId) => onFishArriveRef.current(slotId),
       });
     } catch {
       setFlat(true);
@@ -414,6 +545,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
           hp: state?.hp ?? 0,
           maxHp: state?.maxHp ?? 0,
           boss: state?.boss ?? false,
+          bossNo: monster.bossNo ?? 0,
+          damage: monster.damage ?? null,
         };
       });
       /* 🎯 v3.9.5 — 노드 좌표·쿨타임도 넘겨 "정면 보정으로 채집이 닿는지"를 실기에서 잽니다. */
@@ -459,13 +592,86 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
       fishTension: fishRef.current.tension,
       fishProgress: fishRef.current.progress,
       fishActive: fishTimers.current.active,
+      fishWalking: fishTimers.current.walking,
       fishSlot: fishingSlotRef.current?.id ?? null,
       records: roomSummary(),
+      /* 🏞️ v3.12.0 — 바닥 겹침·존 표지판(실기 확인) */
+      signs: world.roomSigns(),
+      floorPatches: world.floorPatches(),
+      /* 🏰 던전 — 10보스 상태·보관함 */
+      dungeon: isDungeon
+        ? {
+            bosses: DUNGEON_BOSSES.map((boss) => {
+              const state = world.monsterState(boss.id);
+              return {
+                no: boss.no,
+                id: boss.id,
+                name: boss.name,
+                hp: state?.hp ?? boss.maxHp,
+                maxHp: boss.maxHp,
+                damage: boss.damage,
+                readyIn: state && state.hp <= 0 ? world.monsterReadyIn(boss.id) : 0,
+                kills: dungeonInvRef.current.kills[String(boss.no)] ?? 0,
+              };
+            }),
+            inventory: dungeonInvRef.current,
+            power: dungeonPower(dungeonInvRef.current),
+            drop: dropCardRef.current,
+          }
+        : null,
     });
     /* 검사용: 보스가 쓰러진 상황을 실제 엔진 경로로 만듭니다(리젠 타이머 확인). */
+    /* 🧪 검사용: 이 방 화면이 떠 있는지(스크립트가 방 전환을 기다립니다) */
+    (window as unknown as { __taerinRoomPage?: () => boolean }).__taerinRoomPage = () => true;
     (window as unknown as { __taerinRoomBossDown?: () => void }).__taerinRoomBossDown = () => {
       const id = world.bossId();
-      if (id) world.harvest("monster", id, []);
+      if (!id) return;
+      if (isDungeon) {
+        void finishHuntRef.current({
+          id,
+          name: "던전 보스",
+          damage: 0,
+          crit: false,
+          killed: true,
+          boss: true,
+          hp: 0,
+          maxHp: 1,
+          x: 0,
+          y: 1.4,
+          z: 0,
+        });
+        return;
+      }
+      world.harvest("monster", id, []);
+    };
+    /* 🏰 검사용: n번 보스를 실제 처치 경로로 쓰러뜨립니다(드롭 → 보관함 → 기록). */
+    (window as unknown as { __taerinDungeonKill?: (no: number) => void }).__taerinDungeonKill = (no: number) => {
+      const boss = DUNGEON_BOSSES.find((entry) => entry.no === no);
+      if (!boss) return;
+      void finishHuntRef.current({
+        id: boss.id,
+        name: boss.name,
+        damage: boss.maxHp,
+        crit: false,
+        killed: true,
+        boss: true,
+        hp: 0,
+        maxHp: boss.maxHp,
+        x: boss.x,
+        y: 1.4,
+        z: boss.z,
+      });
+    };
+    /* 🏰 검사용: 드롭 확률표를 그대로 뽑아 봅니다(강제 결과 — 모달·보관함 확인). */
+    (window as unknown as { __taerinDungeonRoll?: (no: number, force?: string) => unknown }).__taerinDungeonRoll = (
+      no: number,
+      force?: string,
+    ) => {
+      const boss = DUNGEON_BOSSES.find((entry) => entry.no === no);
+      if (!boss) return null;
+      const outcome = force === "weapon" || force === "armor" || force === "none" ? force : undefined;
+      const roll = rollDrop(boss, Math.random, outcome);
+      return { outcome: roll.outcome, gear: roll.gear ? { id: roll.gear.id, name: roll.gear.name, kind: roll.gear.kind } : null };
     };
 
     const resize = () => world.resize(wrap.clientWidth, wrap.clientHeight);
@@ -719,9 +925,10 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   }, []);
 
   /* ---------------- 🎣 v3.11.0 — 강가 낚시 (찌 · 입질 · 릴) ---------------- */
-  /** 낚시 자리에 서서 찌를 던집니다 — 3D 는 낚싯대를 내밀고, 규칙은 `taerinFishing` 이 맡습니다. */
-  const startFishingAt = (slot: FishingSlot) => {
+  /** 낚시 자리로 걸어간 뒤 찌를 던집니다 — 3D 는 낚싯대를 내밀고, 규칙은 `taerinFishing` 이 맡습니다. */
+  const beginFishingCast = (slot: FishingSlot) => {
     fishingSlotRef.current = slot;
+    setFishWalking(false);
     landedFor.current = 0;
     setCatchCard(null);
     const next = castFishing(fishRef.current, performance.now());
@@ -730,6 +937,38 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     setFishActive(true);
     worldRef.current?.action("fish", { x: slot.x, z: slot.z, kind: "node", id: slot.id });
     playTownSound("sparkle");
+  };
+
+  /**
+   * 🎣 v3.12.0 — **낚시 자리로 실제로 걸어가 자리를 잡습니다.**
+   * 예전에는 서 있던 자리에서 찌만 던져 "낚시 존으로 가지 않는다"는 제보를 받았습니다.
+   * 도착은 3D 가 `onFishingArrive` 로 알려 주고, 그때 `beginFishingCast` 로 찌를 던집니다.
+   */
+  const startFishingAt = (slot: FishingSlot) => {
+    fishingSlotRef.current = slot;
+    setCatchCard(null);
+    if (flat || !worldRef.current) {
+      beginFishingCast(slot);
+      return;
+    }
+    const me = worldRef.current.playerPose();
+    const gap = Math.hypot(slot.x - me.x, slot.z - me.z);
+    if (gap < 0.5) {
+      beginFishingCast(slot);
+      return;
+    }
+    setFishWalking(true);
+    worldRef.current?.setFishingPose("none");
+    worldRef.current?.fishTo({ id: slot.id, x: slot.x, z: slot.z });
+  };
+
+  onFishArriveRef.current = (slotId: string) => {
+    const slot = fishingSlotOf(slotId) ?? (fishingSlotRef.current?.id === slotId ? fishingSlotRef.current : null);
+    if (!slot) {
+      setFishWalking(false);
+      return;
+    }
+    beginFishingCast(slot);
   };
 
   /** 입질 순간 — 1.15초 안에 눌러야 잡힙니다. */
@@ -789,6 +1028,20 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fishActive]);
+
+  /* 🎣 v3.12.0 — 낚시 단계에 맞춰 3D 자세를 바꿉니다(기다림·릴 감기). */
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!world) return;
+    if (!fishActive) {
+      world.setFishingPose("none");
+      return;
+    }
+    const phase = fishView.phase;
+    world.setFishingPose(
+      phase === "reeling" ? "reel" : phase === "waiting" || phase === "bite" ? "wait" : phase === "casting" ? "cast" : "none",
+    );
+  }, [fishActive, fishView.phase]);
 
   /* ---------------- 채집·사냥 ---------------- */
   const doGather = async (node: FieldNode) => {
@@ -872,7 +1125,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   };
 
   const doHunt = (monster: FieldMonster) => {
-    if (!identity) {
+    if (!identity && !isDungeon) {
       showToast("먼저 내 아바타를 만들어 주세요 — 마을에서 만들 수 있어요");
       return;
     }
@@ -1003,6 +1256,41 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     runAction();
   };
 
+  /* ---------------- 🏰 v3.12.0 — 던전 보스 목록 ---------------- */
+  /** 목록을 열 때 그 순간의 보스 HP·리스폰·드롭을 담습니다(3D 는 ref 라 렌더 중에 못 읽습니다). */
+  const openBossList = () => {
+    const world = worldRef.current;
+    setBossRows(
+      DUNGEON_BOSSES.map((boss) => {
+        const state = world?.monsterState(boss.id) ?? null;
+        const down = (state?.hp ?? 1) <= 0;
+        return {
+          no: boss.no,
+          id: boss.id,
+          name: boss.name,
+          emoji: boss.emoji,
+          hp: state?.hp ?? boss.maxHp,
+          maxHp: boss.maxHp,
+          damage: boss.damage,
+          readyIn: down ? (world?.monsterReadyIn(boss.id) ?? 0) : 0,
+          kills: dungeonInvRef.current.kills[String(boss.no)] ?? 0,
+          weapon: gearById(boss.weapon) ?? null,
+          armor: gearById(boss.armor) ?? null,
+        };
+      }),
+    );
+    setBossListOpen(true);
+  };
+
+  /** 목록에서 고른 방으로 걸어가듯 이동 — 보스 앞 4.2m에 섭니다. */
+  const goBoss = (no: number) => {
+    const boss = DUNGEON_BOSSES.find((entry) => entry.no === no);
+    if (!boss) return;
+    worldRef.current?.teleport(boss.x, boss.z + 4.2);
+    setBossListOpen(false);
+    showToast(`🏰 ${no}번 방 — ${boss.name}`);
+  };
+
   const goZone = (nextZone: string) => {    setZonePickerOpen(false);
     setZoneId(nextZone);
     guideId.current = null;
@@ -1085,8 +1373,9 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   const hasAvatar = Boolean(recallAvatarName().trim());
   /* 🎣 낚시 버튼 글자 — 입질 순간에는 크게 "낚아채기" 로 바뀝니다. */
   const fishPhase = fishView.phase;
-  const fishLabel =
-    fishPhase === "bite"
+  const fishLabel = fishWalking
+    ? "🎣 자리로 이동 중…"
+    : fishPhase === "bite"
       ? "‼️ 낚아채기!"
       : fishPhase === "reeling"
         ? "🎣 릴 감기"
@@ -1188,6 +1477,17 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
               </em>
             </div>
           )}
+          {isDungeon ? (
+            <button
+              type="button"
+              className="taerin-glass-btn is-icon taerin-dungeon-boss-btn"
+              onClick={openBossList}
+              aria-label="보스 1~10번 목록"
+              title="보스 목록"
+            >
+              👑
+            </button>
+          ) : null}
           <span className="taerin-field-tools" aria-hidden="true">
             {[...new Set(zone?.nodes.map((node) => node.tool) ?? [])]
               .map((tool) => ({ axe: "🪓", pickaxe: "⛏️", rod: "🎣", hand: "✋" })[tool] ?? "")
@@ -1361,12 +1661,16 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
                 key={`bag-${lootPoke}`}
                 className={`taerin-field-tool${lootPoke > 0 ? " is-poke" : ""}`}
                 onClick={() => {
+                  if (isDungeon) {
+                    setBagOpen(true);
+                    return;
+                  }
                   setZonePickerOpen(false);
                   setSheetTab("bag");
                   setSheetOpen(true);
                 }}
-                aria-label="가방 열기"
-                title="가방"
+                aria-label={isDungeon ? "던전 보관함 열기" : "가방 열기"}
+                title={isDungeon ? "던전 보관함" : "가방"}
               >
                 🎒
               </button>
@@ -1409,6 +1713,11 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
             </div>
 
             <div className="taerin-field-actions">
+              {fishWalking ? (
+                <div className="taerin-field-fish is-walk" role="status">
+                  <span className="taerin-field-fish-wait">🎣 낚시 자리로 걸어가는 중…</span>
+                </div>
+              ) : null}
               {fishActive ? (
                 <div className={`taerin-field-fish is-${fishPhase}`} role="status" aria-label="낚시 게이지">
                   {fishPhase === "bite" ? (
@@ -1471,14 +1780,18 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
                 type="button"
                 className="taerin-field-tool"
                 onClick={() => {
+                  if (isDungeon) {
+                    openBossList();
+                    return;
+                  }
                   setZonePickerOpen(false);
                   setSheetTab("book");
                   setSheetOpen(true);
                 }}
-                aria-label="도감 열기"
-                title="도감"
+                aria-label={isDungeon ? "보스 목록 열기" : "도감 열기"}
+                title={isDungeon ? "보스 목록" : "도감"}
               >
-                📖
+                {isDungeon ? "👑" : "📖"}
               </button>
               <button
                 type="button"
@@ -1497,14 +1810,18 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
                 onPointerCancel={stopHold}
                 onLostPointerCapture={stopHold}
                 onContextMenu={(event) => event.preventDefault()}
-                disabled={!hasAvatar || (fishActive && (fishPhase === "casting" || fishPhase === "waiting"))}
+                disabled={
+                  !hasAvatar || fishWalking || (fishActive && (fishPhase === "casting" || fishPhase === "waiting"))
+                }
                 title={fishActive ? fishLabel : actionCaption(action, near)}
                 aria-label={fishActive ? fishLabel : `${action.label}${near ? ` — ${near.name}` : ""}`}
               >
                 <span className="taerin-field-action-emoji" aria-hidden="true">
                   {fishActive ? (fishPhase === "bite" ? "‼️" : "🎣") : action.emoji}
                 </span>
-                <span className="taerin-field-action-label">{fishActive ? fishLabel : action.label}</span>
+                <span className="taerin-field-action-label">
+                  {fishWalking ? "이동 중" : fishActive ? fishLabel : action.label}
+                </span>
               </button>
             </div>
           </div>
@@ -1562,6 +1879,43 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         initialTab={sheetTab}
         initialItem={detail}
       />
+
+      {/* 🏰 v3.12.0 — 파티 던전: 1~10번 보스 목록 · 드롭 결과 · 보관함/합성 */}
+      {isDungeon ? (
+        <>
+          <TaerinBossList
+            open={bossListOpen}
+            bosses={bossRows}
+            onClose={() => setBossListOpen(false)}
+            onGo={goBoss}
+          />
+          <TaerinDropCard
+            info={dropCard}
+            onClose={() => setDropCard(null)}
+            onOpenBag={() => {
+              setDropCard(null);
+              setBagOpen(true);
+            }}
+            onAgain={() => setDropCard(null)}
+          />
+          <TaerinDungeonBag
+            open={bagOpen}
+            inventory={dungeonInv}
+            onClose={() => setBagOpen(false)}
+            onChange={writeDungeonInventory}
+            onToast={showToast}
+            onMergeResult={(result) => {
+              rememberRoomRecord({
+                room: "dungeon",
+                action: "dungeon",
+                items: [],
+                where: "던전 합성소",
+                note: result.message,
+              });
+            }}
+          />
+        </>
+      ) : null}
 
       {detail ? (
         <div className="taerin-craft-backdrop" role="presentation" onClick={() => setDetail(null)}>

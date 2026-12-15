@@ -67,11 +67,12 @@ beforeEach(() => {
 });
 
 describe("🏷️ v3.11.0 — 버전", () => {
-  it("화면 버전이 v3.11.0 이고 설명에 두 방이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.11.0");
+  it("화면 버전은 v3.12.0 이고 설명에 두 방·던전이 함께 적혀 있다", () => {
+    expect(TAERIN_VERSION).toBe("v3.12.0");
     expect(TAERIN_VERSION_NOTE).toContain("사냥터 방");
     expect(TAERIN_VERSION_NOTE).toContain("채집·낚시 방");
     expect(TAERIN_VERSION_NOTE).toContain("3~5분");
+    expect(TAERIN_VERSION_NOTE).toContain("파티 던전");
   });
 });
 
@@ -95,26 +96,28 @@ describe("⚔️ 사냥터 방 — 문 없이 이어진 한 필드", () => {
     expect(HUNT_ROOM.bounds.maxX - HUNT_ROOM.bounds.minX).toBeGreaterThanOrEqual(40);
   });
 
-  it("존마다 그 존의 몬스터가 4마리 이상 있고, 걸어가면 자연히 강해진다", () => {
-    const countIn = (bandId: string) => {
+  it("존마다 몬스터가 8마리 이상 있고, 걸어가면 HP·피해·몸집이 확실히 강해진다", () => {
+    /* 🏞️ v3.12.0 — 보스가 아닌 몬스터만 셉니다(존 밀도 확인). */
+    const rowsIn = (bandId: string) => {
       const band = HUNT_ROOM.bands.find((entry) => entry.id === bandId)!;
       return HUNT_ROOM.zone.monsters.filter(
-        (monster) => monster.z <= band.zFrom && monster.z > band.zTo && monster.hp < 5,
-      ).length;
-    };
-    expect(countIn("zone1")).toBeGreaterThanOrEqual(4);
-    expect(countIn("zone2")).toBeGreaterThanOrEqual(4);
-    expect(countIn("zone3")).toBeGreaterThanOrEqual(4);
-    /* 깊은 존일수록 단단합니다(초급 2 → 중급 3 → 상급 4). */
-    const hpOf = (bandId: string) => {
-      const band = HUNT_ROOM.bands.find((entry) => entry.id === bandId)!;
-      const rows = HUNT_ROOM.zone.monsters.filter(
-        (monster) => monster.z <= band.zFrom && monster.z > band.zTo && monster.hp < 5,
+        (monster) => !monster.boss && monster.z <= band.zFrom && monster.z > band.zTo,
       );
-      return Math.max(...rows.map((monster) => monster.hp));
     };
-    expect(hpOf("zone1")).toBeLessThan(hpOf("zone2"));
-    expect(hpOf("zone2")).toBeLessThan(hpOf("zone3"));
+    expect(rowsIn("zone1").length).toBeGreaterThanOrEqual(8);
+    expect(rowsIn("zone2").length).toBeGreaterThanOrEqual(8);
+    expect(rowsIn("zone3").length).toBeGreaterThanOrEqual(8);
+    /* 깊은 존일수록 단단하고(HP 2 → 4 → 6) 아프게 때립니다(5 → 7 → 9). */
+    const maxHp = (bandId: string) => Math.max(...rowsIn(bandId).map((monster) => monster.hp));
+    const maxHit = (bandId: string) => Math.max(...rowsIn(bandId).map((monster) => monster.damage ?? 0));
+    expect(maxHp("zone1")).toBeLessThan(maxHp("zone2"));
+    expect(maxHp("zone2")).toBeLessThan(maxHp("zone3"));
+    expect(maxHit("zone1")).toBeLessThan(maxHit("zone2"));
+    expect(maxHit("zone2")).toBeLessThan(maxHit("zone3"));
+    /* 몸집·색도 존마다 다릅니다(위협도가 눈에 보이게). */
+    expect(new Set(rowsIn("zone2").map((monster) => monster.tint ?? "")).size).toBeGreaterThan(0);
+    const scale = (bandId: string) => Math.max(...rowsIn(bandId).map((monster) => monster.scale ?? 1));
+    expect(scale("zone1")).toBeLessThan(scale("zone3"));
   });
 
   it("보스는 필드 가장 안쪽에 딱 한 마리, 처치 후 3~5분 뒤에 다시 나온다", () => {
@@ -207,8 +210,8 @@ describe("🌾 채집·낚시 방 — 채집 필드 + 강가 다인원 낚시터
 });
 
 describe("🏞️ 방 이름·주소", () => {
-  it("두 방만 있고, 옛 구역·호수 주소는 두 방으로 넘어간다", () => {
-    expect(Object.keys(ROOM_SPECS).sort()).toEqual(["gather", "hunt"]);
+  it("세 방이 있고, 옛 구역·호수 주소는 두 방으로 넘어간다", () => {
+    expect(Object.keys(ROOM_SPECS).sort()).toEqual(["dungeon", "gather", "hunt"]);
     expect(roomSpecOf("hunt")?.name).toBe("사냥터 방");
     expect(roomSpecOf("gather")?.name).toBe("채집·낚시 방");
     expect(roomOfZone("forest")).toBe("gather");
@@ -224,13 +227,14 @@ describe("🏞️ 방 이름·주소", () => {
     expect(parseRoute("#/taerin-lake")).toBe("taerin-gather");
   });
 
-  it("마을에는 방으로 가는 문이 **두 개**뿐이다", () => {
-    expect([...EXIT_PLACE_IDS].sort()).toEqual(["gather", "hunt"]);
+  it("마을 끝에는 방으로 가는 문이 **세 개**다 — 사냥터·채집낚시·파티 던전", () => {
+    expect([...EXIT_PLACE_IDS].sort()).toEqual(["dungeon", "gather", "hunt"]);
+    expect(placeById("dungeon")?.action).toEqual({ kind: "route", route: "#/taerin-dungeon" });
     expect(placeById("hunt")?.action).toEqual({ kind: "route", route: "#/taerin-hunt" });
     expect(placeById("gather")?.action).toEqual({ kind: "route", route: "#/taerin-gather" });
     // 마을 끝(z ≤ -44)의 **출구**는 두 방뿐 — 나머지 깊은 자리는 건물(공방·상점·언덕)입니다.
     const exits = WORLD_PLACES.filter((place) => EXIT_PLACE_IDS.includes(place.id));
-    expect(exits.map((place) => place.id).sort()).toEqual(["gather", "hunt"]);
+    expect(exits.map((place) => place.id).sort()).toEqual(["dungeon", "gather", "hunt"]);
     for (const place of exits) expect(place.z).toBeLessThanOrEqual(-44);
   });
 });

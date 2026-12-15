@@ -1450,6 +1450,46 @@ function buildGatherGate(): THREE.Group {
   return group;
 }
 
+/**
+ * 🏰 v3.12.0 — 파티 던전 문 — 마을 길 **맨 끝 가운데**에 서는 큰 돌문.
+ * 두꺼운 돌기둥·아치·쇠창살·보랏빛 횃불로 "여기서부터 던전"이 한눈에 보입니다.
+ */
+function buildDungeonGate(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+  // 바닥 돌판
+  parts.push(cyl(3.4, 3.4, 0.12, "#6a6188", { y: 0.06 }, 18));
+  // 문 안쪽 어두운 벽 — 뚫린 입구
+  parts.push(box(3.8, 4.2, 0.35, "#141020", { y: 2.1, z: -0.4 }));
+  // 기둥 두 개 — 밝은 돌이라 숲 배경에서도 문이 보입니다
+  for (const x of [-2.7, 2.7]) {
+    parts.push(box(1.1, 4.4, 1.1, "#9a8cb8", { x, y: 2.2 }));
+    parts.push(box(1.35, 0.4, 1.35, "#b3a6cf", { x, y: 0.2 }));
+    parts.push(box(1.35, 0.36, 1.35, "#b3a6cf", { x, y: 4.42 }));
+  }
+  // 아치 들보
+  parts.push(box(6.6, 0.7, 1.2, "#a294c0", { y: 4.95 }));
+  parts.push(box(4.9, 0.4, 1.0, "#8b7dab", { y: 5.4 }));
+  // 금빛 문장 — 해골 대신 왕관 모양
+  parts.push(box(1.5, 0.22, 0.18, "#ffd166", { y: 5.62, z: 0.14 }));
+  for (const x of [-0.55, 0, 0.55]) {
+    parts.push(cone(0.16, 0.5, "#ffd166", { x, y: 5.95, z: 0.14 }));
+  }
+  // 문 안쪽 보랏빛 빛
+  glow.push(box(3.4, 1.6, 0.06, "#7c4dff", { y: 0.85, z: -0.18 }));
+  // 보랏빛 횃불 — 문 양옆에서 크게 타오릅니다
+  for (const x of [-3.4, 3.4]) {
+    parts.push(cyl(0.28, 0.22, 0.5, "#3a3150", { x, y: 1.85 }, 8));
+    glow.push(part(new THREE.OctahedronGeometry(0.34), "#b388ff", { x, y: 2.35 }));
+  }
+  // 바닥 마법진
+  glow.push(cyl(1.8, 1.8, 0.03, "#8b5cf6", { y: 0.13 }, 20));
+  group.add(mergeParts(parts, { flat: true }));
+  if (glow.length) group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
 function buildConstruction(): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
@@ -1836,6 +1876,10 @@ export function buildPlace(
       group = buildGatherGate();
       anchorY = 2.6;
       break;
+    case "dungeon":
+      group = buildDungeonGate();
+      anchorY = 5.9;
+      break;
     /* 옛 호수 낚시터 문 모양 — id `lake` 가 남아 있는 저장 데이터·검사용으로 남겨 둡니다. */
     case "lake":
       group = buildLake();
@@ -1846,7 +1890,8 @@ export function buildPlace(
       anchorY = 2.7;
       break;
   }
-  group.rotation.y = side === "right" ? -Math.PI / 2 : Math.PI / 2;
+  /* 🏰 v3.12.0 — 길 끝 **가운데**에 서는 던전 문은 길을 정면으로 봅니다(옆 건물은 길 쪽으로 90°). */
+  group.rotation.y = id === "dungeon" ? 0 : side === "right" ? -Math.PI / 2 : Math.PI / 2;
   return { group, anchorY };
 }
 

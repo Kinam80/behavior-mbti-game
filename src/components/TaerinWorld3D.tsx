@@ -267,6 +267,7 @@ const DOCK = [
   { href: "#/taerin-study", emoji: "📚", label: "독서실" },
   { href: "#/taerin-gather", emoji: "🌾", label: "채집·낚시" },
   { href: "#/taerin-hunt", emoji: "⚔️", label: "사냥터" },
+  { href: "#/taerin-dungeon", emoji: "🏰", label: "던전" },
   { href: "#/taerin-avatar", emoji: "🧑‍🎨", label: "아바타" },
 ];
 
@@ -4900,7 +4901,13 @@ export function TaerinWorld3D({
 
       {roomCard ? (
         <div className="taerin-world-room-card" role="status">
-          <b>{roomCard.room === "hunt" ? "⚔️ 사냥터 방 다녀왔어요" : "🌾 채집·낚시 방 다녀왔어요"}</b>
+          <b>
+            {roomCard.room === "hunt"
+              ? "⚔️ 사냥터 방 다녀왔어요"
+              : roomCard.room === "dungeon"
+                ? "🏰 파티 던전 다녀왔어요"
+                : "🌾 채집·낚시 방 다녀왔어요"}
+          </b>
           <em>{roomCard.line}</em>
           <small>집 TV 의 오늘 행동 기록에 함께 담겼어요</small>
           <button type="button" onClick={() => setRoomCard(null)} aria-label="기록 카드 닫기">

@@ -15,7 +15,8 @@ import { AVATAR_DEFAULT_PARTS } from "./taerinAvatar";
 import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 import type { RoomSpec } from "./taerinRoomData";
-import { bandAt } from "./taerinRoomData";
+import { bandAt, isFishingSlotId } from "./taerinRoomData";
+import { DUNGEON_BOSSES } from "./taerinDungeon";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
 import { SWING_HIT_AT, swingArmRadians, swingPose } from "./taerinSwing";
 import { pickAimTarget, stepInSpot, type AimPick } from "./taerinAim";
@@ -147,7 +148,31 @@ export interface TaerinField {
   /** 🏞️ v3.11.0 — 지금 서 있는 존(사냥터 방). 방이 아니면 null */
   bandInfo: () => { id: string; label: string; short: string; emoji: string; note: string } | null;
   /** 🎣 v3.11.0 — 강가 낚시 자리(좌표 분리·NPC 여부) — 검사·HUD용 */
-  fishingState: () => { slots: { id: string; no: number; x: number; z: number; angler: boolean }[]; near: string | null };
+  fishingState: () => {
+    slots: { id: string; no: number; x: number; z: number; angler: boolean }[];
+    near: string | null;
+    /** 🎣 v3.12.0 — 낚시 자리로 걸어가는 중인지 / 도착했는지 */
+    walking: boolean;
+    arrived: boolean;
+    /** 지금 내가 서 있는 자리 */
+    me: { x: number; z: number };
+    /** 낚시 모션(`none`·`cast`·`wait`·`reel`) */
+    pose: string;
+  };
+  /**
+   * 🎣 v3.12.0 — **낚시 자리로 실제로 걸어가서 자리를 잡습니다.**
+   * 제자리에서 찌만 던지던 버그를 고치는 자리 — 도착하면 `onFishingArrive` 를 부릅니다.
+   * `null` 을 넘기면 걸어가던 것을 멈춥니다.
+   */
+  fishTo: (spot: { id: string; x: number; z: number } | null) => void;
+  /** 🎣 낚시 모션 — 화면이 강 상태(casting·waiting·reeling)에 맞춰 바꿉니다. */
+  setFishingPose: (pose: "none" | "cast" | "wait" | "reel") => void;
+  /** 몬스터 한 마리의 남은 리스폰(초) — 던전 보스 목록이 씁니다. */
+  monsterReadyIn: (id: string) => number;
+  /** 🏞️ v3.12.0 — 방에 세운 3D 팻말 글자들(검사용: 존 1/2/3 표지판 확인) */
+  roomSigns: () => string[];
+  /** 🏞️ v3.12.0 — 바닥에 겹쳐 그린 메쉬 수(0 이어야 반짝임이 없습니다) */
+  floorPatches: () => number;
   /** 몬스터 한 마리의 지금 HP (x·z 는 어슬렁거리는 **실제** 자리) */
   monsterState: (id: string) => { hp: number; maxHp: number; boss: boolean; x: number; z: number } | null;
   /** 🎯 v3.9.5 — 채집 노드의 남은 쿨타임(초) — 검사용 */
@@ -222,6 +247,8 @@ export interface FieldOptions {
    * (방의 `zone` 도 그대로 함께 넘깁니다 — 노드·몬스터는 그 안에 있습니다.)
    */
   room?: RoomSpec | null;
+  /** 🎣 v3.12.0 — 낚시 자리로 걸어가 **도착한 순간** 화면에 알립니다(그때 찌를 던집니다). */
+  onFishingArrive?: (slotId: string) => void;
 }
 
 const ORBIT_DEFAULT_PITCH = 0.37;
@@ -539,18 +566,20 @@ function buildMonster(look: string): THREE.Group {
       /* 👑 어둠의 대수호자 — 두꺼운 갑옷 몸통·뿔·보랏빛 눈·어깨 망토.
          (기존 수호자와 확실히 달라 보이게 — 사냥터 방 맨 끝의 한 마리) */
       group.add(mergeParts([
-        box(1.15, 1.2, 0.85, "#1b1526", { y: 1.05 }),
-        box(0.78, 0.66, 0.66, "#241c33", { y: 1.98 }),
-        box(0.9, 0.16, 0.16, "#b9a6d8", { y: 2.2 }),
-        cone(0.2, 0.62, "#120e1c", { x: -0.32, y: 2.42, ry: 0.2, rz: 0.28 }),
-        cone(0.2, 0.62, "#120e1c", { x: 0.32, y: 2.42, ry: -0.2, rz: -0.28 }),
-        box(0.3, 0.9, 0.32, "#120e1c", { x: -0.72, y: 0.45 }),
-        box(0.3, 0.9, 0.32, "#120e1c", { x: 0.72, y: 0.45 }),
-        box(0.34, 0.24, 0.66, "#2e2440", { x: -0.78, y: 1.68 }),
-        box(0.34, 0.24, 0.66, "#2e2440", { x: 0.78, y: 1.68 }),
+        box(1.15, 1.2, 0.85, "#4a3a68", { y: 1.05 }),
+        box(0.78, 0.66, 0.66, "#5a477d", { y: 1.98 }),
+        box(0.9, 0.16, 0.16, "#d8c7f0", { y: 2.2 }),
+        cone(0.2, 0.62, "#3a2d52", { x: -0.32, y: 2.42, ry: 0.2, rz: 0.28 }),
+        cone(0.2, 0.62, "#3a2d52", { x: 0.32, y: 2.42, ry: -0.2, rz: -0.28 }),
+        box(0.3, 0.9, 0.32, "#3a2d52", { x: -0.72, y: 0.45 }),
+        box(0.3, 0.9, 0.32, "#3a2d52", { x: 0.72, y: 0.45 }),
+        box(0.34, 0.24, 0.66, "#6b5590", { x: -0.78, y: 1.68 }),
+        box(0.34, 0.24, 0.66, "#6b5590", { x: 0.78, y: 1.68 }),
+        /* 가슴 판금 — 어두운 실루엣 속에서도 몸이 보이게 */
+        box(0.62, 0.36, 0.12, "#7a63a8", { y: 1.28, z: 0.44 }),
       ], { flat: true }));
       group.add(mergeParts([
-        part(new THREE.ConeGeometry(1.15, 1.7, 9), "#0d0a14", { y: 1.0, z: -0.16, rx: Math.PI }),
+        part(new THREE.ConeGeometry(1.15, 1.7, 9), "#3d3157", { y: 1.0, z: -0.16, rx: Math.PI }),
       ], { flat: true }));
       group.add(mergeParts([
         part(new THREE.SphereGeometry(0.1, 7, 6), "#c9a7ff", { x: -0.17, y: 2.02, z: 0.34 }),
@@ -564,7 +593,7 @@ function buildMonster(look: string): THREE.Group {
         box(0.7, 0.9, 0.55, "#7c6b9c", { y: 0.95 }),
         box(0.5, 0.44, 0.46, "#9a86bd", { y: 1.6 }),
         box(0.72, 0.14, 0.14, "#d8c7f0", { y: 1.86 }),
-        part(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 16), "#c9b6e8", { x: -0.62, y: 1.05, rz: Math.PI / 2 }),
+        part(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 16), "#d8c7f0", { x: -0.62, y: 1.05, rz: Math.PI / 2 }),
       ], { flat: true }));
       group.add(mergeParts([
         part(new THREE.SphereGeometry(0.07, 6, 6), "#ffd166", { y: 1.62, x: -0.11, z: 0.24 }),
@@ -619,6 +648,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const onLoot = options.onLoot;
   const onMonsterHit = options.onMonsterHit;
   const onPlayerHurt = options.onPlayerHurt;
+  /** 🎣 v3.12.0 — 낙시 자리 도착 알림 */
+  const onFishingArrive = options.onFishingArrive;
   /** ⚔️ 무기에 따른 한 방 피해 — 화면이 `setAttack` 으로 바꿉니다 */
   let attackPower = Math.max(1, options.attack ?? COMBAT.baseAttack);
   /** 💔 기절·무적 중에는 몬스터가 때리지 않습니다 */
@@ -679,6 +710,15 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     intent: new THREE.Vector2(),
   };
   const lookTarget = new THREE.Vector3(player.x, CAMERA_LOOK_HEIGHT, player.z - CAMERA_LEAD);
+  /**
+   * 🎣 v3.12.0 — 낚시 자리로 **걸어가는 중인 자리**.
+   * 도착하면 그 자리에 딱 서서 강(-z)을 바라보고 `onFishingArrive` 로 알립니다.
+   * (예전에는 제자리에서 찌만 던져 "낚시 존으로 가지 않는다"는 제보를 받았습니다.)
+   */
+  let fishWalk: { id: string; x: number; z: number } | null = null;
+  /** 낚시 모션 — 기다림(wait) · 릴(reel) */
+  let fishPose: "none" | "cast" | "wait" | "reel" = "none";
+  let fishPoseAt = -10;
   camera.position.set(
     lookTarget.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbitDist,
     lookTarget.y + Math.sin(orbit.pitch) * orbitDist,
@@ -719,7 +759,16 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       ? new THREE.PlaneGeometry(6.4, Math.max(10, pathStart - pathEnd))
       : new THREE.PlaneGeometry(5.2, Math.abs(bounds.maxZ - bounds.minZ) * 0.92),
     new THREE.MeshLambertMaterial({
-      color: theme === "mountain" ? "#a08b72" : theme === "ruins" ? "#8e7fae" : theme === "hunt" ? "#a99772" : "#c9b58a",
+      color:
+        theme === "mountain"
+          ? "#a08b72"
+          : theme === "ruins"
+            ? "#8e7fae"
+            : theme === "hunt"
+              ? "#a99772"
+              : theme === "dungeon"
+                ? "#4a4060"
+                : "#c9b58a",
     }),
   );
   path.rotation.x = -Math.PI / 2;
@@ -732,32 +781,102 @@ export function createTaerinField(options: FieldOptions): TaerinField {
 
   /** 🎣 v3.11.0 — 강가에 같이 낚시하는 NPC 아바타(자리마다 좌표가 떨어져 있습니다) */
   const anglers: { slotId: string; root: THREE.Group; arm: THREE.Object3D; bobber: THREE.Mesh; phase: number }[] = [];
+  /** 🏞️ v3.12.0 — 방에 세운 팻말 글자(검사용) · 바닥에 **겹쳐 그린** 판 수(반짝임 원인) */
+  const roomSignLabels: string[] = [];
+  let groundPatchCount = 0;
 
   /** 🏞️ v3.11.0 — 방의 지형: 사냥터는 존마다 땅·소품이 바뀌고, 채집터는 끝에 강이 있습니다. */
   function buildRoomScenery(): void {
     if (!room) return;
-    if (room.id === "hunt") {
-      /* 존마다 지면 색을 덧입힙니다(이어지므로 이음새 없이 살짝 겹칩니다). */
-      for (const band of room.bands) {
-        const depth = band.zFrom - band.zTo;
-        const patch = new THREE.Mesh(
-          new THREE.PlaneGeometry(roomWidth + 44, depth + 5),
-          new THREE.MeshLambertMaterial({ color: band.ground }),
-        );
-        patch.rotation.x = -Math.PI / 2;
-        patch.position.set(0, 0.005, (band.zFrom + band.zTo) / 2);
-        decor.add(patch);
+    if (room.id === "dungeon") {
+      /* 🏰 v3.12.0 — 파티 던전: 돌 복도·횃불·방마다 번호 팻말과 보스 마법진 */
+      const wallLength = roomDepth + 20;
+      for (const side of [-1, 1]) {
+        for (let index = 0; index < 9; index += 1) {
+          const block = mergeParts(
+            [box(1.2, 2.6 + (index % 2) * 0.4, 12.4, index % 2 ? "#2f2942" : "#3a3350", { y: 1.3 + (index % 2) * 0.2 })],
+            { flat: true },
+          );
+          block.position.set(side * 25.6, 0, bounds.maxZ - 6 - index * (wallLength / 9));
+          decor.add(block);
+        }
       }
-      /* 존 경계 팻말 — 문 없이도 "여기서부터 중급"이 눈에 보입니다. */
-      for (const band of room.bands) {
-        if (band.id === "zone1") continue;
-        const signX = band.id === "boss" ? -8.5 : 8.5;
-        const post = mergeParts([cyl(0.12, 0.16, 2.4, "#8a6a4a", { y: 1.2 }, 7)], { flat: true });
-        post.position.set(signX, 0, band.zFrom - 1.6);
-        decor.add(post);
-        const sign = makeSignSprite(`${band.emoji} ${band.label}`);
-        sign.position.set(signX, 2.75, band.zFrom - 1.6);
+      /* 복도 기둥·횃불 — 10m 마다 좌우로 */
+      for (let index = 0; index < 11; index += 1) {
+        const z = 12 - index * 10;
+        for (const side of [-1, 1]) {
+          const pillar = mergeParts(
+            [
+              cyl(0.42, 0.5, 3.4, "#544a6e", { y: 1.7 }, 8),
+              box(1.0, 0.3, 1.0, "#3d3556", { y: 3.5 }),
+            ],
+            { flat: true },
+          );
+          pillar.position.set(side * 19.5, 0, z);
+          decor.add(pillar);
+          const flame = mergeParts([part(new THREE.OctahedronGeometry(0.24), "#ffb066", { y: 3.85 })], { glow: true });
+          flame.position.set(side * 19.5, 0, z);
+          decor.add(flame);
+        }
+      }
+      /* 방마다 번호 팻말 + 보스 발밑 마법진 */
+      for (const boss of DUNGEON_BOSSES) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(2.6, 2.9, 28),
+          new THREE.MeshBasicMaterial({ color: boss.aura, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(boss.x, 0.04, boss.z);
+        decor.add(ring);
+        /* 방 번호 팻말은 **방 앞 복도**에 — 걸어가며 1→10번이 차례로 읽힙니다. */
+        /* 방 번호 팻말은 **길가**(±3.6m)에 — 세로 화면에서 잘리지 않습니다. */
+        const signX = boss.x > 0 ? 3.6 : -3.6;
+        const sign = makeSignSprite(`${boss.no}번 방 · ${boss.emoji}`, boss.aura);
+        sign.position.set(signX, 3.1, boss.z + 4.4);
+        sign.scale.set(2.9, 0.94, 1);
         decor.add(sign);
+        roomSignLabels.push(`${boss.no}번 방`);
+        const post = mergeParts([cyl(0.12, 0.16, 2.6, "#544a6e", { y: 1.3 }, 7)], { flat: true });
+        post.position.set(signX, 0, boss.z + 4.4);
+        decor.add(post);
+      }
+      const entrance = makeSignSprite("🏰 파티 던전 · 1번 방부터", "#b388ff");
+      entrance.position.set(-8.0, 3.0, 12.0);
+      entrance.scale.set(3.6, 1.15, 1);
+      decor.add(entrance);
+      roomSignLabels.push("🏰 파티 던전 · 1번 방부터");
+      const stairs = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 5),
+        new THREE.MeshLambertMaterial({ color: "#463d5e" }),
+      );
+      stairs.rotation.x = -Math.PI / 2;
+      stairs.position.set(0, 0.02, 13.0);
+      decor.add(stairs);
+      return;
+    }
+    if (room.id === "hunt") {
+      /*
+       * 🏞️ v3.12.0 — 바닥은 **단색 한 장**만 깝니다.
+       * 예전에는 존마다 지면 판을 5m 씩 겹쳐(같은 y) 깔아, 경계선 뒤쪽이 Z-충돌로 번지듯 깜빡였습니다.
+       * 이제 구역은 바닥 선이 아니라 **3D 표지판**으로 알립니다(땅색은 지도 한 곳에서 정합니다).
+       */
+      let side = 1;
+      for (const band of room.bands) {
+        /* 👑 보스 둥지는 따로 큰 팻말이 있어 건너뜁니다(팻말이 겹치지 않게). */
+        if (band.id === "boss") continue;
+        /* 길 가장자리(±3.6m)에 세웁니다. 존 2·3 은 **존이 시작되는 경계**에,
+           존 1 은 입구 바로 앞(스폰에서 16m)에 두어 세로 화면에서도 잘리지 않게 합니다. */
+        const signX = side * 3.2;
+        side *= -1;
+        const signZ = band.id === "zone1" ? band.zTo + 8 : band.zFrom;
+        const post = mergeParts([cyl(0.13, 0.17, 3.0, "#8a6a4a", { y: 1.5 }, 7)], { flat: true });
+        post.position.set(signX, 0, signZ);
+        decor.add(post);
+        const sign = makeSignSprite(`${band.emoji} ${band.label}`, "#8be0ff");
+        sign.position.set(signX, 3.25, signZ);
+        sign.scale.set(2.9, 0.94, 1);
+        decor.add(sign);
+        roomSignLabels.push(`${band.emoji} ${band.label}`);
       }
       const treeAt = (x: number, z: number, scale: number) => {
         const tree = mergeParts(
@@ -866,8 +985,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         nest.add(stone);
       }
       const rune = new THREE.Mesh(
-        new THREE.RingGeometry(6.2, 6.9, 8),
-        new THREE.MeshBasicMaterial({ color: "#b388ff", transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
+        new THREE.RingGeometry(5.4, 5.7, 8),
+        new THREE.MeshBasicMaterial({ color: "#b388ff", transparent: true, opacity: 0.3, side: THREE.DoubleSide }),
       );
       rune.rotation.x = -Math.PI / 2;
       rune.position.set(0, 0.03, -70);
@@ -1509,34 +1628,63 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     respawnAt: number;
   }
   const monsterEntries: MonsterEntry[] = [];
-  /* 👑 보스 — 구역에서 가장 단단한 몬스터 한 마리를 승격합니다(서버 id 그대로). */
+  /* 👑 보스 — `boss: true` 로 표시된 몬스터(던전 10마리), 없으면 가장 단단한 한 마리(사냥터). */
   let bossEntry: MonsterEntry | null = null;
   {
+    const flagged = zone.monsters.filter((monster) => monster.boss);
     let best: FieldMonster | null = null;
     for (const monster of zone.monsters) {
       if (!best || monster.hp > best.hp) best = monster;
     }
     for (const monster of zone.monsters) {
-      const isBoss = Boolean(best && monster.id === best.id);
+      const isBoss = flagged.length ? Boolean(monster.boss) : Boolean(best && monster.id === best.id);
       const group = buildMonster(monster.look);
       // 2026-12-13: "몬스터가 아바타보다 너무 크다" — 생김새별로 아바타(약 1.7m)에 맞춰 줄입니다.
-      const baseScale = (FIELD_MONSTER_SCALE[monster.look] ?? 0.9) * (isBoss ? 1.55 : 1);
+      // 🏞️ v3.12.0 — 존·보스마다 `scale` 로 위협도를 더 벌립니다.
+      const baseScale = (FIELD_MONSTER_SCALE[monster.look] ?? 0.9) * (monster.scale ?? 1) * (isBoss ? 1.55 : 1);
       group.scale.setScalar(baseScale);
+      /* 🏞️ v3.12.0 — 몸 색 기운(곱하기) — 깊은 존·높은 보스일수록 진하고 어둡게 보입니다. */
+      /* 어두운 생김새(보스·박쥐)는 곱하기 색이 검게 죽습니다 — 크기·오라로만 구분합니다. */
+      if (monster.tint && monster.look !== "boss" && monster.look !== "bat") {
+        const tint = new THREE.Color(monster.tint);
+        group.traverse((node) => {
+          if (!(node instanceof THREE.Mesh)) return;
+          const material = node.material as THREE.MeshLambertMaterial | THREE.MeshBasicMaterial | undefined;
+          if (!material || Array.isArray(material)) return;
+          if (!(material as THREE.MeshLambertMaterial).vertexColors) return;
+          material.color.copy(tint);
+        });
+      }
       group.position.set(monster.x, 0, monster.z);
       group.userData.hit = { kind: "monster", monster } satisfies FieldHit;
       group.userData.baseScale = baseScale;
+      /* 🏞️ v3.12.0 — 이모지·왕관·HP 게이지는 **화면에서 늘 같은 높이·크기**로 보이게
+         부모 배율(`baseScale`)을 나눠 겁니다. (몸집 배율을 준 보스에서 게이지가 몸속에 박히던 문제) */
+      /* 🏞️ v3.12.0 — 이모지·왕관·HP 게이지는 **몸높이를 따라** 올라가고(위치는 그대로 두고 몸집과 함께 커짐),
+         화면에서 보이는 **크기만** 몸집 배율만큼 줄여 다른 몬스터와 비슷하게 읽히게 합니다.
+         (예전에는 위치까지 고정 높이로 줄여, 커진 보스의 게이지가 몸속에 박혔습니다.) */
+      const scaleFactor = FIELD_MONSTER_SCALE[monster.look] ?? 0.9;
+      /* 이모지가 👑 인 보스는 머리 위 글자를 생략합니다(왕관과 겹쳐 보이던 문제). */
+      const showLabel = !(isBoss && monster.emoji === "👑");
       const label = makeEmojiSprite(monster.emoji, isBoss ? 0.85 : 0.6);
-      label.position.y = isBoss ? 2.9 : 2.15;
+      label.position.y = isBoss ? 3.2 : 2.15;
+      label.visible = showLabel;
       group.add(label);
       let crown: THREE.Sprite | null = null;
-      if (isBoss) {
+      /* 이모지가 이미 👑 이면 왕관을 한 번만 답니다(왕관 두 개 방지). */
+      if (isBoss && monster.emoji !== "👑") {
         crown = makeEmojiSprite("👑", 0.85);
-        crown.position.y = 3.5;
+        crown.position.y = 3.8;
         group.add(crown);
       }
       const hpBar = createHpBarSprite(isBoss);
-      hpBar.sprite.position.set(0, isBoss ? 2.45 : 1.86, 0);
+      hpBar.sprite.position.set(0, isBoss ? 2.95 : 1.86, 0);
       group.add(hpBar.sprite);
+      if (baseScale !== scaleFactor) {
+        for (const adornment of [hpBar.sprite, crown, label].filter(Boolean) as THREE.Sprite[]) {
+          adornment.scale.multiplyScalar(scaleFactor / baseScale);
+        }
+      }
       /* 피격 번쩍임 — 몸을 감싸는 하얀 구 */
       const flashOrb = new THREE.Mesh(
         new THREE.SphereGeometry(0.72, 12, 10),
@@ -1546,16 +1694,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       flashOrb.visible = false;
       group.add(flashOrb);
       group.userData.flashOrb = flashOrb;
-      /* 보스는 몸집이 커도 왕관·게이지가 화면에서 같은 크기로 보이게 나눠 둡니다. */
-      if (baseScale !== (FIELD_MONSTER_SCALE[monster.look] ?? 0.9)) {
-        for (const adornment of [hpBar.sprite, crown, label].filter(Boolean) as THREE.Sprite[]) {
-          const shrink = (FIELD_MONSTER_SCALE[monster.look] ?? 0.9) / baseScale;
-          adornment.scale.multiplyScalar(shrink);
-          adornment.position.multiplyScalar(shrink);
-        }
-      }
       scene.add(group);
-      const maxHp = monsterMaxHp(monster.hp, isBoss);
+      const maxHp = monster.maxHp ?? monsterMaxHp(monster.hp, isBoss);
       const entry: MonsterEntry = {
         monster,
         group,
@@ -1601,7 +1741,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   scene.add(guide.group);
 
   /* ---------------- 입력·충돌 ---------------- */
-  const blockers = nodeEntries.map((entry) => ({ x: entry.node.x, z: entry.node.z, r: 1.0 }));
+  /* 🎣 v3.12.0 — 낙시 자리는 **걸어 들어가 서는 자리**라 막지 않습니다(예전엔 발판에 막혀 자리에 닿지 못했습니다). */
+  const blockers = nodeEntries
+    .filter((entry) => !isFishingSlotId(entry.node.id))
+    .map((entry) => ({ x: entry.node.x, z: entry.node.z, r: 1.0 }));
   /* 🎣 강가 NPC 낚시꾼 — 같은 자리로 걸어 들어가 몸이 뚫리지 않게 작게 밀어냅니다. */
   for (const angler of anglers) blockers.push({ x: angler.root.position.x, z: angler.root.position.z, r: 0.55 });
 
@@ -2242,6 +2385,25 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       actionPose.yaw *= 1 - rest;
       actionPose.pitch *= 1 - rest;
       actionPose.playing = Math.abs(actionPose.armX) > 0.02;
+      /* 🎣 v3.12.0 — 낙시 중 자세: 강 쪽으로 낙싯대를 내밀고 기다리거나(wait), 릴을 감습니다(reel). */
+      if (fishPose === "wait" || fishPose === "reel") {
+        const bob = Math.sin(elapsed * 2.2);
+        const reel = fishPose === "reel" ? Math.sin((elapsed - fishPoseAt) * 11) : 0;
+        const armX = fishPose === "reel" ? -1.0 + reel * 0.2 : -1.24 + bob * 0.05;
+        figure.arms[1].rotation.x = armX;
+        figure.arms[1].rotation.z = 0.08;
+        figure.arms[0].rotation.x = fishPose === "reel" ? -0.5 - reel * 0.28 : -0.3 + bob * 0.04;
+        figure.body.rotation.x = fishPose === "reel" ? -0.06 + reel * 0.02 : 0.06;
+        if (tool) tool.rotation.x = TOOL_TILT.rod + (fishPose === "reel" ? reel * 0.14 : -0.06);
+        actionPose.armX = -armX;
+        actionPose.armZ = 0;
+        actionPose.elbow = 0.28;
+        actionPose.shoulder = 0;
+        actionPose.wrist = fishPose === "reel" ? reel * 0.18 : 0;
+        actionPose.pitch = figure.body.rotation.x;
+        actionPose.yaw = 0;
+        actionPose.playing = true;
+      }
       return;
     }
     swipe.t += dt;
@@ -2383,6 +2545,24 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       (player.swing < 0.2 ? Math.sin(elapsed * 1.3) * 0.008 : 0);
     figure.root.position.set(player.x, 0, player.z);
     figure.root.rotation.y = player.heading;
+
+    /* 🎣 v3.12.0 — 낙시 자리에 **도착**했는지 — 자리에 맞춰 서서 강을 바라봅니다. */
+    if (fishWalk) {
+      const gap = Math.hypot(fishWalk.x - player.x, fishWalk.z - player.z);
+      if (gap < 0.36) {
+        player.x = fishWalk.x;
+        player.z = fishWalk.z;
+        player.vx = 0;
+        player.vz = 0;
+        player.target = null;
+        player.heading = Math.PI; // 강(북쪽, -z)을 향해 섭니다
+        figure.root.position.set(player.x, 0, player.z);
+        figure.root.rotation.y = player.heading;
+        const arrived = fishWalk.id;
+        fishWalk = null;
+        onFishingArrive?.(arrived);
+      }
+    }
   }
 
   function updateCamera(dt: number, shakeDt: number = dt): void {
@@ -2571,7 +2751,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         shake = Math.max(shake, 0.19);
         onPlayerHurt?.({
           name: entry.boss ? `👑 ${entry.monster.name}` : entry.monster.name,
-          amount: monsterRawDamage(entry.monster.hp, entry.boss),
+          amount: entry.monster.damage ?? monsterRawDamage(entry.monster.hp, entry.boss),
           boss: entry.boss,
           x,
           y: 1.3,
@@ -2858,6 +3038,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         if (!found || found.kind !== "node") return null;
         return (room?.fishingSlots ?? []).some((slot) => slot.id === found.id) ? found.id : null;
       })(),
+      walking: Boolean(fishWalk),
+      arrived: fishWalk === null && fishPose !== "none",
+      me: { x: Number(player.x.toFixed(2)), z: Number(player.z.toFixed(2)) },
+      pose: fishPose,
     }),
     monsterState: (id: string) => {
       const entry = monsterEntries.find((candidate) => candidate.monster.id === id);
@@ -2873,14 +3057,40 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     nodeReadyIn: (id: string) => nodeEntries.find((candidate) => candidate.node.id === id)?.readyIn ?? 0,
     setMoveIntent(right, forward) {
       player.intent.set(right, forward);
-      if (Math.abs(right) + Math.abs(forward) > 0.01) player.target = null;
+      if (Math.abs(right) + Math.abs(forward) > 0.01) {
+        player.target = null;
+        /* 🎣 낙시 자리로 걸어가던 중 손가락으로 움직이면 그대로 둡니다(내 의도 우선). */
+        fishWalk = null;
+      }
     },
     stop() {
       player.intent.set(0, 0);
       player.target = null;
       player.vx = 0;
       player.vz = 0;
+      fishWalk = null;
     },
+    /** 🎣 v3.12.0 — 낙시 자리로 걸어가 자리 잡기(도착하면 onFishingArrive) */
+    fishTo(spot) {
+      if (!spot) {
+        fishWalk = null;
+        return;
+      }
+      fishWalk = { id: spot.id, x: spot.x, z: spot.z };
+      player.target = clamp(spot.x, spot.z);
+      player.stopAt = 0.12;
+      player.intent.set(0, 0);
+    },
+    setFishingPose(pose) {
+      if (fishPose === pose) return;
+      fishPose = pose;
+      fishPoseAt = elapsed;
+    },
+    monsterReadyIn(id) {
+      return monsterEntries.find((entry) => entry.monster.id === id)?.readyIn ?? 0;
+    },
+    roomSigns: () => [...roomSignLabels],
+    floorPatches: () => groundPatchCount,
     orbit(dx, dy) {
       addOrbit(orbitGoal, dx, dy, {
         yawSpeed: 0.006,
@@ -3021,7 +3231,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       player.vx = 0;
       player.vz = 0;
       player.stopAt = 0.16;
-      if (aim) {
+      /* 🎣 v3.12.0 — 낙시는 **자리에 도착한 뒤** 던지는 동작만 합니다.
+         (대상 쪽으로 돌아서거나 디디면 강을 등지게 되어 자리가 틀어졌습니다.) */
+      if (aim && id !== "fish") {
         player.heading = Math.atan2(aim.x - player.x, aim.z - player.z);
         figure.root.rotation.y = player.heading;
         /* 대상이 한 칼 닿는 거리보다 멀면 앞으로 살짝 디딥니다(순간이동 아님). */
@@ -3044,6 +3256,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       player.target = null;
       player.vx = 0;
       player.vz = 0;
+      fishWalk = null;
       figure.root.position.set(player.x, 0, player.z);
     },
     dispose() {

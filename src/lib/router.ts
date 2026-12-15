@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
  *  - `#/taerin-home` → 🏠 마이홈 (내 집 꾸미기 · BGM · 상점)
  *  - `#/taerin-hunt` → ⚔️ 사냥터 방 (하나로 이어진 야외 필드 · 존 1→2→3→보스)
  *  - `#/taerin-gather` → 🌾 채집·낚시 방 (채집 필드 + 강가 다인원 낚시터)
+ *  - `#/taerin-dungeon` → 🏰 파티 던전 방 (1~10번 보스 · 무기/방어구 드롭 · +50 합성)
  *  - `#/about` → 사이트 소개 / 이용안내
  *  - `#/privacy` → 개인정보처리방침
  *  - `#/contact` → 문의 안내
@@ -37,6 +38,7 @@ export const ROUTES = [
   "taerin-home",
   "taerin-hunt",
   "taerin-gather",
+  "taerin-dungeon",
   "about",
   "privacy",
   "contact",
@@ -98,6 +100,12 @@ const ALIASES: Record<string, Route> = {
   lake: "taerin-gather",
   fishing: "taerin-gather",
   forest: "taerin-gather",
+  /* 🏰 v3.12.0 — 파티 던전 */
+  "taerin/dungeon": "taerin-dungeon",
+  "taerin-dungeon": "taerin-dungeon",
+  dungeon: "taerin-dungeon",
+  party: "taerin-dungeon",
+  boss: "taerin-dungeon",
   color: "taerin-color",
   about: "about",
   guide: "about",
@@ -157,6 +165,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   "taerin-home": "🏠 마이홈 — 내 집 꾸미기 · 태린이 지도 | Behavior Code",
   "taerin-hunt": "⚔️ 사냥터 방 — 존 1→2→3→보스 · 태린이 지도 | Behavior Code",
   "taerin-gather": "🌾 채집·낚시 방 — 채집 필드·강가 낚시 · 태린이 지도 | Behavior Code",
+  "taerin-dungeon": "🏰 파티 던전 — 보스 1~10 · 드롭·+50 합성 · 태린이 지도 | Behavior Code",
   about: "사이트 소개 · 이용안내 | Behavior Code",
   privacy: "개인정보처리방침 | Behavior Code",
   contact: "문의 안내 | Behavior Code",
@@ -186,6 +195,8 @@ export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
     "태린이 지도 사냥터 방 — 마을과 분리된 하나의 큰 야외 필드를 걸어 들어가며 존 1(초급)→존 2(중급)→존 3(상급)→보스의 둥지까지 이어지는 심리스 사냥. 보스는 처치 후 3~5분마다 다시 나오고, 남은 시간이 화면에 표시됩니다. 사냥한 재료는 마을 집 TV '1일 행동 MBTI' 기록으로 이어져요. 무료·로그인 없음.",
   "taerin-gather":
     "태린이 지도 채집·낚시 방 — 나무·돌·약초·열매를 모으는 채집 필드와, 필드 끝 강가에 8자리로 나뉜 다인원 낚시터가 한 방에 있습니다. 찌를 던지고 입질을 낚아채는 손맛 낚시와 12종 물고기 도감, 채집·낚시 기록은 마을 집 TV 로 이어져요. 무료·로그인 없음.",
+  "taerin-dungeon":
+    "태린이 지도 파티 던전 — 1번부터 10번까지 단계별로 강해지는 보스를 혼자서도 차례로 도전하는 방. 보스를 잡으면 무기·방어구가 확률로 떨어지고(아무것도 안 나오는 꽝도 있어요), 같은 무기를 합치면 +1부터 +50까지 강화됩니다. 강화 단계가 높을수록 성공은 줄고 실패·파괴는 커지며, 세 확률을 합성 전에 그대로 보여 줍니다. 던전 기록은 마을 집 TV '1일 행동 MBTI'로 이어져요. 무료·로그인 없음.",
   about:
     "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
   privacy:

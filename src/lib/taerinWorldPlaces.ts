@@ -395,6 +395,19 @@ export const WORLD_PLACES: WorldPlace[] = [
     action: { kind: "route", route: "#/taerin-gather" },
     blocker: { ox: 0, oz: 0, hw: 1.9, hd: 1.6 },
   },
+  /* 🏰 v3.12.0 — 길 **맨 끝 가운데**의 큰 던전 문. 1~10번 보스가 이 안에 있습니다. */
+  {
+    id: "dungeon",
+    name: "파티 던전",
+    emoji: "🏰",
+    desc: "1~10번 보스 · 무기·방어구 드롭 · +50 합성",
+    side: "left",
+    x: 0,
+    z: -86.5,
+    labelY: 4.6,
+    action: { kind: "route", route: "#/taerin-dungeon" },
+    blocker: { ox: 0, oz: 0, hw: 2.7, hd: 1.8 },
+  },
 ];
 
 /**
@@ -402,7 +415,7 @@ export const WORLD_PLACES: WorldPlace[] = [
  * 일반 건물과 달리 길 끝에 서므로 좌우 짝·10m 간격 규칙에서는 빼고
  * "마을 끝(z ≤ -44)에만 선다"는 규칙으로 확인합니다.
  */
-export const EXIT_PLACE_IDS: readonly string[] = ["hunt", "gather"];
+export const EXIT_PLACE_IDS: readonly string[] = ["hunt", "gather", "dungeon"];
 
 /** 건물 본체가 차지하는 자리(월드 좌표) — 차도 위에 올라타지 않는지 테스트가 확인합니다. */
 export function placeFootprint(
@@ -452,9 +465,9 @@ export const ZONE_GROUPS: ZoneGroup[] = [
     ids: ["arcade", "shop"],
   },
   {
-    title: "🏞️ 마을 밖 두 방",
-    note: "⚔️ 사냥터 방 · 🌾 채집·낚시 방 (마을과 분리된 넓은 필드)",
-    ids: ["hunt", "gather"],
+    title: "🏞️ 마을 밖 세 방",
+    note: "⚔️ 사냥터 방 · 🌾 채집·낚시 방 · 🏰 파티 던전 (마을과 분리된 넓은 필드)",
+    ids: ["hunt", "gather", "dungeon"],
   },
 ];
 

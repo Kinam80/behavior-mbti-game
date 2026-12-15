@@ -16,8 +16,10 @@
  */
 
 import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
+import { DUNGEON_BOSSES } from "./taerinDungeon";
 
-export type RoomId = "hunt" | "gather";
+/** 🏰 v3.12.0 — 마을 밖은 세 방: 사냥터 · 채집낚시 · 파티 던전 */
+export type RoomId = "hunt" | "gather" | "dungeon";
 
 export interface RoomBounds {
   minX: number;
@@ -28,7 +30,8 @@ export interface RoomBounds {
 
 /** 사냥터 방의 존 — 걸어 들어가는 깊이(z)로 갈립니다. */
 export interface RoomBand {
-  id: "zone1" | "zone2" | "zone3" | "boss";
+  /** 사냥터는 `zone1`~`zone3`·`boss`, 던전은 방마다 `room1`~`room10` */
+  id: string;
   label: string;
   short: string;
   emoji: string;
@@ -102,7 +105,7 @@ function monster(
 export const HUNT_BANDS: RoomBand[] = [
   {
     id: "zone1",
-    label: "존 1 · 초급 구역",
+    label: "존 1 (초급)",
     short: "존 1",
     emoji: "🌿",
     zFrom: 14,
@@ -112,7 +115,7 @@ export const HUNT_BANDS: RoomBand[] = [
   },
   {
     id: "zone2",
-    label: "존 2 · 중급 구역",
+    label: "존 2 (중급)",
     short: "존 2",
     emoji: "⛰️",
     zFrom: -10,
@@ -122,7 +125,7 @@ export const HUNT_BANDS: RoomBand[] = [
   },
   {
     id: "zone3",
-    label: "존 3 · 상급 구역",
+    label: "존 3 (상급)",
     short: "존 3",
     emoji: "🔮",
     zFrom: -36,
@@ -142,29 +145,45 @@ export const HUNT_BANDS: RoomBand[] = [
   },
 ];
 
+/*
+ * 🏞️ v3.12.0 — **존마다 10마리**로 넉넉히. (서버가 아는 몬스터 id 의 사본 `-b`~`-e` 까지 씁니다)
+ *  · 존 1(초급) 보통 HP 2 · 존 2(중급) HP 4 · 존 3(상급) HP 6 — 걸어 들어갈수록 확실히 단단해집니다.
+ *  · 때리는 아픔도 5 → 7 → 9 로 벌어지고, 몸집·색도 존마다 달라집니다.
+ */
 const HUNT_MONSTERS: FieldMonster[] = [
-  /* 존 1 — 초급 */
-  monster({ id: "forest-slime", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: -13, z: 6, look: "slime", hp: 2 }),
-  monster({ id: "forest-slime-b", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: -3, z: 1, look: "slime", hp: 2 }),
-  monster({ id: "forest-slime-c", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: 9, z: 6, look: "slime", hp: 2 }),
-  monster({ id: "forest-squirrel", zone: "forest", name: "다람쥐 요정", emoji: "🐿️", respawn: 14, x: 15, z: -2, look: "squirrel", hp: 2 }),
-  monster({ id: "forest-squirrel-b", zone: "forest", name: "다람쥐 요정", emoji: "🐿️", respawn: 14, x: -19, z: -5, look: "squirrel", hp: 2 }),
-  monster({ id: "forest-squirrel-c", zone: "forest", name: "다람쥐 요정", emoji: "🐿️", respawn: 14, x: 2, z: 9, look: "squirrel", hp: 2 }),
-  /* 존 2 — 중급 */
-  monster({ id: "mountain-golem", zone: "mountain", name: "바위 골렘", emoji: "🗿", respawn: 18, x: -8, z: -17, look: "golem", hp: 3 }),
-  monster({ id: "mountain-golem-b", zone: "mountain", name: "바위 골렘", emoji: "🗿", respawn: 18, x: 11, z: -24, look: "golem", hp: 3 }),
-  monster({ id: "mountain-golem-c", zone: "mountain", name: "바위 골렘", emoji: "🗿", respawn: 18, x: 1, z: -31, look: "golem", hp: 3 }),
-  monster({ id: "mountain-bat", zone: "mountain", name: "광산 박쥐", emoji: "🦇", respawn: 14, x: 19, z: -13, look: "bat", hp: 2 }),
-  monster({ id: "mountain-bat-b", zone: "mountain", name: "광산 박쥐", emoji: "🦇", respawn: 14, x: -20, z: -27, look: "bat", hp: 2 }),
-  monster({ id: "mountain-bat-c", zone: "mountain", name: "광산 박쥐", emoji: "🦇", respawn: 14, x: 6, z: -9, look: "bat", hp: 2 }),
-  /* 존 3 — 상급 */
-  monster({ id: "ruins-guardian", zone: "ruins", name: "유적 수호자", emoji: "🛡️", respawn: 20, x: -11, z: -44, look: "guardian", hp: 4 }),
-  monster({ id: "ruins-guardian-b", zone: "ruins", name: "유적 수호자", emoji: "🛡️", respawn: 20, x: 13, z: -50, look: "guardian", hp: 4 }),
-  monster({ id: "ruins-spark", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 0, z: -39, look: "spark", hp: 2 }),
-  monster({ id: "ruins-spark-b", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: -21, z: -53, look: "spark", hp: 2 }),
-  monster({ id: "ruins-spark-c", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 21, z: -38, look: "spark", hp: 2 }),
-  monster({ id: "ruins-spark-d", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 5, z: -57, look: "spark", hp: 2 }),
-  /* 👑 보스 — 필드 가장 안쪽 한 마리 */
+  /* 존 1 — 초급: 숲 슬라임 5 + 다람쥐 요정 5 */
+  monster({ id: "forest-slime", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: -16, z: 9, look: "slime", hp: 2, scale: 0.95, damage: 5 }),
+  monster({ id: "forest-slime-b", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: -9, z: 7, look: "slime", hp: 2, scale: 0.95, damage: 5 }),
+  monster({ id: "forest-slime-c", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: 8, z: 11, look: "slime", hp: 2, scale: 0.95, damage: 5 }),
+  monster({ id: "forest-slime-d", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: 14, z: 2, look: "slime", hp: 2, scale: 0.95, damage: 5 }),
+  monster({ id: "forest-slime-e", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: 21, z: 10, look: "slime", hp: 2, scale: 0.95, damage: 5 }),
+  monster({ id: "forest-squirrel", zone: "forest", name: "다람쥐 요정", emoji: "🐿️", respawn: 14, x: -20, z: -2, look: "squirrel", hp: 2, scale: 1, damage: 5 }),
+  monster({ id: "forest-squirrel-b", zone: "forest", name: "다람쥐 요정", emoji: "🐿️", respawn: 14, x: -10, z: -7, look: "squirrel", hp: 2, scale: 1, damage: 5 }),
+  monster({ id: "forest-squirrel-c", zone: "forest", name: "다람쥐 요정", emoji: "🐿️", respawn: 14, x: 0, z: 2, look: "squirrel", hp: 2, scale: 1, damage: 5 }),
+  monster({ id: "forest-squirrel-d", zone: "forest", name: "다람쥐 요정", emoji: "🐿️", respawn: 14, x: 10, z: -7, look: "squirrel", hp: 2, scale: 1, damage: 5 }),
+  monster({ id: "forest-squirrel-e", zone: "forest", name: "다람쥐 요정", emoji: "🐿️", respawn: 14, x: 19, z: -5, look: "squirrel", hp: 2, scale: 1, damage: 5 }),
+  /* 존 2 — 중급: 바위 골렘 5 + 광산 박쥐 5 */
+  monster({ id: "mountain-golem", zone: "mountain", name: "바위 골렘", emoji: "🗿", respawn: 18, x: -18, z: -13, look: "golem", hp: 4, scale: 1.12, tint: "#f0eade", damage: 7 }),
+  monster({ id: "mountain-golem-b", zone: "mountain", name: "바위 골렘", emoji: "🗿", respawn: 18, x: -6, z: -17, look: "golem", hp: 4, scale: 1.12, tint: "#f0eade", damage: 7 }),
+  monster({ id: "mountain-golem-c", zone: "mountain", name: "바위 골렘", emoji: "🗿", respawn: 18, x: 6, z: -22, look: "golem", hp: 4, scale: 1.12, tint: "#f0eade", damage: 7 }),
+  monster({ id: "mountain-golem-d", zone: "mountain", name: "바위 골렘", emoji: "🗿", respawn: 18, x: 16, z: -16, look: "golem", hp: 4, scale: 1.12, tint: "#f0eade", damage: 7 }),
+  monster({ id: "mountain-golem-e", zone: "mountain", name: "바위 골렘", emoji: "🗿", respawn: 18, x: -14, z: -30, look: "golem", hp: 4, scale: 1.12, tint: "#f0eade", damage: 7 }),
+  monster({ id: "mountain-bat", zone: "mountain", name: "광산 박쥐", emoji: "🦇", respawn: 14, x: -22, z: -24, look: "bat", hp: 4, scale: 1.08, tint: "#ece4f6", damage: 7 }),
+  monster({ id: "mountain-bat-b", zone: "mountain", name: "광산 박쥐", emoji: "🦇", respawn: 14, x: -2, z: -27, look: "bat", hp: 4, scale: 1.08, tint: "#ece4f6", damage: 7 }),
+  monster({ id: "mountain-bat-c", zone: "mountain", name: "광산 박쥐", emoji: "🦇", respawn: 14, x: 12, z: -31, look: "bat", hp: 4, scale: 1.08, tint: "#ece4f6", damage: 7 }),
+  monster({ id: "mountain-bat-d", zone: "mountain", name: "광산 박쥐", emoji: "🦇", respawn: 14, x: 21, z: -26, look: "bat", hp: 4, scale: 1.08, tint: "#ece4f6", damage: 7 }),
+  monster({ id: "mountain-bat-e", zone: "mountain", name: "광산 박쥐", emoji: "🦇", respawn: 14, x: 4, z: -34, look: "bat", hp: 4, scale: 1.08, tint: "#ece4f6", damage: 7 }),
+  /* 존 3 — 상급: 유적 수호자 5 + 번개 정령 5 */
+  monster({ id: "ruins-guardian", zone: "ruins", name: "유적 수호자", emoji: "🛡️", respawn: 20, x: -16, z: -39, look: "guardian", hp: 6, scale: 1.3, tint: "#f4ecff", damage: 9 }),
+  monster({ id: "ruins-guardian-b", zone: "ruins", name: "유적 수호자", emoji: "🛡️", respawn: 20, x: -4, z: -44, look: "guardian", hp: 6, scale: 1.3, tint: "#f4ecff", damage: 9 }),
+  monster({ id: "ruins-guardian-c", zone: "ruins", name: "유적 수호자", emoji: "🛡️", respawn: 20, x: 8, z: -40, look: "guardian", hp: 6, scale: 1.3, tint: "#f4ecff", damage: 9 }),
+  monster({ id: "ruins-guardian-d", zone: "ruins", name: "유적 수호자", emoji: "🛡️", respawn: 20, x: 18, z: -48, look: "guardian", hp: 6, scale: 1.3, tint: "#f4ecff", damage: 9 }),
+  monster({ id: "ruins-spark", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: -10, z: -54, look: "spark", hp: 6, scale: 1.22, tint: "#fffbe0", damage: 9 }),
+  monster({ id: "ruins-spark-b", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 0, z: -51, look: "spark", hp: 6, scale: 1.22, tint: "#fffbe0", damage: 9 }),
+  monster({ id: "ruins-spark-c", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 14, z: -55, look: "spark", hp: 6, scale: 1.22, tint: "#fffbe0", damage: 9 }),
+  monster({ id: "ruins-spark-d", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 22, z: -58, look: "spark", hp: 6, scale: 1.22, tint: "#fffbe0", damage: 9 }),
+  monster({ id: "ruins-spark-e", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 6, z: -59, look: "spark", hp: 6, scale: 1.22, tint: "#fffbe0", damage: 9 }),
+  /* 👑 보스 — 필드 가장 안쪽 한 마리 (다른 존보다 훨씬 크고 단단합니다) */
   monster({
     id: "ruins-guardian-e",
     zone: "ruins",
@@ -174,7 +193,9 @@ const HUNT_MONSTERS: FieldMonster[] = [
     x: 0,
     z: -70,
     look: "boss",
-    hp: 6,
+    hp: 9,
+    scale: 1.25,
+    damage: 15,
   }),
 ];
 
@@ -186,7 +207,8 @@ const HUNT_ZONE: CraftZone = {
   level: 3,
   difficulty: "초급→상급",
   desc: "하나로 이어진 야외 필드 — 걸어 들어갈수록 강해지고 끝에 보스가 있습니다",
-  ground: "#6c5b8b",
+  /* 🏞️ v3.12.0 — 바닥은 **한 색**만. 입구(존 1)의 풀밭색으로 깔고, 구역은 표지판·소품으로 알립니다. */
+  ground: "#8ccf83",
   sky: "#cbe6ff",
   nodes: [],
   monsters: HUNT_MONSTERS,
@@ -222,25 +244,50 @@ const GATHER_FISHING_NODES: FieldNode[] = FISHING_SLOTS.map((slot) =>
   }),
 );
 
+/*
+ * 🌾 v3.12.0 — 채집물을 **촘촘하게**: 나무·약초·돌·광맥마다 서버가 아는 사본(`-b`·`-c`)까지 세워
+ * 마을만 한 들판에 25곳이 보입니다. 캐면 12~20초 뒤 다시 자라납니다(서버가 정한 시간).
+ */
 const GATHER_NODES: FieldNode[] = [
-  /* 나무 — 도끼 */
+  /* 나무 — 도끼 (9그루) */
   node({ id: "forest-oak", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 14, x: -16, z: 6 }),
   node({ id: "forest-oak-b", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 15, x: 12, z: 10 }),
   node({ id: "forest-oak-c", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 16, x: -6, z: -12 }),
-  /* 약초·열매 덤불 — 맨손 */
+  node({ id: "forest-oak-d", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 14, x: 22, z: 2 }),
+  node({ id: "forest-oak-e", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 15, x: -24, z: 12 }),
+  node({ id: "forest-oak-f", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 16, x: 4, z: 16 }),
+  node({ id: "forest-oak-g", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 14, x: 18, z: -22 }),
+  node({ id: "forest-oak-h", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 15, x: -18, z: -28 }),
+  node({ id: "forest-oak-i", zone: "forest", name: "큰 참나무", emoji: "🌳", tool: "axe", respawn: 16, x: 2, z: -30 }),
+  /* 약초·열매 덤불 — 맨손 (6곳) */
   node({ id: "forest-bush", zone: "forest", name: "약초 덤불", emoji: "🌾", tool: "hand", respawn: 13, x: -20, z: -6 }),
   node({ id: "forest-bush-b", zone: "forest", name: "열매 덤불", emoji: "🫐", tool: "hand", respawn: 14, x: 6, z: -3 }),
   node({ id: "forest-bush-c", zone: "forest", name: "약초 덤불", emoji: "🌾", tool: "hand", respawn: 15, x: 20, z: -18 }),
-  /* 돌 — 곡괭이 */
+  node({ id: "forest-bush-d", zone: "forest", name: "열매 덤불", emoji: "🫐", tool: "hand", respawn: 13, x: -8, z: 8 }),
+  node({ id: "forest-bush-e", zone: "forest", name: "약초 덤불", emoji: "🌾", tool: "hand", respawn: 14, x: 14, z: -8 }),
+  node({ id: "forest-bush-f", zone: "forest", name: "열매 덤불", emoji: "🫐", tool: "hand", respawn: 15, x: -2, z: -22 }),
+  /* 돌 — 곡괭이 (6곳) */
   node({ id: "mountain-rock", zone: "mountain", name: "돌무더기", emoji: "🪨", tool: "pickaxe", respawn: 15, x: -4, z: 12 }),
   node({ id: "mountain-rock-b", zone: "mountain", name: "돌무더기", emoji: "🪨", tool: "pickaxe", respawn: 16, x: 18, z: 16 }),
   node({ id: "mountain-rock-c", zone: "mountain", name: "돌무더기", emoji: "🪨", tool: "pickaxe", respawn: 17, x: -24, z: 16 }),
+  node({ id: "mountain-rock-d", zone: "mountain", name: "돌무더기", emoji: "🪨", tool: "pickaxe", respawn: 15, x: 8, z: -14 }),
+  node({ id: "mountain-rock-e", zone: "mountain", name: "돌무더기", emoji: "🪨", tool: "pickaxe", respawn: 16, x: -14, z: -18 }),
+  node({ id: "mountain-rock-f", zone: "mountain", name: "돌무더기", emoji: "🪨", tool: "pickaxe", respawn: 17, x: 24, z: -30 }),
+  /* 광맥 — 곡괭이 (9곳) */
   node({ id: "mountain-iron", zone: "mountain", name: "철광맥", emoji: "⛏️", tool: "pickaxe", respawn: 15, x: 10, z: -24 }),
+  node({ id: "mountain-iron-b", zone: "mountain", name: "철광맥", emoji: "⛏️", tool: "pickaxe", respawn: 16, x: -20, z: -32 }),
+  node({ id: "mountain-iron-c", zone: "mountain", name: "철광맥", emoji: "⛏️", tool: "pickaxe", respawn: 15, x: 6, z: 4 }),
   node({ id: "mountain-copper", zone: "mountain", name: "구리 광맥", emoji: "🟠", tool: "pickaxe", respawn: 16, x: -13, z: -27 }),
+  node({ id: "mountain-copper-b", zone: "mountain", name: "구리 광맥", emoji: "🟠", tool: "pickaxe", respawn: 15, x: 16, z: -34 }),
+  node({ id: "mountain-copper-c", zone: "mountain", name: "구리 광맥", emoji: "🟠", tool: "pickaxe", respawn: 16, x: -26, z: 2 }),
   node({ id: "mountain-crystal", zone: "mountain", name: "수정 동굴", emoji: "💎", tool: "pickaxe", respawn: 17, x: 23, z: -27 }),
-  /* 보너스 — 고대 상자·무너진 기계 */
+  node({ id: "mountain-crystal-b", zone: "mountain", name: "수정 동굴", emoji: "💎", tool: "pickaxe", respawn: 17, x: -10, z: 14 }),
+  node({ id: "mountain-crystal-c", zone: "mountain", name: "수정 동굴", emoji: "💎", tool: "pickaxe", respawn: 17, x: 0, z: -34 }),
+  /* 보너스 — 고대 상자·무너진 기계 (4곳) */
   node({ id: "ruins-chest", zone: "ruins", name: "고대 상자", emoji: "📦", tool: "hand", respawn: 18, x: 0, z: -20 }),
+  node({ id: "ruins-chest-b", zone: "ruins", name: "고대 상자", emoji: "📦", tool: "hand", respawn: 18, x: -22, z: 8 }),
   node({ id: "ruins-scrap", zone: "ruins", name: "무너진 기계", emoji: "⚙️", tool: "pickaxe", respawn: 18, x: -27, z: -20 }),
+  node({ id: "ruins-scrap-b", zone: "ruins", name: "무너진 기계", emoji: "⚙️", tool: "pickaxe", respawn: 18, x: 26, z: 8 }),
 ];
 
 const GATHER_ZONE: CraftZone = {
@@ -299,7 +346,81 @@ export const GATHER_ROOM: RoomSpec = {
   bossId: null,
 };
 
-export const ROOM_SPECS: Record<RoomId, RoomSpec> = { hunt: HUNT_ROOM, gather: GATHER_ROOM };
+/* ------------------------------------------------------------------ *
+ * ③ 파티 던전 방 — 1번~10번 보스
+ * ------------------------------------------------------------------ */
+
+/** 던전 복도의 방 10개 — 1번(입구)에서 10번(가장 깊은 곳)까지 */
+export const DUNGEON_BANDS: RoomBand[] = DUNGEON_BOSSES.map((boss) => ({
+  id: `room${boss.no}`,
+  label: `${boss.no}번 방 · ${boss.name}`,
+  short: `${boss.no}번 방`,
+  emoji: boss.emoji,
+  zFrom: boss.z + 5,
+  zTo: boss.z - 5,
+  ground: "#3b3350",
+  note: boss.desc,
+}));
+
+/** 던전 보스 10마리 — 전투·드롭은 방 안에서만 돌고 서버를 부르지 않습니다. */
+const DUNGEON_MONSTERS: FieldMonster[] = DUNGEON_BOSSES.map((boss) =>
+  monster({
+    id: boss.id,
+    zone: "dungeon",
+    name: `${boss.no}번 · ${boss.name}`,
+    emoji: boss.emoji,
+    respawn: 45,
+    x: boss.x,
+    z: boss.z,
+    look: boss.look,
+    hp: Math.max(1, Math.round(boss.maxHp / 10)),
+    boss: true,
+    bossNo: boss.no,
+    maxHp: boss.maxHp,
+    damage: boss.damage,
+    scale: boss.scale,
+    tint: boss.tint,
+  }),
+);
+
+const DUNGEON_ZONE: CraftZone = {
+  id: "dungeon",
+  name: "파티 던전",
+  short: "던전",
+  emoji: "🏰",
+  level: 5,
+  difficulty: "보스 10",
+  desc: "1번부터 10번까지 — 깊이 들어갈수록 강한 보스가 기다립니다",
+  ground: "#3b3350",
+  sky: "#1b1630",
+  nodes: [],
+  monsters: DUNGEON_MONSTERS,
+};
+
+export const DUNGEON_ROOM: RoomSpec = {
+  id: "dungeon",
+  route: "#/taerin-dungeon",
+  name: "파티 던전 방",
+  short: "던전",
+  emoji: "🏰",
+  subtitle: "1번 방부터 10번 방까지 — 보스 10마리",
+  bounds: { minX: -26, maxX: 26, minZ: -104, maxZ: 22 },
+  spawn: { x: 0, z: 16 },
+  gate: { x: -7.5, z: 22 },
+  zone: DUNGEON_ZONE,
+  bands: DUNGEON_BANDS,
+  fishingSlots: [],
+  river: null,
+  /* 보스를 쓰러뜨리면 45초 뒤 같은 자리에 다시 나옵니다(혼자서도 1~10번 반복 도전). */
+  bossRespawn: 45,
+  bossId: "dungeon-boss-10",
+};
+
+export const ROOM_SPECS: Record<RoomId, RoomSpec> = {
+  hunt: HUNT_ROOM,
+  gather: GATHER_ROOM,
+  dungeon: DUNGEON_ROOM,
+};
 
 export function roomSpecOf(room: RoomId | null | undefined): RoomSpec | null {
   return room ? ROOM_SPECS[room] ?? null : null;
@@ -307,6 +428,7 @@ export function roomSpecOf(room: RoomId | null | undefined): RoomSpec | null {
 
 /** 주소·구역 id 로 방 찾기 — 옛 주소(`#/taerin-field?zone=mountain`)도 받아 줍니다. */
 export function roomOfZone(zoneId: string): RoomId {
+  if (zoneId === "dungeon") return "dungeon";
   if (zoneId === "gather" || zoneId === "lake" || zoneId === "forest") return "gather";
   return "hunt";
 }

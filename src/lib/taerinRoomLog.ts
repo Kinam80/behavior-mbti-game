@@ -14,7 +14,8 @@
 
 import type { RoomId } from "./taerinRoomData";
 
-export type RoomAction = "hunt" | "gather" | "fish";
+/** 🏰 v3.12.0 — `dungeon` 은 파티 던전의 처치·합성 기록 */
+export type RoomAction = "hunt" | "gather" | "fish" | "dungeon";
 
 export interface RoomItem {
   item: string;
@@ -45,6 +46,7 @@ export const ACTION_LABEL: Record<RoomAction, { label: string; emoji: string }> 
   hunt: { label: "사냥", emoji: "⚔️" },
   gather: { label: "채집", emoji: "🪓" },
   fish: { label: "낚시", emoji: "🎣" },
+  dungeon: { label: "던전", emoji: "🏰" },
 };
 
 function storage(): Storage | null {
@@ -108,6 +110,8 @@ export interface RoomSummary {
   hunt: number;
   gather: number;
   fish: number;
+  /** 🏰 v3.12.0 — 던전 처치·합성 기록 수 */
+  dungeon: number;
   total: number;
   items: RoomItem[];
   /** 가장 최근 기록 */
@@ -136,11 +140,13 @@ export function roomSummary(day = dayKey()): RoomSummary {
   const hunt = records.filter((record) => record.action === "hunt").length;
   const gather = records.filter((record) => record.action === "gather").length;
   const fish = records.filter((record) => record.action === "fish").length;
+  const dungeon = records.filter((record) => record.action === "dungeon").length;
   return {
     day,
     hunt,
     gather,
     fish,
+    dungeon,
     total: records.length,
     items: mergeItems(records),
     last: records.length ? records[records.length - 1] : null,
@@ -153,6 +159,7 @@ export function roomActionLine(summary: RoomSummary): string {
   if (summary.hunt) parts.push(`⚔️ 사냥 ${summary.hunt}`);
   if (summary.gather) parts.push(`🪓 채집 ${summary.gather}`);
   if (summary.fish) parts.push(`🎣 낚시 ${summary.fish}`);
+  if (summary.dungeon) parts.push(`🏰 던전 ${summary.dungeon}`);
   return parts.join(" · ");
 }
 

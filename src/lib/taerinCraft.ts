@@ -110,6 +110,18 @@ export interface FieldMonster {
   look: string;
   hp: number;
   drops: CraftDrop[];
+  /** 🏰 v3.12.0 — 이 몬스터를 **보스로** 다룹니다(던전 보스 10마리). 없으면 hp 최고 한 마리 */
+  boss?: boolean;
+  /** 🏰 던전 보스 번호(1~10) — 화면·기록이 씁니다 */
+  bossNo?: number;
+  /** 화면 HP 직접 지정(없으면 서버 hp × 배율) */
+  maxHp?: number;
+  /** 한 대 맞을 때의 피해 직접 지정(없으면 hp 로 계산) */
+  damage?: number;
+  /** 몸집 배율 — 존·보스마다 위협도가 눈에 보이게 */
+  scale?: number;
+  /** 몸 색 기운(곱하기) — 깊은 존·높은 보스일수록 진하게 */
+  tint?: string;
 }
 
 export interface CraftZone {

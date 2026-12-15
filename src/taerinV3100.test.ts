@@ -265,7 +265,7 @@ describe("🎨 v3.10.0 — 꾸미기 화면 화질 · 무기 숨김 · 카드 �
 describe("🏷️ v3.10.0 — 버전", () => {
   it("화면 버전은 v3.10.x 이고 설명에 이번 작업이 들어 있다", () => {
     /* v3.10.1 에서도 v3.10.0 의 설명은 그대로 남습니다 */
-    expect(TAERIN_VERSION).toMatch(/^v3\.1[01]\.\d+$/);
+    expect(TAERIN_VERSION).toMatch(/^v3\.(1[0-2])\.\d+$/);
     expect(TAERIN_VERSION_NOTE).toContain("v3.10.0");
     expect(TAERIN_VERSION_NOTE).toContain("HAIR_SPECS");
     expect(TAERIN_VERSION_NOTE).toContain("머리색");
