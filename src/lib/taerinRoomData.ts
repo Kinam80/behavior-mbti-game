@@ -17,6 +17,7 @@
 
 import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { DUNGEON_BOSSES } from "./taerinDungeon";
+import { HUNT_ZONE_STATS } from "./taerinBalance";
 
 /** 🏰 v3.12.0 — 마을 밖은 세 방: 사냥터 · 채집낚시 · 파티 던전 */
 export type RoomId = "hunt" | "gather" | "dungeon";
@@ -150,7 +151,7 @@ export const HUNT_BANDS: RoomBand[] = [
  *  · 존 1(초급) 보통 HP 2 · 존 2(중급) HP 4 · 존 3(상급) HP 6 — 걸어 들어갈수록 확실히 단단해집니다.
  *  · 때리는 아픔도 5 → 7 → 9 로 벌어지고, 몸집·색도 존마다 달라집니다.
  */
-const HUNT_MONSTERS: FieldMonster[] = [
+const HUNT_MONSTERS_RAW: FieldMonster[] = [
   /* 존 1 — 초급: 숲 슬라임 5 + 다람쥐 요정 5 */
   monster({ id: "forest-slime", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: -16, z: 9, look: "slime", hp: 2, scale: 0.95, damage: 5 }),
   monster({ id: "forest-slime-b", zone: "forest", name: "숲 슬라임", emoji: "🟢", respawn: 12, x: -9, z: 7, look: "slime", hp: 2, scale: 0.95, damage: 5 }),
@@ -196,8 +197,27 @@ const HUNT_MONSTERS: FieldMonster[] = [
     hp: 9,
     scale: 1.25,
     damage: 15,
+    /* ⚖️ v3.13.0 — 사냥터 보스임을 명시합니다(존 3 몬스터와 HP·피해를 확실히 벌리기 위해). */
+    boss: true,
   }),
 ];
+
+/**
+ * ⚖️ v3.13.0 — **존별 HP·피해는 `taerinBalance.HUNT_ZONE_STATS` 한 곳**이 정합니다.
+ * (2026-12-16 "기본 장비로 모든 존·보스가 다 잡히는 현상" — 존 1 은 무난, 존 2 는 아프고,
+ *  존 3·보스는 던전 장비 없이는 버겁게. 위 표의 hp 는 서버 보상용 값이라 그대로 둡니다.)
+ */
+const HUNT_MONSTERS: FieldMonster[] = HUNT_MONSTERS_RAW.map((monster) => {
+  const band = monster.boss
+    ? "boss"
+    : monster.zone === "forest"
+      ? "zone1"
+      : monster.zone === "mountain"
+        ? "zone2"
+        : "zone3";
+  const stats = HUNT_ZONE_STATS[band];
+  return { ...monster, maxHp: stats.maxHp, damage: stats.damage };
+});
 
 const HUNT_ZONE: CraftZone = {
   id: "hunt",

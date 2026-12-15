@@ -1,0 +1,283 @@
+/**
+ * 🤝 v3.13.0 — **친구와 파티 · 파티 던전 동시 입장** 클라이언트.
+ *
+ * 2026-12-16 권기남 님 지시(#19602)
+ *  - 마을·던전 입구에서 **파티 만들기 / 코드로 참가 / 열린 파티 목록**으로 함께 들어간다.
+ *  - 파티원이 같은 던전 방에 서고, **보스 HP 를 서버가 공유**한다(둘이 함께 깎음).
+ *  - **1인 단독 입장은 관리자만** — 일반 유저는 2명 이상이어야 하고,
+ *    서버(`POST /api/taerin/party/{code}/enter`)도 같은 규칙으로 막습니다.
+ *
+ * 왜 서버가 보스 HP 를 갖나
+ *  - 각자 기기에서 HP 를 깎으면 친구 화면의 보스가 따로 놉니다. 그래서 **한 방의 보스는 서버 한 곳**이
+ *    HP 를 들고, 내 타격은 `attack` 으로 알려(0.5초 간격) 서버가 정한 HP 를 그대로 그립니다.
+ *  - 드롭도 서버가 **사람마다 따로** 뽑아 주고(`last_drop`), 내 화면이 그것을 보관함에 넣습니다.
+ *  - 혼자(관리자) 도전은 예전처럼 **기기 안에서** 돌아갑니다(서버가 없어도 됨).
+ *
+ * 요청은 1.2초에 한 번(`PARTY_POLL_MS`) 그리고 공격할 때만 보냅니다 — `rate_limit.py` 의
+ * `play`(분당 360) 안에 넉넉히 들어옵니다.
+ */
+
+import { BOARDS_API_BASE } from "./taerinBoards";
+import type { GearLook } from "./taerinDungeon";
+
+export const PARTY_API = `${BOARDS_API_BASE}/api/taerin/party`;
+/** 파티 상태 갱신 간격 — 1.2초(서버 rate_limit `play` 분당 360 안) */
+export const PARTY_POLL_MS = 1200;
+/** 서버도 이 간격보다 잦은 타격을 무시합니다(0.35초) */
+export const PARTY_ATTACK_GAP_MS = 420;
+
+export interface PartyGear {
+  baseId: string;
+  level: number;
+  tier: number;
+  kind: string;
+  color: string;
+  glow: string;
+  grade: string;
+}
+
+export interface PartyMember {
+  id: string;
+  nickname: string;
+  is_me: boolean;
+  is_leader: boolean;
+  admin: boolean;
+  x: number;
+  z: number;
+  yaw: number;
+  walking: boolean;
+  attack_at: number;
+  boss_no: number;
+  weapon: PartyGear | null;
+  armor: PartyGear | null;
+  avatar: Record<string, string>;
+  last_drop: { outcome: "weapon" | "armor" | "none"; gear: string | null } | null;
+  seen_sec: number;
+}
+
+export interface PartyDungeon {
+  boss_no: number;
+  hp: number;
+  max_hp: number;
+  kills: number;
+  respawn_in: number;
+  down: boolean;
+}
+
+export interface PartyState {
+  ok: boolean;
+  code: string;
+  leader: string;
+  max_members: number;
+  members: PartyMember[];
+  member_count: number;
+  you: string;
+  can_solo: boolean;
+  min_members: number;
+  dungeon: PartyDungeon;
+  server_ms: number;
+}
+
+export interface OpenParty {
+  code: string;
+  leader: string;
+  members: number;
+  max_members: number;
+  boss_no: number;
+  age_sec: number;
+}
+
+export interface AttackResult {
+  ok: boolean;
+  hp: number;
+  max_hp: number;
+  killed: boolean;
+  down: boolean;
+  respawn_in: number;
+  drop: { outcome: "weapon" | "armor" | "none"; gear: string | null } | null;
+}
+
+export class PartyError extends Error {
+  status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.name = "PartyError";
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const doFetch = typeof fetch === "function" ? fetch : null;
+  if (!doFetch) throw new PartyError("지금은 인터넷을 쓸 수 없어요.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await doFetch(`${PARTY_API}${path}`, {
+      method: init.method ?? "GET",
+      headers: init.body ? { "Content-Type": "application/json" } : undefined,
+      body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: controller.signal,
+    });
+    const payload: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail =
+        payload && typeof payload === "object" && typeof (payload as { detail?: unknown }).detail === "string"
+          ? String((payload as { detail: string }).detail)
+          : "파티 서버가 잠시 쉬고 있어요.";
+      throw new PartyError(detail, response.status);
+    }
+    return payload as T;
+  } catch (error) {
+    if (error instanceof PartyError) throw error;
+    throw new PartyError("파티 서버에 닿지 못했어요. 잠시 뒤 다시 해 봐요.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 화면이 그릴 수 있는 형태로만 — 서버가 준 값을 그대로 쓰되 없으면 null */
+export function gearLookFrom(member: PartyMember, kind: "weapon" | "armor"): GearLook | null {
+  const gear = kind === "weapon" ? member.weapon : member.armor;
+  if (!gear || !gear.baseId) return null;
+  return {
+    baseId: gear.baseId,
+    kind,
+    level: Math.max(0, Math.min(50, Number(gear.level) || 0)),
+    tier: Math.max(1, Math.min(11, Number(gear.tier) || 1)),
+    color: gear.color || "#cfd8e3",
+    glow: gear.glow || "#ffffff",
+    grade: gear.grade || "기본",
+  };
+}
+
+export function gearPayload(look: GearLook | null): PartyGear | null {
+  if (!look) return null;
+  return {
+    baseId: look.baseId,
+    level: look.level,
+    tier: look.tier,
+    kind: look.kind,
+    color: look.color,
+    glow: look.glow,
+    grade: look.grade,
+  };
+}
+
+/* ------------------------------------------------------------------ *\
+ * 서버 호출 — 모두 짧고 명확하게
+\* ------------------------------------------------------------------ */
+
+export async function createParty(identity: { nickname: string; key: string }, avatar?: Record<string, string>): Promise<PartyState> {
+  return request<PartyState>("", { method: "POST", body: { nickname: identity.nickname, key: identity.key, avatar } });
+}
+
+export async function joinParty(
+  code: string,
+  identity: { nickname: string; key: string },
+  avatar?: Record<string, string>,
+): Promise<PartyState> {
+  return request<PartyState>(`/${encodeURIComponent(code)}/join`, {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key, avatar },
+  });
+}
+
+export async function fetchParty(
+  code: string,
+  identity: { nickname: string; key: string },
+): Promise<PartyState> {
+  const params = new URLSearchParams({ nickname: identity.nickname, key: identity.key });
+  return request<PartyState>(`/${encodeURIComponent(code)}?${params.toString()}`);
+}
+
+export async function pushPartyState(
+  code: string,
+  identity: { nickname: string; key: string },
+  payload: {
+    x: number;
+    z: number;
+    yaw: number;
+    walking: boolean;
+    attackAt?: number;
+    weapon?: PartyGear | null;
+    armor?: PartyGear | null;
+    avatar?: Record<string, string>;
+  },
+): Promise<PartyState> {
+  return request<PartyState>(`/${encodeURIComponent(code)}/state`, {
+    method: "POST",
+    body: {
+      nickname: identity.nickname,
+      key: identity.key,
+      x: payload.x,
+      z: payload.z,
+      yaw: payload.yaw,
+      walking: payload.walking,
+      attack_at: payload.attackAt ? payload.attackAt / 1000 : 0,
+      weapon: payload.weapon ?? undefined,
+      armor: payload.armor ?? undefined,
+      avatar: payload.avatar,
+    },
+  });
+}
+
+export async function enterDungeon(
+  code: string,
+  identity: { nickname: string; key: string },
+  bossNo: number,
+): Promise<PartyState> {
+  return request<PartyState>(`/${encodeURIComponent(code)}/enter`, {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key, boss_no: bossNo },
+  });
+}
+
+export async function attackBoss(
+  code: string,
+  identity: { nickname: string; key: string },
+  bossNo: number,
+  damage: number,
+): Promise<AttackResult> {
+  return request<AttackResult>(`/${encodeURIComponent(code)}/attack`, {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key, boss_no: bossNo, damage },
+  });
+}
+
+export async function leaveParty(code: string, identity: { nickname: string; key: string }): Promise<void> {
+  await request<{ ok: boolean }>(`/${encodeURIComponent(code)}/leave`, {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key },
+  });
+}
+
+export async function listOpenParties(): Promise<OpenParty[]> {
+  const body = await request<{ ok: boolean; parties: OpenParty[] }>("/open");
+  return Array.isArray(body.parties) ? body.parties : [];
+}
+
+/* ------------------------------------------------------------------ *\
+ * 화면에 쓰는 작은 계산
+\* ------------------------------------------------------------------ */
+
+/** 이 파티로 **던전에 들어갈 수 있는가** — 관리자는 1인, 일반은 2인부터 */
+export function canEnterDungeon(state: PartyState | null, isAdmin: boolean): { ok: boolean; reason: string } {
+  if (!state) return { ok: false, reason: "파티를 먼저 만들어 주세요" };
+  if (isAdmin) return { ok: true, reason: "관리자 1인 테스트 입장" };
+  if (state.member_count >= 2) return { ok: true, reason: `${state.member_count}명 함께 입장` };
+  return { ok: false, reason: "파티 던전은 친구와 2명 이상 함께여야 입장할 수 있어요" };
+}
+
+/** 파티 코드 안내 — 6자리, 헷갈리는 글자(0·O·1·I) 없이 */
+export function normalizePartyCode(input: string): string {
+  return input
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, "")
+    .slice(0, 6);
+}
+
+/** 보스 HP 비율(0~1) — 게이지 */
+export function partyHpRatio(dungeon: PartyDungeon | null | undefined): number {
+  if (!dungeon || dungeon.max_hp <= 0) return 0;
+  return Math.max(0, Math.min(1, dungeon.hp / dungeon.max_hp));
+}

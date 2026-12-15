@@ -16,7 +16,8 @@ import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 import type { RoomSpec } from "./taerinRoomData";
 import { bandAt, isFishingSlotId } from "./taerinRoomData";
-import { DUNGEON_BOSSES } from "./taerinDungeon";
+import { DUNGEON_BOSSES, type GearLook } from "./taerinDungeon";
+import { buildDungeonArmor, buildDungeonWeapon } from "./taerinGear3D";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
 import { SWING_HIT_AT, swingArmRadians, swingPose } from "./taerinSwing";
 import { pickAimTarget, stepInSpot, type AimPick } from "./taerinAim";
@@ -96,6 +97,21 @@ export interface ActionTarget {
   id: string;
 }
 
+/** 🤝 v3.13.0 — 같은 파티 던전에 들어온 파티원 한 명(서버가 내려 준 자리·장비) */
+export interface PartyMateView {
+  id: string;
+  nickname: string;
+  x: number;
+  z: number;
+  yaw?: number;
+  walking?: boolean;
+  parts: AvatarParts;
+  weapon?: GearLook | null;
+  armor?: GearLook | null;
+  /** 공격한 시각(서버 epoch ms) — 값이 바뀌면 한 번 휘두릅니다 */
+  attackAt?: number;
+}
+
 export interface TaerinField {
   frame: (dt: number) => void;
   resize: (width: number, height: number) => void;
@@ -135,6 +151,29 @@ export interface TaerinField {
   acting: () => boolean;
   /** ⚔️ 무기에 따른 한 방 피해 — 장비를 바꾸면 화면이 다시 알려 줍니다 */
   setAttack: (attack: number) => void;
+  /** ⚔️ v3.13.0 — 장착한 던전 무기를 손의 3D 무기로 **바로** 갈아 끼웁니다(없으면 기본 칼). */
+  setWeaponGear: (look: GearLook | null) => void;
+  /** 🛡️ v3.13.0 — 장착한 던전 방어구를 몸에 덧입힙니다(없으면 원래 옷 그대로). */
+  setArmorGear: (look: GearLook | null) => void;
+  /**
+   * ⚔️ v3.13.0 — 검사용: 지금 손·몸에 붙어 있는 장비 외형 상태.
+   * "무기를 착용하면 3D 에 실제로 나타나는가"를 숫자로 확인합니다.
+   */
+  gearState: () => {
+    weapon: { baseId: string; level: number; shape: string; pieces: number; visible: boolean } | null;
+    armor: { baseId: string; level: number; shape: string; pieces: number; attached: string } | null;
+  };
+  /** 🤝 v3.13.0 — 파티원들의 3D 아바타(착용 장비·공격 모션 포함)를 이 방에 세웁니다. */
+  setPartyMates: (mates: PartyMateView[]) => void;
+  /** 🤝 검사용 — 지금 방에 서 있는 파티원 수·이름 */
+  partyMates: () => { id: string; nickname: string; weapon: string | null; armor: string | null }[];
+  /**
+   * 🤝 v3.13.0 — **보스 HP 를 서버가 정하는 방**(2인 이상 파티)으로 바꿉니다.
+   * 켜면 내 타격은 HP 를 깎기만 하고 **죽이지는 않습니다** — 서버가 보낸 HP(`applyBossHp`)로만 쓰러집니다.
+   */
+  setServerBossAuthority: (on: boolean) => void;
+  /** 🤝 v3.13.0 — 서버가 정한 보스 HP 를 그대로 반영(0 이면 쓰러짐, 다시 살아나면 리젠). */
+  applyBossHp: (id: string, hp: number) => void;
   /** 💔 기절·무적 중에는 몬스터가 때리지 않습니다 */
   setVulnerable: (on: boolean) => void;
   /** 3D 자리 → 화면 px — 맞은 자리에 데미지 숫자를 띄울 때 */
@@ -232,6 +271,13 @@ export interface FieldOptions {
   weapon?: "sword" | "greatsword" | "thunder";
   /** ⚔️ 무기에 따른 한 방 피해(없으면 기본검) */
   attack?: number;
+  /**
+   * ⚔️ v3.13.0 — **던전 보관함에서 장착한 무기**의 3D 외형(전투 방에서만 넘깁니다).
+   * 넘기면 손에 그 무기(검·도끼·창·대검·성검)가 등급 색·광채 그대로 보입니다.
+   */
+  weaponGear?: GearLook | null;
+  /** 🛡️ v3.13.0 — 던전 방어구의 3D 외형(흉갑·견갑·망토·보호대) — 전투 방에서만 */
+  armorGear?: GearLook | null;
   /** ⚔️ 몬스터를 한 대 맞혔을 때 — 화면이 데미지 숫자·처치 보상을 이어받습니다 */
   onMonsterHit?: (info: FieldHitInfo) => void;
   /** 💔 몬스터가 나를 때렸을 때 — 화면이 내 HP를 깎습니다 */
@@ -660,6 +706,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const theme = room ? room.id : zone.id;
   const clamp = (x: number, z: number) => clampField(x, z, bounds);
   const weaponLook = options.weapon ?? "sword";
+  /* ⚔️ v3.13.0 — 던전 보관함 장비 외형(전투 방에서만 넘어옵니다). */
+  let weaponGear: GearLook | null = options.weaponGear ?? null;
+  let armorGear: GearLook | null = options.armorGear ?? null;
+  let armorMesh: THREE.Group | null = null;
   const onLoot = options.onLoot;
   const onMonsterHit = options.onMonsterHit;
   const onPlayerHurt = options.onPlayerHurt;
@@ -669,6 +719,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   let attackPower = Math.max(1, options.attack ?? COMBAT.baseAttack);
   /** 💔 기절·무적 중에는 몬스터가 때리지 않습니다 */
   let vulnerable = true;
+  /** 🤝 v3.13.0 — 2인 이상 파티에서는 **보스 HP 를 서버가 정합니다**(내 타격은 깎기만). */
+  let serverBoss = false;
   /** 여러 몬스터가 한꺼번에 때려 HP가 순식간에 녹지 않도록 — 한 대 맞은 뒤 이만큼 쉽니다 */
   let hurtCool = 0;
   /* ⚡ v3.9.0 — 폰은 pixelRatio 상한 1.5, MSAA 끔(몬스터 여럿이어도 끊기지 않게). */
@@ -1798,8 +1850,17 @@ export function createTaerinField(options: FieldOptions): TaerinField {
 
   /* ---------------- 오른손 3D 도구 4종 ---------------- */
   const toolMeshes = new Map<FieldToolKind, THREE.Group>();
+  /**
+   * ⚔️ v3.13.0 — 손에 쥘 검.
+   *  ① 던전 보관함에서 장착한 무기가 있으면 **그 무기**(검·도끼·창·대검·성검)
+   *  ② 없으면 검은별 교환소 무기(대검·번개) / ③ 그것도 없으면 기본 칼.
+   */
+  function buildSwordMesh(): THREE.Group {
+    if (weaponGear) return buildDungeonWeapon(weaponGear);
+    return weaponLook !== "sword" ? buildGearWeapon(weaponLook) : buildFieldTool("sword");
+  }
   for (const kind of ["sword", "pickaxe", "axe", "rod", "hand"] as const) {
-    const tool = kind === "sword" && weaponLook !== "sword" ? buildGearWeapon(weaponLook) : buildFieldTool(kind);
+    const tool = kind === "sword" ? buildSwordMesh() : buildFieldTool(kind);
     // 손(팔 로컬 -0.34)에 그대로 쥐여 줍니다 — 팔이 돌면 도구도 같이 휩니다.
     tool.position.set(0, -0.34, 0.03);
     tool.rotation.x = TOOL_TILT[kind];
@@ -1811,6 +1872,58 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   }
   let equipped: FieldToolKind = "sword";
   let equipAt = -10;
+
+  /** 3D 그룹의 기하·재질을 반납합니다(장비를 갈아 끼울 때마다 쌓이지 않게). */
+  function disposeGroup(root: THREE.Object3D): void {
+    root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      mesh.geometry?.dispose?.();
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      for (const entry of Array.isArray(material) ? material : material ? [material] : []) entry.dispose();
+    });
+  }
+
+  /** ⚔️ v3.13.0 — 던전 무기를 손에 갈아 끼웁니다(장착·해제·강화 모두 이 한 곳). */
+  function applyWeaponGear(next: GearLook | null): void {
+    weaponGear = next;
+    const old = toolMeshes.get("sword");
+    if (old) {
+      figure.arms[1].remove(old);
+      disposeGroup(old);
+    }
+    const mesh = buildSwordMesh();
+    // 손(팔 로컬 -0.34)에 그대로 쥐여 줍니다 — 다른 도구와 같은 규칙.
+    mesh.position.set(0, -0.34, 0.03);
+    mesh.rotation.x = TOOL_TILT["sword"];
+    mesh.rotation.z = TOOL_ROLL["sword"];
+    mesh.visible = equipped === "sword";
+    mesh.userData.baseScale = mesh.scale.x;
+    figure.arms[1].add(mesh);
+    toolMeshes.set("sword", mesh);
+    syncVrmTool();
+  }
+
+  /** 🛡️ v3.13.0 — 던전 방어구를 몸에 덧입힙니다(흉갑·견갑·망토·보호대). */
+  function applyArmorGear(next: GearLook | null): void {
+    armorGear = next;
+    if (armorMesh) {
+      armorMesh.parent?.remove(armorMesh);
+      disposeGroup(armorMesh);
+      armorMesh = null;
+    }
+    if (!armorGear) return;
+    const mesh = buildDungeonArmor(armorGear);
+    if (vrm?.ready()) {
+      /* VRM — 발밑이 원점인 `figure.root` 에 붙이고, 모델 배율만큼 나눠 **사람 몸 좌표**로 맞춥니다.
+         (가슴뼈에 붙이면 뼈 원점이 어깨라 갑옷이 머리 위로 떠올랐습니다 — 2026-12-16 실기 확인) */
+      mesh.scale.setScalar(1 / Math.max(0.001, vrm.scale()));
+      mesh.position.set(0, 0, 0);
+      figure.root.add(mesh);
+    } else {
+      figure.body.add(mesh);
+    }
+    armorMesh = mesh;
+  }
 
   /** 손 도구 갈아 끼우기 — 새 도구는 작게 튀어나오며 등장합니다 */
   function equipTool(kind: FieldToolKind): void {
@@ -1905,12 +2018,162 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       onReady: () => {
         figure.body.visible = false;
         syncVrmTool();
+        /* 🛡️ v3.13.0 — VRM 이 도착하면 갑옷도 가슴뼈로 옮겨 답니다. */
+        applyArmorGear(armorGear);
       },
       onFail: () => {
         // 로드 실패 — 인형이 그대로 서서 사냥을 계속할 수 있습니다.
         figure.body.visible = true;
       },
     });
+  }
+
+  /* 🛡️ v3.13.0 — 처음부터 갑옷을 입고 시작합니다(VRM 이 늦게 오면 그때 가슴뼈로 옮깁니다). */
+  if (armorGear) applyArmorGear(armorGear);
+
+  /* ---------------- 🤝 v3.13.0 — 같은 파티 던전에 들어온 파티원 3D 아바타 ---------------- */
+  interface MateEntry {
+    view: PartyMateView;
+    figure: Figure;
+    key: string;
+    x: number;
+    z: number;
+    yaw: number;
+    tx: number;
+    tz: number;
+    tyaw: number;
+    walking: boolean;
+    phase: number;
+    lastAttackAt: number;
+    swingAt: number;
+    weapon: THREE.Group | null;
+    armor: THREE.Group | null;
+  }
+  const mateEntries = new Map<string, MateEntry>();
+  const MATE_SWING_SEC = 0.5;
+
+  /** 파츠·장비가 같으면 인형을 새로 만들지 않습니다(매 폴링마다 만드는 비용 방지). */
+  function mateKeyOf(view: PartyMateView): string {
+    return [
+      JSON.stringify(view.parts),
+      view.weapon ? `${view.weapon.baseId}+${view.weapon.level}` : "",
+      view.armor ? `${view.armor.baseId}+${view.armor.level}` : "",
+    ].join("|");
+  }
+
+  function removeMateEntry(id: string): void {
+    const entry = mateEntries.get(id);
+    if (!entry) return;
+    scene.remove(entry.figure.root);
+    entry.figure.root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      mesh.geometry?.dispose?.();
+    });
+    mateEntries.delete(id);
+  }
+
+  function buildMate(view: PartyMateView): MateEntry {
+    const mateFigure = buildAvatarFigure(view.parts, false);
+    mateFigure.root.position.set(view.x, 0, view.z);
+    mateFigure.root.rotation.y = view.yaw ?? 0;
+    let weaponMesh: THREE.Group | null = null;
+    if (view.weapon) {
+      weaponMesh = buildDungeonWeapon(view.weapon);
+      weaponMesh.position.set(0, -0.34, 0.03);
+      weaponMesh.rotation.x = TOOL_TILT["sword"];
+      weaponMesh.rotation.z = TOOL_ROLL["sword"];
+      mateFigure.arms[1].add(weaponMesh);
+    }
+    let armorGroup: THREE.Group | null = null;
+    if (view.armor) {
+      armorGroup = buildDungeonArmor(view.armor);
+      mateFigure.body.add(armorGroup);
+    }
+    scene.add(mateFigure.root);
+    return {
+      view,
+      figure: mateFigure,
+      key: mateKeyOf(view),
+      x: view.x,
+      z: view.z,
+      yaw: view.yaw ?? 0,
+      tx: view.x,
+      tz: view.z,
+      tyaw: view.yaw ?? 0,
+      walking: false,
+      phase: 0,
+      lastAttackAt: view.attackAt ?? 0,
+      swingAt: -10,
+      weapon: weaponMesh,
+      armor: armorGroup,
+    };
+  }
+
+  function setPartyMates(list: PartyMateView[]): void {
+    const seen = new Set<string>();
+    for (const view of list) {
+      if (!view?.id) continue;
+      seen.add(view.id);
+      let entry = mateEntries.get(view.id);
+      if (entry && entry.key !== mateKeyOf(view)) {
+        removeMateEntry(view.id);
+        entry = undefined;
+      }
+      if (!entry) {
+        entry = buildMate(view);
+        mateEntries.set(view.id, entry);
+      }
+      entry.view = view;
+      entry.tx = view.x;
+      entry.tz = view.z;
+      entry.tyaw = view.yaw ?? entry.tyaw;
+      entry.walking = Boolean(view.walking);
+      if (view.attackAt && view.attackAt !== entry.lastAttackAt) {
+        entry.lastAttackAt = view.attackAt;
+        entry.swingAt = elapsed;
+      }
+    }
+    for (const id of [...mateEntries.keys()]) {
+      if (!seen.has(id)) removeMateEntry(id);
+    }
+  }
+
+  /** 파티원 걷기·공격을 부드럽게 — 내 아바타와 같은 곡선(`swingPose`)을 씁니다. */
+  function updateMates(dt: number): void {
+    for (const entry of mateEntries.values()) {
+      const root = entry.figure.root;
+      const k = Math.min(1, dt * 8);
+      const moving = Math.hypot(entry.tx - entry.x, entry.tz - entry.z) > 0.06 || entry.walking;
+      entry.x += (entry.tx - entry.x) * k;
+      entry.z += (entry.tz - entry.z) * k;
+      root.position.set(entry.x, 0, entry.z);
+      let diff = entry.tyaw - entry.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      entry.yaw += diff * k;
+      root.rotation.y = entry.yaw;
+      entry.phase += dt * (moving ? 7.2 : 1.5);
+      const walkSwing = moving ? Math.sin(entry.phase) : 0;
+      entry.figure.legs[0].rotation.x = walkSwing * 0.55;
+      entry.figure.legs[1].rotation.x = -walkSwing * 0.55;
+      const since = elapsed - entry.swingAt;
+      const pose = since >= 0 && since < MATE_SWING_SEC ? swingPose(since, MATE_SWING_SEC) : null;
+      if (pose) {
+        const arm = swingArmRadians(pose);
+        entry.figure.arms[1].rotation.x = -arm.armX;
+        entry.figure.arms[1].rotation.z = arm.armZ;
+        entry.figure.arms[0].rotation.x = 0.4 * Math.sin(Math.min(1, pose.phase) * Math.PI);
+        entry.figure.body.rotation.y = pose.yaw;
+        entry.figure.body.rotation.x = pose.pitch;
+      } else {
+        entry.figure.arms[1].rotation.x = -walkSwing * 0.5;
+        entry.figure.arms[1].rotation.z = 0.06;
+        entry.figure.arms[0].rotation.x = walkSwing * 0.5;
+        entry.figure.body.rotation.y *= 1 - k;
+        entry.figure.body.rotation.x *= 1 - k;
+      }
+      if (entry.weapon) entry.weapon.rotation.x = TOOL_TILT["sword"] + (pose ? pose.elbow * 0.4 : 0);
+    }
   }
 
   interface SwipeState {
@@ -2308,6 +2571,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     if (entry.harvested || entry.beaten) return false;
     const damage = Math.max(1, Math.round(amount));
     entry.hp = Math.max(0, entry.hp - damage);
+    /* 🤝 v3.13.0 — 서버가 HP 를 정하는 방(2인 이상 파티)에서는 **내 화면에서 먼저 죽이지 않습니다.**
+       서버 응답(applyBossHp)이 0 을 주는 순간에만 쓰러지므로, 파티원 화면과 항상 같은 HP 입니다. */
+    const authoritative = serverBoss && entry.boss;
+    if (authoritative && entry.hp <= 0) entry.hp = 1;
     entry.hitAt = elapsed;
     entry.flash = 0.26;
     // 🎯 v3.9.5 — 더 크게 튕겨 나가고(넉백), 맞는 순간 세상이 아주 잠깐 멈칫합니다.
@@ -2316,7 +2583,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     lastHitStop = hitStop;
     shake = Math.min(0.3, (crit ? COMBAT.hitShake * 1.7 : COMBAT.hitShake));
     entry.hpBar?.set(hpRatio(entry.hp, entry.maxHp), entry.boss);
-    const killed = entry.hp <= 0;
+    const killed = entry.hp <= 0 && !authoritative;
     if (killed) entry.beaten = true;
     onMonsterHit?.({
       id: entry.monster.id,
@@ -2958,6 +3225,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       hurtCool = Math.max(0, hurtCool - step);
       updatePlayer(step);
       updateAction(step);
+      /* 🤝 v3.13.0 — 파티원 걷기·공격 모션 */
+      updateMates(step);
       /* 🧍 VRM — 걷기 스윙과 동작을 뼈에 겁니다(다리·팔이 함께 움직입니다). */
       if (vrm?.ready()) {
         vrm.update({
@@ -3015,6 +3284,89 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     },
     setAttack(attack: number) {
       attackPower = Math.max(1, Math.round(attack));
+    },
+    /* ⚔️ v3.13.0 — 장착한 던전 무기·방어구 외형(장착·해제·강제 강화 모두 이 두 길로) */
+    setWeaponGear(look: GearLook | null) {
+      if (
+        (look?.baseId ?? "") === (weaponGear?.baseId ?? "") &&
+        (look?.level ?? -1) === (weaponGear?.level ?? -1)
+      ) {
+        return;
+      }
+      applyWeaponGear(look);
+    },
+    setArmorGear(look: GearLook | null) {
+      if (
+        (look?.baseId ?? "") === (armorGear?.baseId ?? "") &&
+        (look?.level ?? -1) === (armorGear?.level ?? -1)
+      ) {
+        return;
+      }
+      applyArmorGear(look);
+    },
+    gearState() {
+      const sword = toolMeshes.get("sword");
+      return {
+        weapon: weaponGear
+          ? {
+              baseId: weaponGear.baseId,
+              level: weaponGear.level,
+              shape: String(sword?.userData.shape ?? "sword"),
+              pieces: sword?.children.length ?? 0,
+              visible: Boolean(sword?.visible),
+            }
+          : null,
+        armor:
+          armorGear && armorMesh
+            ? {
+                baseId: armorGear.baseId,
+                level: armorGear.level,
+                shape: String(armorMesh.userData.shape ?? "plate"),
+                pieces: armorMesh.children.length,
+                attached: armorMesh.parent === figure.root ? "vrm-body" : "figure-body",
+                /* 검사용 배율 — 갑옷이 사람 몸 크기로 붙었는지 숫자로 확인합니다. */
+                scale: Number(armorMesh.scale.x.toFixed(3)),
+                parentScale: Number((armorMesh.parent?.scale.x ?? 1).toFixed(3)),
+                vrmScale: Number((vrm?.scale() ?? 0).toFixed(3)),
+              }
+            : null,
+      };
+    },
+    setPartyMates,
+    partyMates() {
+      return [...mateEntries.values()].map((entry) => ({
+        id: entry.view.id,
+        nickname: entry.view.nickname,
+        weapon: entry.weapon ? String(entry.view.weapon?.baseId ?? "") : null,
+        armor: entry.armor ? String(entry.view.armor?.baseId ?? "") : null,
+      }));
+    },
+    /* 🤝 v3.13.0 — 파티 던전: 보스 HP 권한을 서버로 넘기고, 서버 HP 를 그대로 반영 */
+    setServerBossAuthority(on: boolean) {
+      serverBoss = Boolean(on);
+    },
+    applyBossHp(id: string, hp: number) {
+      const entry = monsterEntries.find((candidate) => candidate.monster.id === id);
+      if (!entry) return;
+      const next = Math.max(0, Math.min(entry.maxHp, Math.round(hp)));
+      entry.hp = next;
+      entry.hpBar?.set(hpRatio(next, entry.maxHp), entry.boss);
+      if (next <= 0) {
+        if (!entry.harvested) {
+          entry.beaten = true;
+          startHarvest("monster", id, []);
+        }
+        return;
+      }
+      /* 서버가 다시 살렸으면(리젠·복구) 다시 세웁니다. */
+      if (entry.harvested || entry.beaten) {
+        entry.harvested = false;
+        entry.beaten = false;
+        entry.respawnAt = 0;
+        entry.readyIn = 0;
+        entry.goneAt = 0;
+        entry.popAt = elapsed;
+      }
     },
     setVulnerable(on: boolean) {
       vulnerable = on;

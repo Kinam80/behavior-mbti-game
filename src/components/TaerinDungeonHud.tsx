@@ -19,6 +19,7 @@ import {
   mergeOdds,
   oddsText,
   stacksOf,
+  statText,
   type DungeonGear,
   type DungeonInventory,
   type DungeonItem,
@@ -334,10 +335,7 @@ export function TaerinDungeonBag({
                         <span className="taerin-gear-text">
                           <b>{gearTitle(row.baseId, row.level)}</b>
                           <em>
-                            {row.kind === "weapon"
-                              ? `공격 +${(row.gear?.power ?? 0) + row.level}`
-                              : `방어 +${(row.gear?.power ?? 0) + Math.floor(row.level / 2)}`}{" "}
-                            · {row.gear?.grade}
+                            {statText(row.items[0])} · {row.gear?.grade}
                           </em>
                         </span>
                         <span className={`taerin-gear-count${row.count > 1 ? " is-many" : ""}`}>×{row.count}</span>
@@ -357,6 +355,7 @@ export function TaerinDungeonBag({
                     <em>
                       {selected.level} / {DUNGEON_MAX_LEVEL}
                     </em>
+                    <small className="taerin-merge-stats">{statText(selected)}</small>
                   </div>
                   <div className="taerin-merge-bar is-level">
                     <i style={{ width: `${Math.round((selected.level / DUNGEON_MAX_LEVEL) * 100)}%` }} />
@@ -406,7 +405,8 @@ export function TaerinDungeonBag({
           ) : (
             <>
               <p className="taerin-dungeon-note">
-                장착한 무기·방어구는 <b>던전 안에서</b> 공격·방어에 그대로 더해집니다. 처음 얻은 장비는 자동으로 장착돼요.
+                장착한 무기·방어구는 <b>사냥터·파티 던전에서</b> 공격·방어·최대 HP 에 그대로 더해집니다
+                (강화 +1 마다 무기 공격 +1 · 방어구 방어 +1 · HP +12). 처음 얻은 장비는 자동으로 장착돼요.
               </p>
               {inventory.items.length === 0 ? (
                 <p className="taerin-dungeon-empty">아직 장비가 없어요 — 보스를 잡아 보세요!</p>
@@ -428,10 +428,7 @@ export function TaerinDungeonBag({
                           <span className="taerin-gear-text">
                             <b>{gearTitle(item.baseId, item.level)}</b>
                             <em>
-                              {item.kind === "weapon"
-                                ? `공격 +${(gear?.power ?? 0) + item.level}`
-                                : `방어 +${(gear?.power ?? 0) + Math.floor(item.level / 2)}`}{" "}
-                              · {gear?.grade}
+                              {statText(item)} · {gear?.grade}
                             </em>
                           </span>
                           <button

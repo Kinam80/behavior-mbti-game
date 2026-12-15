@@ -15,6 +15,8 @@
  * `taerinRoomLog` 로 **획득 아이템 + 행동 기록** 두 가지만 넘어갑니다.
  */
 
+import { bossStats } from "./taerinBalance";
+
 export type DungeonKind = "weapon" | "armor";
 
 /** 강화 최고 단계 — 사용자 지시 `+50` */
@@ -244,9 +246,9 @@ export interface DungeonBoss {
   tint: string;
   /** 방 바닥 마법진·오라 색 */
   aura: string;
-  /** 화면 HP */
+  /** 화면 HP — `taerinBalance.DUNGEON_BOSS_STATS` 가 정합니다 */
   maxHp: number;
-  /** 한 대 맞을 때 내 HP에서 깎이는 양(갑옷 반영 전) */
+  /** 한 대 맞을 때 내 HP에서 깎이는 양(갑옷 반영 전) — `DUNGEON_BOSS_STATS` */
   damage: number;
   /** 이 보스가 떨어뜨리는 무기 */
   weapon: string;
@@ -256,7 +258,7 @@ export interface DungeonBoss {
   drop: { weapon: number; armor: number; none: number };
 }
 
-const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
+const BOSS_ROWS: Omit<DungeonBoss, "x" | "z" | "maxHp" | "damage">[] = [
   {
     no: 1,
     id: "dungeon-boss-1",
@@ -267,8 +269,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.1,
     tint: "#bff0b0",
     aura: "#7fd86a",
-    maxHp: 40,
-    damage: 5,
     weapon: "dun-weapon-1",
     armor: "dun-armor-1",
     drop: { weapon: 0.42, armor: 0.28, none: 0.3 },
@@ -283,8 +283,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.2,
     tint: "#f0d2b0",
     aura: "#c98f5c",
-    maxHp: 120,
-    damage: 6,
     weapon: "dun-weapon-2",
     armor: "dun-armor-2",
     drop: { weapon: 0.44, armor: 0.29, none: 0.27 },
@@ -299,8 +297,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.35,
     tint: "#d8d4c8",
     aura: "#a8a49a",
-    maxHp: 180,
-    damage: 7,
     weapon: "dun-weapon-3",
     armor: "dun-armor-3",
     drop: { weapon: 0.46, armor: 0.3, none: 0.24 },
@@ -315,8 +311,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.45,
     tint: "#c8b8e0",
     aura: "#8d7fb0",
-    maxHp: 240,
-    damage: 9,
     weapon: "dun-weapon-4",
     armor: "dun-armor-4",
     drop: { weapon: 0.48, armor: 0.31, none: 0.21 },
@@ -331,8 +325,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.55,
     tint: "#e0d0f5",
     aura: "#c9a7ff",
-    maxHp: 320,
-    damage: 11,
     weapon: "dun-weapon-5",
     armor: "dun-armor-5",
     drop: { weapon: 0.5, armor: 0.32, none: 0.18 },
@@ -347,8 +339,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.62,
     tint: "#fff0a8",
     aura: "#ffe066",
-    maxHp: 420,
-    damage: 13,
     weapon: "dun-weapon-6",
     armor: "dun-armor-6",
     drop: { weapon: 0.48, armor: 0.32, none: 0.2 },
@@ -363,8 +353,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.65,
     tint: "#ffb08a",
     aura: "#ff8a5c",
-    maxHp: 520,
-    damage: 16,
     weapon: "dun-weapon-7",
     armor: "dun-armor-7",
     drop: { weapon: 0.49, armor: 0.33, none: 0.18 },
@@ -379,8 +367,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.8,
     tint: "#a8e0f0",
     aura: "#7fd0ea",
-    maxHp: 620,
-    damage: 19,
     weapon: "dun-weapon-8",
     armor: "dun-armor-8",
     drop: { weapon: 0.5, armor: 0.34, none: 0.16 },
@@ -395,8 +381,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 1.9,
     tint: "#a08fc0",
     aura: "#8b5cf6",
-    maxHp: 720,
-    damage: 23,
     weapon: "dun-weapon-9",
     armor: "dun-armor-9",
     drop: { weapon: 0.51, armor: 0.34, none: 0.15 },
@@ -411,8 +395,6 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
     scale: 2.05,
     tint: "#c8a8ff",
     aura: "#b388ff",
-    maxHp: 820,
-    damage: 26,
     weapon: "dun-weapon-10",
     armor: "dun-armor-10",
     drop: { weapon: 0.5, armor: 0.35, none: 0.15 },
@@ -422,9 +404,14 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
 /**
  * 던전 복도 — 1번 방(입구)에서 10번 방(가장 깊은 곳)까지 10m 간격.
  * 좌우로 살짝 비켜 세워 복도를 걸으며 한 마리씩 마주치게 합니다.
+ *
+ * ⚖️ v3.13.0 — **HP·공격은 `taerinBalance.DUNGEON_BOSS_STATS` 한 곳**이 정합니다.
+ * (2026-12-16 "기본 장비로 모든 보스가 다 잡히는 현상" — 1번은 쉽게, 2번은 아슬아슬,
+ *  3~10번은 상위 장비 강화 또는 파티 없이는 못 잡게 벌렸습니다.)
  */
 export const DUNGEON_BOSSES: DungeonBoss[] = BOSS_ROWS.map((row, index) => ({
   ...row,
+  ...bossStats(row.no),
   /* 복도 가운데 길(폭 6.4m) 바로 옆 — 세로 화면에서도 보스가 잘 보입니다. */
   x: index % 2 === 0 ? -5.5 : 5.5,
   z: -4 - index * 10,
@@ -614,7 +601,38 @@ export function unequip(inventory: DungeonInventory, kind: DungeonKind): Dungeon
     : { ...inventory, equippedArmor: null };
 }
 
-/** 장착한 무기·방어구가 던전에서 더해 주는 힘 */
+/**
+ * ⚒️ **강화 단계가 실제 스탯으로 오르는 한 곳** (v3.13.0).
+ *
+ *   무기  `+n` → 공격 **+n**        (tier power + n)
+ *   방어구 `+n` → 방어 **+n**, 최대 HP **+12n** (tier power + n)
+ *
+ * 예전에는 방어구가 `floor(level / 2)` 로만 올라 `+50` 도 `+25` 였고, 목록·배지·전투가
+ * 서로 다른 식을 써서 "강화했는데 그대로"로 보였습니다. 이제 이 함수 하나를
+ * 장비 목록(`TaerinDungeonBag`)·장착 배지·전투(`TaerinField`)가 **모두** 씁니다.
+ */
+export function gearStats(gear: DungeonGear | null | undefined, level = 0): { attack: number; guard: number; hpBonus: number } {
+  if (!gear) return { attack: 0, guard: 0, hpBonus: 0 };
+  const step = Math.max(0, Math.min(DUNGEON_MAX_LEVEL, Math.round(level)));
+  if (gear.kind === "weapon") return { attack: gear.power + step, guard: 0, hpBonus: 0 };
+  const guard = gear.power + step;
+  return { attack: 0, guard, hpBonus: guard * 12 };
+}
+
+/** 한 아이템의 스탯 — `gearStats` 를 아이템(uid·단계)으로 부르는 짧은 길 */
+export function itemStats(item: DungeonItem | null | undefined): { attack: number; guard: number; hpBonus: number } {
+  if (!item) return { attack: 0, guard: 0, hpBonus: 0 };
+  return gearStats(gearById(item.baseId), item.level);
+}
+
+/** 목록·배지에 쓰는 한 줄 — `공격 +12` / `방어 +4 · HP +48` */
+export function statText(item: DungeonItem | null | undefined): string {
+  const stats = itemStats(item);
+  if (!item) return "";
+  return item.kind === "weapon" ? `공격 +${stats.attack}` : `방어 +${stats.guard} · HP +${stats.hpBonus}`;
+}
+
+/** 장착한 무기·방어구가 전투에서 더해 주는 힘 */
 export function dungeonPower(inventory: DungeonInventory): {
   attack: number;
   guard: number;
@@ -624,17 +642,42 @@ export function dungeonPower(inventory: DungeonInventory): {
 } {
   const weapon = itemById(inventory, inventory.equippedWeapon);
   const armor = itemById(inventory, inventory.equippedArmor);
-  const weaponGear = weapon ? gearById(weapon.baseId) : null;
-  const armorGear = armor ? gearById(armor.baseId) : null;
-  /* 강화 1단계 = 공격 +1 / 방어 +0.5(내림) — +50 이면 무기 하나로 +50 */
-  const attack = weaponGear ? weaponGear.power + (weapon?.level ?? 0) : 0;
-  const guard = armorGear ? armorGear.power + Math.floor((armor?.level ?? 0) / 2) : 0;
+  const weaponStats = itemStats(weapon);
+  const armorStats = itemStats(armor);
   return {
-    attack,
-    guard,
-    hpBonus: guard * 10,
+    attack: weaponStats.attack,
+    guard: armorStats.guard,
+    hpBonus: armorStats.hpBonus,
     weaponName: weapon ? gearTitle(weapon.baseId, weapon.level) : "맨손",
     armorName: armor ? gearTitle(armor.baseId, armor.level) : "맨몸",
+  };
+}
+
+/** 장착한 무기·방어구의 **3D 외형**에 필요한 값 — 필드가 이걸로 손의 칼·몸의 갑옷을 만듭니다. */
+export interface GearLook {
+  baseId: string;
+  kind: DungeonKind;
+  level: number;
+  /** tier — 무기 모양(검·도끼·창·대검·성검)과 갑옷 두께 */
+  tier: number;
+  color: string;
+  glow: string;
+  grade: string;
+}
+
+export function gearLookOf(inventory: DungeonInventory, kind: DungeonKind): GearLook | null {
+  const item = itemById(inventory, kind === "weapon" ? inventory.equippedWeapon : inventory.equippedArmor);
+  if (!item) return null;
+  const gear = gearById(item.baseId);
+  if (!gear) return null;
+  return {
+    baseId: gear.id,
+    kind: gear.kind,
+    level: item.level,
+    tier: gear.tier,
+    color: gear.color,
+    glow: gear.glow,
+    grade: gear.grade,
   };
 }
 

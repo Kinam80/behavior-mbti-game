@@ -59,6 +59,7 @@ import type { HeroEvent } from "../lib/taerinHeroes3D";
 import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
+import { TaerinAvatar3DView } from "./TaerinAvatar3DView";
 import { TaerinMapBoard } from "./TaerinWorldMap";
 import { COSTUME_LINES, type MulboraCostume } from "./TaerinTown";
 import { useTaerinTown } from "../lib/useTaerinTown";
@@ -4244,7 +4245,8 @@ export function TaerinWorld3D({
 
             <div className="taerin-profile-hero">
               <div className="taerin-profile-art-wrap">
-                <TaerinAvatarArt parts={avatar.parts} className="taerin-profile-art" label="내 아바타" />
+                {/* 🧑‍🎨 v3.13.0 — 옛 2D 그림 대신 **마을과 같은 3D VRM 아바타**(성별·머리·옷·소품 그대로) */}
+                <TaerinAvatar3DView parts={avatar.parts} label="내 아바타" />
               </div>
               <div className="taerin-profile-info">
                 <p className="taerin-profile-name">

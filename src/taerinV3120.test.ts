@@ -85,8 +85,8 @@ beforeEach(() => {
 });
 
 describe("🏷️ v3.12.0 — 버전", () => {
-  it("화면 버전이 v3.12.0 이고 설명에 던전·보스 10·+50 이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.12.0");
+  it("화면 버전이 v3.13.0 이고 설명에 던전·보스 10·+50 이 적혀 있다", () => {
+    expect(TAERIN_VERSION).toBe("v3.13.0");
     expect(TAERIN_VERSION_NOTE).toContain("파티 던전");
     expect(TAERIN_VERSION_NOTE).toContain("보스 10마리");
     expect(TAERIN_VERSION_NOTE).toContain("+50");
@@ -446,7 +446,7 @@ describe("⚒️ 중복 합성 — +1 ~ +50 · 성공·실패·파괴", () => {
     const stacks = stacksOf(inventory, "weapon");
     expect(stacks).toHaveLength(1);
     expect(stacks[0].count).toBe(3);
-    // +5 로 올려 두면 공격 +5, 방어는 +2(내림)
+    // ⚒️ v3.13.0 — +5 로 올려 두면 **공격 +5 · 방어 +5 · HP +60** (강화 단계가 그대로 스탯)
     const weapon = inventory.items.find((item) => item.kind === "weapon")!;
     const armor = inventory.items.find((item) => item.kind === "armor")!;
     inventory = {
@@ -459,8 +459,8 @@ describe("⚒️ 중복 합성 — +1 ~ +50 · 성공·실패·파괴", () => {
     inventory = equipItem(inventory, armor.uid);
     const power = dungeonPower(inventory);
     expect(power.attack).toBe(gearById("dun-weapon-8")!.power + 5);
-    expect(power.guard).toBe(gearById("dun-armor-8")!.power + 2);
-    expect(power.hpBonus).toBe(power.guard * 10);
+    expect(power.guard).toBe(gearById("dun-armor-8")!.power + 5);
+    expect(power.hpBonus).toBe(power.guard * 12);
     expect(power.weaponName).toBe(gearTitle("dun-weapon-8", 5));
   });
 
