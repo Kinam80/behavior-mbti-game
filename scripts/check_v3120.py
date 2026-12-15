@@ -325,6 +325,21 @@ def main() -> int:
         teleport(page, 5, -82, settle=1200)
         page.screenshot(path=f"{args.out}/11b-dungeon-boss10.png")
 
+        # ⚔️ 실제 공격으로 보스 HP가 줄어든다(서버 없이 도는 던전 전투)
+        first = bosses[0]
+        teleport(page, -7, -4 + 2.4, settle=800)
+        before_hp = ((room_state(page).get("dungeon") or {}).get("bosses") or [{}])[0].get("hp")
+        for _ in range(4):
+            page.evaluate(TAP_ACTION)
+            page.wait_for_timeout(650)
+        after_hp = ((room_state(page).get("dungeon") or {}).get("bosses") or [{}])[0].get("hp")
+        check(
+            "보스를 실제로 때리면 HP가 줄어든다",
+            before_hp is not None and after_hp is not None and after_hp < before_hp,
+            {"before": before_hp, "after": after_hp, "boss": first.get("name")},
+        )
+        page.screenshot(path=f"{args.out}/11c-dungeon-fight.png")
+
         # 보스 목록(👑) — 10줄이 보인다
         page.click('[aria-label="보스 1~10번 목록"]')
         page.wait_for_timeout(500)

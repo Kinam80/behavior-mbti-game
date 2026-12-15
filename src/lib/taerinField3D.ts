@@ -501,6 +501,21 @@ function buildNodeProp(node: FieldNode): THREE.Group {
  * 2026-12-13 사용자 피드백: "몬스터가 너무 크고 두 마리뿐이다".
  * 생김새마다 몸집이 달라서 하나의 배율로 묶으면 큰 것만 도드라집니다.
  */
+/**
+ * 🏰 v3.12.0 — 생김새별 **머리끝 높이**(모델 로컬 단위).
+ * 보스의 왕관·이모지·HP 게이지를 이 높이 위에 올려야 슬라임 왕처럼 낮은 보스에서도
+ * 왕관이 저 하늘에 떠 보이지 않습니다.
+ */
+export const FIELD_MONSTER_TOP: Record<string, number> = {
+  slime: 1.05,
+  squirrel: 1.5,
+  golem: 1.95,
+  bat: 1.5,
+  guardian: 2.1,
+  spark: 1.7,
+  boss: 2.95,
+};
+
 export const FIELD_MONSTER_SCALE: Record<string, number> = {
   slime: 0.84,
   squirrel: 0.9,
@@ -1664,21 +1679,22 @@ export function createTaerinField(options: FieldOptions): TaerinField {
          화면에서 보이는 **크기만** 몸집 배율만큼 줄여 다른 몬스터와 비슷하게 읽히게 합니다.
          (예전에는 위치까지 고정 높이로 줄여, 커진 보스의 게이지가 몸속에 박혔습니다.) */
       const scaleFactor = FIELD_MONSTER_SCALE[monster.look] ?? 0.9;
+      const top = FIELD_MONSTER_TOP[monster.look] ?? 2.2;
       /* 이모지가 👑 인 보스는 머리 위 글자를 생략합니다(왕관과 겹쳐 보이던 문제). */
       const showLabel = !(isBoss && monster.emoji === "👑");
       const label = makeEmojiSprite(monster.emoji, isBoss ? 0.85 : 0.6);
-      label.position.y = isBoss ? 3.2 : 2.15;
+      label.position.y = isBoss ? top + 0.55 : 2.15;
       label.visible = showLabel;
       group.add(label);
       let crown: THREE.Sprite | null = null;
       /* 이모지가 이미 👑 이면 왕관을 한 번만 답니다(왕관 두 개 방지). */
       if (isBoss && monster.emoji !== "👑") {
         crown = makeEmojiSprite("👑", 0.85);
-        crown.position.y = 3.8;
+        crown.position.y = top + 1.0;
         group.add(crown);
       }
       const hpBar = createHpBarSprite(isBoss);
-      hpBar.sprite.position.set(0, isBoss ? 2.95 : 1.86, 0);
+      hpBar.sprite.position.set(0, isBoss ? top + 0.2 : 1.86, 0);
       group.add(hpBar.sprite);
       if (baseScale !== scaleFactor) {
         for (const adornment of [hpBar.sprite, crown, label].filter(Boolean) as THREE.Sprite[]) {
