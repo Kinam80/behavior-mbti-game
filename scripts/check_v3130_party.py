@@ -69,6 +69,11 @@ HOLD_UP = """() => {
   return true;
 }"""
 
+def boss_spot(no: int) -> tuple[float, float]:
+    """n번 보스 자리 — `taerinDungeon.DUNGEON_BOSSES` 와 같은 규칙."""
+    return (-5.5 if (no - 1) % 2 == 0 else 5.5, -4.0 - (no - 1) * 10)
+
+
 report: dict = {}
 problems: list[str] = []
 
@@ -210,6 +215,49 @@ def main() -> int:
             mid_a = (room(page_a) or {}).get("party", {}).get("hp")
             mid_b = (room(page_b) or {}).get("party", {}).get("hp")
             check("boss-hp-shared", mid_a is not None and mid_b == mid_a and before is not None and mid_b < before, {"before": before, "a": mid_a, "b": mid_b})
+
+            print("\n⑥ 관리자는 혼자(1인) 입장 가능 — 서버도 관리자 키를 인정")
+            ctx_c = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+            page_c = ctx_c.new_page()
+            page_c.add_init_script(
+                "localStorage.setItem('taerin:avatar:config', " + json.dumps(json.dumps({"version": 1, "parts": PARTS_A})) + ");"
+                "localStorage.setItem('taerin:avatar:name','관리자');"
+                "localStorage.setItem('taerin:avatar:key','123');"
+                "localStorage.setItem('taerin:admin:console','1');"
+                "localStorage.setItem('taerin:dungeon:v1', " + json.dumps(json.dumps(GEAR)) + ");"
+            )
+            go_dungeon(page_c)
+            page_c.wait_for_timeout(1200)
+            check("admin-no-guard", page_c.locator("[data-party-guard]").count() == 0)
+            page_c.click(".taerin-party-btn")
+            page_c.wait_for_selector(".taerin-party-sheet", timeout=20000)
+            page_c.click(".taerin-party-make")
+            page_c.wait_for_selector(".taerin-party-code b", timeout=20000)
+            admin_code = page_c.inner_text(".taerin-party-code b").strip()
+            page_c.click(".taerin-party-sheet .taerin-sheet-close")
+            page_c.wait_for_timeout(400)
+            page_c.evaluate("([x, z]) => window.__taerinFieldTeleport(x, z)", list(boss_spot(1)))
+            page_c.wait_for_timeout(3000)
+            admin_party = (room(page_c) or {}).get("party") or {}
+            check("admin-solo-entered", admin_party.get("members") == 1 and admin_party.get("partyBoss") == 1 and admin_party.get("canEnter") is True, admin_party)
+            hp_before_admin = admin_party.get("hp")
+            page_c.evaluate(HOLD_DOWN)
+            page_c.wait_for_timeout(2600)
+            page_c.evaluate(HOLD_UP)
+            page_c.wait_for_timeout(1600)
+            hp_after_admin = ((room(page_c) or {}).get("party") or {}).get("hp")
+            check("admin-solo-hit-server", hp_before_admin is not None and hp_after_admin is not None and hp_after_admin < hp_before_admin, {"before": hp_before_admin, "after": hp_after_admin})
+            page_c.screenshot(path=f"{OUT}/13-admin-solo.png")
+            try:
+                page_c.evaluate(
+                    """([code]) => fetch('http://127.0.0.1:8399/api/taerin/party/' + code + '/leave', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ nickname: '관리자', key: '123' }) }).then(() => true).catch(() => false)""",
+                    [admin_code],
+                )
+            except Exception:  # noqa: BLE001
+                pass
+            ctx_c.close()
 
             print("\n⑤ 함께 쓰러뜨리면 각자 보상")
             items_a_before, items_b_before = inv_count(page_a), inv_count(page_b)

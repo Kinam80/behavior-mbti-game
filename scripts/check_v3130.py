@@ -340,6 +340,36 @@ def main() -> int:
         check("boss3-hurts-player", hp_before != hp_after, {"before": hp_before, "after": hp_after})
         shot(plain, args.out, "07-boss3-default-struggle")
         plain.close()
+
+        print("\n⑦ 강화가 실제 피해로 — +0 vs +20 같은 보스 한 대")
+        def one_hit(level: int) -> int:
+            page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+            block_api(page)
+            seed(page, admin=True, inventory={
+                "items": [
+                    {"uid": "w1", "kind": "weapon", "baseId": "dun-weapon-1", "level": level, "at": 1},
+                    {"uid": "a1", "kind": "armor", "baseId": "dun-armor-1", "level": level, "at": 2},
+                ],
+                "equippedWeapon": "w1", "equippedArmor": "a1", "kills": {}, "cleared": {},
+            })
+            page.goto(BASE + "#/taerin-dungeon")
+            page.wait_for_function("() => window.__taerinRoom && window.__taerinRoomPage", timeout=90000)
+            wait_vrm(page)
+            page.wait_for_timeout(600)
+            page.evaluate("([x, z]) => window.__taerinFieldTeleport(x, z + 2)", list(boss_spot(3)))
+            page.wait_for_timeout(900)
+            before = (room(page) or {}).get("dungeon", {}).get("bosses", [])[2]["hp"]
+            tap_action(page, times=1)
+            page.wait_for_timeout(900)
+            after = (room(page) or {}).get("dungeon", {}).get("bosses", [])[2]["hp"]
+            stats = (room(page) or {}).get("stats") or {}
+            page.close()
+            return {"damage": before - after, "attack": stats.get("attack"), "maxHp": stats.get("maxHp"), "before": before, "after": after}
+
+        plain0 = one_hit(0)
+        plain20 = one_hit(20)
+        check("enhance-raises-damage", plain20["damage"] > plain0["damage"] and plain20["attack"] == plain0["attack"] + 20, {"+0": plain0, "+20": plain20})
+        check("enhance-raises-hp", plain20["maxHp"] == plain0["maxHp"] + 20 * 12, {"+0": plain0["maxHp"], "+20": plain20["maxHp"]})
         browser.close()
 
     with open("/workspace/downloads/taerin-v3130/check.json", "w", encoding="utf-8") as handle:
