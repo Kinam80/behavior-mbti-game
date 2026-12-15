@@ -1,11 +1,16 @@
 /**
- * 🌲 태린이 마을 외곽 — 3D 필드 화면(숲·호수 · 돌산·광산 · 고대 유적).
+ * 🏞️ v3.11.0 — 마을과 분리된 **두 방**의 3D 화면.
  *
- * - 마을의 외곽 문(🌲·⛰️·🏛️)이나 지도, [📍 길 안내] 로 들어옵니다.
- *   주소: `#/taerin-field?zone=forest&target=node:forest-oak`
- * - 노드에 다가가면 도구가 바뀌고(🪓·⛏️·🎣) [채집] 단추가 뜹니다. 리스폰 타이머는 서버가 기준입니다.
- * - 몬스터는 근처를 어슬렁거리고, 다가가 [공격] 하면 부품·전리품을 받습니다(쓰러져도 잃는 것 없음).
- * - WebGL 을 못 쓰는 기기에서는 같은 일을 하는 **2D 목록**으로 조용히 내려갑니다.
+ *  - `room="hunt"`   ⚔️ **사냥터 방** — 하나로 이어진 큰 야외 필드를 걸어 들어가며
+ *    존 1(초급) → 존 2(중급) → 존 3(상급) → **보스의 둥지**. 보스는 처치 후 3~5분 뒤 다시 나옵니다.
+ *  - `room="gather"` 🌾 **채집·낚시 방** — 나무·돌·약초를 모으는 채집 필드와, 필드 끝 강가의
+ *    **다인원 낚시 자리 8곳**(6m 간격, NPC 낚시꾼 포함). 낚시는 찌·입질·릴 손맛 그대로입니다.
+ *
+ * 마을과 주고받는 것은 **딱 두 가지**뿐입니다(`taerinRoomLog.ts`):
+ *  ① 획득·선택한 아이템 ② 사냥/채집/낚시를 했다는 행동 기록.
+ * 방 안의 존·몬스터·타이머는 마을이 알지 못합니다.
+ *
+ * WebGL 을 못 쓰는 기기에서는 같은 일을 하는 **2D 목록**으로 조용히 내려갑니다.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -58,16 +63,37 @@ import { TaerinCraftSheet } from "./TaerinCraftSheet";
 import { TaerinItemDetail } from "./TaerinItemDetail";
 import { TaerinExit } from "./TaerinExit";
 import { TaerinVersionBadge } from "./TaerinVersionBadge";
+import {
+  fishingSlotOf,
+  isFishingSlotId,
+  roomSpecOf,
+  type FishingSlot,
+  type RoomId,
+} from "../lib/taerinRoomData";
+import { rememberRoomRecord, roomReturnLine, roomSummary } from "../lib/taerinRoomLog";
+import {
+  cast as castFishing,
+  catchReward,
+  newFishing,
+  strike as strikeFishing,
+  tick as tickFishing,
+  type FishingState,
+} from "../lib/taerinFishing";
+import { catchFish } from "../lib/taerinHearts";
 
 const ZONE_KEY = "taerin:field:zone";
 const POS_KEY = "taerin:field:pos";
+/** 🎣 낚시 게이지 갱신 간격(ms) — 호수 낚시터와 같은 값 */
+const FISH_TICK_MS = 50;
 
-export function TaerinField() {
+export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
+  /** 🏞️ 방 지도 — 사냥터/채집낚시. 방이 아니면 null(옛 구역 화면) */
+  const roomSpec = useMemo(() => roomSpecOf(room), [room]);
   /* 주소(#/taerin-field?zone=…)가 바뀌면 화면도 따라갑니다 — 같은 화면에서 구역만 옮겨갈 때 */
   const [hash, setHash] = useState(() => window.location.hash);
   const query = useMemo(() => parseFieldQuery(hash), [hash]);
   const [master, setMaster] = useState<CraftMaster | null>(null);
-  const [zoneId, setZoneId] = useState<string>(query.zone);
+  const [zoneId, setZoneId] = useState<string>(room ?? query.zone);
   const [state, setState] = useState<CraftState | null>(null);
   const [identity] = useState<Identity | null>(() => myIdentity());
   const [toast, setToast] = useState<string | null>(null);
@@ -94,6 +120,35 @@ export function TaerinField() {
     () => typeof localStorage !== "undefined" && localStorage.getItem("taerin:debug:slash") === "slow",
     [],
   );
+
+  /* ---------------- 🏞️ v3.11.0 — 방 HUD(존 · 보스 리젠) ---------------- */
+  /** 지금 서 있는 존(사냥터 방) — 걸어 들어가면 배지가 바뀝니다 */
+  const [band, setBand] = useState<{ id: string; label: string; short: string; emoji: string; note: string } | null>(null);
+  /** 존이 바뀐 직후 잠깐 — "여기서부터 중급" 안내를 띄웁니다 */
+  const [bandFlash, setBandFlash] = useState(false);
+  /** 👑 보스가 다시 나오기까지 남은 초 */
+  const [bossLeft, setBossLeft] = useState(0);
+
+  /* 존이 바뀌면 잠깐 안내 — 걸어 들어가는 느낌을 줍니다. */
+  useEffect(() => {
+    if (!band) return;
+    setBandFlash(true);
+    const timer = window.setTimeout(() => setBandFlash(false), 2800);
+    return () => window.clearTimeout(timer);
+  }, [band?.id]);
+
+  /* ---------------- 🎣 v3.11.0 — 강가 낚시 ---------------- */
+  /** 낚시 규칙 상태(순수 함수 `taerinFishing`) — 3D 낚싯대 + 이 화면 HUD 가 함께 씁니다 */
+  const fishRef = useRef<FishingState>(newFishing());
+  const [fishView, setFishView] = useState<FishingState>(() => fishRef.current);
+  const [fishActive, setFishActive] = useState(false);
+  const pullingRef = useRef(false);
+  const landedFor = useRef(0);
+  const fishingSlotRef = useRef<FishingSlot | null>(null);
+  /** 검사용 거울 — effect 안에서 최신 낚시 상태를 읽습니다 */
+  const fishTimers = useRef({ active: false });
+  const [catchCard, setCatchCard] = useState<{ name: string; emoji: string; kg: number; stars: number; message: string } | null>(null);
+  fishTimers.current.active = fishActive;
 
   /* ---------------- ⚔️ 내 HP · 타격감 (v3.5.2) ---------------- */
   /** 장비(무기·갑옷)를 반영한 내 전투 값 — 무기가 세면 한 방이 커지고, 갑옷이 좋으면 덜 아픕니다 */
@@ -129,8 +184,12 @@ export function TaerinField() {
   const toastTimer = useRef<number | null>(null);
 
   const zone: CraftZone | null = useMemo(
-    () => master?.zones.find((entry) => entry.id === zoneId) ?? master?.zones[0] ?? null,
-    [master, zoneId],
+    () =>
+      roomSpec?.zone ??
+      master?.zones.find((entry) => entry.id === zoneId) ??
+      master?.zones[0] ??
+      null,
+    [master, zoneId, roomSpec],
   );
 
   /** 오른쪽 액션 버튼 — 주변 대상에 따라 공격・채굴・채집・낚시・휘두르기 */
@@ -242,7 +301,9 @@ export function TaerinField() {
     huntingRef.current.add(info.id);
     try {
       // 👑 보스 — 서버가 보스 보너스를 줄 수 있게 함께 알립니다(모르는 서버는 무시).
-      const result = await huntMonster(who, zoneId, info.id, { boss: info.boss });
+      /* 🏞️ 사냥터 방 — 몬스터가 가진 구역을 그대로 보냅니다(존 1·2·3 이 한 필드에 섞여 있어도). */
+      const target = zone?.monsters.find((entry) => entry.id === info.id);
+      const result = await huntMonster(who, target?.zone || zoneId, info.id, { boss: info.boss });
       /* 🎯 v3.9.5 — 서버가 예상과 다른 모양(빈 응답·필드 누락)을 돌려줘도 화면이 멈추지 않게. */
       const granted = Array.isArray(result?.granted) ? result.granted : [];
       const starsAwarded = Number(result?.stars_awarded) || 0;
@@ -254,6 +315,20 @@ export function TaerinField() {
           ? `${bossTag}${info.name} 처치! ${granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${extra}`
           : `${bossTag}${info.name} 처치! 이번엔 아무것도 떨어지지 않았어요${extra}`,
       );
+      /* 🧾 아이템(전리품) + 사냥 행동 기록 — 마을 집 TV 가 이 두 가지만 받습니다. */
+      rememberRoomRecord({
+        room: roomSpec?.id ?? "hunt",
+        action: "hunt",
+        items: granted.map((entry) => ({
+          item: entry.item,
+          name: entry.name,
+          emoji: entry.emoji,
+          qty: entry.qty,
+          rare: entry.rare,
+        })),
+        where: band?.label ?? roomSpec?.name ?? zone?.name,
+        note: `${info.name} 처치`,
+      });
       cooldownsRef.current[`monster:${info.id}`] = Number(result?.cooldown) || 0;
       world?.setCooldowns(cooldownsRef.current);
       world?.harvest(
@@ -302,6 +377,8 @@ export function TaerinField() {
       world = createTaerinField({
         canvas,
         zone,
+        /* 🏞️ v3.11.0 — 방이면 넓은 지도·존·강가 낚시 자리를 함께 넘깁니다. */
+        room: roomSpec,
         avatar: loadStoredAvatar().parts,
         reducedMotion: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false,
         startAt: readSavedPosition(zone.id),
@@ -371,6 +448,25 @@ export function TaerinField() {
       world.teleport(x, z);
     (window as unknown as { __taerinFieldArmProbe?: (rad: number) => unknown }).__taerinFieldArmProbe = (rad: number) =>
       world.probeArm(rad);
+    /* 🏞️ v3.11.0 — 검사용: 방 HUD(존·보스 리젠·낚시·기록)를 실제 크롬에서 읽습니다. */
+    (window as unknown as { __taerinRoom?: () => unknown }).__taerinRoom = () => ({
+      room: roomSpec?.id ?? null,
+      band: world.bandInfo(),
+      bossId: world.bossId(),
+      bossLeft: world.bossReadyIn(),
+      fishing: world.fishingState(),
+      fishPhase: fishRef.current.phase,
+      fishTension: fishRef.current.tension,
+      fishProgress: fishRef.current.progress,
+      fishActive: fishTimers.current.active,
+      fishSlot: fishingSlotRef.current?.id ?? null,
+      records: roomSummary(),
+    });
+    /* 검사용: 보스가 쓰러진 상황을 실제 엔진 경로로 만듭니다(리젠 타이머 확인). */
+    (window as unknown as { __taerinRoomBossDown?: () => void }).__taerinRoomBossDown = () => {
+      const id = world.bossId();
+      if (id) world.harvest("monster", id, []);
+    };
 
     const resize = () => world.resize(wrap.clientWidth, wrap.clientHeight);
     resize();
@@ -428,6 +524,12 @@ export function TaerinField() {
         slashSeqRef.current = slashNow.count;
         setSlash({ seq: slashNow.count, x: slashNow.at.x, y: slashNow.at.y });
       }
+      /* 🏞️ 존 배지 — 존이 바뀔 때만 다시 그립니다. */
+      const bandNow = world.bandInfo();
+      setBand((previous) => (previous?.id === bandNow?.id ? previous : bandNow));
+      /* 👑 보스 리젠 타이머 — 초가 바뀔 때만 갱신 */
+      const bossNow = world.bossReadyIn();
+      setBossLeft((previous) => (previous === bossNow ? previous : bossNow));
       const guideNow = world.guideDistance();
       setGuide((previous) => {
         if (!previous) return previous;
@@ -568,7 +670,9 @@ export function TaerinField() {
       world.dispose();
       worldRef.current = null;
     };
-  }, [zone, query.label]);
+    /* `master` 도 함께 — 방은 처음 렌더에 `zone` 이 이미 있어서, 마스터(가방·아이템 표)가
+       늦게 도착해도 캔버스가 실제로 그려진 뒤 3D 를 세우도록 한 번 더 확인합니다. */
+  }, [zone, query.label, roomSpec, master]);
 
   /* 손 도구 — 주변 대상이 바뀌면 오른손 도구를 갈아 낍니다(몬스터→칼, 광맥→곰광이…) */
   useEffect(() => {
@@ -614,8 +718,86 @@ export function TaerinField() {
     return () => window.clearInterval(timer);
   }, []);
 
+  /* ---------------- 🎣 v3.11.0 — 강가 낚시 (찌 · 입질 · 릴) ---------------- */
+  /** 낚시 자리에 서서 찌를 던집니다 — 3D 는 낚싯대를 내밀고, 규칙은 `taerinFishing` 이 맡습니다. */
+  const startFishingAt = (slot: FishingSlot) => {
+    fishingSlotRef.current = slot;
+    landedFor.current = 0;
+    setCatchCard(null);
+    const next = castFishing(fishRef.current, performance.now());
+    fishRef.current = next;
+    setFishView(next);
+    setFishActive(true);
+    worldRef.current?.action("fish", { x: slot.x, z: slot.z, kind: "node", id: slot.id });
+    playTownSound("sparkle");
+  };
+
+  /** 입질 순간 — 1.15초 안에 눌러야 잡힙니다. */
+  const strikeNow = () => {
+    const next = strikeFishing(fishRef.current, performance.now());
+    fishRef.current = next;
+    setFishView(next);
+    if (next.phase === "reeling") playTownSound("sparkle");
+  };
+
+  /** 물고기를 낚아 올렸을 때 — 아이템·행동 기록 + 서버 별/도감 */
+  const onFishingLanded = async (state: FishingState) => {
+    const fish = state.caught;
+    if (!fish) return;
+    const reward = catchReward(fish);
+    setCatchCard({ name: fish.name, emoji: fish.emoji, kg: state.sizeKg, stars: reward.stars, message: "" });
+    const slot = fishingSlotRef.current;
+    rememberRoomRecord({
+      room: "gather",
+      action: "fish",
+      items: [{ item: `fish:${fish.id}`, name: fish.name, emoji: fish.emoji, qty: 1 }],
+      where: slot ? `강가 ${slot.name}` : "강가",
+      note: `${fish.name} ${state.sizeKg}kg 낚음`,
+    });
+    if (landedFor.current === state.castCount) return;
+    landedFor.current = state.castCount;
+    const who = identity;
+    if (!who) return;
+    try {
+      const result = await catchFish(who, fish.id, state.sizeKg);
+      setCatchCard((current) =>
+        current ? { ...current, stars: result.stars_awarded, message: result.message } : current,
+      );
+    } catch {
+      setCatchCard((current) =>
+        current ? { ...current, message: "별은 서버가 잠시 쉬어서 못 받았어요 — 다음에 다시 해요" } : current,
+      );
+    }
+  };
+
+  /* 낚시 게이지 — 낚시 중일 때만 50ms 마다 돌립니다(끝나면 스스로 멈춤). */
+  useEffect(() => {
+    if (!fishActive) return;
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      const next = tickFishing(fishRef.current, now, FISH_TICK_MS / 1000, pullingRef.current);
+      fishRef.current = next;
+      setFishView(next);
+      if (next.phase === "landed") {
+        setFishActive(false);
+        void onFishingLanded(next);
+      } else if (next.phase === "missed") {
+        setFishActive(false);
+        playTownSound("sparkle");
+      }
+    }, FISH_TICK_MS);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fishActive]);
+
   /* ---------------- 채집·사냥 ---------------- */
   const doGather = async (node: FieldNode) => {
+    /* 🎣 낚시 자리면 채집이 아니라 낚시(찌·입질·릴)로 이어집니다. */
+    if (isFishingSlotId(node.id)) {
+      const slot = fishingSlotOf(node.id) ?? { id: node.id, no: 0, name: node.name, x: node.x, z: node.z };
+      startFishingAt(slot);
+      return;
+    }
     if (!identity) {
       showToast("먼저 내 아바타를 만들어 주세요 — 마을에서 만들 수 있어요");
       return;
@@ -632,7 +814,8 @@ export function TaerinField() {
     playTownSound("sparkle");
     try {
       // 🌍 v3.6.0 — 필드 노드도 **공용**입니다. 누가 캐면 12~20초 동안 모두에게 사라집니다.
-      const result = await harvestNode(zoneId, node.id, identity);
+      /* 🏞️ 방에서는 노드가 가진 구역을 그대로 보냅니다(서버가 아는 zone·id). */
+      const result = await harvestNode(node.zone || zoneId, node.id, identity);
       const label = (itemId: string) => master?.items?.find((entry) => entry.id === itemId);
       /* 🎯 v3.9.5 — 서버가 빈 응답·필드 누락을 돌려줘도 채집 화면이 멈추지 않게 기본값을 씁니다. */
       const grantedRows = Array.isArray(result?.granted) ? result.granted : [];
@@ -663,6 +846,20 @@ export function TaerinField() {
         node.id,
         granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
       );
+      /* 🧾 마을로 넘기는 두 가지 중 하나 — 획득 아이템 + 채집 행동 기록 */
+      rememberRoomRecord({
+        room: roomSpec?.id ?? "gather",
+        action: "gather",
+        items: granted.map((entry) => ({
+          item: entry.item,
+          name: entry.name,
+          emoji: entry.emoji,
+          qty: entry.qty,
+          rare: entry.rare,
+        })),
+        where: roomSpec?.name ?? zone?.name,
+        note: `${node.name} ${word}`,
+      });
       await refreshState(identity);
       void syncWallet(identity);
     } catch (error) {
@@ -767,6 +964,10 @@ export function TaerinField() {
   const holdDelay = useRef<number | null>(null);
   const holdTimer = useRef<number | null>(null);
   const holdFiredAt = useRef(0);
+  /** 🎣 낚시 중인지 — 버튼을 누르고 있어도 연타(자동 공격)가 나가지 않게 */
+  const fishActiveRef = useRef(false);
+  fishActiveRef.current = fishActive;
+
   const stopHold = useCallback(() => {
     if (holdDelay.current !== null) {
       window.clearTimeout(holdDelay.current);
@@ -776,9 +977,16 @@ export function TaerinField() {
       window.clearInterval(holdTimer.current);
       holdTimer.current = null;
     }
+    /* 🎣 릴을 잡고 있다가 손을 떼면 줄이 느슨해집니다. */
+    pullingRef.current = false;
   }, []);
   const startHold = useCallback(() => {
     stopHold();
+    /* 🎣 낚시 중 — 입질·릴 단계에서는 누르고 있기를 '릴 감기'로 씁니다(연타 아님). */
+    if (fishActiveRef.current) {
+      if (fishRef.current.phase === "reeling") pullingRef.current = true;
+      return;
+    }
     holdDelay.current = window.setTimeout(() => {
       holdFiredAt.current = performance.now();
       runActionRef.current(true);
@@ -865,9 +1073,37 @@ export function TaerinField() {
     worldRef.current?.setMoveIntent(0, 0);
   };
 
-  const zoneName = zone?.name ?? master?.zones.find((entry) => entry.id === zoneId)?.name ?? "마을 외곽";
+  (window as unknown as { __taerinRoomPage?: () => unknown }).__taerinRoomPage = () => ({
+    room: roomSpec?.id ?? null,
+    flat,
+    records: roomSummary(),
+    version: "v3.11.0",
+  });
+
+  const zoneName = roomSpec?.name ?? zone?.name ?? master?.zones.find((entry) => entry.id === zoneId)?.name ?? "마을 외곽";
   const counts = state?.counts ?? {};
   const hasAvatar = Boolean(recallAvatarName().trim());
+  /* 🎣 낚시 버튼 글자 — 입질 순간에는 크게 "낚아채기" 로 바뀝니다. */
+  const fishPhase = fishView.phase;
+  const fishLabel =
+    fishPhase === "bite"
+      ? "‼️ 낚아채기!"
+      : fishPhase === "reeling"
+        ? "🎣 릴 감기"
+        : fishPhase === "casting"
+          ? "찌가 날아가는 중…"
+          : fishPhase === "waiting"
+            ? "입질 기다리는 중…"
+            : "🎣 찌 던지기";
+  /** 👑 보스 리젠 남은 시간 `3:12` */
+  const bossClock = (() => {
+    if (bossLeft <= 0) return "";
+    const minutes = Math.floor(bossLeft / 60);
+    const seconds = bossLeft % 60;
+    return `${minutes}:${String(seconds).padStart(2, "0")}`;
+  })();
+  /** 오늘 방 기록 한 줄 — 방을 나가기 전에 "무엇을 남겼는지" 보여 줍니다. */
+  const todayRecord = roomSpec ? roomSummary() : null;
 
   if (!master) {
     return (
@@ -913,20 +1149,45 @@ export function TaerinField() {
             </ul>
           </div>
         ) : (
-          <canvas ref={canvasRef} className="taerin-field-canvas" aria-label={`${zoneName} 3D 필드`} />
+          /* 🏞️ v3.11.0 — 방이 바뀌면 **새 캔버스**로 갈아 끼웁니다.
+             (이전 방은 dispose 에서 WebGL 컨텍스트까지 놓아 주므로, 같은 캔버스를 다시 쓰면
+              두 번째 방이 화면을 열지 못합니다. key 로 DOM 노드를 새로 만듭니다.) */
+          <canvas
+            key={`stage-${roomSpec?.id ?? zoneId}`}
+            ref={canvasRef}
+            className="taerin-field-canvas"
+            aria-label={`${zoneName} 3D 필드`}
+          />
         )}
 
         <div className="taerin-field-top">
           {/* 🚪 공통 나가기(v3.5.0) — 필드 어디서든 맨 위 왼쪽 한 번에 마을로 */}
           <TaerinExit onClick={goVillage} />
-          <button type="button" className="taerin-field-zone" onClick={() => {
-            setSheetOpen(false);
-            setZonePickerOpen(true);
-          }}>
-            <span aria-hidden="true">{zone?.emoji}</span>
-            <b>{zone?.short ?? "외곽"}</b>
-            <em>{zone?.difficulty ?? ""}</em>
-          </button>
+          {!roomSpec ? (
+            <button type="button" className="taerin-field-zone" onClick={() => {
+              setSheetOpen(false);
+              setZonePickerOpen(true);
+            }}>
+              <span aria-hidden="true">{zone?.emoji}</span>
+              <b>{zone?.short ?? "외곽"}</b>
+              <em>{zone?.difficulty ?? ""}</em>
+            </button>
+          ) : (
+            /* 🏞️ 방에서는 구역 고르기가 없습니다 — 지금 존(또는 낚시 자리)을 보여 줍니다. */
+            <div className="taerin-field-zone is-room" data-band={band?.id ?? roomSpec.id}>
+              <span aria-hidden="true">{band ? band.emoji : roomSpec.emoji}</span>
+              <b>{band ? band.short : roomSpec.short}</b>
+              <em>
+                {bossLeft > 0
+                  ? `👑 보스 ${bossClock}`
+                  : roomSpec.id === "gather"
+                    ? "🎣 자리 8"
+                    : band?.id === "boss"
+                      ? "👑 보스"
+                      : "걸어 들어가기"}
+              </em>
+            </div>
+          )}
           <span className="taerin-field-tools" aria-hidden="true">
             {[...new Set(zone?.nodes.map((node) => node.tool) ?? [])]
               .map((tool) => ({ axe: "🪓", pickaxe: "⛏️", rod: "🎣", hand: "✋" })[tool] ?? "")
@@ -965,6 +1226,25 @@ export function TaerinField() {
           ) : null}
           <TaerinVersionBadge className="is-field" />
         </div>
+
+        {/* 🏞️ 존 안내 — 존이 바뀐 순간 잠깐 */}
+        {roomSpec && band && bandFlash ? (
+          <div className={`taerin-field-band is-${band.id}`} role="status">
+            <b>
+              {band.emoji} {band.label}
+            </b>
+            <em>{band.note}</em>
+          </div>
+        ) : null}
+
+        {/* 👑 보스 리젠 — 보스가 쓰러진 동안 남은 시간(3~5분) */}
+        {roomSpec && bossLeft > 0 ? (
+          <div className="taerin-field-boss" role="status" data-boss-left={bossLeft}>
+            <span aria-hidden="true">👑</span>
+            <b>보스 리젠</b>
+            <em>{bossClock}</em>
+          </div>
+        ) : null}
 
         {/* ⚔️ v3.9.7 — 칼이 지나간 호: 내려치는 순간 아바타 위에 한 번 그립니다. */}
         {slash ? (
@@ -1049,9 +1329,16 @@ export function TaerinField() {
         <TaerinFaint show={faint} where="마을 문 앞" />
 
         {atGate && !near ? (
-          <button type="button" className="taerin-field-return" onClick={goVillage}>
-            🏘️ 마을로 돌아가기
-          </button>
+          <div className="taerin-field-return-wrap">
+            <button type="button" className="taerin-field-return" onClick={goVillage}>
+              🏘️ 마을로 돌아가기
+            </button>
+            {roomSpec && todayRecord && todayRecord.total > 0 ? (
+              <em className="taerin-field-return-note">
+                오늘 남긴 기록 · {roomReturnLine(todayRecord)}
+              </em>
+            ) : null}
+          </div>
         ) : null}
 
         {!hasAvatar ? (
@@ -1122,6 +1409,46 @@ export function TaerinField() {
             </div>
 
             <div className="taerin-field-actions">
+              {fishActive ? (
+                <div className={`taerin-field-fish is-${fishPhase}`} role="status" aria-label="낚시 게이지">
+                  {fishPhase === "bite" ? (
+                    <span className="taerin-field-fish-bite">‼️ 입질! 1.15초 안에!</span>
+                  ) : null}
+                  {fishPhase === "reeling" ? (
+                    <>
+                      <div className="taerin-lake-gauge is-tension">
+                        <span>줄 긴장</span>
+                        <i style={{ width: `${Math.round(fishView.tension * 100)}%` }} />
+                        <em>{fishView.tension > 0.82 ? "⚠️ 놓아요!" : fishView.tension < 0.2 ? "감아요!" : ""}</em>
+                      </div>
+                      <div className="taerin-lake-gauge is-progress">
+                        <span>끌어올리기</span>
+                        <i style={{ width: `${Math.round(fishView.progress * 100)}%` }} />
+                        <em>{Math.round(fishView.progress * 100)}%</em>
+                      </div>
+                    </>
+                  ) : (
+                    <span className="taerin-field-fish-wait">
+                      {fishPhase === "casting" ? "찌가 날아가는 중…" : "…찌가 조용히 떠 있어요"}
+                    </span>
+                  )}
+                </div>
+              ) : null}
+              {catchCard ? (
+                <div className="taerin-field-catch" role="status">
+                  <span aria-hidden="true">{catchCard.emoji}</span>
+                  <div>
+                    <b>{catchCard.name}</b>
+                    <em>
+                      {catchCard.kg}kg · ⭐ {catchCard.stars}개
+                    </em>
+                    {catchCard.message ? <small>{catchCard.message}</small> : null}
+                  </div>
+                  <button type="button" onClick={() => setCatchCard(null)} aria-label="획득 안내 닫기">
+                    ✕
+                  </button>
+                </div>
+              ) : null}
               <span className={`taerin-field-target is-${near ? near.kind : "empty"}${near?.boss ? " is-boss" : ""}`} role="status">
                 {near ? (
                   <>
@@ -1155,22 +1482,29 @@ export function TaerinField() {
               </button>
               <button
                 type="button"
-                className={`taerin-field-action is-${action.tone}`}
-                onClick={tapAction}
+                className={`taerin-field-action is-${fishActive ? "fish" : action.tone}${fishPhase === "bite" ? " is-bite" : ""}`}
+                onClick={
+                  fishActive
+                    ? () => {
+                        /* 🎣 입질이면 낚아채기 — 릴 중에는 손을 떼는 순간(pointerup)만 봅니다. */
+                        if (fishRef.current.phase === "bite") strikeNow();
+                      }
+                    : tapAction
+                }
                 onPointerDown={startHold}
                 onPointerUp={stopHold}
                 onPointerLeave={stopHold}
                 onPointerCancel={stopHold}
                 onLostPointerCapture={stopHold}
                 onContextMenu={(event) => event.preventDefault()}
-                disabled={!hasAvatar}
-                title={actionCaption(action, near)}
-                aria-label={`${action.label}${near ? ` — ${near.name}` : ""}`}
+                disabled={!hasAvatar || (fishActive && (fishPhase === "casting" || fishPhase === "waiting"))}
+                title={fishActive ? fishLabel : actionCaption(action, near)}
+                aria-label={fishActive ? fishLabel : `${action.label}${near ? ` — ${near.name}` : ""}`}
               >
                 <span className="taerin-field-action-emoji" aria-hidden="true">
-                  {action.emoji}
+                  {fishActive ? (fishPhase === "bite" ? "‼️" : "🎣") : action.emoji}
                 </span>
-                <span className="taerin-field-action-label">{action.label}</span>
+                <span className="taerin-field-action-label">{fishActive ? fishLabel : action.label}</span>
               </button>
             </div>
           </div>

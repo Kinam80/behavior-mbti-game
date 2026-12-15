@@ -23128,3 +23128,329 @@ body.is-taerin-world {
   .taerin-channel-bar { top: calc(env(safe-area-inset-top) + 54px); }
   .taerin-channel-pill { font-size: 10px; padding: 3px 7px; }
 }
+
+/* ================================================================== *
+ * 🏞️ v3.11.0 — 사냥터 방 · 채집·낚시 방
+ * ================================================================== */
+
+/* 방 이름·존 배지 — 구역 고르기 버튼 자리에 그대로 놓입니다(누를 것 없음) */
+.taerin-field-zone.is-room {
+  cursor: default;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.taerin-field-zone.is-room[data-band="zone2"] {
+  border-color: rgba(226, 196, 140, 0.95);
+}
+
+.taerin-field-zone.is-room[data-band="zone3"] {
+  border-color: rgba(196, 168, 255, 0.95);
+}
+
+.taerin-field-zone.is-room[data-band="boss"] {
+  border-color: rgba(255, 206, 94, 0.95);
+  background: rgba(46, 32, 56, 0.72);
+  color: #ffe9b0;
+}
+
+.taerin-field-zone.is-room[data-band="boss"] em {
+  color: #ffd166;
+}
+
+/* 존이 바뀐 순간 잠깐 — "🌿 존 1 · 초급 구역 / 풀냄새 나는 초입" */
+.taerin-field-band {
+  position: absolute;
+  left: 10px;
+  right: auto;
+  top: calc(58px + env(safe-area-inset-top));
+  width: max-content;
+  max-width: 66%;
+  margin: 0;
+  padding: 6px 12px;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+  color: #253247;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 14px 28px -22px rgba(20, 40, 80, 0.95);
+  animation: taerinBandIn 0.24s ease-out;
+}
+
+.taerin-field-band b {
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.taerin-field-band em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #6b7a97;
+}
+
+@keyframes taerinBandIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 👑 보스 리젠 타이머 — 화면 위쪽 가운데, 다른 배지와 겹치지 않게 */
+.taerin-field-boss {
+  position: absolute;
+  left: 50%;
+  top: calc(96px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffe9b0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 206, 94, 0.85);
+  background: rgba(44, 30, 58, 0.82);
+  box-shadow: 0 14px 28px -20px rgba(20, 10, 40, 0.95);
+}
+
+.taerin-field-boss em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: #ffd166;
+}
+
+/* 🎣 낚시 게이지 — 액션 버튼 바로 위(오른쪽 정렬) */
+.taerin-field-fish {
+  display: grid;
+  gap: 4px;
+  width: 190px;
+  max-width: 100%;
+}
+
+.taerin-field-fish .taerin-lake-gauge {
+  grid-template-columns: 58px 1fr 44px;
+  font-size: 9.5px;
+}
+
+.taerin-field-fish-bite {
+  padding: 7px 10px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: #2a1200;
+  border-radius: 12px;
+  background: #ffd166;
+  box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.35);
+  animation: taerinBitePulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes taerinBitePulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+.taerin-field-fish-wait {
+  padding: 6px 10px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #dff4ff;
+  border-radius: 12px;
+  background: rgba(12, 30, 46, 0.62);
+}
+
+/* 액션 버튼이 낚시 중일 때 — 입질에는 노랗게 */
+.taerin-field-action.is-fish {
+  background: radial-gradient(circle at 34% 28%, #8fd8f2, #2f7f9e 72%);
+}
+
+.taerin-field-action.is-bite {
+  background: radial-gradient(circle at 34% 28%, #ffe59a, #e0a112 72%);
+  color: #2a1200;
+  animation: taerinBitePulse 0.42s ease-in-out infinite alternate;
+}
+
+/* 낚은 물고기 카드 */
+.taerin-field-catch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 210px;
+  padding: 7px 9px;
+  color: #22303f;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 14px 26px -20px rgba(20, 40, 80, 0.95);
+}
+
+.taerin-field-catch > span {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.taerin-field-catch div {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.taerin-field-catch b {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #22303f;
+}
+
+.taerin-field-catch em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  color: #a05a00;
+}
+
+.taerin-field-catch small {
+  font-size: 9.5px;
+  color: #6b7a97;
+}
+
+.taerin-field-catch button {
+  margin-left: auto;
+  padding: 2px 5px;
+  font-size: 11px;
+  color: #6b7a97;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* 마을로 돌아가기 + 오늘 남긴 기록 */
+.taerin-field-return-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: calc(210px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: calc(100% - 28px);
+}
+
+.taerin-field-return-wrap .taerin-field-return {
+  position: static;
+  transform: none;
+}
+
+.taerin-field-return-note {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  color: #4a5a78;
+  padding: 4px 10px;
+  text-align: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+/* 🏞️ v3.11.0 — 마을 귀환 기록 카드(방에서 돌아온 직후 한 번) */
+.taerin-world-room-card {
+  position: absolute;
+  left: 50%;
+  top: calc(62px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 28px);
+  display: grid;
+  gap: 2px;
+  padding: 9px 30px 9px 14px;
+  text-align: center;
+  color: #22303f;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 18px 30px -22px rgba(20, 40, 80, 0.95);
+  z-index: 30;
+}
+
+.taerin-world-room-card b {
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.taerin-world-room-card em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  color: #a05a00;
+}
+
+.taerin-world-room-card small {
+  font-size: 9.5px;
+  color: #6b7a97;
+}
+
+.taerin-world-room-card button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  padding: 2px 5px;
+  font-size: 11px;
+  color: #6b7a97;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* 📺 집 TV — 방에서 남긴 기록 칸 */
+.taerin-tv-rooms {
+  display: grid;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px dashed rgba(140, 220, 255, 0.5);
+}
+
+.taerin-tv-rooms-title {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: #9fe4ff;
+}
+
+.taerin-tv-rooms ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-tv-rooms li {
+  padding: 2px 7px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #0d2130;
+  border-radius: 999px;
+  background: #bfe9ff;
+}
+
+.taerin-tv-rooms-items {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: #e7f7ff;
+}

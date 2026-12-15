@@ -558,14 +558,21 @@ export function parseVillageGuide(hash: string): string | null {
   return place && place.trim() ? place.trim() : null;
 }
 
-/** 필드 화면 주소 — `#/taerin-field?zone=forest&target=node:forest-oak` */
+/**
+ * 🏞️ v3.11.0 — 방 주소.
+ *  - 몬스터를 찾아가면 ⚔️ 사냥터 방(`#/taerin-hunt`)
+ *  - 노드(나무·광맥·낚시)를 찾아가면 🌾 채집·낚시 방(`#/taerin-gather`)
+ * 두 방이 마을 밖의 모든 채집·사냥을 맡습니다(옛 구역 주소는 라우터가 방으로 넘깁니다).
+ */
 export function fieldHref(target: GuideTarget): string {
   const params = new URLSearchParams();
   if (target.zone) params.set("zone", target.zone);
   if (target.node) params.set("target", `node:${target.node}`);
   else if (target.monster) params.set("target", `monster:${target.monster}`);
   if (target.label) params.set("label", target.label);
-  return `#/taerin-field?${params.toString()}`;
+  const room = target.monster ? "hunt" : "gather";
+  const search = params.toString();
+  return search ? `#/taerin-${room}?${search}` : `#/taerin-${room}`;
 }
 
 export interface FieldQuery {

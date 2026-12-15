@@ -16,8 +16,8 @@ import { useEffect, useState } from "react";
  *  - `#/taerin-study` → 📚 독서실 (1인용 계단식 난이도 연습)
  *  - `#/taerin-avatar` → 🧑‍🎨 내 아바타 꾸미기 (접속 키 저장)
  *  - `#/taerin-home` → 🏠 마이홈 (내 집 꾸미기 · BGM · 상점)
- *  - `#/taerin-field?zone=forest|mountain|ruins` → 🌲 마을 외곽 3D 필드 (채집·사냥)
- *  - `#/taerin-lake` → 🎣 전용 3D 호수 낚시터 (찌·입질·릴)
+ *  - `#/taerin-hunt` → ⚔️ 사냥터 방 (하나로 이어진 야외 필드 · 존 1→2→3→보스)
+ *  - `#/taerin-gather` → 🌾 채집·낚시 방 (채집 필드 + 강가 다인원 낚시터)
  *  - `#/about` → 사이트 소개 / 이용안내
  *  - `#/privacy` → 개인정보처리방침
  *  - `#/contact` → 문의 안내
@@ -35,8 +35,8 @@ export const ROUTES = [
   "taerin-study",
   "taerin-avatar",
   "taerin-home",
-  "taerin-field",
-  "taerin-lake",
+  "taerin-hunt",
+  "taerin-gather",
   "about",
   "privacy",
   "contact",
@@ -81,14 +81,23 @@ const ALIASES: Record<string, Route> = {
   "taerin-home": "taerin-home",
   myhome: "taerin-home",
   house: "taerin-home",
-  "taerin/field": "taerin-field",
-  "taerin-field": "taerin-field",
-  field: "taerin-field",
-  "taerin/lake": "taerin-lake",
-  "taerin-lake": "taerin-lake",
-  lake: "taerin-lake",
-  fishing: "taerin-lake",
-  forest: "taerin-field",
+  /* 🏞️ v3.11.0 — 옛 주소(마을 외곽 필드·호수 낚시터)는 두 방으로 넘깁니다. */
+  "taerin/hunt": "taerin-hunt",
+  "taerin-hunt": "taerin-hunt",
+  hunt: "taerin-hunt",
+  hunting: "taerin-hunt",
+  "taerin/field": "taerin-hunt",
+  "taerin-field": "taerin-hunt",
+  field: "taerin-hunt",
+  "taerin/gather": "taerin-gather",
+  "taerin-gather": "taerin-gather",
+  gather: "taerin-gather",
+  gathering: "taerin-gather",
+  "taerin/lake": "taerin-gather",
+  "taerin-lake": "taerin-gather",
+  lake: "taerin-gather",
+  fishing: "taerin-gather",
+  forest: "taerin-gather",
   color: "taerin-color",
   about: "about",
   guide: "about",
@@ -146,8 +155,8 @@ export const ROUTE_TITLES: Record<Route, string> = {
   "taerin-study": "📚 독서실 · 태린이 지도 | Behavior Code",
   "taerin-avatar": "🧑‍🎨 내 아바타 꾸미기 · 태린이 지도 | Behavior Code",
   "taerin-home": "🏠 마이홈 — 내 집 꾸미기 · 태린이 지도 | Behavior Code",
-  "taerin-field": "🌲 마을 외곽 — 채집·사냥 · 태린이 지도 | Behavior Code",
-  "taerin-lake": "🎣 호수 낚시터 — 찌·입질·릴 · 태린이 지도 | Behavior Code",
+  "taerin-hunt": "⚔️ 사냥터 방 — 존 1→2→3→보스 · 태린이 지도 | Behavior Code",
+  "taerin-gather": "🌾 채집·낚시 방 — 채집 필드·강가 낚시 · 태린이 지도 | Behavior Code",
   about: "사이트 소개 · 이용안내 | Behavior Code",
   privacy: "개인정보처리방침 | Behavior Code",
   contact: "문의 안내 | Behavior Code",
@@ -173,10 +182,10 @@ export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
     "태린이 지도 내 아바타 꾸미기 — 헤어·눈·옷·소품·배경을 골라 나만의 캐릭터를 만들고, 닉네임과 자기만의 접속 키로 저장해 어느 기기에서든 불러오는 무료 놀이. 로그인 없음.",
   "taerin-home":
     "태린이 지도 마이홈 — 길 위의 내 집에서 벽지·바닥·가구를 바꾸고, 출석·공부·게임으로 모은 별로 산 가구와 무저작권 오리지널 BGM을 내 집에 놓아 두는 무료 꾸미기 놀이. 로그인 없음.",
-  "taerin-field":
-    "태린이 지도 마을 외곽 3D 필드 — 속삭임의 숲과 호수에서 나무·풀·물고기를, 거친 돌산과 광산에서 철·구리·수정을, 고대 유적 외곽에서 금광석·고철·마력 수정을 모아요. 사냥한 부품으로 🔨 공동 작업실에서 벽걸이 TV·별빛 소파 같은 가구를 만들어 내 집에 놓는 무료 놀이. 로그인 없음.",
-  "taerin-lake":
-    "태린이 지도 호수 낚시터 — 찌를 던지고 물고기 입질을 1.15초 안에 낚아채 릴 긴장 게이지를 감아 올리는 3D 손맛 낚시. 12종 물고기 도감과 별 보상, 무료·회원가입 없음.",
+  "taerin-hunt":
+    "태린이 지도 사냥터 방 — 마을과 분리된 하나의 큰 야외 필드를 걸어 들어가며 존 1(초급)→존 2(중급)→존 3(상급)→보스의 둥지까지 이어지는 심리스 사냥. 보스는 처치 후 3~5분마다 다시 나오고, 남은 시간이 화면에 표시됩니다. 사냥한 재료는 마을 집 TV '1일 행동 MBTI' 기록으로 이어져요. 무료·로그인 없음.",
+  "taerin-gather":
+    "태린이 지도 채집·낚시 방 — 나무·돌·약초·열매를 모으는 채집 필드와, 필드 끝 강가에 8자리로 나뉜 다인원 낚시터가 한 방에 있습니다. 찌를 던지고 입질을 낚아채는 손맛 낚시와 12종 물고기 도감, 채집·낚시 기록은 마을 집 TV 로 이어져요. 무료·로그인 없음.",
   about:
     "행동 기반 MBTI·심층 성향 게임 Behavior Code의 목적, 라이트·심층 모드 이용 방법, 결과 읽는 법, 운영과 광고 방식을 안내합니다.",
   privacy:

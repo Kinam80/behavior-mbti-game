@@ -162,6 +162,7 @@ import { shouldSkipFrame, startPollLoop, type PollLoop } from "../lib/taerinPerf
 import { addFriendship, bestPresentBonus, friendshipText, pingFriendshipOnChat } from "../lib/taerinFriendship";
 import { fetchMailCount, myIdentity, setCachedWallet, type Identity } from "../lib/taerinEconomy";
 import { trackDailyAction } from "../lib/taerinDailyMbti";
+import { roomReturnLine, roomSummary, takeRoomReturn } from "../lib/taerinRoomLog";
 import {
   FALLBACK_MASTER,
   fieldHref,
@@ -264,7 +265,8 @@ const DOCK = [
   { href: "#/taerin-lounge", emoji: "🛋️", label: "휴게실" },
   { href: "#/taerin-school", emoji: "🏫", label: "학교" },
   { href: "#/taerin-study", emoji: "📚", label: "독서실" },
-  { href: "#/taerin-lake", emoji: "🎣", label: "낚시터" },
+  { href: "#/taerin-gather", emoji: "🌾", label: "채집·낚시" },
+  { href: "#/taerin-hunt", emoji: "⚔️", label: "사냥터" },
   { href: "#/taerin-avatar", emoji: "🧑‍🎨", label: "아바타" },
 ];
 
@@ -418,6 +420,8 @@ export function TaerinWorld3D({
   const [mailOpen, setMailOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  /* 🏞️ v3.11.0 — 방(사냥터·채집낚시)에서 막 돌아왔을 때 한 번 보여 주는 카드 */
+  const [roomCard, setRoomCard] = useState<{ room: string; line: string } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   /* ☰ ▾ 마을 메뉴 (v3.5.3) — 상단 바에 두지 않은 기능은 모두 이 앞쪽 패널 안에 있습니다. */
   const [menuOpen, setMenuOpen] = useState(false);
@@ -589,6 +593,19 @@ export function TaerinWorld3D({
     setToast(message);
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2400);
+  }, []);
+
+  /* 🏞️ v3.11.0 — 방에서 마을로 돌아오면 **아이템 + 행동 기록**만 한 장으로 보여 줍니다.
+   * (방 안의 존·몬스터·타이머는 마을이 알지 않습니다 — 기록만 받습니다.) */
+  useEffect(() => {
+    const back = takeRoomReturn();
+    if (!back) return;
+    const summary = roomSummary();
+    const line = roomReturnLine(summary);
+    if (!line) return;
+    setRoomCard({ room: back.room, line });
+    const timer = window.setTimeout(() => setRoomCard(null), 9000);
+    return () => window.clearTimeout(timer);
   }, []);
 
   /* ---------------- v3.5.4 전역 단일 활성 레이어 (사용자 확정) ----------------
@@ -1784,7 +1801,7 @@ export function TaerinWorld3D({
         const step = doorStepFor(place);
         savePosition({ x: step.x, z: step.z });
         playTownSound("sparkle");
-        window.location.hash = `#/taerin-field?zone=${action.zone}`;
+        window.location.hash = "#/taerin-hunt";
         return;
       }
 
@@ -4880,6 +4897,17 @@ export function TaerinWorld3D({
         }}
         onToast={showToast}
       />
+
+      {roomCard ? (
+        <div className="taerin-world-room-card" role="status">
+          <b>{roomCard.room === "hunt" ? "⚔️ 사냥터 방 다녀왔어요" : "🌾 채집·낚시 방 다녀왔어요"}</b>
+          <em>{roomCard.line}</em>
+          <small>집 TV 의 오늘 행동 기록에 함께 담겼어요</small>
+          <button type="button" onClick={() => setRoomCard(null)} aria-label="기록 카드 닫기">
+            ✕
+          </button>
+        </div>
+      ) : null}
 
       {toast ? (
         <div className="taerin-world-toast" role="status">

@@ -1371,6 +1371,85 @@ function buildLake(): THREE.Group {
   return group;
 }
 
+/**
+ * 🏞️ v3.11.0 — 마을 밖으로 나가는 **두 방의 문**.
+ *  - `buildHuntGate()` ⚔️ 사냥터 방: 통나무 문·해골 팻말·발톱 자국
+ *  - `buildGatherGate()` 🌾 채집·낚시 방: 나무 울타리 문·낫·낚싯대·열매 바구니
+ * (두 문 모두 마을 사람이 세운 '문'처럼 보이게 같은 크기·같은 높이로 맞춥니다.)
+ */
+function buildHuntGate(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+  // 바닥 흙길
+  parts.push(cyl(2.0, 2.0, 0.08, "#b9a184", { y: 0.04 }, 12));
+  // 기둥 두 개
+  for (const x of [-1.7, 1.7]) {
+    parts.push(cyl(0.28, 0.34, 3.0, "#7a5232", { x, y: 1.5 }, 8));
+    parts.push(cyl(0.36, 0.36, 0.2, "#5f3f26", { x, y: 0.1 }, 8));
+  }
+  // 윗들보 + 해골
+  parts.push(box(4.4, 0.42, 0.5, "#8a5f3a", { y: 3.0 }));
+  parts.push(ball(0.34, "#f2ead9", { y: 3.36 }, 8));
+  parts.push(box(0.5, 0.16, 0.3, "#f2ead9", { y: 3.16 }));
+  glow.push(box(0.1, 0.1, 0.06, "#2f2a26", { x: -0.12, y: 3.4, z: 0.28 }));
+  glow.push(box(0.1, 0.1, 0.06, "#2f2a26", { x: 0.12, y: 3.4, z: 0.28 }));
+  // 문짝 — 반쯤 열린 나무 판
+  for (let i = 0; i < 4; i += 1) {
+    parts.push(box(0.24, 2.2, 0.1, i % 2 ? "#8a5f3a" : "#7a5232", { x: -1.2 + i * 0.24, y: 1.2, z: -0.12, rz: 0.01 }));
+  }
+  // 발톱 자국
+  for (const [x, y] of [[0.9, 1.9], [1.25, 1.55], [1.6, 1.2]] as const) {
+    parts.push(box(0.1, 0.5, 0.06, "#c9b8a0", { x, y, z: 0.22, rz: -0.2 }));
+  }
+  // 팻말
+  parts.push(box(0.1, 1.2, 0.1, "#7a5232", { x: 2.5, y: 0.6, z: -0.6 }));
+  parts.push(box(1.5, 0.7, 0.09, "#f4d06f", { x: 2.5, y: 1.15, z: -0.6 }));
+  group.add(mergeParts(parts, { flat: true }));
+  if (glow.length) group.add(mergeParts(glow, { glow: false }));
+  return group;
+}
+
+function buildGatherGate(): THREE.Group {
+  const group = new THREE.Group();
+  const parts: Part[] = [];
+  const glow: Part[] = [];
+  // 바닥
+  parts.push(cyl(2.0, 2.0, 0.08, "#bcd49a", { y: 0.04 }, 12));
+  // 울타리 기둥·가로대
+  for (const x of [-1.8, 1.8]) {
+    parts.push(cyl(0.16, 0.2, 1.9, "#a8835c", { x, y: 0.95 }, 7));
+  }
+  for (const y of [0.62, 1.28]) {
+    parts.push(box(4.2, 0.12, 0.14, "#c09a6a", { y, z: 0.02 }));
+  }
+  // 넝쿨·잎
+  for (const [x, y] of [[-1.8, 1.6], [-1.2, 1.95], [-0.2, 2.0], [0.9, 1.95], [1.8, 1.62]] as const) {
+    parts.push(ball(0.24, "#5fae55", { x, y }, 7));
+    parts.push(ball(0.14, "#7fd06a", { x: x + 0.18, y: y + 0.12 }, 6));
+  }
+  // 낚싯대 걸이
+  parts.push(cyl(0.05, 0.05, 2.6, "#d8c39a", { x: 1.45, y: 1.4, rz: 0.16 }, 5));
+  parts.push(cyl(0.05, 0.05, 0.5, "#bfa97f", { x: 1.68, y: 2.6, rz: 0.9 }, 5));
+  // 열매 바구니
+  parts.push(cyl(0.46, 0.38, 0.42, "#c08a52", { x: -2.5, y: 0.21, z: 0.7 }, 9));
+  for (const [dx, dz] of [[-0.14, 0], [0.12, 0.08], [0, -0.14]] as const) {
+    parts.push(ball(0.13, "#e05b74", { x: -2.5 + dx, y: 0.46, z: 0.7 + dz }, 6));
+  }
+  // 도끼 그루터기
+  parts.push(cyl(0.34, 0.4, 0.4, "#8a5a34", { x: 2.3, y: 0.2, z: 0.9 }, 8));
+  parts.push(box(0.06, 0.5, 0.06, "#a8835c", { x: 2.42, y: 0.6, z: 0.9, rz: -0.4 }));
+  parts.push(box(0.24, 0.16, 0.06, "#cfd6e0", { x: 2.3, y: 0.82, z: 0.9, rz: -0.4 }));
+  // 팻말
+  parts.push(box(0.1, 1.2, 0.1, "#a8835c", { x: -2.5, y: 0.6, z: -0.6 }));
+  parts.push(box(1.5, 0.7, 0.09, "#f2f6d8", { x: -2.5, y: 1.15, z: -0.6 }));
+  // 물그릇(강가 느낌)
+  glow.push(cyl(0.5, 0.5, 0.04, "#7fd0ea", { x: 0, y: 0.09, z: 1.5 }, 12));
+  group.add(mergeParts(parts, { flat: true }));
+  if (glow.length) group.add(mergeParts(glow, { glow: true }));
+  return group;
+}
+
 function buildConstruction(): THREE.Group {
   const group = new THREE.Group();
   const parts: Part[] = [];
@@ -1749,6 +1828,15 @@ export function buildPlace(
       group = buildArcade();
       anchorY = 3.6;
       break;
+    case "hunt":
+      group = buildHuntGate();
+      anchorY = 3.4;
+      break;
+    case "gather":
+      group = buildGatherGate();
+      anchorY = 2.6;
+      break;
+    /* 옛 호수 낚시터 문 모양 — id `lake` 가 남아 있는 저장 데이터·검사용으로 남겨 둡니다. */
     case "lake":
       group = buildLake();
       anchorY = 3.1;

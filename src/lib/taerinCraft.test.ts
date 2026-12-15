@@ -134,9 +134,13 @@ describe("획득 경로", () => {
     ).toEqual({ place: "school", label: "🏪 학교 매점" });
   });
 
-  it("필드·마을 주소를 만든다", () => {
+  it("방·마을 주소를 만든다", () => {
+    /* 🏞️ v3.11.0 — 노드는 채집·낚시 방, 몬스터는 사냥터 방으로 데려갑니다. */
     expect(fieldHref({ zone: "forest", node: "forest-oak", label: "큰 참나무" })).toBe(
-      "#/taerin-field?zone=forest&target=node%3Aforest-oak&label=%ED%81%B0+%EC%B0%B8%EB%82%98%EB%AC%B4",
+      "#/taerin-gather?zone=forest&target=node%3Aforest-oak&label=%ED%81%B0+%EC%B0%B8%EB%82%98%EB%AC%B4",
+    );
+    expect(fieldHref({ zone: "ruins", monster: "ruins-guardian", label: "유적 수호자" })).toBe(
+      "#/taerin-hunt?zone=ruins&target=monster%3Aruins-guardian&label=%EC%9C%A0%EC%A0%81+%EC%88%98%ED%98%B8%EC%9E%90",
     );
     expect(villageGuideHref("craft")).toBe("#/taerin?guide=craft");
   });

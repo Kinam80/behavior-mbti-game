@@ -368,66 +368,41 @@ export const WORLD_PLACES: WorldPlace[] = [
     action: { kind: "craft" },
     blocker: { ox: 0, oz: -0.03, hw: 2.1, hd: 2.0 },
   },
-  /* ---------------- 🎣 3D 호수 낚시터 (v3.7.0) ----------------
-   * 길 끝의 호수 — 데크로 걸어가면 [들어가기] 로 낚시터 화면이 열립니다.
-   * 물은 걸을 수 없지만 데크와 둑길은 걸을 수 있습니다(충돌 상자 없음). */
+  /* ---------------- 🏞️ v3.11.0 — 마을과 분리된 두 방 (2026-12-15 사용자 지시) ----------------
+   * 마을 끝에 문을 **두 개**만 둡니다: ⚔️ 사냥터 방 · 🌾 채집·낚시 방.
+   * 문을 지나면 마을과 다른 공간(씬)이 열리고, 돌아올 때는 아이템·행동 기록만 가져옵니다. */
   {
-    id: "lake",
-    name: "호수 낚시터",
-    emoji: "🎣",
-    desc: "찌를 던지고 입질을 기다려 물고기를 낚아요",
+    id: "hunt",
+    name: "사냥터 방",
+    emoji: "⚔️",
+    desc: "걸어 들어갈수록 강해져요 — 끝에 보스",
     side: "left",
-    x: 0,
-    z: -74.0,
-    labelY: 3.4,
-    action: { kind: "route", route: "#/taerin-lake" },
-    door: { dx: 0, dz: 4.2 },
-  },
-  /* ---------------- 🌲 마을 외곽 — 길 끝의 세 문 (2026-12-12 2단계) ---------------- */
-  {
-    id: "field-forest",
-    name: "속삭임의 숲",
-    emoji: "🌲",
-    desc: "나무·들풀·호수 낚시 (입문)",
-    side: "left",
-    x: -11.4,
-    z: -82.0,
+    x: -9.0,
+    z: -84.0,
     labelY: 3.6,
-    action: { kind: "field", zone: "forest" },
-    blocker: { ox: 0, oz: 0, hw: 1.7, hd: 1.5 },
+    action: { kind: "route", route: "#/taerin-hunt" },
+    blocker: { ox: 0, oz: 0, hw: 1.9, hd: 1.6 },
   },
   {
-    id: "field-mountain",
-    name: "거친 돌산",
-    emoji: "⛰️",
-    desc: "돌·철·구리·수정 캐기 (중급)",
+    id: "gather",
+    name: "채집·낚시터",
+    emoji: "🌾",
+    desc: "나무·돌·약초 채집 · 강가에서 낚시",
     side: "right",
-    x: 11.4,
-    z: -82.0,
+    x: 9.0,
+    z: -84.0,
     labelY: 3.6,
-    action: { kind: "field", zone: "mountain" },
-    blocker: { ox: 0, oz: 0, hw: 1.7, hd: 1.5 },
-  },
-  {
-    id: "field-ruins",
-    name: "고대 유적 외곽",
-    emoji: "🏛️",
-    desc: "금광석·마력 수정·수호자 (상급)",
-    side: "left",
-    x: 0,
-    z: -89.0,
-    labelY: 3.8,
-    action: { kind: "field", zone: "ruins" },
-    blocker: { ox: 0, oz: 0, hw: 1.8, hd: 1.5 },
+    action: { kind: "route", route: "#/taerin-gather" },
+    blocker: { ox: 0, oz: 0, hw: 1.9, hd: 1.6 },
   },
 ];
 
 /**
- * 🌲 마을 외곽 출구 3개(2026-12-12 2단계) — 마을 **맨 끝**에서 숲·돌산·유적으로 나가는 문입니다.
- * 일반 건물과 달리 길 끝에 나란히 서므로, 좌우 짝·10m 간격 규칙에서는 빼고
+ * 🏞️ v3.11.0 — 마을 **맨 끝**에서 두 방(사냥터·채집낚시)으로 나가는 문.
+ * 일반 건물과 달리 길 끝에 서므로 좌우 짝·10m 간격 규칙에서는 빼고
  * "마을 끝(z ≤ -44)에만 선다"는 규칙으로 확인합니다.
  */
-export const EXIT_PLACE_IDS: readonly string[] = ["field-forest", "field-mountain", "field-ruins", "lake"];
+export const EXIT_PLACE_IDS: readonly string[] = ["hunt", "gather"];
 
 /** 건물 본체가 차지하는 자리(월드 좌표) — 차도 위에 올라타지 않는지 테스트가 확인합니다. */
 export function placeFootprint(
@@ -473,13 +448,13 @@ export const ZONE_GROUPS: ZoneGroup[] = [
   },
   {
     title: "🕹️ 놀고 사는 곳",
-    note: "오락실 · 별 상점 · 우정 상점 · 교환소 · 호수 낚시터",
-    ids: ["arcade", "shop", "lake"],
+    note: "오락실 · 별 상점 · 우정 상점 · 교환소",
+    ids: ["arcade", "shop"],
   },
   {
-    title: "🌲 마을 외곽",
-    note: "걸어서 나가 채집·낚시·사냥하는 3D 필드",
-    ids: ["field-forest", "field-mountain", "field-ruins"],
+    title: "🏞️ 마을 밖 두 방",
+    note: "⚔️ 사냥터 방 · 🌾 채집·낚시 방 (마을과 분리된 넓은 필드)",
+    ids: ["hunt", "gather"],
   },
 ];
 

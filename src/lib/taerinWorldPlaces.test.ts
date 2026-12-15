@@ -95,10 +95,12 @@ describe("태린이 3D 마을 배치", () => {
     // 🔨 공동 작업실 — 2026-12-12(2단계)에 문을 열었습니다(제작 창).
     const craft = placeById("craft");
     expect(craft?.action.kind).toBe("craft");
-    // 🌲 마을 외곽 출구 3개 — 숲·돌산·유적 3D 필드로 이어집니다.
-    expect(placeById("field-forest")?.action).toEqual({ kind: "field", zone: "forest" });
-    expect(placeById("field-mountain")?.action).toEqual({ kind: "field", zone: "mountain" });
-    expect(placeById("field-ruins")?.action).toEqual({ kind: "field", zone: "ruins" });
+    /* 🏞️ v3.11.0 — 마을 밖은 **두 방**뿐입니다: ⚔️ 사냥터 · 🌾 채집·낚시터 */
+    expect(placeById("hunt")?.action).toEqual({ kind: "route", route: "#/taerin-hunt" });
+    expect(placeById("gather")?.action).toEqual({ kind: "route", route: "#/taerin-gather" });
+    expect(placeById("field-forest")).toBeUndefined();
+    expect(placeById("field-mountain")).toBeUndefined();
+    expect(placeById("field-ruins")).toBeUndefined();
   });
 
   it("전체 목록은 실제 구역만 가리키고, 빠진 구역이 없다", () => {

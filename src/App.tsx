@@ -10,7 +10,6 @@ import { ModeResultScreen } from "./components/ModeResultScreen";
 import { SurvivalFlow } from "./components/SurvivalFlow";
 import { TaerinAvatarScreen } from "./components/TaerinAvatar";
 import { TaerinField } from "./components/TaerinField";
-import { TaerinLake } from "./components/TaerinLake";
 import { TaerinHome } from "./components/TaerinHome";
 import { TaerinExit } from "./components/TaerinExit";
 import { TaerinChannelBar } from "./components/TaerinChannelBadge";
@@ -285,9 +284,11 @@ export default function App() {
     /** 🏠 마이홈 — 내 집 꾸미기 · BGM · 별 상점 */
     if (route === "taerin-home") return <TaerinHome />;
 
-    /** 🌲 마을 외곽 — 숲·호수 / 돌산·광산 / 고대 유적 (채집·낚시·사냥) */
-    if (route === "taerin-field") return <TaerinField />;
-    if (route === "taerin-lake") return <TaerinLake />;
+    /** 🏞️ v3.11.0 — 마을과 분리된 두 방.
+     *   ⚔️ 사냥터 방(하나로 이어진 야외 필드 · 존 1→2→3→보스)
+     *   🌾 채집·낚시 방(채집 필드 + 강가 다인원 낚시터) */
+    if (route === "taerin-hunt") return <TaerinField room="hunt" />;
+    if (route === "taerin-gather") return <TaerinField room="gather" />;
 
     /** 🗺️ 첫 화면 · 태린이 마을 — 퀴즈·서바이벌 중이 아니면 3D 마을이 펼쳐집니다.
      *  (WebGL 을 못 쓰는 기기에서는 기존 2D 지도/카드 목록으로 조용히 내려갑니다) */
@@ -417,10 +418,10 @@ export default function App() {
    * (내 집은 개인 공간이라 뺍니다 — 들어가면 자리를 비우고, 나오면 기억한 번호로 돌아갑니다.)
    */
   const channelPlace =
-    route === "taerin-field"
-      ? "field"
-      : route === "taerin-lake"
-        ? "lake"
+    route === "taerin-hunt"
+      ? "hunt"
+      : route === "taerin-gather"
+        ? "gather"
         : route === "taerin-school"
           ? "school"
           : route === "taerin-study"

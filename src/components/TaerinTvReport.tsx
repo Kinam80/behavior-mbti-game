@@ -15,6 +15,7 @@ import {
   weekdayLabel,
   type DailyReport,
 } from "../lib/taerinDailyMbti";
+import { dayKey, roomSummary } from "../lib/taerinRoomLog";
 
 export interface TaerinTvReportProps {
   open: boolean;
@@ -52,6 +53,12 @@ export function TaerinTvReport({
 
   if (!open) return null;
 
+  /**
+   * 🏞️ v3.11.0 — 방(사냥터·채집낚시)이 마을로 넘긴 **딱 두 가지**를 방송에 한 줄로 얹습니다:
+   * ① 오늘 획득한 아이템 ② 사냥/채집/낚시를 했다는 행동 횟수.
+   * (서버 방송이 따로 세는 행동 수와 섞이지 않게 별도 칸으로 보여 줍니다.)
+   */
+  const rooms = roomSummary(report?.day || dayKey());
   const total = report ? Math.min(report.total_actions, report.min_actions) : 0;
   const goal = report?.min_actions ?? 5;
 
@@ -127,6 +134,25 @@ export function TaerinTvReport({
                     </li>
                   ))}
                 </ul>
+              ) : null}
+
+              {rooms.total > 0 ? (
+                <div className="taerin-tv-rooms" aria-label="오늘 사냥터·채집터 기록">
+                  <span className="taerin-tv-rooms-title">🏞️ 사냥터·채집터에서 남긴 기록</span>
+                  <ul>
+                    {rooms.hunt ? <li>⚔️ 사냥 {rooms.hunt}</li> : null}
+                    {rooms.gather ? <li>🪓 채집 {rooms.gather}</li> : null}
+                    {rooms.fish ? <li>🎣 낚시 {rooms.fish}</li> : null}
+                  </ul>
+                  {rooms.items.length ? (
+                    <p className="taerin-tv-rooms-items">
+                      {rooms.items
+                        .slice(0, 6)
+                        .map((item) => `${item.emoji}${item.name} ×${item.qty}`)
+                        .join(" · ")}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
 
               <p className="taerin-tv-summary">{report.summary}</p>
