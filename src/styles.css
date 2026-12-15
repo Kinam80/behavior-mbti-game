@@ -22590,6 +22590,13 @@ body.is-taerin-world {
   height: calc(var(--studio-row) * 2 + var(--studio-gap) + 30px + 62px);
 }
 
+/* 머리색 탭은 팔레트만 있으니 빈 공간을 남기지 않습니다 */
+.taerin-studio-body.is-palette-only {
+  height: auto;
+  min-height: 120px;
+  padding-bottom: 12px;
+}
+
 .taerin-studio-apply {
   flex: none;
   height: 32px;

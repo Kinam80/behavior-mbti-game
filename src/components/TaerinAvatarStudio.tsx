@@ -659,7 +659,7 @@ export function TaerinAvatarStudio({
           ))}
         </div>
 
-        <div className={`taerin-studio-body${category === "hair" || category === "hairColor" ? " has-palette" : ""}`}>
+        <div className={`taerin-studio-body${category === "hair" ? " has-palette" : ""}${category === "hairColor" ? " is-palette-only" : ""}`}>
           {/* 🎨 머리 탭 맨 위 — 머리색 8색 원형 버튼(어떤 머리든 바로 색을 입힙니다) */}
           {category === "hair" ? <HairPalette parts={parts} onPick={onPick} /> : null}
           {category === "hairColor" ? <HairPalette parts={parts} onPick={onPick} big /> : null}
