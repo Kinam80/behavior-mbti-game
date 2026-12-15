@@ -188,7 +188,7 @@ export function TaerinAvatarScreen() {
   const darkStage = (DARK_BACKGROUNDS as readonly string[]).includes(parts.background);
   const gender = parts.gender === "boy" ? "boy" : "girl";
   const adminBadge = useMemo(() => hasAdminPart(parts), [parts]);
-  const previewName = identity || name.trim() || "나";
+  const previewName = (identity || name || "").trim() || "나";
 
   /**
    * 전용 옷장 열림 상태를 한 번에 맞춘다(이 기기에도 남김).
@@ -578,7 +578,7 @@ export function TaerinAvatarScreen() {
     setToast("✅ 적용했어요! 마을과 내 집에도 이 모습으로 나가요.");
     window.setTimeout(() => setToast(""), 2600);
 
-    const nickname = (identity || name).trim();
+    const nickname = (identity || name || "").trim();
     const key = (passKey || recallAvatarKey()).trim();
     if (!nickname || key.length < AVATAR_KEY_MIN) {
       setStatus({

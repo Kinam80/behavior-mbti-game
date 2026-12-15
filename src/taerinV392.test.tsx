@@ -376,7 +376,7 @@ describe("🛡️ v3.9.2 — 관리실 닉네임 목록 · 1111 초기화", () =
 describe("🏷️ v3.9.2 — 버전", () => {
   it("화면 배지에 이번 작업(v3.9.2)이 설명으로 남아 있습니다", () => {
     // 버전 배지 자체는 v3.9.3 으로 올라갔고, v3.9.2 의 작업은 설명에 그대로 남습니다.
-    expect(TAERIN_VERSION).toMatch(/^v3\.9\.\d+$/);
+    expect(TAERIN_VERSION).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(TAERIN_VERSION_NOTE).toContain("v3.9.2");
     expect(TAERIN_VERSION_NOTE).toContain("가구");
     expect(TAERIN_VERSION_NOTE).toContain("1111");

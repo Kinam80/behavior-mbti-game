@@ -40,7 +40,8 @@ describe("🎨 v3.9.1 — VRM 재질 이름으로 머리·옷 색을 바꾼다",
     // 👒 v3.9.6 — 소품도 PROP_SPECS 한 곳에서 "어느 뼈에 붙일지"만 선언합니다
     expect(lookRaw).toContain("PROP_SPECS");
     expect(lookRaw).toContain('bone: "head"');
-    expect(lookRaw).toContain('bone: "spine"');
+    /* 🎨 v3.10.0 — 등 소품(날개·책가방)은 **가슴뼈**에 답니다(허리보다 어깨에 가깝게) */
+    expect(lookRaw).toContain('bone: "chest"');
     expect(lookRaw).toContain('bone: "rightHand"');
     expect(lookRaw).toContain('frameAt(host.model, host.bones[name], origin)');
     expect(lookRaw).toContain("local.decompose(");
@@ -141,6 +142,9 @@ describe("🞞 v3.9.1 — 걷기 팔 스윙은 몸의 좌우축 기준", () => {
 
 describe("🏷️ v3.9.1 — 버전", () => {
   it("화면 버전 배지는 v3.9.1 이후로 이어진다", () => {
-    expect(TAERIN_VERSION >= "v3.9.1").toBe(true);
+    expect(TAERIN_VERSION.match(/^v(\d+)\.(\d+)\.(\d+)$/)).toBeTruthy();
+    const [major, minor, patch] = TAERIN_VERSION.slice(1).split(".").map(Number);
+    expect([major, minor, patch][0]).toBeGreaterThanOrEqual(3);
+    expect(major * 10000 + minor * 100 + patch).toBeGreaterThanOrEqual(30901);
   });
 });

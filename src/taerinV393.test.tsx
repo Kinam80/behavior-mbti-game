@@ -88,18 +88,21 @@ const DECO_PROPS = {
 };
 
 describe("🎨 v3.9.3 — VRM 옷: 몸 위 네모 박스 0개", () => {
-  it("옷 스타일이 3D 박스를 만들지 않습니다(색·재질만)", () => {
-    // 옷 스타일 표에 build(3D 장식) 가 없어야 합니다
-    expect(vrmLookRaw).not.toContain("build: (");
-    expect(vrmLookRaw).not.toContain("outfit:${parts.outfit}");
-    // 몸통에 붙이던 자리(chestFrame)로 옷 장식을 달지 않습니다
+  it("옷 3D 부속은 명세표(decor) 안에서만 붙고, 몸통을 덮는 네모 박스를 만들지 않습니다", () => {
+    /* 🎨 v3.10.0 — 옷마다 3D 부속(넥타이·망토·치마…)이 **생겼습니다**.
+       다만 예전 사고(사진 `6770` 초록 네모 상자)처럼 날 지오메트리를 옷 스타일 표가 직접 만들지 않습니다. */
+    expect(vrmLookRaw).toContain("decor?: OutfitDecor[]");
+    expect(vrmLookRaw).toContain("for (const [index, decor] of (outfit.decor ?? []).entries())");
+    // 몸통에 붙이던 옛 자리(chestFrame)로 옷 장식을 달지 않습니다
     expect(vrmLookRaw).not.toContain("attach(chestFrame");
     const styleBlock = vrmLookRaw.slice(
       vrmLookRaw.indexOf("const OUTFIT_SPECS"),
-      vrmLookRaw.indexOf("/* ---------------- 머리 소품"),
+      vrmLookRaw.indexOf("/* ==================================================================\n * 3) 소품 명세표"),
     );
-    expect(styleBlock).not.toContain("deco.");
+    expect(styleBlock).toContain("deco.");
+    // 날 지오메트리(BoxGeometry·SphereGeometry)를 직접 만들지 않고 도구(deco.box/plate/…)만 씁니다
     expect(styleBlock).not.toContain("BoxGeometry");
+    expect(styleBlock).not.toContain("SphereGeometry");
     // 재질감으로 스타일을 구분합니다
     expect(styleBlock).toContain("roughness");
     expect(styleBlock).toContain("metalness");
@@ -230,7 +233,7 @@ describe("🎮 v3.9.3 — 가구 아이콘(쿠션 폴백 금지)", () => {
 describe("🏷️ v3.9.3 — 버전", () => {
   it("v3.9.3 의 작업이 설명에 남아 있습니다", () => {
     // 버전 배지 자체는 v3.9.4 로 올라갔고, v3.9.3 의 작업은 설명에 그대로 남습니다.
-    expect(TAERIN_VERSION).toMatch(/^v3\.9\.\d+$/);
+    expect(TAERIN_VERSION).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(TAERIN_VERSION_NOTE).toContain("v3.9.3");
     expect(TAERIN_VERSION_NOTE).toContain("꾹");
   });

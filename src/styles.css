@@ -22528,6 +22528,88 @@ body.is-taerin-world {
   margin: 0 0 8px;
 }
 
+/* 🎨 v3.10.0 — 머리색 원형 버튼(머리·머리색 탭 위) */
+.taerin-studio-palette {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 2px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.taerin-studio-palette::-webkit-scrollbar {
+  display: none;
+}
+
+.taerin-studio-palette.is-big {
+  gap: 10px;
+  padding: 6px 2px 12px;
+  flex-wrap: wrap;
+}
+
+.taerin-studio-dot {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(20, 30, 60, 0.14), 0 6px 12px -10px rgba(20, 30, 60, 0.8);
+  cursor: pointer;
+}
+
+.taerin-studio-palette.is-big .taerin-studio-dot {
+  width: 46px;
+  height: 46px;
+}
+
+.taerin-studio-dot.is-selected {
+  box-shadow: 0 0 0 2.5px #2f80ed, 0 6px 12px -8px rgba(20, 30, 60, 0.9);
+}
+
+.taerin-studio-dot-name {
+  position: absolute;
+  left: 50%;
+  bottom: -13px;
+  transform: translateX(-50%);
+  display: none;
+  font-size: 9px;
+  font-weight: 800;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.taerin-studio-palette.is-big .taerin-studio-dot-name {
+  display: block;
+}
+
+/* 머리색 팔레트가 있는 탭은 카드 두 줄 + 팔레트 높이만큼 더 보입니다 */
+.taerin-studio-body.has-palette {
+  height: calc(var(--studio-row) * 2 + var(--studio-gap) + 30px + 62px);
+}
+
+.taerin-studio-apply {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #2f80ed;
+  color: #ffffff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 8px 16px -10px rgba(47, 128, 237, 0.9);
+}
+
+.taerin-studio-apply:disabled {
+  opacity: 0.5;
+}
+
 .taerin-studio-group-title {
   margin: 2px 0 5px;
   font-size: 10.5px;

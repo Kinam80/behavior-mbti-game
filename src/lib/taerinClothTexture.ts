@@ -46,7 +46,7 @@ import * as THREE from "three";
 export type ClothKind = "tops" | "bottoms" | "shoes";
 
 /** 옷 그림의 종류 — 몸에 그려 넣는 무늬 */
-export type ClothPattern = "plain" | "sport" | "pleat" | "sneaker";
+export type ClothPattern = "plain" | "sport" | "pleat" | "sneaker" | "check";
 
 export interface ClothDesign {
   kind: ClothKind;
@@ -67,8 +67,17 @@ export interface ClothDesign {
 }
 
 const MAX_WIDTH = 1024;
+/**
+ * 🐞 v3.10.0 — 동시에 살려 두는 천 그림 수.
+ *
+ * 옷마다 1024² 그림(RGBA ≈ 4MB)을 GPU 에 올립니다. 제한 없이 쌓으면 스튜디오에서 옷을
+ * 수십 번 갈아입은 뒤 **WebGL 컨텍스트가 메모리 부족으로 끊깁니다**(2026-12-15 E2E 실측:
+ * 옷 12벌 + 머리 14종을 연속으로 고르면 `CONTEXT_LOST_WEBGL`). 그래서 오래된 그림은 버립니다. —
+ * 버려도 `texture.image`(캔버스)는 남아 있어, 다시 필요해지면 three 가 알아서 올립니다.
+ */
+const MAX_CACHED = 14;
 
-/** 같은 그림을 다시 그리지 않게 — 키는 디자인 + 크기 */
+/** 같은 그림을 다시 그리지 않게 — 키는 디자인 + 크기(삽입 순서 = 오래된 순) */
 const cache = new Map<string, THREE.CanvasTexture>();
 
 function cacheKey(design: ClothDesign, width: number, height: number): string {
@@ -221,6 +230,28 @@ function drawTops(ctx: CanvasRenderingContext2D, width: number, height: number, 
     fillRect(ctx, color, U(1 - 0.132 - offset - 0.016), V(0.092), U(0.016), V(0.35));
   });
 
+  /* ⚡ v3.10.0 — 체육복은 **세 줄**(삼선). 두 색 줄 뒤에 흰 줄 하나를 더 그립니다. */
+  if (design.pattern === "sport") {
+    for (const side of [0.35 + 0.044, 1 - (0.35 + 0.044) - 0.018]) {
+      fillRect(ctx, "#ffffff", U(side), V(0.466), U(0.018), V(0.47));
+      fillRect(ctx, "#ffffff", U(side), V(0.092), U(0.016), V(0.35));
+    }
+  }
+
+  /* 🎓 v3.10.0 — 하복 교복 체크(굵은 세로·가로 줄) */
+  if (design.pattern === "check") {
+    const line = design.stripes?.[0] ?? shadeHex(design.base, 0.72);
+    ctx.save();
+    ctx.globalAlpha = 0.34;
+    for (let index = 0; index < 6; index += 1) {
+      fillRect(ctx, line, U(0.12 + index * 0.15), 0, Math.max(2, width * 0.014), height);
+    }
+    for (let index = 0; index < 8; index += 1) {
+      fillRect(ctx, line, 0, V(0.04 + index * 0.12), width, Math.max(2, height * 0.008));
+    }
+    ctx.restore();
+  }
+
   /* 앞·뒤 한가운데 지퍼 줄 — 체육복 트랙탑의 세로 선 */
   if (design.pattern === "sport") {
     const zip = design.collar ?? "#ffffff";
@@ -340,7 +371,7 @@ export function clothTexture(design: ClothDesign, original?: THREE.Texture | nul
   const image = original?.image as { width?: number; height?: number } | undefined;
   const originalWidth = Number(image?.width ?? 0);
   const originalHeight = Number(image?.height ?? 0);
-  let width = design.width ?? (originalWidth || 1024);
+  let width = design.width ?? Math.max(1024, originalWidth || 1024);
   let height = design.height ?? (originalHeight || width);
   if (width > MAX_WIDTH) {
     height = Math.round((height * MAX_WIDTH) / width);
@@ -399,6 +430,11 @@ export function clothTexture(design: ClothDesign, original?: THREE.Texture | nul
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
+  /* 🎨 v3.10.0 — 옷 무늬도 계단 없이: 밉맵 + 선형 필터 + 비등방(비스듬히 봐도 또렷하게) */
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = 8;
+  texture.generateMipmaps = true;
   texture.needsUpdate = true;
   texture.userData.shared = true;
   texture.userData.cloth = `${design.kind}:${design.pattern}`;
@@ -406,6 +442,14 @@ export function clothTexture(design: ClothDesign, original?: THREE.Texture | nul
   texture.userData.masked = masked;
   texture.userData.alphaCoverage = Number(opaqueCoverage(canvas).toFixed(3));
   cache.set(key, texture);
+  /* 오래된 그림 정리 — GPU 메모리가 넘쳐 컨텍스트가 끊기는 것을 막습니다. */
+  while (cache.size > MAX_CACHED) {
+    const oldest = cache.keys().next().value as string | undefined;
+    if (!oldest) break;
+    const stale = cache.get(oldest);
+    cache.delete(oldest);
+    stale?.dispose();
+  }
   return texture;
 }
 

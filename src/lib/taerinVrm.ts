@@ -130,6 +130,9 @@ const BONE_ALIASES: Record<string, string> = {
   upperChest: "upperChest",
   neck: "neck",
   head: "head",
+  /* 🆕 v3.10.0 — 눈 뼈: 안경·마스크를 **눈높이 실측**으로 붙이는 데 씁니다(제보 `6831`). */
+  leftEye: "leftEye",
+  rightEye: "rightEye",
   leftShoulder: "leftShoulder",
   leftUpperArm: "leftUpperArm",
   leftLowerArm: "leftLowerArm",
@@ -372,6 +375,17 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       copy.side = THREE.FrontSide;
       const standard = copy as THREE.MeshStandardMaterial;
       if (standard.emissive) standard.emissiveIntensity = 0.05;
+      /* 🎨 v3.10.0 — 피부·얼굴·머리 텍스처도 계단 없이 또렷하게(밉맵 + 비등방 필터).
+         제보 `6831`: 아바타 외곽이 도트처럼 깨져 보였습니다. */
+      for (const key of ["map", "normalMap", "emissiveMap"] as const) {
+        const texture = (copy as unknown as Record<string, THREE.Texture | null>)[key];
+        if (!texture) continue;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.anisotropy = 8;
+        texture.generateMipmaps = true;
+        texture.needsUpdate = true;
+      }
       materials.push({
         name: String(copy.name ?? ""),
         material: copy as unknown as VrmLookMaterial["material"],

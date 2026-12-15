@@ -14,6 +14,7 @@ describe("캐릭터 창 파츠 목록", () => {
       "outfit",
       "outfitColor",
       "accessory",
+      "face",
       "back",
       "hand",
       "skin",
@@ -27,8 +28,8 @@ describe("캐릭터 창 파츠 목록", () => {
 
   it("색 칸은 색을, 나머지는 글자만 돌려줍니다", () => {
     const badges = describeAvatarParts({ ...AVATAR_DEFAULT_PARTS, hair: "twin", accessory: "crown" });
-    expect(badges.find((badge) => badge.slot === "hair")?.label).toBe("트윈테일");
+    expect(badges.find((badge) => badge.slot === "hair")?.label).toBe("양갈래 트윈테일");
     expect(badges.find((badge) => badge.slot === "hair")?.color).toBeUndefined();
-    expect(badges.find((badge) => badge.slot === "accessory")?.label).toBe("왕관");
+    expect(badges.find((badge) => badge.slot === "accessory")?.label).toBe("미니 왕관");
   });
 });

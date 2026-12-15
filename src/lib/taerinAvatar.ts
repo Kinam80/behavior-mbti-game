@@ -19,7 +19,10 @@ export type AvatarSlot =
   | "mouth"
   | "outfit"
   | "outfitColor"
+  /** 머리 위 — 모자·귀·헤드셋 (2026-12-15 `face` 와 분리) */
   | "accessory"
+  /** 🆕 v3.10.0 — 얼굴 — 안경·마스크·반창고 (머리 위와 따로 착용) */
+  | "face"
   /** 등 뒤 — 천사·요정 날개 (2026-12-10 추가) */
   | "back"
   /** 손에 드는 소품 — 요술봉 (2026-12-10 추가) */
@@ -54,6 +57,7 @@ export const AVATAR_SLOTS: AvatarSlot[] = [
   "outfit",
   "outfitColor",
   "accessory",
+  "face",
   "back",
   "hand",
   "background",
@@ -68,8 +72,9 @@ export const AVATAR_SECTIONS: { slot: AvatarSlot; title: string; hint: string }[
   { slot: "mouth", title: "입", hint: "" },
   { slot: "outfit", title: "옷", hint: "교복·가디건·데님·공주 드레스" },
   { slot: "outfitColor", title: "옷 색", hint: "" },
-  { slot: "accessory", title: "머리 소품", hint: "리본·안경·베레모·티아라" },
-  { slot: "back", title: "날개", hint: "천사·요정" },
+  { slot: "accessory", title: "머리 위 소품", hint: "고양이 귀·천사 링·모자" },
+  { slot: "face", title: "얼굴 소품", hint: "안경·마스크·반창고" },
+  { slot: "back", title: "등·몸 소품", hint: "책가방·날개·꼬리" },
   { slot: "hand", title: "손 소품", hint: "우산·풍선·꽃·동화책" },
   { slot: "skin", title: "피부", hint: "" },
   { slot: "background", title: "배경", hint: "별빛·벚꽃·오로라" },
@@ -87,9 +92,10 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "deep", label: "진한 갈색", color: "#8f5a3c" },
   ],
   hair: [
+    /* 💇 v3.10.0 — 14종. 고르면 3D VRM 머리가 **바로** 바뀝니다(`HAIR_SPECS`). */
     { id: "long", label: "긴 생머리" },
     { id: "wave", label: "물결 웨이브" },
-    { id: "twin", label: "트윈테일" },
+    { id: "twin", label: "양갈래 트윈테일" },
     { id: "pony", label: "포니테일" },
     { id: "bob", label: "단발" },
     { id: "bobcurl", label: "단발 C컬" },
@@ -98,16 +104,23 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
     { id: "dandy", label: "댄디 컷" },
     { id: "swept", label: "가르마 펌" },
     { id: "wolf", label: "울프 컷" },
+    { id: "hime", label: "히메컷" },
+    { id: "bun", label: "뿌까 만두머리" },
+    { id: "bangs", label: "앞머리 덮머" },
   ],
   hairColor: [
-    { id: "black", label: "흑발", color: "#2e2836" },
+    /* 🎨 v3.10.0 — 8색 기본 팔레트(검정·갈색·밀크브라운·금발·애쉬그레이·핑크·하늘색·보라색) + 3색 */
+    { id: "black", label: "검정", color: "#2e2836" },
     { id: "brown", label: "갈색", color: "#6b4a35" },
+    { id: "milk", label: "밀크브라운", color: "#b58a68" },
+    { id: "blonde", label: "금발", color: "#e8c583" },
+    { id: "ash", label: "애쉬그레이", color: "#8b8f99" },
+    { id: "pink", label: "핑크", color: "#e98fb6" },
+    { id: "sky", label: "하늘색", color: "#79c0e8" },
+    { id: "violet", label: "보라색", color: "#a58ad8" },
     { id: "caramel", label: "카라멜", color: "#b07a48" },
-    { id: "ash", label: "애쉬 브라운", color: "#8a7a72" },
-    { id: "pink", label: "분홍", color: "#e98fb6" },
-    { id: "mint", label: "민트", color: "#7ec9bb" },
     { id: "silver", label: "은발", color: "#cfd3dd" },
-    { id: "violet", label: "보랏빛", color: "#a58ad8" },
+    { id: "mint", label: "민트", color: "#7ec9bb" },
   ],
   eyes: [
     { id: "sparkle", label: "반짝반짝" },
@@ -128,18 +141,23 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
   outfit: [
     /* 👕 v3.9.6 — 기본 옷: 깔끔한 흰 티 + 단정한 바지 + 흰 운동화(2026-12-14 사용자 확정) */
     { id: "tee", label: "기본 옷" },
-    { id: "sailor", label: "교복" },
-    { id: "hoodie", label: "스트릿 후드" },
-    { id: "cardigan", label: "프레피 가디건" },
-    { id: "denim", label: "데님 자켓" },
+    /* 🧥 v3.10.0 — 옷 16+종: 옷마다 3D 부속(넥타이·망토·후드·멜빵·가운 자락…)이 붙어 실루엣이 다릅니다 */
+    { id: "uniform", label: "교복 블레이저" },
+    { id: "sailor", label: "하복 교복" },
+    { id: "gym", label: "삼선 체육복" },
+    { id: "wizard", label: "마법학교 망토" },
+    { id: "hoodie", label: "오버핏 후드" },
+    { id: "varsity", label: "야구 점퍼" },
+    { id: "denim", label: "청자켓 코디" },
     { id: "overalls", label: "멜빵 바지" },
+    { id: "cardigan", label: "가디건 + 치마" },
+    { id: "animal", label: "동물 잠옷" },
+    { id: "labcoat", label: "연구원 가운" },
+    { id: "idol", label: "아이돌 무대 의상" },
     { id: "dress", label: "원피스" },
     { id: "coat", label: "코트" },
-    { id: "gym", label: "체육복" },
-    { id: "varsity", label: "야구 점퍼", shop: true },
     { id: "suit", label: "작은 정장", shop: true },
     { id: "princess", label: "공주 드레스", admin: true },
-    { id: "idol", label: "아이돌 무대 의상", admin: true },
     { id: "magical", label: "별빛 마법소녀", admin: true },
     { id: "hanbok", label: "개량 한복", admin: true },
   ],
@@ -157,25 +175,41 @@ export const AVATAR_OPTIONS: Record<AvatarSlot, AvatarOption[]> = {
   ],
   accessory: [
     { id: "none", label: "없음" },
-    { id: "ribbon", label: "머리 리본" },
-    { id: "glasses", label: "안경" },
+    /* 👑 v3.10.0 — 머리 위 15종(머리 위에만 붙습니다) */
+    { id: "cat-ears", label: "고양이 귀 머리띠" },
+    { id: "bunny-ears", label: "토끼 귀" },
+    { id: "halo", label: "천사 링" },
+    { id: "devil-horns", label: "악마 뿔" },
+    { id: "cap", label: "볼캡 모자" },
+    { id: "beanie", label: "비니" },
     { id: "headphones", label: "헤드셋" },
+    { id: "sprout", label: "새싹 핀" },
+    { id: "crown", label: "미니 왕관" },
+    { id: "ribbon", label: "머리 리본" },
     { id: "beret", label: "베레모" },
-    { id: "cap", label: "모자" },
-    { id: "sunglasses", label: "선글라스", shop: true },
-    { id: "flower-crown", label: "꽃관", shop: true },
-    { id: "beanie", label: "비니", shop: true },
-    { id: "crown", label: "왕관", admin: true },
+    { id: "flower-crown", label: "꽃관" },
+    { id: "star-band", label: "별머리띠" },
     { id: "tiara", label: "보석 티아라", admin: true },
-    { id: "star-band", label: "별머리띠", admin: true },
-    { id: "cat-ears", label: "고양이 귀", admin: true },
-    { id: "bunny-ears", label: "토끼 귀", admin: true },
+  ],
+  face: [
+    { id: "none", label: "없음" },
+    /* 😷 v3.10.0 — 얼굴 6종: VRM 눈·코·볼 실측 좌표에 맞춰 붙습니다 */
+    { id: "round-glasses", label: "동글안경" },
+    { id: "horn-glasses", label: "뿔테 안경" },
+    { id: "heart-sunglasses", label: "하트 선글라스" },
+    { id: "nose-patch", label: "코 반장고" },
+    { id: "cheek-star", label: "볼터치 별 스티커" },
+    { id: "mask", label: "검정 마스크" },
   ],
   back: [
     { id: "none", label: "없음" },
-    { id: "butterfly", label: "나비 날개", shop: true },
-    { id: "angel", label: "천사 날개", admin: true },
-    { id: "fairy", label: "요정 날개", admin: true },
+    /* 🎒 v3.10.0 — 등·몸 6종 */
+    { id: "backpack", label: "백팩 책가방" },
+    { id: "angel", label: "천사 날개" },
+    { id: "devil-wings", label: "악마 날개" },
+    { id: "cat-tail", label: "고양이 꼬리" },
+    { id: "butterfly", label: "나비 날개" },
+    { id: "fairy", label: "요정 날개" },
   ],
   hand: [
     { id: "none", label: "없음" },
@@ -228,6 +262,7 @@ export const AVATAR_DEFAULT_PARTS: AvatarParts = {
   outfitColor: "navy",
   // 👕 v3.9.6 — 기본 아바타는 **흰 티 + 바지**(사용자 확정). 옷 색은 흰 티에 어울리는 남색
   accessory: "none",
+  face: "none",
   back: "none",
   hand: "none",
   background: "sky",
@@ -382,6 +417,15 @@ export function sanitizeAvatar(raw: unknown, unlocked = false): AvatarConfig {
       normalized.accessory = "none";
       if (!normalized.back || normalized.back === "none") normalized.back = "angel";
     }
+    /* 🆕 v3.10.0 — 예전 `머리 소품` 칸에 있던 안경·선글라스는 **얼굴** 칸으로 옮깁니다(사라지지 않게). */
+    if (normalized.accessory === "glasses" && (!normalized.face || normalized.face === "none")) {
+      normalized.accessory = "none";
+      normalized.face = "round-glasses";
+    }
+    if (normalized.accessory === "sunglasses" && (!normalized.face || normalized.face === "none")) {
+      normalized.accessory = "none";
+      normalized.face = "heart-sunglasses";
+    }
     for (const slot of AVATAR_SLOTS) {
       const value = normalized[slot];
       if (typeof value !== "string") continue;
@@ -414,6 +458,7 @@ export function randomAvatar(unlocked = false): AvatarConfig {
   const outfit = pick("outfit") ?? AVATAR_DEFAULT_PARTS.outfit;
   const outfitColor = pick("outfitColor") ?? AVATAR_DEFAULT_PARTS.outfitColor;
   const accessory = pick("accessory", []) ?? "none";
+  const face = pick("face", []) ?? "none";
   const back = pick("back", []) ?? "none";
   const hand = pick("hand", []) ?? "none";
   const background = pick("background") ?? AVATAR_DEFAULT_PARTS.background;
@@ -429,6 +474,7 @@ export function randomAvatar(unlocked = false): AvatarConfig {
       outfit,
       outfitColor,
       accessory,
+      face,
       back,
       hand,
       background,

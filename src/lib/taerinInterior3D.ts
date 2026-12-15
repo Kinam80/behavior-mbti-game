@@ -63,6 +63,7 @@ function npcParts(outfit: string, color: string, hair: string, hairColor: string
     outfit,
     outfitColor: color,
     accessory,
+    face: "none",
     back,
     hand: "none",
     background: "sky",

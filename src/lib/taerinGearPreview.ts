@@ -63,6 +63,10 @@ interface PreviewStatus {
   facing: { x: number; z: number } | null;
   /** 🎨 v3.9.1 — 실제로 입힌 꾸미기(머리색·옷·소품). 옷·머리를 눌렀을 때 바뀌었는지 검사합니다. */
   look: VrmLookState | null;
+  /** 🆕 v3.10.0 — 화질 설정(검사용) — antialias · pixelRatio · 캔버스/버퍼 크기 */
+  quality: { antialias: boolean; pixelRatio: number; css: [number, number]; buffer: [number, number] };
+  /** 🆕 v3.10.0 — 무기를 다는 화면인가(꾸미기 스튜디오는 false) */
+  gear: boolean;
 }
 
 /** 인형에서 지오메트리·재질을 정리합니다(파츠를 갈아 끼울 때마다 쌓이지 않게). */
@@ -89,13 +93,25 @@ function flattened<T>(value: T | null | undefined): T | undefined {
 export function createGearPreview(
   canvas: HTMLCanvasElement,
   parts: AvatarParts,
-  options: { vrm?: boolean; onFail?: () => void } = {},
+  options: { vrm?: boolean; onFail?: () => void; onContextLost?: () => void; highQuality?: boolean; showGear?: boolean } = {},
 ): GearPreview {
-  /* ⚡ v3.9.0 — 미리보기도 폰에서는 pixelRatio 1.5 상한(노치? 아니라 아바타 창이 무겁지 않게). */
+  /* ⚡ v3.9.0 — 미리보기도 폰에서는 pixelRatio 상한을 두어 가볍게.
+     🎨 v3.10.0 — 꾸미기 스튜디오(`highQuality`)는 **계단 없는 화질**이 먼저입니다:
+       antialias 켜기 + pixelRatio min(devicePixelRatio, 2.5) + 캔버스 CSS 크기 = 버퍼 크기. */
   const mobile = isMobileLike();
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, alpha: true });
-  renderer.setPixelRatio(scenePixelRatio(window.devicePixelRatio || 1, mobile));
+  const highQuality = Boolean(options.highQuality);
+  const showGear = options.showGear !== false;
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: highQuality ? true : !mobile,
+    alpha: true,
+    powerPreference: "high-performance",
+  });
+  const devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2.5);
+  renderer.setPixelRatio(highQuality ? Math.max(2, devicePixelRatio) : scenePixelRatio(window.devicePixelRatio || 1, mobile));
+  /* `false` — 캔버스의 **CSS 크기는 스타일시트가 정합니다**(100%). 버퍼만 CSS×pixelRatio 로 맞춥니다. */
   renderer.setSize(canvas.clientWidth || 320, canvas.clientHeight || 260, false);
+  if (highQuality) canvas.style.imageRendering = "auto";
 
   const scene = new THREE.Scene();
   /* 🎨 v3.9.1 — 배경은 **투명**으로 둡니다. 뒤에 깔린 `AvatarBackdrop`(별빛·벚꽃·오로라 …)과
@@ -173,6 +189,13 @@ export function createGearPreview(
   /** 지금 상태(무기·갑옷)를 손·몸에 **다시** 겁니다 — 지운 채로 두지 않습니다. */
   function syncGear(): void {
     clearGear();
+    /* 🎨 v3.10.0 — 꾸미기 스튜디오는 **무기·갑옷을 달지 않습니다**.
+       (제보 `6829`~`6831`: 등 뒤의 거대한 칼이 얼굴과 옷을 가렸습니다. 마을·사냥터는 그대로입니다.) */
+    if (!showGear) {
+      weaponLook = "";
+      armorLook = "";
+      return;
+    }
     const equipment = lastEquipment;
     const weaponKind =
       weaponLook ||
@@ -277,7 +300,9 @@ export function createGearPreview(
   /** 🐞 WebGL 컨텍스트를 잃으면 화면이 통째로 비므로, 화면(React)에 알려 2D 그림으로 넘깁니다. */
   const onContextLost = (event: Event): void => {
     event.preventDefault();
-    options.onFail?.();
+    /* 🆕 v3.10.0 — 화면이 먼저 **한 번 다시 만들기**를 시도하고, 그것도 안 되면 2D 로 넘깁니다. */
+    if (options.onContextLost) options.onContextLost();
+    else options.onFail?.();
   };
   canvas.addEventListener("webglcontextlost", onContextLost);
 
@@ -324,6 +349,13 @@ export function createGearPreview(
       foot: foot ? { minY: foot.minY, height: foot.height } : null,
       facing: rig?.facing() ?? null,
       look: rig?.look() ?? null,
+      quality: {
+        antialias: highQuality,
+        pixelRatio: renderer.getPixelRatio(),
+        css: [Math.round(canvas.clientWidth), Math.round(canvas.clientHeight)],
+        buffer: [Math.round(renderer.domElement.width), Math.round(renderer.domElement.height)],
+      },
+      gear: showGear,
     };
   };
   (window as unknown as { __taerinGearPreview?: () => PreviewStatus }).__taerinGearPreview = status;

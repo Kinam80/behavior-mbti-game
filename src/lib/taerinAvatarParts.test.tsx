@@ -64,10 +64,28 @@ describe("아바타 파츠 목록", () => {
         "hanbok",
       ]),
     );
+    /* 🎨 v3.10.0 — 머리 위(accessory)와 얼굴(face)은 **다른 칸**입니다(같이 착용). */
     expect(AVATAR_OPTIONS.accessory.map((option) => option.id)).toEqual(
-      expect.arrayContaining(["ribbon", "glasses", "headphones", "beret", "cap", "crown", "tiara", "cat-ears", "bunny-ears"]),
+      expect.arrayContaining(["ribbon", "headphones", "beret", "cap", "crown", "tiara", "cat-ears", "bunny-ears", "halo", "devil-horns", "sprout"]),
     );
-    expect(AVATAR_OPTIONS.back.map((option) => option.id)).toEqual(["none", "butterfly", "angel", "fairy"]);
+    expect(AVATAR_OPTIONS.face.map((option) => option.id)).toEqual([
+      "none",
+      "round-glasses",
+      "horn-glasses",
+      "heart-sunglasses",
+      "nose-patch",
+      "cheek-star",
+      "mask",
+    ]);
+    expect(AVATAR_OPTIONS.back.map((option) => option.id)).toEqual([
+      "none",
+      "backpack",
+      "angel",
+      "devil-wings",
+      "cat-tail",
+      "butterfly",
+      "fairy",
+    ]);
     expect(AVATAR_OPTIONS.hand.map((option) => option.id)).toEqual([
       "none",
       "umbrella",
@@ -86,12 +104,14 @@ describe("아바타 파츠 목록", () => {
     expect(isAdminPart("outfit", "princess")).toBe(true);
     expect(isAdminPart("outfit", "magical")).toBe(true);
     expect(isAdminPart("accessory", "tiara")).toBe(true);
-    expect(isAdminPart("back", "angel")).toBe(true);
+    expect(isAdminPart("back", "angel")).toBe(false);
     expect(isAdminPart("hand", "wand")).toBe(true);
     expect(isAdminPart("hand", "umbrella")).toBe(false);
     expect(isAdminPart("outfit", "cardigan")).toBe(false);
     expect(isAdminPart("hair", "wolf")).toBe(false);
-    expect(hasAdminPart({ ...AVATAR_DEFAULT_PARTS, outfit: "idol" })).toBe(true);
+    /* 🎨 v3.10.0 — 아이돌 의상은 누구나 고를 수 있게 열었습니다(전용은 공주·마법소녀·한복). */
+    expect(hasAdminPart({ ...AVATAR_DEFAULT_PARTS, outfit: "idol" })).toBe(false);
+    expect(hasAdminPart({ ...AVATAR_DEFAULT_PARTS, outfit: "princess" })).toBe(true);
     expect(hasAdminPart(AVATAR_DEFAULT_PARTS)).toBe(false);
   });
 });
@@ -102,9 +122,9 @@ describe("저장된 아바타 호환", () => {
     const open = sanitizeAvatar(legacy, true);
     expect(open.parts.accessory).toBe("none");
     expect(open.parts.back).toBe("angel");
-    // 잠긴 상태(태린 전용 옷장 닫힘)에서는 날개를 벗고 기본값으로
+    // 🎨 v3.10.0 — 천사 날개는 누구나 쓰는 소품이라 잠겨 있어도 그대로 남습니다.
     const locked = sanitizeAvatar(legacy, false);
-    expect(locked.parts.back).toBe("none");
+    expect(locked.parts.back).toBe("angel");
   });
 
   it("모르는 파츠는 기본값으로 돌아간다", () => {

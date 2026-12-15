@@ -28,14 +28,31 @@ export interface TaerinGearPreviewProps {
   spin?: boolean;
   /** 🎨 v3.9.6 — 회전 초기화로 정면에 고정 */
   still?: boolean;
+  /** 🆕 v3.10.0 — 꾸미기 스튜디오용 고화질(antialias + pixelRatio 2.5) */
+  highQuality?: boolean;
+  /** 🆕 v3.10.0 — 무기·갑옷을 달지 않는다(꾸미기 중 칼이 얼굴을 가리지 않게) */
+  showGear?: boolean;
 }
 
-export function TaerinGearPreview({ parts, equipment, weaponLook, armorLook, vrm = readVrmEnabled(), spin = false, still = false }: TaerinGearPreviewProps) {
+export function TaerinGearPreview({
+  parts,
+  equipment,
+  weaponLook,
+  armorLook,
+  vrm = readVrmEnabled(),
+  spin = false,
+  still = false,
+  highQuality = false,
+  showGear = true,
+}: TaerinGearPreviewProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const apiRef = useRef<ReturnType<typeof createGearPreview> | null>(null);
   /** 3D 를 못 그리는 기기·상황 — 빈 화면 대신 2D 아바타로 */
   const [flat, setFlat] = useState(false);
+  /** 🆕 v3.10.0 — WebGL 컨텍스트를 잃으면 **한 번은 새로 만듭니다**(2D 로 바로 내려가지 않게) */
+  const [retry, setRetry] = useState(0);
+  const retriedRef = useRef(false);
 
   useEffect(() => {
     if (flat) return;
@@ -44,7 +61,20 @@ export function TaerinGearPreview({ parts, equipment, weaponLook, armorLook, vrm
     if (!wrap || !canvas) return;
     let api: ReturnType<typeof createGearPreview>;
     try {
-      api = createGearPreview(canvas, parts, { vrm, onFail: () => setFlat(true) });
+      api = createGearPreview(canvas, parts, {
+        vrm,
+        highQuality,
+        showGear,
+        onFail: () => setFlat(true),
+        onContextLost: () => {
+          if (!retriedRef.current) {
+            retriedRef.current = true;
+            setRetry((count) => count + 1);
+            return;
+          }
+          setFlat(true);
+        },
+      });
     } catch {
       // WebGL 을 못 쓰는 기기·검사 환경 — 목록으로 계속 쓸 수 있게 2D 그림으로 넘깁니다.
       setFlat(true);
@@ -52,6 +82,9 @@ export function TaerinGearPreview({ parts, equipment, weaponLook, armorLook, vrm
     }
     apiRef.current = api;
     api.setEquipment(equipment, weaponLook, armorLook);
+    /* 🆕 v3.10.0 — 캔버스를 새로 만들면(컨텍스트 재시도) 회전 상태도 다시 걸어 줍니다. */
+    api.setSpin(spin);
+    api.setStill(still);
     const resize = () => api.resize(wrap.clientWidth, wrap.clientHeight);
     resize();
     const observer = new ResizeObserver(resize);
@@ -62,7 +95,7 @@ export function TaerinGearPreview({ parts, equipment, weaponLook, armorLook, vrm
       apiRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vrm, flat]);
+  }, [vrm, flat, highQuality, showGear, retry]);
 
   useEffect(() => {
     apiRef.current?.setParts(parts);
@@ -90,7 +123,8 @@ export function TaerinGearPreview({ parts, equipment, weaponLook, armorLook, vrm
 
   return (
     <div className="taerin-gear-preview" ref={wrapRef}>
-      <canvas ref={canvasRef} aria-label="무기·갑옷 3D 미리보기" />
+      {/* 🆕 v3.10.0 — 컨텍스트를 잃은 캔버스는 다시 쓸 수 없어 **새 캔버스**로 갈아 끼웁니다. */}
+      <canvas key={retry} ref={canvasRef} aria-label="아바타 3D 미리보기" />
     </div>
   );
 }
