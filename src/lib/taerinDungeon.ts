@@ -425,7 +425,8 @@ const BOSS_ROWS: Omit<DungeonBoss, "x" | "z">[] = [
  */
 export const DUNGEON_BOSSES: DungeonBoss[] = BOSS_ROWS.map((row, index) => ({
   ...row,
-  x: index % 2 === 0 ? -7 : 7,
+  /* 복도 가운데 길(폭 6.4m) 바로 옆 — 세로 화면에서도 보스가 잘 보입니다. */
+  x: index % 2 === 0 ? -5.5 : 5.5,
   z: -4 - index * 10,
 }));
 
