@@ -24979,3 +24979,57 @@ body.is-taerin-world {
   color: #ffffff;
   box-shadow: 0 8px 16px -10px rgba(214, 120, 30, 0.95);
 }
+
+/* ------------------------------------------------------------------ *\
+   ⚔️ v3.15.1 — "내 캐릭터" 아래 9부위 장비 요약 (옛 마을 장비 목록 대체)
+   2026-12-17 제보(사진 `6878`): 옛 마을 무기·갑옷·★ 교환소 안내가 남아 있었습니다.
+\* ------------------------------------------------------------------ */
+.taerin-av-gear-hero {
+  height: 240px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #eef6ff 0%, #e2eeff 100%);
+}
+
+.taerin-av-gear-hero .taerin-avatar3d {
+  height: 100%;
+  border-radius: 16px;
+}
+
+.taerin-gear-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.taerin-gear-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.taerin-gear-total b {
+  font-size: 13px;
+  font-weight: 900;
+  color: #332d44;
+}
+
+.taerin-gear-total em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  color: #5b5270;
+}
+
+.taerin-slot-chip.is-static {
+  cursor: default;
+}
+
+.taerin-gear-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: #5b6684;
+}

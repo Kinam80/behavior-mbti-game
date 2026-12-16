@@ -139,15 +139,15 @@ describe("🎨 v3.10.0 — 머리 모양을 고르면 3D 머리가 바뀐다", (
     expect(pony.unknown).toEqual([]);
   });
 
-  it("VRM 기본 뒷머리(HairBack·Hair_1)를 감춰 우리가 그린 머리로 대신한다", () => {
+  it("VRM 기본 머리(앞머리·옆머리·뒷머리)를 **전부** 감춰 우리가 그린 머리로 대신한다", () => {
     const host = fakeHost();
     const state = applyVrmLook(host, { ...AVATAR_DEFAULT_PARTS, hair: "short" });
     expect(state.hairHidden).toBe(true);
     expect(meshNamed(host, "F00_000_00_HairBack_00_HAIR")?.visible).toBe(false);
     /* 🐞 처음에는 HairBack 만 감춰서, 긴 옆머리(Hair_1) 때문에 숏컷도 길어 보였습니다 */
     expect(meshNamed(host, "F00_000_Hair_00_HAIR_1")?.visible).toBe(false);
-    /* 앞머리는 남겨 둡니다(얼굴이 드러나야 하니까) */
-    expect(meshNamed(host, "F00_000_Hair_00_HAIR")?.visible).toBe(true);
+    /* 🐞 v3.15.1 — 앞머리까지 남기면 원본 긴 옆머리가 얼굴을 덮습니다(사진 `6877`). 이제 전부 감춥니다. */
+    expect(meshNamed(host, "F00_000_Hair_00_HAIR")?.visible).toBe(false);
   });
 
   it("머리색은 8색 팔레트를 갖고, 색을 바꾸면 머리 재질 색이 바뀐다", () => {

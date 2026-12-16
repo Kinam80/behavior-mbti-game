@@ -14,6 +14,7 @@ import {
   DUNGEON_MAX_LEVEL,
   GEAR_SLOTS,
   SLOT_META,
+  dungeonPower,
   gearById,
   gearStats,
   gearTitle,
@@ -37,6 +38,115 @@ import {
 /* ------------------------------------------------------------------ *\
  * 1~20번 보스 목록
 \* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ *
+ * ⚔️ v3.15.1 — 9부위 장비 한눈에 (내 캐릭터 · 내 아바타 화면이 함께 씁니다)
+ *
+ * 2026-12-17 사용자 제보(사진 `6878`): "내 캐릭터" 아래에 **옛 마을 장비**(강철 대검·번개 검·
+ * 수호자 갑옷·별빛 망토, ★ 교환소 안내)가 남아 있었습니다. v3.15.0 에서 마을 장비는 없어졌으니
+ * 이제는 **사냥터·파티 던전에서 얻은 9부위 장비**만 보여 줍니다(읽기 전용, 바꾸는 곳은 던전 보관함).
+ * ------------------------------------------------------------------ */
+
+export function TaerinGearSummary({ inventory }: { inventory: DungeonInventory }) {
+  const sets = useMemo(() => setProgress(inventory), [inventory]);
+  const power = useMemo(() => dungeonPower(inventory), [inventory]);
+  const rows = useMemo(
+    () =>
+      GEAR_SLOTS.map((slot) => {
+        const item = itemById(inventory, inventory.equipped?.[slot] ?? null);
+        const gear = item ? gearById(item.baseId) : null;
+        return { slot, item, gear, stats: item ? gearStats(gear, item.level) : null };
+      }),
+    [inventory],
+  );
+
+  return (
+    <section className="taerin-gear-summary" aria-label="사냥터·던전 장비 9부위">
+      <div className="taerin-gear-total">
+        <b>⚔️ 장비 9부위</b>
+        <em>
+          {power.worn}/9 착용 · 공격 +{power.attack} · 방어 +{power.guard}
+          {power.hpBonus > 0 ? ` · HP +${power.hpBonus}` : ""}
+          {power.setAttack || power.setGuard ? " (세트 포함)" : ""}
+        </em>
+      </div>
+
+      <div className="taerin-slot-grid" role="group" aria-label="9부위 장착">
+        {rows.map(({ slot, item, gear, stats }) => (
+          <div
+            key={slot}
+            className={`taerin-slot-chip is-static${item ? " has-gear" : ""}`}
+            data-slot={slot}
+            data-gear={gear?.id ?? ""}
+            aria-label={`${SLOT_META[slot].label} ${item ? gearTitle(item.baseId, item.level) : "미장착"}`}
+          >
+            <span className="taerin-slot-emoji" style={{ color: gear?.color ?? undefined }} aria-hidden="true">
+              {gear?.emoji ?? SLOT_META[slot].emoji}
+            </span>
+            <span className="taerin-slot-text">
+              <b>{SLOT_META[slot].short}</b>
+              <em>
+                {item
+                  ? `${item.level > 0 ? `+${item.level} ` : ""}${
+                      stats && stats.attack > 0 ? `공${stats.attack}` : ""
+                    }${stats && stats.attack > 0 && stats.guard > 0 ? "/" : ""}${
+                      stats && stats.guard > 0 ? `방${stats.guard}` : ""
+                    }`
+                  : "미장착"}
+              </em>
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {sets.length > 0 ? (
+        <div className="taerin-set-strip">
+          {sets.map((row) => (
+            <div
+              key={row.id}
+              className={`taerin-set-row${row.id === "mythic_warlord" && row.worn >= row.total ? " is-full" : ""}`}
+              data-set={row.id}
+              data-worn={row.worn}
+            >
+              <div className="taerin-set-head">
+                <b style={{ color: row.color }}>
+                  {row.emoji} {row.name}
+                </b>
+                <em>
+                  {row.worn}/{row.total}
+                </em>
+              </div>
+              <div className="taerin-set-bar">
+                <i style={{ width: `${(row.worn / row.total) * 100}%`, background: row.color }} />
+              </div>
+              <p className="taerin-set-stages">
+                {row.active.map((stage) => (
+                  <span key={stage.need} className="is-on">
+                    {stage.text}
+                  </span>
+                ))}
+                {row.next ? (
+                  <span className="is-next">
+                    {row.next.need}부위에 {row.next.text.split("—")[1]?.trim() ?? "효과"}
+                  </span>
+                ) : null}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <p className="taerin-gear-note">
+        {power.worn === 0
+          ? "아직 장비가 없어요 — 🏹 사냥터 방·파티 던전에서 보스를 잡으면 9부위 장비가 나와요."
+          : "9부위를 모으면 세트 효과가 켜져요. 최상위 [신화 전장 세트] 9/9 는 파티원 전원 공격력 ×2!"}
+      </p>
+      <p className="taerin-gear-note">
+        바꾸는 곳은 🏰 파티 던전 방의 <b>🎒 던전 보관함</b> 이에요. 마을에서는 장비를 쓰지 않아요.
+      </p>
+    </section>
+  );
+}
 
 export interface BossRow {
   no: number;

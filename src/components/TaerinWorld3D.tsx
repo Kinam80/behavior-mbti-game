@@ -58,6 +58,8 @@ import { TaerinAttendanceSheet } from "./TaerinAttendanceSheet";
 import { TaerinMailbox } from "./TaerinMailbox";
 import { TaerinAvatarArt } from "./TaerinAvatarArt";
 import { TaerinAvatar3DView } from "./TaerinAvatar3DView";
+import { TaerinGearSummary } from "./TaerinDungeonHud";
+import { readInventory } from "../lib/taerinDungeon";
 import { TaerinMapBoard } from "./TaerinWorldMap";
 import { COSTUME_LINES, type MulboraCostume } from "./TaerinTown";
 import { useTaerinTown } from "../lib/useTaerinTown";
@@ -576,6 +578,8 @@ export function TaerinWorld3D({
   /* 🐞 v3.14.1 — 아바타 생성·저장이 끝나면 다른 탭·다른 화면에서 돌아와도 바로 다시 읽습니다.
    * (예전에는 화면을 열 때 한 번만 읽어서, 저장 직후에도 '아바타 만들기' 배너가 남았습니다.) */
   const [profileVersion, setProfileVersion] = useState(0);
+  /** ⚔️ v3.15.1 — 캐릭터 창 아래 9부위 장비(기기 저장) — 창을 열 때마다 다시 읽습니다 */
+  const [profileGear, setProfileGear] = useState(() => readInventory());
   useEffect(() => {
     const refresh = () => setProfileVersion((value) => value + 1);
     window.addEventListener("storage", refresh);
@@ -587,6 +591,10 @@ export function TaerinWorld3D({
       window.removeEventListener("focus", refresh);
     };
   }, []);
+  useEffect(() => {
+    if (profileOpen) setProfileGear(readInventory());
+  }, [profileOpen]);
+
   const name = useMemo(() => recallAvatarName().trim(), [profileVersion]);
   const avatar = useMemo(() => loadStoredAvatar(), [profileVersion]);
   /** 아직 아바타를 만들지 않은 신규 방문자 — 길만 둘러보고, 게임은 모두 그대로 쓸 수 있습니다. */
@@ -4449,6 +4457,9 @@ export function TaerinWorld3D({
                 </div>
               ))}
             </section>
+
+            {/* ⚔️ v3.15.1 — 예전 "마을 무기·갑옷" 대신 **사냥터·던전 9부위 장비** */}
+            <TaerinGearSummary inventory={profileGear} />
 
             <div className="taerin-profile-actions">
               <button

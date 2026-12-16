@@ -44,6 +44,8 @@ export interface GearPreview {
   resetSpin: () => void;
   /** 🎨 v3.9.6 — 제자리에서 정면을 보게 고정(회전 초기화) */
   setStill: (on: boolean) => void;
+  /** 🆕 v3.15.1 — 검사(E2E)용 **보는 각도 고정** — 0 = 정면, π = 뒤통수 */
+  setYaw: (radians: number) => void;
   dispose: () => void;
 }
 
@@ -296,6 +298,8 @@ export function createGearPreview(
   let spinning = false;
   /** 🎨 v3.9.6 — ↺ 회전 초기화: 흔들리지 않고 정면에 섭니다 */
   let still = false;
+  /** 🆕 v3.15.1 — 검사용 고정 각도(null 이면 평소대로) */
+  let fixedYaw: number | null = null;
 
   /** 🐞 WebGL 컨텍스트를 잃으면 화면이 통째로 비므로, 화면(React)에 알려 2D 그림으로 넘깁니다. */
   const onContextLost = (event: Event): void => {
@@ -312,7 +316,10 @@ export function createGearPreview(
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     yaw += dt * (spinning ? 1.15 : 0.45);
-    if (still) {
+    if (fixedYaw !== null) {
+      /* 검사용 고정 각도 — 정면(0) · 옆(π/2) · 뒤(π) */
+      stage.rotation.y = fixedYaw;
+    } else if (still) {
       /* 회전 초기화 — 정면에서 멈춥니다 */
       stage.rotation.y = 0;
     } else if (spinning) {
@@ -359,15 +366,25 @@ export function createGearPreview(
     };
   };
   (window as unknown as { __taerinGearPreview?: () => PreviewStatus }).__taerinGearPreview = status;
+  /* 🆕 v3.15.1 — 검사(E2E)가 **앞·뒤를 같은 각도로** 찍을 수 있게 보는 각도를 고정합니다. */
+  const setView = (radians: number): void => {
+    spinning = false;
+    still = true;
+    fixedYaw = radians;
+    stage.rotation.y = radians;
+  };
+  (window as unknown as { __taerinPreviewYaw?: (radians: number) => void }).__taerinPreviewYaw = setView;
 
   return {
     frame: () => undefined,
     setSpin(on: boolean): void {
+      fixedYaw = null;
       spinning = on;
       still = false;
       if (!on) yaw = 0;
     },
     setStill(on: boolean): void {
+      fixedYaw = null;
       still = on;
       if (on) {
         spinning = false;
@@ -376,10 +393,18 @@ export function createGearPreview(
       }
     },
     resetSpin(): void {
+      fixedYaw = null;
       spinning = false;
       still = true;
       yaw = 0;
       stage.rotation.y = 0;
+    },
+    setYaw(radians: number): void {
+      spinning = false;
+      still = true;
+      yaw = 0;
+      fixedYaw = radians;
+      stage.rotation.y = radians;
     },
     resize(width: number, height: number): void {
       if (width <= 0 || height <= 0) return;
@@ -419,8 +444,9 @@ export function createGearPreview(
       alive = false;
       cancelAnimationFrame(raf);
       canvas.removeEventListener("webglcontextlost", onContextLost);
-      const globals = window as unknown as { __taerinGearPreview?: () => PreviewStatus };
+      const globals = window as unknown as { __taerinGearPreview?: () => PreviewStatus; __taerinPreviewYaw?: (radians: number) => void };
       if (globals.__taerinGearPreview === status) delete globals.__taerinGearPreview;
+      if (globals.__taerinPreviewYaw === setView) delete globals.__taerinPreviewYaw;
       clearGear();
       rig?.dispose();
       rig = null;

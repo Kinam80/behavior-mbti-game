@@ -180,7 +180,7 @@ for (const { route, title, description } of PAGES) {
       /(<meta\s+name="twitter:description"\s+content=")[^"]*(")/,
       `$1${description}$2`,
     )
-    // v3.14.2 → v3.15.0 — 하위 정적 페이지도 공유 카드 제목이 루트와 섞이지 않게 twitter:title 도 바꿉니다.
+    // v3.14.2 → v3.15.1 — 하위 정적 페이지도 공유 카드 제목이 루트와 섞이지 않게 twitter:title 도 바꿉니다.
     .replace(
       /(<meta\s+name="twitter:title"\s+content=")[^"]*(")/,
       `$1${title}$2`,

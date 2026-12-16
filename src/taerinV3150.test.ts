@@ -31,7 +31,7 @@ import {
 
 describe("🏰 v3.15.0 — 버전", () => {
   it("화면 버전이 v3.15.0 이고 설명에 방어 타워·뒷머리·무기 삭제가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.15.0");
+    expect(TAERIN_VERSION).toBe("v3.15.1");
   });
 });
 
@@ -145,9 +145,9 @@ describe("💇 v3.15.0 — 뒤통수 대머리 수정", () => {
     expect(lookRaw).toContain("crown: VrmBox");
     expect(lookRaw).toContain("function usedVertexHeadBox(");
     expect(lookRaw).toContain("m.crown");
-    // 뒤통수·옆머리를 따라 내려가는 커튼(정면은 열어 둠) — 공 하나로 덮으면 목덜미가 드러납니다
-    expect(lookRaw).toContain("loftGeometry(rings, {");
-    expect(lookRaw).toContain("const rings: BodySlice[] = [];");
+    // 🐞 v3.15.1 — 덮개는 정수리 격자 + 뒤통수 커튼(정면은 열어 둠)으로 그립니다.
+    expect(lookRaw).toContain("function hairShell(");
+    expect(lookRaw).toContain("const curtain: BodySlice[] = [];");
     expect(lookRaw).toContain("-Math.PI / 2 + open");
     expect(lookRaw).toContain("side: THREE.DoubleSide");
   });

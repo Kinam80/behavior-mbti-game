@@ -17,15 +17,13 @@ import { setEditorSession } from "../lib/taerinEditor";
 import { fetchCloset } from "../lib/taerinHearts";
 import { broadcastVrmLook } from "../lib/taerinVrmLook";
 import { TaerinGearPreview } from "./TaerinGearPreview";
+import { TaerinAvatar3DView } from "./TaerinAvatar3DView";
+import { TaerinGearSummary } from "./TaerinDungeonHud";
+import { readInventory } from "../lib/taerinDungeon";
 import { TaerinAvatarStudio } from "./TaerinAvatarStudio";
 import { fetchWallet, type Identity } from "../lib/taerinEconomy";
 import { fetchHearts } from "../lib/taerinHearts";
-import {
-  FALLBACK_GEAR,
-  equipGear,
-  fetchDefenseState,
-  type DefenseState,
-} from "../lib/taerinDefense";
+import { fetchDefenseState, type DefenseState } from "../lib/taerinDefense";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarBackdrop } from "./TaerinAvatarArt";
 import {
@@ -133,10 +131,11 @@ export function TaerinAvatarScreen() {
   const [studioOpen, setStudioOpen] = useState(false);
   /** 🛒 상점에서 산 코디 — 옷장·가방에 있으면 그 파츠가 열립니다. */
   const [ownedCosmetics, setOwnedCosmetics] = useState<Set<string>>(new Set());
-  /* ⚔️ v3.7.0 — 일반 의상 ↔ 무기·갑옷 */
+  /* ⚔️ v3.15.1 — 일반 의상 ↔ **던전 장비 9부위**(옛 마을 무기·갑옷 목록은 없앴습니다) */
   const [mode, setMode] = useState<"look" | "gear">("look");
   const [defense, setDefense] = useState<DefenseState | null>(null);
-  const [equipBusy, setEquipBusy] = useState("");
+  /** 🎒 사냥터·던전에서 얻은 9부위 장비(기기 저장) — 장비 탭을 열 때마다 다시 읽습니다 */
+  const [dungeonInv, setDungeonInv] = useState(() => readInventory());
   /** ⭐ 별 · ★ 검은별 · 💗 하트 · ⭐ 친구 별 */
   const [money, setMoney] = useState({ stars: 0, dark: 0, hearts: 0, friend: 0 });
   const [status, setStatus] = useState<Status | null>(null);
@@ -780,9 +779,12 @@ export function TaerinAvatarScreen() {
             role="tab"
             aria-selected={mode === "gear"}
             className={mode === "gear" ? "is-on" : ""}
-            onClick={() => setMode("gear")}
+            onClick={() => {
+              setDungeonInv(readInventory());
+              setMode("gear");
+            }}
           >
-            ⚔️ 무기·갑옷
+            ⚔️ 던전 장비
           </button>
         </div>
 
@@ -1321,70 +1323,15 @@ export function TaerinAvatarScreen() {
           </div>
         ) : null}
 
-        {/* ⚔️ 무기·갑옷 — 화면을 통째로 바꿉니다(일반 의상 미리보기·성별·랜덤은 숨김) */}
+        {/* ⚔️ v3.15.1 — 던전 장비 9부위 — 예전 "마을 무기·갑옷" 목록(강철 대검·번개 검·수호자 갑옷·
+            별빛 망토·★ 교환소 안내)은 v3.15.0 에서 없어진 시스템이라 **완전히 삭제**했습니다.
+            이제 이 탭은 사냥터·파티 던전에서 얻은 9부위 장비 현황만 보여 줍니다. */}
         {mode === "gear" ? (
-          <section className="taerin-av-panel taerin-av-gear" aria-label="무기와 갑옷">
-            <TaerinGearPreview
-              parts={parts}
-              vrm
-              equipment={
-                defense?.equipment ?? {
-                  weapon: null,
-                  armor: null,
-                  bonus: { atk: 0, guard: 0, dark: 0, contribution: 0 },
-                }
-              }
-              weaponLook={defense?.equipment.weapon === "weapon-thunder-blade" ? "thunder" : defense?.equipment.weapon === "weapon-steel-greatsword" ? "greatsword" : "sword"}
-              armorLook={defense?.equipment.armor === "armor-starlight-cape" ? "cape" : defense?.equipment.armor === "armor-guardian-plate" ? "plate" : ""}
-            />
-            <p className="taerin-av-gear-note">
-              지금 착용 — ⚔️ {FALLBACK_GEAR.find((gear) => gear.id === defense?.equipment.weapon)?.name ?? "기본 검"}
-              {" · "}
-              🛡️ {FALLBACK_GEAR.find((gear) => gear.id === defense?.equipment.armor)?.name ?? "기본 옷"}
-            </p>
-            <div className="taerin-av-gear-list">
-              {(["weapon", "armor"] as const).map((slot) => (
-                <div key={slot}>
-                  <h3>{slot === "weapon" ? "⚔️ 무기" : "🛡️ 갑옷"}</h3>
-                  <ul>
-                    {FALLBACK_GEAR.filter((gear) => gear.slot === slot).map((gear) => {
-                      const owned = (defense?.owned[gear.id]?.qty ?? 0) > 0;
-                      const using = defense?.equipment[slot] === gear.id;
-                      return (
-                        <li key={gear.id} className={using ? "is-on" : ""}>
-                          <span aria-hidden="true">{gear.emoji}</span>
-                          <b>{gear.name}</b>
-                          <em>{slot === "weapon" ? `⚔️ +${gear.atk}` : `🛡️ +${gear.guard}`}</em>
-                          <button
-                            type="button"
-                            className="btn btn--ghost"
-                            disabled={!owned || using || equipBusy === gear.id}
-                            onClick={() => {
-                              if (!identity) return;
-                              setEquipBusy(gear.id);
-                              void equipGear({ nickname: identity, key: recallAvatarKey() }, slot, gear.id)
-                                .then((result) => {
-                                  if (result.equipment) {
-                                    setDefense((current) => (current ? { ...current, equipment: result.equipment } : current));
-                                  }
-                                  setStatus({ tone: "ok", text: result.message || `${gear.name}을(를) 착용했어요` });
-                                })
-                                .catch((caught) => {
-                                  setStatus({ tone: "error", text: caught instanceof Error ? caught.message : "착용하지 못했어요" });
-                                })
-                                .finally(() => setEquipBusy(""));
-                            }}
-                          >
-                            {using ? "착용 중" : owned ? "착용" : "교환소에서"}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
+          <section className="taerin-av-panel taerin-av-gear" aria-label="던전 장비 9부위">
+            <div className="taerin-av-gear-hero">
+              <TaerinAvatar3DView parts={parts} label="내 아바타" />
             </div>
-            <p className="taerin-av-gear-note">검은별 무기·갑옷은 🛒 마을 상점의 ★ 교환소에서 바꿔요.</p>
+            <TaerinGearSummary inventory={dungeonInv} />
           </section>
         ) : null}
 
