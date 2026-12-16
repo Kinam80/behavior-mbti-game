@@ -488,6 +488,9 @@ export function TaerinWorld3D({
   const postWaveRef = useRef<(waveNumber: number, kills: number) => void>(() => undefined);
   /** 🏰 v3.15.0 — 습격이 끝났을 때 방어 훈장을 정산합니다(같은 습격은 한 번만) */
   const towerSettleRef = useRef<(kills: number) => void>(() => undefined);
+  /** 지금 습격의 번호(정산 중복 방지) · 이미 정산한 습격 번호 */
+  const activeRaidRef = useRef<number | null>(null);
+  const settledRaidRef = useRef<number | null>(null);
   /* 🦸 동네 주민 히어로 5종 (v3.3.0) — 영입·각성·쿨타임 · 각성 컷인 · 긴급 속보 */
   const [heroes, setHeroes] = useState<HeroesState>(() => emptyHeroesState());
   const heroesRef = useRef<HeroesState>(heroes);
@@ -934,11 +937,17 @@ export function TaerinWorld3D({
    */
   towerSettleRef.current = (kills) => {
     const raid = raidClock();
-    const progress = settleTowerRaid(towerProgressRef.current, raid.number, kills);
+    const number = activeRaidRef.current ?? raid.number;
+    if (settledRaidRef.current === number) {
+      setRaidHud({ active: false, alive: 0, total: RAID_MONSTER_COUNT, kills, left: 0 });
+      return;
+    }
+    settledRaidRef.current = number;
+    const progress = settleTowerRaid(towerProgressRef.current, number, kills);
     setTowerProgress(progress);
     towerProgressRef.current = progress;
     setRaidHud({ active: false, alive: 0, total: RAID_MONSTER_COUNT, kills, left: 0 });
-    postWaveRef.current(raid.number, kills);
+    postWaveRef.current(number, kills);
     const spec = towerSpec(progress.level);
     showToast(
       kills > 0
@@ -2421,6 +2430,7 @@ export function TaerinWorld3D({
       const peace = guard.shield.active;
       if (raid.active && !peace && !waveActiveRef.current) {
         waveActiveRef.current = true;
+        activeRaidRef.current = raid.number;
         setWaveRunning(true);
         const level = towerProgressRef.current.level;
         world.tower.setLevel(level);
@@ -2448,8 +2458,12 @@ export function TaerinWorld3D({
           }),
         );
       } else if ((!raid.active || peace) && waveActiveRef.current) {
+        /* 🏰 습격이 끝났다 — 타워가 막은 마릿수를 먼저 읽고, 훈장을 정산합니다.
+           (예전엔 여기서 그냥 지워서, 60초가 지나면 방어 훈장이 사라졌습니다) */
+        const raidKills = world.tower.kills();
         waveActiveRef.current = false;
         setWaveRunning(false);
+        towerSettleRef.current(raidKills);
         world.tower.stopRaid();
         restoreWaveZoom();
         setRaidHud((previous) => ({ ...previous, active: false, alive: 0, left: 0 }));

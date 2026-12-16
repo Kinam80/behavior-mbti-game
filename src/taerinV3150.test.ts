@@ -145,8 +145,10 @@ describe("💇 v3.15.0 — 뒤통수 대머리 수정", () => {
     expect(lookRaw).toContain("crown: VrmBox");
     expect(lookRaw).toContain("function usedVertexHeadBox(");
     expect(lookRaw).toContain("m.crown");
-    // 뒤통수를 감싸는 껍데기(정면은 열어 둠)
-    expect(lookRaw).toContain("new THREE.SphereGeometry(1, 40, 28, -Math.PI * 0.26, Math.PI * 1.52, 0, Math.PI * 0.92)");
+    // 뒤통수·옆머리를 따라 내려가는 커튼(정면은 열어 둠) — 공 하나로 덮으면 목덜미가 드러납니다
+    expect(lookRaw).toContain("loftGeometry(rings, {");
+    expect(lookRaw).toContain("const rings: BodySlice[] = [];");
+    expect(lookRaw).toContain("-Math.PI / 2 + open");
     expect(lookRaw).toContain("side: THREE.DoubleSide");
   });
 });
