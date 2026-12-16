@@ -189,7 +189,13 @@ export interface TaerinField {
   gearState: () => {
     weapon: { baseId: string; level: number; shape: string; pieces: number; visible: boolean; aim?: { x: number; y: number; z: number } } | null;
     armor: { baseId: string; level: number; shape: string; pieces: number; attached: string } | null;
-    parts: { slot: string; baseId: string; pieces: number; anchor: { minY: number; maxY: number; centerY: number } }[];
+    parts: {
+      slot: string;
+      baseId: string;
+      pieces: number;
+      anchor: { minY: number; maxY: number; centerY: number };
+      extra?: unknown;
+    }[];
     fit: BodyFit | null;
   };
   /** 🤝 v3.13.0 — 파티원들의 3D 아바타(착용 장비·공격 모션 포함)를 이 방에 세웁니다. */
@@ -3554,6 +3560,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
             baseId: look.baseId,
             pieces: meshes.reduce((sum, mesh) => sum + mesh.children.length, 0),
             anchor,
+            extra: meshes[0].userData.cape ?? null,
           };
         })
         .filter(Boolean) as { slot: string; baseId: string; pieces: number; anchor: { minY: number; maxY: number; centerY: number } }[];

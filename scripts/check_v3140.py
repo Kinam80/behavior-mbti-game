@@ -271,6 +271,13 @@ def main() -> int:
             abs(glove_anchor.get("centerY", -99) - fit.get("handR", {}).get("y", 0)) < 0.25,
             {"glove": glove_anchor.get("centerY"), "hand": fit.get("handR")},
         )
+        cape = (parts.get("top") or {}).get("extra") or {}
+        report["cape"] = cape
+        check(
+            "등 망토가 몸 뒤(z<0)·어깨~허리 아래로 길게 늘어진다",
+            cape.get("z", 0) < -0.1 and cape.get("height", 0) > (fit.get("shoulderY", 0) - fit.get("hipY", 0)) * 1.4,
+            cape,
+        )
         weapon = (gear or {}).get("weapon") or {}
         aim = weapon.get("aim") or {}
         report["weaponAim"] = aim

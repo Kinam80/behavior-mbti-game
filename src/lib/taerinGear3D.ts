@@ -258,16 +258,10 @@ export function buildDungeonWeapon(look: GearLook): THREE.Group {
     for (const side of [-1, 1]) {
       add(group, new THREE.ConeGeometry(0.045, 0.18, 4), look.color, { x: side * 0.18, y: 0.22 }, { z: side * 0.7 }, glow);
     }
-    add(group, new THREE.BoxGeometry(0.145, 0.8, 0.042), steel, { y: 0.56 }, {}, glow);
-    add(group, new THREE.BoxGeometry(0.04, 0.74, 0.05), look.glow, { y: 0.56 }, {}, glow);
-    add(group, new THREE.ConeGeometry(0.085, 0.24, 4), steel, { y: 1.06 }, {}, glow);
+    add(group, new THREE.BoxGeometry(0.14, 0.72, 0.042), steel, { y: 0.52 }, {}, glow);
+    add(group, new THREE.BoxGeometry(0.038, 0.66, 0.05), look.glow, { y: 0.52 }, {}, glow);
+    add(group, new THREE.ConeGeometry(0.08, 0.22, 4), steel, { y: 0.98 }, {}, glow);
     gem(group, look.glow, { y: 0.15 }, 0.042, Math.min(1, glow + 0.3));
-    const ribbon = new THREE.Mesh(
-      new THREE.BoxGeometry(0.018, 0.46 + glow * 0.5, 0.018),
-      new THREE.MeshBasicMaterial({ color: look.glow, transparent: true, opacity: 0.35 + glow * 0.4 }),
-    );
-    ribbon.position.set(0.055, 0.62, 0.028);
-    group.add(ribbon);
   }
   group.userData.shape = shape;
   group.userData.tier = look.tier;
@@ -356,30 +350,30 @@ export function buildTopArmor(look: GearLook, fit: BodyFit): THREE.Group {
   }
   /* 망토 — **등 뒤(-Z)** 에서 어깨→허리, 살짝 뒤로 기울여 앞으로 튀지 않게 */
   if (shape === "cape" || shape === "plate") {
-    const capeH = (fit.shoulderY - fit.hipY) * 1.35;
-    const capeGeo = new THREE.PlaneGeometry(fit.shoulderHalfW * 2.2, capeH, 4, 6);
+    const capeH = (fit.shoulderY - fit.hipY) * 1.7;
+    const capeGeo = new THREE.PlaneGeometry(fit.shoulderHalfW * 3.2, capeH, 4, 6);
     /* 천처럼 — 아래로 갈수록 살짝 넓어지고(펄럭임) 등에서 떨어집니다. 판때기 금지. */
     const position = capeGeo.attributes.position as THREE.BufferAttribute;
     for (let index = 0; index < position.count; index += 1) {
       const x = position.getX(index);
       const y = position.getY(index);
       const down = Math.max(0, (capeH / 2 - y) / capeH);
-      position.setX(index, x * (1 + down * 0.16));
-      position.setZ(index, position.getZ(index) - down * down * 0.12);
+      position.setX(index, x * (1 + down * 0.2));
+      position.setZ(index, position.getZ(index) - down * down * 0.16);
     }
     position.needsUpdate = true;
     capeGeo.computeVertexNormals();
     const cape = new THREE.Mesh(
       capeGeo,
       new THREE.MeshLambertMaterial({
-        color: new THREE.Color(base).multiplyScalar(0.55).getStyle(),
+        color: new THREE.Color(base).multiplyScalar(0.35).getStyle(),
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.96,
         emissive: new THREE.Color(trim).multiplyScalar(0.12 + glow * 0.2),
       }),
     );
-    cape.position.set(0, fit.shoulderY - capeH * 0.46, -(halfD * thick + 0.04));
+    cape.position.set(0, fit.shoulderY - capeH * 0.44, -(halfD * thick + 0.05));
     cape.rotation.x = -0.1;
     cape.name = "dungeon-cape";
     group.add(cape);
@@ -395,6 +389,17 @@ export function buildTopArmor(look: GearLook, fit: BodyFit): THREE.Group {
   group.userData.shape = shape;
   group.userData.level = look.level;
   group.userData.anchor = { minY: fit.waistY, maxY: fit.shoulderY, centerY: fit.chestY };
+  group.userData.cape = (() => {
+    const cape = group.children.find((child) => child.name === "dungeon-cape") as THREE.Mesh | undefined;
+    if (!cape) return null;
+    const material = cape.material as THREE.MeshLambertMaterial;
+    return {
+      color: `#${material.color.getHexString()}`,
+      z: Number(cape.position.z.toFixed(3)),
+      width: Number(((cape.geometry as THREE.PlaneGeometry).parameters.width ?? 0).toFixed(3)),
+      height: Number(((cape.geometry as THREE.PlaneGeometry).parameters.height ?? 0).toFixed(3)),
+    };
+  })();
   return group;
 }
 
