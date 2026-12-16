@@ -7,9 +7,18 @@
  */
 
 /** 화면에 보이는 버전 — 배포할 때마다 마지막 숫자를 올립니다. */
-export const TAERIN_VERSION = "v3.14.1";
+export const TAERIN_VERSION = "v3.14.2";
 
 export const TAERIN_VERSION_NOTE =
+  "v3.14.2 **검색에 잡히는 이름표 · 대표 썸네일 · 파비콘** — " +
+  "🔍 네이버·구글 검색 결과에서 회색 지구본 대신 브랜드 아이콘이 뜨고, 제목·설명이 한눈에 눌러 보고 싶게 바뀝니다 · " +
+  "제목 `행동 MBTI 테스트 — 설문 없이 상황 선택으로 보는 무료 16유형 성격 검사`, 설명은 3D 마을·상황 선택·5가지 모드·무료를 앞세움 " +
+  "(내부 용어 `태린이 지도`·`LG·UT·ST·AN` 은 뒤로) · " +
+  "🖼️ `og:image` 1200×630 PNG(`https://mbti.hancum.com/og-image.png`, 실제 3D 마을 화면 + 제목) · " +
+  "파비콘 세트 `favicon.ico`(16/32/48/64)·`favicon.svg`·`favicon-64`·`icon-192`·`icon-512`·`apple-touch-icon`(180)을 실제 파일로 넣고 절대 URL 로 연결 · " +
+  "`twitter:card` 를 `summary_large_image` 로 · " +
+  "🧾 `JSON-LD` WebSite + WebApplication(무료·카테고리 GameApplication·featureList) · `site.webmanifest` 추가 · " +
+  "`sitemap.xml` lastmod 2026-12-16 · 하위 정적 페이지에도 og/twitter 제목이 함께 바뀜 | " +
   "v3.14.1 **아바타 생성 일원화 · 공용 채널 동기화 · 습격 HUD 정리** — " +
   "✨ 신규 유저는 닉네임·접속 키·고른 외형을 한 번에 **서버에 등록**한 뒤 마을에 내 3D 캐릭터가 섭니다 " +
   "(`✨ 아바타 생성하기` 하나로 생성 → 서버 저장 → 마을 스폰, 실패하면 이유를 보여 주고 재시도) · " +

@@ -84,7 +84,7 @@ const MYTHIC_BUILD = nineSlotInventory(MYTHIC_GEAR_IDS);
 
 describe("🏷️ v3.14.0 — 버전", () => {
   it("화면 버전이 v3.14.0 이고 설명에 9부위·신화 세트·보스 20·존 4가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.14.1");
+    expect(TAERIN_VERSION).toBe("v3.14.2");
     for (const word of ["9부위", "신화 전장 세트", "보스 20", "존 4", "파티"]) {
       expect(TAERIN_VERSION_NOTE, word).toContain(word);
     }
