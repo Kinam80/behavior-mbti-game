@@ -331,3 +331,26 @@ export function channelNotice(state: ChannelState): string {
   }
   return `🌐 ${state.channel}채널에 들어왔어요 — ${state.member_count}/${state.max_members}명`;
 }
+
+/**
+ * 👋 v3.14.1 — 아바타가 아직 없는 손님도 **공용 채널에 자동 배정**되게 하는 임시 이름.
+ *
+ * 예전에는 아바타가 있어야만 채널에 들어가서, 신규/게스트 화면에는 `1채널 (N/10명)`
+ * 배지가 아예 없고 다른 사람도 볼 수 없었습니다(2026-12-16 제보).
+ * 브라우저마다 다른 `손님 + 4자리`(같은 기기 새로고침이면 같은 이름)로 들어가고,
+ * 아바타를 만들면 그때는 진짜 닉네임으로 채널에 이어 들어갑니다.
+ */
+export function guestChannelName(): string {
+  let seed = "";
+  try {
+    seed = window.localStorage.getItem("taerin:world:client") ?? "";
+    if (!seed) {
+      seed = `c_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+      window.localStorage.setItem("taerin:world:client", seed);
+    }
+  } catch {
+    seed = `c_${Date.now().toString(36)}`;
+  }
+  const tail = seed.replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase().padStart(4, "0");
+  return `손님${tail}`;
+}

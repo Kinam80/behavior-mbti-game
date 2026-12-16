@@ -544,6 +544,14 @@ export interface TaerinAvatarStudioProps {
   onReset: () => void;
   onNotice: (text: string) => void;
   onUnlock: (key: string) => void;
+  /** ✨ v3.14.1 — 아직 아바타가 없는 신규 유저: 스튜디오 안에서 닉네임·접속 키까지 받고 한 번에 생성 */
+  createMode?: boolean;
+  createName?: string;
+  createKey?: string;
+  createError?: string | null;
+  onNameChange?: (value: string) => void;
+  onKeyChange?: (value: string) => void;
+  onCreate?: () => void;
 }
 
 export function TaerinAvatarStudio({
@@ -561,6 +569,13 @@ export function TaerinAvatarStudio({
   onNotice,
   onReset,
   onUnlock,
+  createMode = false,
+  createName = "",
+  createKey = "",
+  createError = null,
+  onNameChange,
+  onKeyChange,
+  onCreate,
 }: TaerinAvatarStudioProps) {
   const [category, setCategory] = useState<CategoryId>("outfit");
   const [spin, setSpin] = useState(false);
@@ -642,7 +657,40 @@ export function TaerinAvatarStudio({
         </div>
       </div>
 
-      <div className="taerin-studio-bottom">
+        <div className="taerin-studio-bottom">
+        {/* ✨ v3.14.1 — 신규 유저는 여기서 닉네임·접속 키를 넣고 바로 [✨ 아바타 생성하기] */}
+        {createMode ? (
+          <div className="taerin-studio-create" data-edit-id="av-studio-create">
+            <label>
+              <span>닉네임</span>
+              <input
+                type="text"
+                value={createName}
+                maxLength={12}
+                placeholder="예: 태린"
+                aria-label="닉네임"
+                onChange={(event) => onNameChange?.(event.target.value)}
+              />
+            </label>
+            <label>
+              <span>접속 키</span>
+              <input
+                type="password"
+                value={createKey}
+                maxLength={32}
+                placeholder="3자 이상"
+                autoComplete="new-password"
+                aria-label="내 접속 키"
+                onChange={(event) => onKeyChange?.(event.target.value)}
+              />
+            </label>
+            {createError ? (
+              <p className="taerin-studio-create-error" role="alert">
+                {createError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <div className="taerin-studio-tabs" role="tablist" aria-label="꾸미기 종류">
           {CATEGORIES.map((entry) => (
             <button
@@ -771,19 +819,29 @@ export function TaerinAvatarStudio({
 
         <div className="taerin-studio-foot">
           <span className="taerin-studio-hint">
-            {dirty ? "🎨 입혀 보는 중 — 적용하기를 누르면 마을·내 집에도 이 모습으로 나가요" : "적용하기를 누르면 이 모습으로 저장돼요"}
+            {createMode
+              ? createName.trim() && createKey.trim()
+                ? dirty
+                  ? "🎨 입혀 보는 중 — [✨ 아바타 생성하기]를 누르면 서버에 저장하고 마을에 내 캐릭터가 서요"
+                  : "누르면 서버에 저장하고 마을에 내 캐릭터가 서요"
+                : dirty
+                  ? "🎨 입혀 보는 중 — 닉네임과 접속 키를 넣어야 아바타를 만들 수 있어요"
+                  : "닉네임과 접속 키를 넣어야 아바타를 만들 수 있어요"
+              : dirty
+                ? "🎨 입혀 보는 중 — 적용하기를 누르면 마을·내 집에도 이 모습으로 나가요"
+                : "적용하기를 누르면 이 모습으로 저장돼요"}
           </span>
           <button type="button" className="taerin-studio-reset" onClick={onReset}>
             ↩️ 처음 옷으로
           </button>
           <button
             type="button"
-            className="taerin-studio-apply"
+            className={`taerin-studio-apply${createMode ? " is-create" : ""}`}
             data-edit-id="av-studio-apply-btn"
             disabled={busy}
-            onClick={onApply}
+            onClick={createMode ? onCreate ?? onApply : onApply}
           >
-            ✅ 적용하기
+            {createMode ? "✨ 아바타 생성하기" : "✅ 적용하기"}
           </button>
         </div>
       </div>

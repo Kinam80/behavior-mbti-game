@@ -26,7 +26,7 @@ import {
   fetchDefenseState,
   type DefenseState,
 } from "../lib/taerinDefense";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarBackdrop } from "./TaerinAvatarArt";
 import {
   AVATAR_KEY_MIN,
@@ -61,6 +61,15 @@ import {
   unlockAdminKey,
   withGender,
 } from "../lib/taerinAvatar";
+
+/** 🐞 v3.14.1 — 아바타가 생성·저장·삭제되면 다른 화면(3D 마을 등)도 바로 다시 읽게 알립니다. */
+function notifyAvatarChanged(): void {
+  try {
+    window.dispatchEvent(new Event("taerin:avatar-updated"));
+  } catch {
+    /* 알림을 못 보내도 이 화면은 그대로 동작합니다. */
+  }
+}
 
 type StatusTone = "ok" | "warn" | "error";
 
@@ -280,9 +289,6 @@ export function TaerinAvatarScreen() {
     setBusy("save");
     /* 🎨 v3.9.1 — 지금 보이는 조합(draft)을 저장합니다. 계정을 새로 만들면서 꾸민 모습이 사라지지 않게. */
     const next: AvatarConfig = { version: 1, parts: draft };
-    storeAvatar(next);
-    setConfig(next);
-    broadcastVrmLook(next.parts);
     try {
       const result = await saveAvatarToServer({
         nickname,
@@ -293,6 +299,11 @@ export function TaerinAvatarScreen() {
         recoveryAnswer: withRecovery ? recoveryA.trim() : "",
         recoveryAgree: withRecovery ? recoveryAgree : false,
       });
+      /* 🐞 v3.14.1 — 서버 저장이 **성공한 뒤에만** 기기에 확정 저장합니다.
+       * (예전에는 먼저 기기에 저장해서, 서버가 거절해도 “아바타가 생긴 것처럼” 남는 유령 상태가 됐습니다.) */
+      storeAvatar(next);
+      setConfig(next);
+      broadcastVrmLook(next.parts);
       rememberAvatarAccount(result.nickname, key);
       setName(result.nickname);
       setIdentity(result.nickname);
@@ -301,6 +312,7 @@ export function TaerinAvatarScreen() {
       if (result.is_admin) applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
       /* 🎨 `편집자` + 전용 키 — 이 기기에서 편집기를 엽니다(다른 계정은 그대로 꺼짐). */
       setEditorSession(Boolean(result.is_editor));
+      notifyAvatarChanged();
       setStatus({
         tone: "ok",
         text: result.created
@@ -309,7 +321,10 @@ export function TaerinAvatarScreen() {
       });
     } catch (error) {
       const message = error instanceof AvatarError ? error.message : "저장하지 못했어요.";
-      setStatus({ tone: "error", text: message });
+      setStatus({
+        tone: "error",
+        text: `아바타를 서버에 저장하지 못했어요 — ${message} 잠시 뒤 [💾 저장]을 다시 눌러 주세요.`,
+      });
     } finally {
       setBusy(null);
     }
@@ -336,6 +351,7 @@ export function TaerinAvatarScreen() {
       // 불러온 아바타에 맞춰 전용 옷장도 함께 — 태린이가 아니면 잠깁니다.
       applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
       setEditorSession(Boolean(result.is_editor));
+      notifyAvatarChanged();
       setStatus({
         tone: "ok",
         text: result.is_editor
@@ -344,11 +360,119 @@ export function TaerinAvatarScreen() {
       });
     } catch (error) {
       const message = error instanceof AvatarError ? error.message : "불러오지 못했어요.";
-      setStatus({ tone: "error", text: message });
+      setStatus({ tone: "error", text: `아바타를 불러오지 못했어요 — ${message} 닉네임과 접속 키를 확인하고 다시 [📥 불러오기]를 눌러 주세요.` });
     } finally {
       setBusy(null);
     }
   }, [applyAdminState, name, passKey]);
+
+  /* ---------------- ✨ v3.14.1 — 신규 유저: 생성 → 서버 등록 → 로컬 확정 → 마을 스폰 ---------------- */
+
+  /** 마을로 돌아가면 방금 만든/고른 아바타로 바로 스폰되고 1채널에 들어갑니다. */
+  const worldTimer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (worldTimer.current !== null) window.clearTimeout(worldTimer.current);
+    },
+    [],
+  );
+  const goToWorldSoon = useCallback(() => {
+    if (worldTimer.current !== null) window.clearTimeout(worldTimer.current);
+    worldTimer.current = window.setTimeout(() => {
+      window.location.hash = "#/taerin";
+    }, 500);
+  }, []);
+
+  /**
+   * [✨ 아바타 생성하기] — 닉네임·접속 키·지금 고른 외형을 **한 번에** 서버에 등록합니다.
+   * 서버 저장이 성공한 뒤에만 기기(localStorage)에 확정하고, 마을로 들어가 내 캐릭터를 섭니다.
+   * 실패하면 이유를 그대로 보여 주고, 버튼을 다시 누르면 같은 값으로 재시도합니다.
+   */
+  const handleCreate = useCallback(async () => {
+    const nickname = name.trim();
+    const key = passKey.trim();
+    if (!nickname) {
+      setStatus({ tone: "warn", text: "닉네임을 넣어 주세요 — 마을 길 위 이름표로 보여요." });
+      return;
+    }
+    if (key.length < AVATAR_KEY_MIN) {
+      setStatus({
+        tone: "warn",
+        text: `접속 키는 ${AVATAR_KEY_MIN}자부터예요 — 다른 기기에서 내 아바타를 불러올 때 쓰는 나만의 비밀번호예요.`,
+      });
+      return;
+    }
+    if (hasAdminPart(draft) && !adminKey && !adminOwned) {
+      setStatus({ tone: "warn", text: "태린 전용 파츠는 접속 키를 한 번 넣어야 저장돼요." });
+      return;
+    }
+    setBusy("save");
+    setStatus({ tone: "ok", text: "✨ 아바타를 서버에 저장하고 있어요…" });
+    const next: AvatarConfig = { version: 1, parts: draft };
+    try {
+      const result = await saveAvatarToServer({ nickname, key, config: next, adminKey });
+      /* 서버 등록 성공 — 이제서야 이 기기에도 확정 저장합니다(유령 아바타 금지). */
+      storeAvatar(next);
+      setConfig(next);
+      broadcastVrmLook(next.parts);
+      rememberAvatarAccount(result.nickname, key);
+      setName(result.nickname);
+      setIdentity(result.nickname);
+      setSwitching(false);
+      if (result.is_admin) applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
+      setEditorSession(Boolean(result.is_editor));
+      notifyAvatarChanged();
+      setStatus({ tone: "ok", text: `✨ '${result.nickname}' 아바타를 만들었어요! 마을로 들어가요…` });
+      goToWorldSoon();
+    } catch (error) {
+      const message = error instanceof AvatarError ? error.message : "서버에 닿지 못했어요.";
+      setStatus({
+        tone: "error",
+        text: `아바타를 만들지 못했어요 — ${message} 내용을 확인하고 [✨ 아바타 생성하기]를 다시 눌러 주세요.`,
+      });
+    } finally {
+      setBusy(null);
+    }
+  }, [adminKey, adminOwned, applyAdminState, draft, goToWorldSoon, name, passKey]);
+
+  /**
+   * [📥 불러오기] (신규 화면) — 다른 기기에서 만든 아바타를 서버에서 불러와 바로 마을로 들어갑니다.
+   * 서버에 없거나 키가 틀리면 이유를 그대로 보여 주고 이 화면에 머뭅니다.
+   */
+  const handleCreateLoad = useCallback(async () => {
+    const nickname = name.trim();
+    const key = passKey.trim();
+    if (!nickname || key.length < AVATAR_KEY_MIN) {
+      setStatus({ tone: "warn", text: "불러올 아바타의 닉네임과 접속 키를 넣어 주세요." });
+      return;
+    }
+    setBusy("load");
+    setStatus({ tone: "ok", text: "📥 서버에서 아바타를 불러오고 있어요…" });
+    try {
+      const result = await loadAvatarFromServer({ nickname, key });
+      const next = sanitizeAvatar(result.avatar, result.is_admin);
+      storeAvatar(next);
+      setConfig(next);
+      setDraft(next.parts);
+      rememberAvatarAccount(result.nickname, key);
+      setName(result.nickname);
+      setIdentity(result.nickname);
+      setSwitching(false);
+      applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
+      setEditorSession(Boolean(result.is_editor));
+      notifyAvatarChanged();
+      setStatus({ tone: "ok", text: `📥 '${result.nickname}' 아바타를 불러왔어요! 마을로 들어가요…` });
+      goToWorldSoon();
+    } catch (error) {
+      const message = error instanceof AvatarError ? error.message : "불러오지 못했어요.";
+      setStatus({
+        tone: "error",
+        text: `아바타를 불러오지 못했어요 — ${message} 닉네임과 접속 키를 확인하고 다시 [📥 불러오기]를 눌러 주세요.`,
+      });
+    } finally {
+      setBusy(null);
+    }
+  }, [applyAdminState, goToWorldSoon, name, passKey]);
 
   /** 🔄 다른 아바타로 변경 — 새 닉네임·접속 키를 넣고 전환합니다. */
   const startSwitch = useCallback(() => {
@@ -401,6 +525,7 @@ export function TaerinAvatarScreen() {
       setConfig(fresh);
       setDraft(fresh.parts);
       broadcastVrmLook(fresh.parts);
+      notifyAvatarChanged();
       setName("");
       setPassKey("");
       setIdentity("");
@@ -572,35 +697,44 @@ export function TaerinAvatarScreen() {
       return;
     }
     const next: AvatarConfig = { version: 1, parts: draft };
-    storeAvatar(next);
-    setConfig(next);
-    broadcastVrmLook(next.parts);
-    setToast("✅ 적용했어요! 마을과 내 집에도 이 모습으로 나가요.");
-    window.setTimeout(() => setToast(""), 2600);
-
     const nickname = (identity || name || "").trim();
     const key = (passKey || recallAvatarKey()).trim();
     if (!nickname || key.length < AVATAR_KEY_MIN) {
+      /* 🐞 v3.14.1 — 아직 계정이 없는 신규 유저: 기기에는 미리보기로 남겨 두고,
+       * 서버 등록은 [✨ 아바타 생성하기] 한 번으로 끝나게 안내합니다. */
+      storeAvatar(next);
+      setConfig(next);
+      broadcastVrmLook(next.parts);
+      notifyAvatarChanged();
+      setToast("✅ 적용했어요! 마을과 내 집에도 이 모습으로 나가요.");
+      window.setTimeout(() => setToast(""), 2600);
       setStatus({
         tone: "ok",
-        text: "이 기기에 적용했어요. 닉네임과 접속 키를 넣고 [💾 저장]하면 다른 기기에서도 불러올 수 있어요.",
+        text: "이 기기에 적용했어요. 위 [✨ 아바타 생성하기]에 닉네임과 접속 키를 넣으면 마을에 내 캐릭터가 서고 다른 기기에서도 불러올 수 있어요.",
       });
       return;
     }
     setBusy("save");
     try {
+      /* 🐞 v3.14.1 — 서버 저장이 성공한 뒤에만 기기·VRM 에 확정 적용합니다. */
       const result = await saveAvatarToServer({ nickname, key, config: next, adminKey });
+      storeAvatar(next);
+      setConfig(next);
+      broadcastVrmLook(next.parts);
       rememberAvatarAccount(result.nickname, key);
       setName(result.nickname);
       setIdentity(result.nickname);
       if (result.is_admin) applyAdminState(result.wardrobe ?? result.is_admin, result.is_admin);
       setEditorSession(Boolean(result.is_editor));
+      notifyAvatarChanged();
+      setToast("✅ 적용했어요! 마을과 내 집에도 이 모습으로 나가요.");
+      window.setTimeout(() => setToast(""), 2600);
       setStatus({ tone: "ok", text: `✅ 적용하고 저장했어요 — 다른 기기에서도 '${result.nickname}'으로 이 모습이 나와요.` });
     } catch (error) {
       const message = error instanceof AvatarError ? error.message : "";
       setStatus({
-        tone: "warn",
-        text: `기기에는 적용했어요. 서버 저장은 잠시 뒤 다시 해 볼까요?${message ? ` (${message})` : ""}`,
+        tone: "error",
+        text: `서버에 저장하지 못했어요 — ${message || "잠시 뒤 다시 해 주세요."} 잠시 뒤 [✅ 적용하기]를 다시 눌러 저장해 주세요.`,
       });
     } finally {
       setBusy(null);
@@ -651,6 +785,77 @@ export function TaerinAvatarScreen() {
             ⚔️ 무기·갑옷
           </button>
         </div>
+
+        {/* ✨ v3.14.1 — 신규 유저: 닉네임 + 접속 키 + 지금 고른 외형을 한 번에 서버 등록 → 마을 스폰.
+            (예전에는 스튜디오 [적용하기]가 기기에만 저장돼 밖에 나오면 또 '아바타 없음'이었습니다.) */}
+        {!identity ? (
+          <section className="taerin-av-panel taerin-av-create" data-edit-id="av-create" aria-label="아바타 생성하기">
+            <div className="taerin-av-create-head">
+              <b>✨ 내 아바타 만들기</b>
+              <em>닉네임과 접속 키를 넣고 [✨ 아바타 생성하기]를 누르면 마을 길에 내 캐릭터가 서요</em>
+            </div>
+            <div className="taerin-av-create-fields">
+              <label className="taerin-av-create-field">
+                <span>닉네임</span>
+                <input
+                  type="text"
+                  value={name}
+                  maxLength={12}
+                  placeholder="예: 태린"
+                  data-edit-id="av-create-name"
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    if (status?.tone === "error") setStatus(null);
+                  }}
+                />
+              </label>
+              <label className="taerin-av-create-field">
+                <span>내 접속 키</span>
+                <input
+                  type="password"
+                  value={passKey}
+                  maxLength={32}
+                  placeholder={`${AVATAR_KEY_MIN}자 이상`}
+                  autoComplete="new-password"
+                  data-edit-id="av-create-key"
+                  onChange={(event) => {
+                    setPassKey(event.target.value);
+                    if (status?.tone === "error") setStatus(null);
+                  }}
+                />
+              </label>
+            </div>
+            <div className="taerin-av-create-actions">
+              <button
+                type="button"
+                className="btn taerin-av-create-go"
+                data-edit-id="av-create-go"
+                onClick={() => void handleCreate()}
+                disabled={busy !== null}
+              >
+                {busy === "save" ? "만드는 중…" : "✨ 아바타 생성하기"}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                data-edit-id="av-create-load"
+                onClick={() => void handleCreateLoad()}
+                disabled={busy !== null}
+              >
+                {busy === "load" ? "불러오는 중…" : "📥 불러오기"}
+              </button>
+            </div>
+            <p className="taerin-av-create-note">
+              이미 다른 기기에서 만든 아바타가 있으면 닉네임과 접속 키를 넣고 [📥 불러오기]를 눌러요.
+            </p>
+          </section>
+        ) : null}
+
+        {status ? (
+          <p className={`taerin-av-status is-${status.tone}`} role="status">
+            {status.text}
+          </p>
+        ) : null}
 
         {/* 1) 🔑 계정 — 평소엔 컴팩트한 한 줄, 누르면 카드가 펼쳐집니다(v3.8.0) */}
         <div className={`taerin-av-account-wrap${accountOpen ? " is-open" : ""}`} data-edit-id="av-account">
@@ -996,12 +1201,6 @@ export function TaerinAvatarScreen() {
         </section>
         </div>
 
-        {status ? (
-          <p className={`taerin-av-status is-${status.tone}`} role="status">
-            {status.text}
-          </p>
-        ) : null}
-
         {/* 2) 미리보기 + 성별 — 👕 일반 의상일 때만(무기·갑옷 탭은 화면을 통째로 바꿉니다) */}
         {mode === "look" ? (
         <section className="taerin-av-hero" aria-label="아바타 미리보기와 성별">
@@ -1088,8 +1287,9 @@ export function TaerinAvatarScreen() {
           </button>
         ) : null}
 
-        {/* 🎨 v3.9.1 — 미리보기 → [✅ 적용하기] 확정 저장 줄. 옷장 칩을 내려가며 골라도 화면에 붙어 있습니다. */}
-        {mode === "look" ? (
+        {/* 🎨 v3.9.1 — 미리보기 → [✅ 적용하기] 확정 저장 줄. 옷장 칩을 내려가며 골라도 화면에 붙어 있습니다.
+            ✨ v3.14.1 — 신규 유저(!identity)에게는 보여 주지 않습니다. 그들의 확정 버튼은 위 [✨ 아바타 생성하기] 하나입니다. */}
+        {mode === "look" && identity ? (
           <div className={`taerin-av-savebar${dirty ? " is-dirty" : ""}`} data-edit-id="av-savebar">
             <p className="taerin-av-savebar-note" aria-live="polite">
               {dirty ? (
@@ -1206,6 +1406,13 @@ export function TaerinAvatarScreen() {
             }
             busy={busy !== null}
             onPick={update}
+            createMode={!identity}
+            createName={name}
+            createKey={passKey}
+            createError={status?.tone === "error" ? status.text : null}
+            onNameChange={(value) => setName(value)}
+            onKeyChange={(value) => setPassKey(value)}
+            onCreate={() => void handleCreate()}
             onApply={() => {
               void handleApply();
               setStudioOpen(false);

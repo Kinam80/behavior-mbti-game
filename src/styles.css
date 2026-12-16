@@ -24691,3 +24691,161 @@ body.is-taerin-world {
     height: 176px;
   }
 }
+
+/* ========================================================================
+   ✨ v3.14.1 — 아바타 생성 일원화 · 게스트 채널 · 이름표 겹침 방지
+   (2026-12-16 실기 제보: 스튜디오 [적용하기]만 누르면 서버엔 아바타가 없어
+    밖에 나오면 또 '아바타 만들기'가 떴습니다. 이제 신규 유저는 닉네임·접속 키와
+    함께 한 번에 서버 등록 → 마을 스폰까지 끝냅니다.)
+   ======================================================================== */
+
+/* 신규 유저 — 아바타 생성 카드 (계정 카드 위에 선명하게) */
+.taerin-av-create {
+  border: 1px solid rgba(255, 170, 90, 0.75);
+  background: linear-gradient(180deg, rgba(255, 250, 240, 0.98), rgba(255, 244, 226, 0.96));
+  box-shadow: 0 18px 30px -24px rgba(214, 120, 30, 0.9);
+}
+
+.taerin-av-create-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.taerin-av-create-head b {
+  font-size: 15px;
+  font-weight: 900;
+  color: #8a4a12;
+}
+
+.taerin-av-create-head em {
+  font-style: normal;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #8c6a44;
+}
+
+.taerin-av-create-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.taerin-av-create-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #8a6a48;
+}
+
+.taerin-av-create-field input {
+  width: 100%;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #3b3050;
+  border-radius: 12px;
+  border: 1px solid rgba(225, 170, 110, 0.85);
+  background: #fffdf8;
+}
+
+.taerin-av-create-field input:focus {
+  outline: 2px solid rgba(255, 150, 70, 0.65);
+  outline-offset: 1px;
+}
+
+.taerin-av-create-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.taerin-av-create-actions .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 11px 12px;
+  font-size: 13.5px;
+  font-weight: 900;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.taerin-av-create-actions .taerin-av-create-go {
+  flex: 1.35 1 auto;
+  color: #ffffff;
+  border: 0;
+  background: linear-gradient(180deg, #ffb35c 0%, #ff8f3d 100%);
+  box-shadow: 0 12px 24px -14px rgba(214, 120, 30, 0.95);
+}
+
+.taerin-av-create-actions .taerin-av-create-go:disabled {
+  opacity: 0.6;
+}
+
+.taerin-av-create-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #9a7a55;
+}
+
+/* 스튜디오 안 — 신규 유저용 닉네임·접속 키 입력 줄 */
+.taerin-studio-create {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 8px;
+  padding: 8px 12px 2px;
+  border-top: 1px solid rgba(20, 30, 60, 0.06);
+  background: #ffffff;
+}
+
+.taerin-studio-create label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #6b7280;
+}
+
+.taerin-studio-create input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #23272f;
+  border-radius: 10px;
+  border: 1px solid rgba(140, 150, 175, 0.55);
+  background: #f8fafd;
+}
+
+.taerin-studio-create input:focus {
+  outline: 2px solid rgba(255, 150, 70, 0.65);
+  outline-offset: 1px;
+  background: #ffffff;
+}
+
+.taerin-studio-create-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #9b2c33;
+  border-radius: 8px;
+  background: #fff0f0;
+  border: 1px solid rgba(230, 140, 140, 0.8);
+}
+
+/* 신규 유저 스튜디오의 주 버튼은 주황색으로 — [✅ 적용하기](수정)와 구분 */
+.taerin-studio-apply.is-create {
+  background: linear-gradient(180deg, #ffb35c 0%, #ff8f3d 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 16px -10px rgba(214, 120, 30, 0.95);
+}

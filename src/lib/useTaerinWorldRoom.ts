@@ -73,7 +73,13 @@ const DEFAULT_POSE: WorldPose = { x: 0, z: 20.4, yaw: Math.PI, walking: false };
 
 export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomController {
   const { code, ready, nickname } = options;
-  const seatOverride = options.seat ?? null;
+  /* 🐞 v3.14.1 — 부모가 `{ memberId, token }` 객체를 매 렌더마다 새로 만들어도
+   * 방 입장 effect 가 다시 돌지 않게 **문자열 값**으로만 의존합니다.
+   * (예전엔 객체 identity 가 바뀔 때마다 cleanup→재입장이 반복되어 `/state` 를
+   *  초당 7번(6초에 42번) 보내고 429 로 끊기며 인원이 1/10명으로 흔들렸습니다.) */
+  const seatMemberId = options.seat?.memberId ?? "";
+  const seatToken = options.seat?.token ?? "";
+  const hasSeatOverride = Boolean(seatMemberId && seatToken);
   const place = options.place ?? "world";
   const keepOnUnmount = Boolean(options.keepOnUnmount);
   const [status, setStatus] = useState<WorldRoomStatus>("off");
@@ -127,8 +133,8 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
     const stored = readWorldSeat(code);
     const enter = async () => {
       // 🌐 v3.9.9 — 공용 채널이면 부모가 받아 온 자리로 바로 동기화합니다(저장소 안 씀).
-      if (seatOverride) {
-        const nextSeat = { code, memberId: seatOverride.memberId, token: seatOverride.token };
+      if (hasSeatOverride) {
+        const nextSeat = { code, memberId: seatMemberId, token: seatToken };
         try {
           const next = await syncWorldRoom(nextSeat, {
             ...(pose.current() ?? DEFAULT_POSE),
@@ -219,7 +225,7 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
         void leaveWorldRoom(current).catch(() => undefined);
       }
     };
-  }, [apply, code, keepOnUnmount, nickname, place, ready, seatOverride, attempt]);
+  }, [apply, attempt, code, hasSeatOverride, keepOnUnmount, nickname, place, ready, seatMemberId, seatToken]);
 
   /* ---------------- 0.8초마다 자리 올리기 ----------------
    * 💓 v3.9.0 — 창이 가려지면 쉬고(`document.hidden`), 429 면 간격을 늘리며 안내합니다.

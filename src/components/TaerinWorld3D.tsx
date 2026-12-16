@@ -66,6 +66,7 @@ import { useTaerinTown } from "../lib/useTaerinTown";
 import { useTaerinBoards, badgeText, CROWN_EMOJI, type LeagueBadge } from "../lib/taerinBoards";
 import {
   AVATAR_OPTIONS,
+  defaultAvatar,
   describeAvatarParts,
   hasStoredAvatarIdentity,
   canManageVillage,
@@ -128,6 +129,7 @@ import {
   channelNumberFromCode,
   clearChannelSeat,
   enterChannel,
+  guestChannelName,
   isChannelCode,
   fetchChannels,
   moveChannel,
@@ -544,10 +546,32 @@ export function TaerinWorld3D({
   const miniDotRef = useRef<HTMLDivElement | null>(null);
   const bigDotRef = useRef<HTMLDivElement | null>(null);
 
-  const name = useMemo(() => recallAvatarName().trim(), []);
-  const avatar = useMemo(() => loadStoredAvatar(), []);
+  /* 🐞 v3.14.1 — 아바타 생성·저장이 끝나면 다른 탭·다른 화면에서 돌아와도 바로 다시 읽습니다.
+   * (예전에는 화면을 열 때 한 번만 읽어서, 저장 직후에도 '아바타 만들기' 배너가 남았습니다.) */
+  const [profileVersion, setProfileVersion] = useState(0);
+  useEffect(() => {
+    const refresh = () => setProfileVersion((value) => value + 1);
+    window.addEventListener("storage", refresh);
+    window.addEventListener("taerin:avatar-updated", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("taerin:avatar-updated", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  const name = useMemo(() => recallAvatarName().trim(), [profileVersion]);
+  const avatar = useMemo(() => loadStoredAvatar(), [profileVersion]);
   /** 아직 아바타를 만들지 않은 신규 방문자 — 길만 둘러보고, 게임은 모두 그대로 쓸 수 있습니다. */
-  const hasAvatar = useMemo(() => hasStoredAvatarIdentity(), []);
+  const hasAvatar = useMemo(() => hasStoredAvatarIdentity(), [profileVersion]);
+  /* 👋 v3.14.1 — 아바타가 없어도 공용 채널에는 들어갑니다(배지·다른 사람 구경·인원 표시).
+   * 손님은 브라우저별 임시 이름(`손님XXXX`)과 기본 외형으로 서버에 자리만 잡습니다. */
+  const guestName = useMemo(() => guestChannelName(), []);
+  const channelName = hasAvatar ? name : guestName;
+  const channelAvatar = useMemo(
+    () => (hasAvatar ? avatar.parts : defaultAvatar().parts),
+    [avatar, hasAvatar],
+  );
   const [guestPromptOpen, setGuestPromptOpen] = useState(false);
   const starNickname = boards.study.plates.star.nickname;
   const iAmStar = Boolean(starNickname && name && name === starNickname);
@@ -1055,11 +1079,11 @@ export function TaerinWorld3D({
    * 다 찼으면 서버가 가까운 빈 채널로 보내 줍니다(안내 문구로 알려 줌). */
   const enterChannelNow = useCallback(
     async (prefer = 0) => {
-      if (!name) return;
+      if (!channelName) return;
       try {
         const next = await enterChannel({
-          nickname: name,
-          avatar: avatar.parts as unknown as Record<string, string>,
+          nickname: channelName,
+          avatar: channelAvatar as unknown as Record<string, string>,
           clientId: worldClientId(),
           channel: prefer || readChannelPick(),
           place: "world",
@@ -1078,13 +1102,14 @@ export function TaerinWorld3D({
         showToast(caught instanceof Error ? caught.message : "채널에 들어가지 못했어요");
       }
     },
-    [avatar.parts, name, showToast],
+    [channelAvatar, channelName, showToast],
   );
 
   useEffect(() => {
-    if (inviteCode || !hasAvatar || !ready || roomCode) return;
+    // 🐞 v3.14.1 — 아바타가 없는 손님도 마을에 들어오면 **바로 1채널**로 배정됩니다.
+    if (inviteCode || !ready || roomCode) return;
     void enterChannelNow();
-  }, [enterChannelNow, hasAvatar, inviteCode, ready, roomCode]);
+  }, [enterChannelNow, inviteCode, ready, roomCode]);
 
   /* 🌐 채널 옮기기 — 상단 `1채널 (3/10명)` 을 눌러 고른 번호로 */
   const changeChannel = useCallback(
@@ -1113,15 +1138,21 @@ export function TaerinWorld3D({
     [enterChannelNow, showToast],
   );
 
-  const room = useTaerinWorldRoom({
-    code: roomCode,
-    ready: ready && hasAvatar,
-    nickname: name,
-    avatar: avatar.parts,
-    seat:
+  /* 🐞 v3.14.1 — 자리 객체를 렌더마다 새로 만들지 않습니다(방 입장 effect 가 매 렌더
+   * 다시 돌아 `/state` 를 초당 7번 보내고 429 로 끊기던 원인). */
+  const roomSeat = useMemo(
+    () =>
       !inviteCode && channelSeat && channelSeat.code === roomCode
         ? { memberId: channelSeat.memberId, token: channelSeat.token }
         : null,
+    [channelSeat, inviteCode, roomCode],
+  );
+  const room = useTaerinWorldRoom({
+    code: roomCode,
+    ready: ready && Boolean(channelName),
+    nickname: channelName,
+    avatar: channelAvatar,
+    seat: roomSeat,
     keepOnUnmount: !inviteCode,
     place: "world",
     onLost: () => {
@@ -2170,21 +2201,83 @@ export function TaerinWorld3D({
     let last = performance.now();
     /* 🪟 v3.9.0 — 마지막으로 그린 시각. 모달이 덮으면 66ms 에 한 장만 그립니다. */
     let lastDraw = last;
-    const applyBeat = (beat: WorldBeat) => {
-      const element = labelRefs.current.get(beat.key);
-      if (!element) return;
-      if (!beat.visible) {
-        element.style.visibility = "hidden";
-        return;
+    /**
+     * 🏷️ v3.14.1 — 이름표가 서로 포개지지 않게 한 프레임에 모아서 정리합니다.
+     * (2026-12-16 사진 6859: 습격 중 줌이 당겨지자 왼쪽 `어린이 MBTI` 와 `색깔 마을` 간판이
+     *  같은 자리에 겹쳐 보였습니다.) 내 이름표·말풍선·친구·동물 이름표를 먼저 놓고,
+     * 건물 간판은 겹치면 위로 한두 칸 비켜 세우고, 그래도 겹치면 그 프레임만 숨깁니다.
+     */
+    const applyBeats = (beats: WorldBeat[]) => {
+      type Placed = {
+        element: HTMLElement;
+        beat: WorldBeat;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+        lift: number;
+        priority: number;
+        visible: boolean;
+      };
+      const items: Placed[] = [];
+      for (const beat of beats) {
+        const element = labelRefs.current.get(beat.key);
+        if (!element) continue;
+        if (!beat.visible) {
+          element.style.visibility = "hidden";
+          continue;
+        }
+        // 화면 가장자리·위아래 바에 가리지 않게 조금 안쪽으로 당깁니다.
+        const edge = 54;
+        const x = Math.min(sizeRef.current.width - edge, Math.max(edge, beat.x));
+        const y = Math.min(sizeRef.current.height - 96, Math.max(62, beat.y));
+        const priority =
+          beat.key === "player" || beat.key === "chat" || beat.key.startsWith("friend-say") || beat.key.startsWith("friend:")
+            ? 3
+            : beat.key.startsWith("bubble:")
+              ? 2
+              : 1;
+        const w = element.offsetWidth || 90;
+        const h = element.offsetHeight || 24;
+        items.push({ element, beat, x, y, w, h, lift: 0, priority, visible: true });
       }
-      // 화면 가장자리·위아래 바에 가리지 않게 조금 안쪽으로 당깁니다.
-      const edge = 54;
-      const x = Math.min(sizeRef.current.width - edge, Math.max(edge, beat.x));
-      const y = Math.min(sizeRef.current.height - 96, Math.max(62, beat.y));
-      element.style.visibility = "visible";
-      element.style.opacity = String(beat.opacity);
-      element.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`;
+      const order = [...items].sort((a, b) => b.priority - a.priority || b.beat.opacity - a.beat.opacity);
+      const boxes: { x1: number; y1: number; x2: number; y2: number }[] = [];
+      const overlaps = (box: { x1: number; y1: number; x2: number; y2: number }) =>
+        boxes.some((other) => box.x1 < other.x2 && box.x2 > other.x1 && box.y1 < other.y2 && box.y2 > other.y1);
+      for (const item of order) {
+        const boxAt = (lift: number) => ({
+          x1: item.x - item.w / 2 - 3,
+          x2: item.x + item.w / 2 + 3,
+          y1: item.y + lift - item.h - 3,
+          y2: item.y + lift + 3,
+        });
+        let box = boxAt(0);
+        if (item.priority === 1) {
+          let tries = 0;
+          while (overlaps(box) && tries < 2) {
+            item.lift -= item.h + 6;
+            box = boxAt(item.lift);
+            tries += 1;
+          }
+          if (overlaps(box) || item.y + item.lift < 74) {
+            item.visible = false;
+            continue;
+          }
+        }
+        boxes.push(box);
+      }
+      for (const item of items) {
+        if (!item.visible) {
+          item.element.style.visibility = "hidden";
+          continue;
+        }
+        item.element.style.visibility = "visible";
+        item.element.style.opacity = String(item.beat.opacity);
+        item.element.style.transform = `translate3d(${item.x}px, ${item.y + item.lift}px, 0) translate(-50%, -100%)`;
+      }
     };
+    const frameBeats: WorldBeat[] = [];
     const loop = (now: number) => {
       raf = window.requestAnimationFrame(loop);
       const hidden = document.hidden;
@@ -2279,7 +2372,11 @@ export function TaerinWorld3D({
         }
 
       const { width, height } = sizeRef.current;
-      if (width > 0 && height > 0) world.syncLabels(width, height, applyBeat);
+      if (width > 0 && height > 0) {
+        frameBeats.length = 0;
+        world.syncLabels(width, height, (beat) => frameBeats.push(beat));
+        applyBeats(frameBeats);
+      }
 
       // 미니맵·전체 지도 위의 내 점 — React 를 거치지 않고 바로 옮깁니다.
       const pose = world.playerPose();
@@ -3268,8 +3365,9 @@ export function TaerinWorld3D({
         </div>
 
         {/* 🌐 채널 (v3.9.9) — `1채널 (3/10명)`. 누르면 채널 목록이 뜨고 바로 옮겨 갑니다.
-            속도·음량 줄 **아래**, 미니맵 **위**에 세로로 쌓아 다른 버튼과 겹치지 않습니다. */}
-        {hasAvatar && !inviteCode ? (
+            속도·음량 줄 **아래**, 미니맵 **위**에 세로로 쌓아 다른 버튼과 겹치지 않습니다.
+            🐞 v3.14.1 — 아바타가 없는 손님도 1채널에 들어가므로 배지를 늘 보여 줍니다. */}
+        {!inviteCode ? (
           <TaerinChannelBadge
             className="is-world"
             channel={room.state?.channel ?? channelSeat?.channel ?? 0}
@@ -3585,8 +3683,31 @@ export function TaerinWorld3D({
         ✨ 변신
       </span>
 
-      {/* ⚔️ 습격 중에만 — 누르면 아바타가 검을 휘두릅니다 */}
+      {/* 🌍 공용 웨이브 — 같은 방 사람들이 **같은 몬스터**를 함께 칩니다(v3.6.0).
+          습격 상황은 아바타가 없는 손님도 볼 수 있습니다. */}
       {waveRunning ? (
+        <div className="taerin-world-hunt" role="status" aria-live="polite">
+          <span className="taerin-world-hunt-tag">🌍 함께 사냥</span>
+          <b>남은 몬스터 {livingMonsters(villageWave).length}마리</b>
+          {hasAvatar ? (
+            <em>
+              내 피해 {myContribution(villageWave, name).damage} · 처치 {myContribution(villageWave, name).kills}
+            </em>
+          ) : null}
+          {hasAvatar && villageWave && villageWave.contributions.length > 1 ? (
+            <small>
+              {villageWave.contributions
+                .slice(0, 3)
+                .map((row) => `${row.nickname} ${row.damage}`)
+                .join(" · ")}
+            </small>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* ⚔️ v3.14.1 — 내 아바타가 마을에 서 있는 사람에게만 전투 HUD·휘두르기 버튼을 보여 줍니다.
+          (2026-12-16 사용자 지적: "아바타가 없는데 왜 체력바가 나오노" — 손님에게는 HP·공격·방어·휘두르기 없음) */}
+      {waveRunning && hasAvatar ? (
         <>
           <button
             type="button"
@@ -3601,22 +3722,6 @@ export function TaerinWorld3D({
             <span aria-hidden="true">⚔️</span>
             휘두르기
           </button>
-          {/* 🌍 공용 웨이브 — 같은 방 사람들이 **같은 몬스터**를 함께 칩니다(v3.6.0) */}
-          <div className="taerin-world-hunt" role="status" aria-live="polite">
-            <span className="taerin-world-hunt-tag">🌍 함께 사냥</span>
-            <b>남은 몬스터 {livingMonsters(villageWave).length}마리</b>
-            <em>
-              내 피해 {myContribution(villageWave, name).damage} · 처치 {myContribution(villageWave, name).kills}
-            </em>
-            {villageWave && villageWave.contributions.length > 1 ? (
-              <small>
-                {villageWave.contributions
-                  .slice(0, 3)
-                  .map((row) => `${row.nickname} ${row.damage}`)
-                  .join(" · ")}
-              </small>
-            ) : null}
-          </div>
           {/* ❤️ 내 HP — 왼쪽 아래(조이스틱 위). 마을에서는 쓰러지지 않습니다(HP 바닥 1). */}
           <TaerinVitals
             hp={battleHp}
@@ -3629,10 +3734,10 @@ export function TaerinWorld3D({
       ) : null}
 
       <TaerinDamagePops pops={pops} className="is-world" />
-      <TaerinFaint show={battleFaint} where="마을 입구" />
+      <TaerinFaint show={hasAvatar && battleFaint} where="마을 입구" />
 
       {/* 🦸 습격 중 — 준비된 히어로를 바로 각성시키는 작은 버튼들 */}
-      {waveRunning && heroes.heroes.some((entry) => entry.unlocked) ? (
+      {waveRunning && hasAvatar && heroes.heroes.some((entry) => entry.unlocked) ? (
         <div className="taerin-hero-quick" role="group" aria-label="히어로 빠른 각성">
           <span className="taerin-hero-quick-label" aria-hidden="true">🦸</span>
           {heroes.heroes
@@ -3738,7 +3843,7 @@ export function TaerinWorld3D({
       {/* 아직 아바타가 없는 신규 방문자 — 길은 그대로 구경하고, 만들면 내 캐릭터가 섭니다 */}
       {!hasAvatar && !nearDoor && !chatOpen && !typing ? (
         <div className="taerin-world-guest" role="region" aria-label="아바타 만들기 안내">
-          {roomCode ? (
+          {inviteCode && roomCode ? (
             <p className="taerin-world-guest-invite">
               💌 친구가 <b>{roomCode}</b> 방으로 초대했어요 — 아바타를 만들면 바로 들어가요
             </p>
