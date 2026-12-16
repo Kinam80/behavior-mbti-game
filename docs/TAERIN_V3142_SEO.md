@@ -47,7 +47,7 @@
 - `WebApplication` — `GameApplication`, `offers price 0 KRW`, `isAccessibleForFree: true`, `image`/`screenshot` = og-image, `featureList` 6종.
 
 ### 그 밖
-- `sitemap.xml` — 14개 주소 `lastmod` 를 **2026-12-16** 으로.
+- `sitemap.xml` — 14개 주소 `lastmod` 를 **2026-12-16** 으로, 대표 썸네일은 **이미지 사이트맵**(`xmlns:image`)으로도 알림.
 - `robots` 메타에 `max-image-preview:large` 추가 → 네이버·구글이 썸네일을 크게 보여 줍니다.
 - `scripts/prerender-routes.mjs` — 하위 정적 페이지(`/kids/` 등 16개)도 `twitter:title` 을 각 페이지 제목으로 바꾸도록 보완(v3.14.2).
 
@@ -55,9 +55,9 @@
 
 | 검증 | 결과 |
 | --- | --- |
-| `npm test` | **95파일 1,123건 통과** (신규 `src/taerinV3142.test.ts` 13건 포함) |
+| `npm test` | **95파일 1,124건 통과** (신규 `src/taerinV3142.test.ts` 14건 포함) |
 | `npx tsc --noEmit` · `npm run build` | 통과 (정적 페이지 16개 생성) |
-| 새 테스트가 보는 것 | 제목·설명·og·twitter 문구, og:image 1200×630 실측(파일 헤더), ico 헤더(16/32/48/64), 192·512·180·64 PNG 실측, 매니페스트, JSON-LD 파싱, sitemap lastmod, prerender 의 twitter:title |
+| 새 테스트가 보는 것 | 제목·설명·og·twitter 문구, og:image 1200×630 실측(파일 헤더), ico 헤더(16/32/48/64), 192·512·180·64 PNG 실측, 매니페스트, JSON-LD 파싱, sitemap lastmod·이미지 사이트맵, prerender 의 twitter:title |
 | 라이브 확인 | `https://mbti.hancum.com/` 의 `<title>`·`og:image`(200, image/png, 1200×630)·`favicon.ico`(200)·`icon-192/512`·`apple-touch-icon`·`site.webmanifest` 200 |
 
 ## 4. 남은 점(사실대로)
