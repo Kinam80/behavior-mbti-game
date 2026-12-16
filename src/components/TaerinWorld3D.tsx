@@ -491,6 +491,8 @@ export function TaerinWorld3D({
   /** 지금 습격의 번호(정산 중복 방지) · 이미 정산한 습격 번호 */
   const activeRaidRef = useRef<number | null>(null);
   const settledRaidRef = useRef<number | null>(null);
+  /** 이번 습격에서 타워가 막은 수(화면 쪽 누적) — 3D 장면이 다시 만들어져도 잃지 않습니다 */
+  const raidKillsRef = useRef(0);
   /* 🦸 동네 주민 히어로 5종 (v3.3.0) — 영입·각성·쿨타임 · 각성 컷인 · 긴급 속보 */
   const [heroes, setHeroes] = useState<HeroesState>(() => emptyHeroesState());
   const heroesRef = useRef<HeroesState>(heroes);
@@ -935,7 +937,8 @@ export function TaerinWorld3D({
    * - 타워가 막은 마릿수만큼 **🛡️ 방어 훈장**이 쌓입니다(기기 저장).
    * - 서버 보상(별)은 지금까지처럼 `wave-complete` 로 신청합니다 — 처치 수는 타워가 막은 수.
    */
-  towerSettleRef.current = (kills) => {
+  towerSettleRef.current = (viewportKills) => {
+    const kills = Math.max(viewportKills, raidKillsRef.current);
     const raid = raidClock();
     const number = activeRaidRef.current ?? raid.number;
     if (settledRaidRef.current === number) {
@@ -2058,6 +2061,7 @@ export function TaerinWorld3D({
             return;
           }
           if (event.kind === "kill") {
+            raidKillsRef.current += 1;
             const screen = view?.screenOf(event.x, 1.5, event.z);
             if (screen?.visible) addPop(screen.x, screen.y, "처치!", true, "hit", true);
             showToast(`🏰 방어 타워가 ${event.name}을(를) 막았어요 — ${event.kills}/${RAID_MONSTER_COUNT}마리`);
@@ -2435,6 +2439,7 @@ export function TaerinWorld3D({
       if (raid.active && !peace && !waveActiveRef.current) {
         waveActiveRef.current = true;
         activeRaidRef.current = raid.number;
+        raidKillsRef.current = 0;
         setWaveRunning(true);
         const level = towerProgressRef.current.level;
         world.tower.setLevel(level);
@@ -2464,7 +2469,7 @@ export function TaerinWorld3D({
       } else if ((!raid.active || peace) && waveActiveRef.current) {
         /* 🏰 습격이 끝났다 — 타워가 막은 마릿수를 먼저 읽고, 훈장을 정산합니다.
            (예전엔 여기서 그냥 지워서, 60초가 지나면 방어 훈장이 사라졌습니다) */
-        const raidKills = world.tower.kills();
+        const raidKills = Math.max(world.tower.kills(), raidKillsRef.current);
         waveActiveRef.current = false;
         setWaveRunning(false);
         towerSettleRef.current(raidKills);
@@ -2489,6 +2494,10 @@ export function TaerinWorld3D({
         towerHudAt.current = now;
         const level = towerProgressRef.current.level;
         if (world.tower.level() !== level) world.tower.setLevel(level);
+        /* 🏰 3D 장면이 다시 만들어졌다면(탭 복귀·화면 재생성) 습격이 사라지지 않게 다시 세웁니다. */
+        if (waveActiveRef.current && raid.active && !peace && !world.tower.active()) {
+          world.tower.startRaid(level);
+        }
         const base = world.tower.base();
         const pose = world.playerPose();
         const near = Math.hypot(pose.x - base.x, pose.z - base.z) <= TOWER_NEAR_DISTANCE + 1.6;
