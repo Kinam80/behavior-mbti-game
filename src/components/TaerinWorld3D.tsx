@@ -41,14 +41,12 @@ import {
   damageText,
   reduceDamage,
 } from "../lib/taerinCombat";
-import { TaerinDamagePops, TaerinFaint, TaerinVitals, type DamagePop } from "./TaerinCombatHud";
+import { TaerinDamagePops, TaerinFaint, type DamagePop } from "./TaerinCombatHud";
 import {
-  cooldownText,
   emptyHeroesState,
   loadHeroes,
   readAutoAwaken,
   saveAutoAwaken,
-  summonBlockText,
   summonHero,
   unlockHero,
   type Hero,
@@ -142,13 +140,7 @@ import { TaerinArcadeFrame } from "./TaerinArcadeFrame";
 import { TaerinForgeSheet } from "./TaerinForgeSheet";
 import {
   VILLAGE_SYNC_MS,
-  attackMonster,
   fetchVillage,
-  livingMonsters,
-  myContribution,
-  nearestMonster,
-  frontMonster,
-  waveBadge,
   type VillageWave,
 } from "../lib/taerinWorldSync";
 import {
@@ -201,6 +193,21 @@ import { surfaceAt } from "../lib/taerinWorldSurface";
 import type { SkyLook, WeatherNow } from "../lib/taerinSky";
 import { TaerinSkyBadge, TaerinVolumePanel } from "./TaerinWorldSky";
 import { createTaerinWorld, type FriendPose, type TaerinWorld, type WorldBeat } from "../lib/taerinWorld";
+import {
+  RAID_MONSTER_COUNT,
+  RAID_SECONDS,
+  clampTowerLevel,
+  setTowerLevel,
+  TOWER_NEAR_DISTANCE,
+  raidClock,
+  readTowerProgress,
+  settleTowerRaid,
+  towerSpec,
+  upgradeTower,
+  type TowerProgress,
+} from "../lib/taerinTower";
+import { TaerinTowerSheet } from "./TaerinTowerSheet";
+import type { TowerEvent } from "../lib/taerinTower3D";
 import { useTaerinWorldRoom } from "../lib/useTaerinWorldRoom";
 import {
   WORLD_MAX_MEMBERS,
@@ -448,11 +455,27 @@ export function TaerinWorld3D({
   const craftIdentity = useMemo<Identity | null>(() => myIdentity(), []);
   /* 🛡️ 마을 방어 (v3.2.0) — 10분 웨이브 · 방어선 · 소굴 · 검은별 교환소 */
   const [defenseOpen, setDefenseOpen] = useState(false);
-  const [defenseTab, setDefenseTab] = useState<DefenseTab>("line");
+  const [defenseTab, setDefenseTab] = useState<DefenseTab>("tower");
   const [defense, setDefense] = useState<DefenseState>(() => emptyDefenseState());
   const defenseRef = useRef<DefenseState>(defense);
   defenseRef.current = defense;
   const [waveRunning, setWaveRunning] = useState(false);
+  /* 🏰 v3.15.0 — 방어 타워(1~5단계) · 방어 훈장 · 강화 창 · 습격 HUD */
+  const [towerProgress, setTowerProgress] = useState<TowerProgress>(() => readTowerProgress());
+  const towerProgressRef = useRef<TowerProgress>(towerProgress);
+  towerProgressRef.current = towerProgress;
+  const [towerSheetOpen, setTowerSheetOpen] = useState(false);
+  /** 타워 HUD 를 초당 4번만 갱신하기 위한 시각 */
+  const towerHudAt = useRef(0);
+  const [towerNear, setTowerNear] = useState(false);
+  const towerNearRef = useRef(false);
+  const [raidHud, setRaidHud] = useState<{ active: boolean; alive: number; total: number; kills: number; left: number }>({
+    active: false,
+    alive: 0,
+    total: RAID_MONSTER_COUNT,
+    kills: 0,
+    left: 0,
+  });
   const waveActiveRef = useRef(false);
   const scheduleRef = useRef<{ waveNumber: number; startAt: number; endsAt: number } | null>(null);
   const postedWaves = useRef(new Set<number>());
@@ -463,6 +486,8 @@ export function TaerinWorld3D({
   const defenseBadgeRef = useRef<HTMLButtonElement | null>(null);
   const transformPillRef = useRef<HTMLSpanElement | null>(null);
   const postWaveRef = useRef<(waveNumber: number, kills: number) => void>(() => undefined);
+  /** 🏰 v3.15.0 — 습격이 끝났을 때 방어 훈장을 정산합니다(같은 습격은 한 번만) */
+  const towerSettleRef = useRef<(kills: number) => void>(() => undefined);
   /* 🦸 동네 주민 히어로 5종 (v3.3.0) — 영입·각성·쿨타임 · 각성 컷인 · 긴급 속보 */
   const [heroes, setHeroes] = useState<HeroesState>(() => emptyHeroesState());
   const heroesRef = useRef<HeroesState>(heroes);
@@ -471,8 +496,6 @@ export function TaerinWorld3D({
   const cutInTimer = useRef<number | null>(null);
   const [news, setNews] = useState<{ stamp: number; kind: "wave" | "danger" | "hero" | "peace"; text: string } | null>(null);
   const newsTimer = useRef<number | null>(null);
-  /** 이번 습격에 이미 자동 각성을 썼는지(웨이브 번호) */
-  const autoAwakenFor = useRef<number | null>(null);
   /** 돌파 속보를 이미 띄운 습격 번호(같은 습격에 계속 띄우지 않게) */
   const breachNewsFor = useRef<number | null>(null);
   const [autoAwaken, setAutoAwaken] = useState<boolean>(() => readAutoAwaken());
@@ -515,7 +538,6 @@ export function TaerinWorld3D({
   const chatCursorRef = useRef(0);
   const chatFriendshipAt = useRef(new Map<string, number>());
   /* 🌍 v3.6.0 — 서버가 들고 있는 마을 공용 웨이브 */
-  const [villageWave, setVillageWave] = useState<VillageWave | null>(null);
   const villageWaveRef = useRef<VillageWave | null>(null);
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [arcadeOpen, setArcadeOpen] = useState(false);
@@ -905,6 +927,28 @@ export function TaerinWorld3D({
       });
   };
 
+  /**
+   * 🏰 v3.15.0 — 습격이 끝났을 때(60초 종료 또는 5마리 전부 처치).
+   * - 타워가 막은 마릿수만큼 **🛡️ 방어 훈장**이 쌓입니다(기기 저장).
+   * - 서버 보상(별)은 지금까지처럼 `wave-complete` 로 신청합니다 — 처치 수는 타워가 막은 수.
+   */
+  towerSettleRef.current = (kills) => {
+    const raid = raidClock();
+    const progress = settleTowerRaid(towerProgressRef.current, raid.number, kills);
+    setTowerProgress(progress);
+    towerProgressRef.current = progress;
+    setRaidHud({ active: false, alive: 0, total: RAID_MONSTER_COUNT, kills, left: 0 });
+    postWaveRef.current(raid.number, kills);
+    const spec = towerSpec(progress.level);
+    showToast(
+      kills > 0
+        ? `🏰 방어 타워가 ${kills}마리를 막았어요 — 🛡️ 방어 훈장 +${kills} (지금 ${progress.medals}개)`
+        : `🏰 이번 습격은 타워가 한 마리도 막지 못했어요 — ${spec.name}를 강화해 보세요`,
+    );
+    if (kills >= RAID_MONSTER_COUNT) showNews("peace", "🏰 방어 타워가 5마리를 모두 막았어요!");
+    else if (kills > 0) showNews("danger", `🏰 방어 타워가 ${kills}마리를 막았어요`);
+  };
+
   /** 소굴 전투를 정리하고 보호막·보상을 확정합니다(서버가 보상을 정합니다). */
   const finishLairBattle = useCallback(async () => {
     const battle = lairBattleRef.current;
@@ -1186,7 +1230,6 @@ export function TaerinWorld3D({
       tick: async () => {
         const wave = await fetchVillage();
         villageWaveRef.current = wave;
-        setVillageWave(wave);
         // 🌍 서버가 준 몬스터·HP 를 그때그때 3D 에 반영(프레임마다가 아니라 수신할 때만).
         worldRef.current?.hunt.set({
           active: wave.active,
@@ -1879,7 +1922,9 @@ export function TaerinWorld3D({
       maxHp: base.maxHp + bonus.guard * 20 + friendship.defense * 20,
     };
   }, [defense.live, defense.equipment, forgeSummary]);
-  const [battleHp, setBattleHp] = useState(() => combatNow.maxHp);
+  /* 🏰 v3.15.0 — 마을에서는 HP 바·공격력·방어력 HUD 를 그리지 않습니다(무기·방어구 삭제).
+     값은 `battleHpRef` 로만 유지합니다(소굴 전투·검사 스크립트 호환). */
+  const setBattleHp = useCallback((_value: number) => undefined, []);
   const battleHpRef = useRef(combatNow.maxHp);
   const [battleFaint, setBattleFaint] = useState(false);
   const battleFaintRef = useRef(false);
@@ -1994,6 +2039,36 @@ export function TaerinWorld3D({
         gateTitle: gateSign.title,
         gateSubtitle: gateSign.subtitle,
         hidePlayer: !hasAvatar,
+        /* 🏰 v3.15.0 — 방어 타워(1~5단계)와 타워 연출(발사·피해·처치·습격 종료) */
+        towerLevel: towerProgressRef.current.level,
+        onTowerEvent: (event: TowerEvent) => {
+          const view = worldRef.current;
+          if (event.kind === "damage") {
+            const screen = view?.screenOf(event.x, 1.5, event.z);
+            if (screen?.visible) addPop(screen.x, screen.y, `-${event.damage}`, false, "hit");
+            return;
+          }
+          if (event.kind === "kill") {
+            const screen = view?.screenOf(event.x, 1.5, event.z);
+            if (screen?.visible) addPop(screen.x, screen.y, "처치!", true, "hit", true);
+            showToast(`🏰 방어 타워가 ${event.name}을(를) 막았어요 — ${event.kills}/${RAID_MONSTER_COUNT}마리`);
+            return;
+          }
+          if (event.kind === "raid-start") {
+            setRaidHud({
+              active: true,
+              alive: event.monsters,
+              total: event.monsters,
+              kills: 0,
+              left: event.seconds,
+            });
+            return;
+          }
+          if (event.kind === "raid-end") {
+            towerSettleRef.current(event.kills);
+            return;
+          }
+        },
         equipment: defenseRef.current.live ? defenseRef.current.equipment : recallEquipment(),
         transform: defenseRef.current.transform.form ?? null,
         heroes: heroesRef.current.heroes.filter((entry) => entry.unlocked).map((entry) => entry.id),
@@ -2115,6 +2190,52 @@ export function TaerinWorld3D({
       setMarketTab((tab as MarketTab) || "star");
       setMarketOpen(true);
     };
+    /*
+     * 🏰 v3.15.0 — 검사(E2E) 손잡이: 방어 타워 상태·단계 바꾸기·습격 강제 시작.
+     * (실기 사진으로 "타워가 몬스터를 실제로 쏘고 막는지"를 재기 위해 둡니다)
+     */
+    /* 검사용: 시점 돌리기·줌 — 캐릭터 뒤통수(머리)를 확대해 확인합니다 */
+    (window as unknown as { __taerinOrbit?: (dx: number, dy: number) => void }).__taerinOrbit = (dx, dy) => {
+      worldRef.current?.orbit(dx, dy);
+    };
+    (window as unknown as { __taerinZoom?: (factor: number) => void }).__taerinZoom = (factor) => {
+      worldRef.current?.zoomBy(factor);
+    };
+    (window as unknown as { __taerinTower?: () => unknown }).__taerinTower = () => {
+      const view = worldRef.current;
+      const progress = towerProgressRef.current;
+      return {
+        level: progress.level,
+        medals: progress.medals,
+        kills: progress.kills,
+        best_kills: progress.best_kills,
+        active: view?.tower.active() ?? false,
+        raidKills: view?.tower.kills() ?? 0,
+        shots: view?.tower.shots() ?? 0,
+        alive: view?.tower.alive() ?? 0,
+        total: view?.tower.total() ?? 0,
+        remaining: Math.ceil(view?.tower.remaining() ?? 0),
+        base: view?.tower.base() ?? null,
+        units: view?.tower.units() ?? [],
+        spots: view?.tower.spots() ?? [],
+        near: towerNearRef.current,
+      };
+    };
+    (window as unknown as { __taerinTowerLevel?: (level: number) => number }).__taerinTowerLevel = (level: number) => {
+      const next = setTowerLevel(towerProgressRef.current, level);
+      setTowerProgress(next);
+      towerProgressRef.current = next;
+      worldRef.current?.tower.setLevel(next.level);
+      return next.level;
+    };
+    (window as unknown as { __taerinTowerRaid?: (level?: number) => boolean }).__taerinTowerRaid = (level?: number) => {
+      const view = worldRef.current;
+      if (!view) return false;
+      const use = clampTowerLevel(typeof level === "number" ? level : towerProgressRef.current.level);
+      view.tower.setLevel(use);
+      return view.tower.startRaid(use);
+    };
+    (window as unknown as { __taerinOpenTower?: () => void }).__taerinOpenTower = () => setTowerSheetOpen(true);
     /* 🕹️ v3.9.4 — 검사용: 마을 창을 이름으로 엽니다(상점·공방·방어·친구·관리실). */
     (window as unknown as { __taerinOpenLayer?: (name: string) => void }).__taerinOpenLayer = (name: string) => {
       openLayer(name as Parameters<typeof openLayer>[0]);
@@ -2291,73 +2412,92 @@ export function TaerinWorld3D({
       lastDraw = now;
       world.frame(dt);
 
-      /* 🌍 공용 웨이브 (v3.6.0) — 서버가 들고 있는 하나의 웨이브를 그대로 그립니다.
-       * 방에 있든 혼자 걷든 같은 마을이면 같은 몬스터·같은 HP.
-       * 웨이브가 끝나면 남은 몬스터·포탑을 3D 에서도 **즉시** 전부 지웁니다(잔존 0마리). */
+      /* 🏰 v3.15.0 — 마을 습격은 **방어 타워**가 맡습니다.
+       * 사양(#20032): 몬스터 5마리 · 60초 · 타워는 늘 마을에 서 있고 스스로 쏩니다.
+       * 습격 시계는 10분마다(00·10·20…분) 60초 — 서버 웨이브와 같은 기준점·같은 주기라
+       * 마을에서 보이는 습격 시각은 예전과 같습니다(화면만 타워 디펜스로 바뀜). */
       const guard = defenseRef.current;
-      const serverWave = villageWaveRef.current;
-      if (serverWave) {
-        const active = serverWave.active && !guard.shield.active;
-        if (active && !waveActiveRef.current) {
-          waveActiveRef.current = true;
-          setWaveRunning(true);
-          world.hunt.set({ active: true, monsters: serverWave.monsters, turrets: serverWave.turrets });
-          const pose = world.playerPose();
-          const target = { x: Math.max(-2.2, Math.min(2.2, pose.x)), z: -6.0 };
-          const far = Math.hypot(pose.x - target.x, pose.z - target.z) > 9;
-          if (far) {
-            world.teleport(target.x, target.z);
-            showToast("🛡️ 습격! 방어선 앞으로 달려갔어요");
-          }
-          if (waveZoomRef.current === null) {
-            const nowZoom = world.zoomLevel();
-            waveZoomRef.current = nowZoom;
-            world.zoomBy(Math.max(0.4, Math.min(1, 0.62 / Math.max(0.01, nowZoom))));
-          }
-          const aliveCount = livingMonsters(serverWave).length;
-          showNews("wave", `몬스터 ${aliveCount}마리가 마을로 몰려옵니다!`);
-          showToast("⚔️ 습격이 시작됐어요 — 모두 같은 몬스터를 함께 칩니다");
-          window.dispatchEvent(
-            new CustomEvent("taerin:wave-start", {
-              detail: { waveNumber: serverWave.number, monsters: aliveCount, server: true },
-            }),
-          );
-        } else if (!active && waveActiveRef.current) {
-          waveActiveRef.current = false;
-          setWaveRunning(false);
-          restoreWaveZoom();
-          // ⚔️ 잔존 0마리 — 서버 상태도 비었고, 3D 장면에서도 바로 지웁니다.
-          world.hunt.set(null);
-          world.defense.stopWave();
-          showToast("🕊️ 습격이 끝났어요 — 남은 몬스터도 모두 물러갔습니다");
+      const raid = raidClock(now);
+      const peace = guard.shield.active;
+      if (raid.active && !peace && !waveActiveRef.current) {
+        waveActiveRef.current = true;
+        setWaveRunning(true);
+        const level = towerProgressRef.current.level;
+        world.tower.setLevel(level);
+        world.tower.startRaid(level);
+        /* 타워가 화면 가운데 오도록 — 길 쪽에서 타워를 바라봅니다 */
+        const pose = world.playerPose();
+        const base = world.tower.base();
+        const target = { x: base.x + 2.6, z: base.z + 9.4 };
+        if (Math.hypot(pose.x - target.x, pose.z - target.z) > 6) {
+          world.teleport(target.x, target.z);
+          showToast("🏰 습격! 방어 타워 앞으로 달려갔어요");
         }
-        // 매 프레임(RAF) hunt.set 을 부르지 않습니다 — 서버 폴링(`tick`)에서만 반영합니다.
-        // (2026-12-13 v3.7.0: 프레임마다 몬스터 배열을 다시 만들던 낭비 제거)
-        /* 🦸 위기 자동 각성 — 서버 몬스터가 코앞(3.4m)이면 준비된 히어로가 나갑니다(습격당 한 번). */
-        if (active && autoAwakenRef.current && autoAwakenFor.current !== serverWave.number) {
-          const ready = heroesRef.current.heroes.find((entry) => entry.unlocked && entry.capable);
-          if (ready) {
-            const pose = world.playerPose();
-            const nearest = nearestMonster(serverWave.monsters, pose.x, pose.z, 3.4);
-            if (nearest) {
-              autoAwakenFor.current = serverWave.number;
-              summonRef.current(ready, true);
-            }
-          }
+        if (waveZoomRef.current === null) {
+          const nowZoom = world.zoomLevel();
+          waveZoomRef.current = nowZoom;
+          world.zoomBy(Math.max(0.4, Math.min(1, 0.62 / Math.max(0.01, nowZoom))));
         }
-        // 상단 배지 — 서버 시계 그대로
-        if (defenseBadgeRef.current) {
-          const text = guard.shield.active
-            ? `🕊️ 마을 평화 상태 · ${formatDuration(guard.shield.remaining_sec)}`
-            : waveBadge(serverWave);
-          if (defenseBadgeRef.current.textContent !== text) defenseBadgeRef.current.textContent = text;
-          const peace = guard.shield.active;
-          defenseBadgeRef.current.classList.toggle("is-peace", peace);
-          defenseBadgeRef.current.classList.toggle("is-wave", active);
-        }
-      } else if (defenseBadgeRef.current) {
-        defenseBadgeRef.current.textContent = "🛡️ 공용 웨이브 확인 중…";
+        const spec = towerSpec(level);
+        setRaidHud({ active: true, alive: RAID_MONSTER_COUNT, total: RAID_MONSTER_COUNT, kills: 0, left: RAID_SECONDS });
+        showNews("wave", `🏰 습격! 몬스터 ${RAID_MONSTER_COUNT}마리 — ${spec.name}가 막습니다`);
+        showToast(`🏰 습격! ${spec.name}(${spec.level}단계)가 1분 동안 ${spec.killTarget}마리를 막아요`);
+        window.dispatchEvent(
+          new CustomEvent("taerin:wave-start", {
+            detail: { waveNumber: raid.number, monsters: RAID_MONSTER_COUNT, tower: spec.level },
+          }),
+        );
+      } else if ((!raid.active || peace) && waveActiveRef.current) {
+        waveActiveRef.current = false;
+        setWaveRunning(false);
+        world.tower.stopRaid();
+        restoreWaveZoom();
+        setRaidHud((previous) => ({ ...previous, active: false, alive: 0, left: 0 }));
+        if (peace) showToast("🕊️ 마을 평화 보호막 — 이번 습격은 쉽니다");
       }
+      /* 상단 배지 — 타워 습격 시계(서버 시계 대신 화면이 같은 규칙으로 셉니다) */
+      if (defenseBadgeRef.current) {
+        const text = peace
+          ? `🕊️ 마을 평화 상태 · ${formatDuration(guard.shield.remaining_sec)}`
+          : raid.active
+            ? `🏰 습격 중! ${raid.remaining_sec}초`
+            : `🏰 다음 습격 ${formatCountdown(raid.next_sec)}`;
+        if (defenseBadgeRef.current.textContent !== text) defenseBadgeRef.current.textContent = text;
+        defenseBadgeRef.current.classList.toggle("is-peace", peace);
+        defenseBadgeRef.current.classList.toggle("is-wave", raid.active && !peace);
+      }
+      /* 타워 HUD·가까이 왔는지 — 초당 4번만 갱신(매 프레임 setState 금지) */
+      if (now - towerHudAt.current > 250) {
+        towerHudAt.current = now;
+        const level = towerProgressRef.current.level;
+        if (world.tower.level() !== level) world.tower.setLevel(level);
+        const base = world.tower.base();
+        const pose = world.playerPose();
+        const near = Math.hypot(pose.x - base.x, pose.z - base.z) <= TOWER_NEAR_DISTANCE + 1.6;
+        if (near !== towerNearRef.current) {
+          towerNearRef.current = near;
+          setTowerNear(near);
+        }
+        if (waveActiveRef.current || world.tower.active()) {
+          const left = Math.ceil(world.tower.remaining());
+          const nextHud = {
+            active: true,
+            alive: world.tower.alive(),
+            total: RAID_MONSTER_COUNT,
+            kills: world.tower.kills(),
+            left,
+          };
+          setRaidHud((previous) =>
+            previous.active === nextHud.active &&
+            previous.alive === nextHud.alive &&
+            previous.kills === nextHud.kills &&
+            previous.left === nextHud.left
+              ? previous
+              : nextHud,
+          );
+        }
+      }
+
         if (transformPillRef.current) {
           const transform = guard.transform;
           if (transform.active) {
@@ -2744,85 +2884,10 @@ export function TaerinWorld3D({
     showToast,
   ]);
 
-  /** 같은 곳에 있는 친구와 우정 파워 올리기(사냥) — 실패는 조용히 */
-  const addFriendshipWithPresentFriends = useCallback(async () => {
-    const present = (friendsRef.current?.friends ?? []).filter((friend) => friend.online && friend.same_space);
-    for (const friend of present) {
-      try {
-        await addFriendship(friend.nickname, "hunt");
-      } catch {
-        /* 우정 파워는 실패해도 전투에 영향 없음 */
-      }
-    }
-  }, []);
-
-  /* ---------------- ⚔️ 공용 사냥 — 서버가 판정하는 한 대 (v3.6.0) ---------------- */
-  const huntAttackAt = useRef(0);
-  const huntAttack = useCallback(() => {
-    const world = worldRef.current;
-    const wave = villageWaveRef.current;
-    // 검을 휘두르는 3D 동작은 그대로(서버 몬스터와 별개로 손맛).
-    world?.defense.attack();
-    if (!wave?.active) return;
-    // 2026-12-13 v3.7.0 — 서버 쿨타임(0.35초)보다 살짝 긴 0.4초로 **유효 타격만** 보냅니다.
-    // 연타하면 모션은 이어지지만 요청은 0.4초에 한 번만 가 429(아직 팔을…)가 사라집니다.
-    const now = performance.now();
-    if (now - huntAttackAt.current < 400) return;
-    huntAttackAt.current = now;
-    const pose = world?.playerPose();
-    // 앞쪽 ±55° 8m 안 몬스터를 먼저, 없으면 4.8m 안 가장 가까운 몬스터.
-    const monster = pose ? frontMonster(wave.monsters, pose.x, pose.z, pose.heading) : null;
-    if (!monster) {
-      showToast("⚔️ 가까이에 몬스터가 없어요 — 몬스터 쪽으로 걸어가 주세요");
-      return;
-    }
-    // ⚡ 클라이언트 즉시 예측 — 서버 응답을 기다리지 않고 번쩍임·데미지·HP 감소를 먼저 보여 줍니다.
-    const guess = Math.max(1, Math.round(combatNow.attack * (0.85 + Math.random() * 0.3)));
-    const predicted = worldRef.current?.hunt.hit(monster.id, guess, false);
-    const predictedScreen = worldRef.current?.screenOf(monster.x, 1.7, monster.z);
-    if (predictedScreen?.visible) addPop(predictedScreen.x, predictedScreen.y, `-${guess}`, false, "hit", monster.boss);
-    playTownSound("sparkle");
-    if (predicted?.kind === "kill") {
-      showToast(
-        monster.boss
-          ? `👑 ${monster.name} 처치! 모두 함께 막았어요`
-          : `⚔️ ${monster.name} 처치!`,
-      );
-      showNews("danger", `${monster.name}을(를) 쓰러뜨렸습니다!`);
-    }
-    void (async () => {
-      try {
-        const result = await attackMonster(
-          monster.id,
-          combatNow.attack + bestPresentBonus(friendsRef.current?.friends ?? []).bonus.attack,
-        );
-        // 서버 피해로 번쩍임을 한 번 더 — 그 뒤 서버 HP 로 맞춥니다(중복 차감 없음).
-        worldRef.current?.hunt.hit(monster.id, 0, result.crit);
-        villageWaveRef.current = result.wave;
-        setVillageWave(result.wave);
-        worldRef.current?.hunt.set({
-          active: result.wave.active,
-          monsters: result.wave.monsters,
-          turrets: result.wave.turrets,
-        });
-        const screen = worldRef.current?.screenOf(monster.x, 1.7, monster.z);
-        if (screen?.visible) addPop(screen.x, screen.y, damageText(result.damage, result.crit), result.crit, "hit", result.monster.boss);
-        if (result.killed) {
-          showToast(
-            result.monster.boss
-              ? `👑 ${result.monster.name} 처치! 모두 함께 막았어요`
-              : `⚔️ ${result.monster.name} 처치!`,
-          );
-          showNews("danger", `${monster.name}을(를) 쓰러뜨렸습니다!`);
-          // 함께 사냥한 친구와 우정이 오릅니다(서버가 같은 공간 2배로 판정).
-          pingFriendshipOnChat(friendsRef.current?.friends, "");
-          void addFriendshipWithPresentFriends();
-        }
-      } catch (error) {
-        showToast(error instanceof Error ? `⚠️ ${error.message}` : "⚠️ 공격하지 못했어요");
-      }
-    })();
-  }, [addFriendshipWithPresentFriends, addPop, combatNow.attack, playTownSound, showNews, showToast]);
+  /* ---------------- 🏰 v3.15.0 — 마을 방어는 방어 타워가 맡습니다 ----------------
+   * 사용자 확정 사양(#20032): "마을 내 무기·방어구 기능 완전 삭제 · 마을 방어는 오직 방어 타워 1~5단계".
+   * 예전의 "칼을 휘둘러 서버 몬스터를 직접 때리던 함수"는 지웠습니다.
+   * 타워는 `world.tower` 가 스스로 조준·발사·처치합니다. */
 
   /* ---------------- 현판 (v3.6.0: 유저마다 자기 현판) ---------------- */
   const openGate = useCallback(() => {
@@ -2918,6 +2983,11 @@ export function TaerinWorld3D({
       }
       if (hit?.kind === "place") {
         goToPlace(hit.place);
+        return;
+      }
+      if (hit?.kind === "tower") {
+        hideHint();
+        setTowerSheetOpen(true);
         return;
       }
       world.walkToPointer(ndcX, ndcY);
@@ -3683,82 +3753,38 @@ export function TaerinWorld3D({
         ✨ 변신
       </span>
 
-      {/* 🌍 공용 웨이브 — 같은 방 사람들이 **같은 몬스터**를 함께 칩니다(v3.6.0).
-          습격 상황은 아바타가 없는 손님도 볼 수 있습니다. */}
-      {waveRunning ? (
-        <div className="taerin-world-hunt" role="status" aria-live="polite">
-          <span className="taerin-world-hunt-tag">🌍 함께 사냥</span>
-          <b>남은 몬스터 {livingMonsters(villageWave).length}마리</b>
-          {hasAvatar ? (
-            <em>
-              내 피해 {myContribution(villageWave, name).damage} · 처치 {myContribution(villageWave, name).kills}
-            </em>
-          ) : null}
-          {hasAvatar && villageWave && villageWave.contributions.length > 1 ? (
-            <small>
-              {villageWave.contributions
-                .slice(0, 3)
-                .map((row) => `${row.nickname} ${row.damage}`)
-                .join(" · ")}
-            </small>
-          ) : null}
+      {/* 🏰 v3.15.0 — 마을 습격 HUD. 무기·방어구·휘두르기·HP/공격력/방어력은 **마을에서 없앴습니다**.
+          방어는 오직 방어 타워(1~5단계)가 합니다 — 남은 몬스터·타워가 막은 수·남은 시간만 보여 줍니다. */}
+      {raidHud.active ? (
+        <div className="taerin-world-hunt is-tower" role="status" aria-live="polite">
+          <span className="taerin-world-hunt-tag">🏰 방어 타워</span>
+          <b>남은 몬스터 {raidHud.alive}마리</b>
+          <em>
+            타워가 막은 {raidHud.kills} · {raidHud.left}초
+          </em>
         </div>
       ) : null}
 
-      {/* ⚔️ v3.14.1 — 내 아바타가 마을에 서 있는 사람에게만 전투 HUD·휘두르기 버튼을 보여 줍니다.
-          (2026-12-16 사용자 지적: "아바타가 없는데 왜 체력바가 나오노" — 손님에게는 HP·공격·방어·휘두르기 없음) */}
-      {waveRunning && hasAvatar ? (
-        <>
-          <button
-            type="button"
-            className="taerin-world-attack"
-            onClick={() => {
-              huntAttack();
-              hideHint();
-            }}
-            aria-label="몬스터에게 검을 휘두르기 — 같은 방 친구와 함께 때립니다"
-            title="검 휘두르기"
-          >
-            <span aria-hidden="true">⚔️</span>
-            휘두르기
-          </button>
-          {/* ❤️ 내 HP — 왼쪽 아래(조이스틱 위). 마을에서는 쓰러지지 않습니다(HP 바닥 1). */}
-          <TaerinVitals
-            hp={battleHp}
-            maxHp={combatNow.maxHp}
-            profile={combatNow}
-            faint={battleFaint}
-            className="is-world"
-          />
-        </>
+      {/* 🏰 타워 근처로 걸어오면 `[방어 타워 강화]` 버튼이 나타납니다(타워를 눌러도 열립니다). */}
+      {towerNear || raidHud.active ? (
+        <button
+          type="button"
+          className="taerin-world-tower"
+          onClick={() => {
+            hideHint();
+            setTowerSheetOpen(true);
+          }}
+          aria-label={`방어 타워 강화 — 지금 ${towerProgress.level}단계`}
+          title="방어 타워 강화"
+        >
+          <span aria-hidden="true">🏰</span>
+          방어 타워 강화
+          <em>{towerProgress.level}단계</em>
+        </button>
       ) : null}
 
       <TaerinDamagePops pops={pops} className="is-world" />
       <TaerinFaint show={hasAvatar && battleFaint} where="마을 입구" />
-
-      {/* 🦸 습격 중 — 준비된 히어로를 바로 각성시키는 작은 버튼들 */}
-      {waveRunning && hasAvatar && heroes.heroes.some((entry) => entry.unlocked) ? (
-        <div className="taerin-hero-quick" role="group" aria-label="히어로 빠른 각성">
-          <span className="taerin-hero-quick-label" aria-hidden="true">🦸</span>
-          {heroes.heroes
-            .filter((entry) => entry.unlocked)
-            .map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className={`taerin-hero-quick-btn${entry.capable ? " is-ready" : ""}`}
-                style={{ ["--hero-accent" as string]: entry.accent, ["--hero-color" as string]: entry.color }}
-                disabled={!entry.capable}
-                onClick={() => void summonHeroNow(entry)}
-                aria-label={`${entry.name} ${entry.skill.name} — ${summonBlockText(entry, true)}`}
-                title={`${entry.name} · ${summonBlockText(entry, true)}`}
-              >
-                <span aria-hidden="true">{entry.emoji}</span>
-                {entry.cooldown_sec > 0 ? <em>{cooldownText(entry.cooldown_sec)}</em> : entry.wave_used ? <em>✓</em> : null}
-              </button>
-            ))}
-        </div>
-      ) : null}
 
       {/* 🚨 긴급 속보 — 웨이브·돌파·히어로 각성 때 상단에 뉴스 속보처럼 */}
       {news ? (
@@ -4777,6 +4803,24 @@ export function TaerinWorld3D({
         </div>
       ) : null}
 
+      {/* 🏰 v3.15.0 — 방어 타워 강화 창 (타워 근처 버튼·타워 터치로 열립니다) */}
+      <TaerinTowerSheet
+        open={towerSheetOpen}
+        onClose={() => setTowerSheetOpen(false)}
+        progress={towerProgress}
+        raid={raidHud}
+        onUpgrade={() => {
+          const result = upgradeTower(towerProgressRef.current);
+          setTowerProgress(result.progress);
+          towerProgressRef.current = result.progress;
+          if (result.ok) {
+            worldRef.current?.tower.setLevel(result.progress.level);
+            playTownSound("sparkle");
+          }
+          showToast(result.message);
+        }}
+      />
+
       <TaerinDefensePanel
         open={defenseOpen}
         onClose={() => setDefenseOpen(false)}
@@ -4801,6 +4845,17 @@ export function TaerinWorld3D({
         onHeroUnlock={(hero) => unlockHeroNow(hero)}
         onHeroSummon={(hero) => summonHeroNow(hero)}
         initialTab={defenseTab}
+        tower={{
+          progress: towerProgress,
+          raid: raidHud,
+          onUpgrade: () => {
+            const result = upgradeTower(towerProgressRef.current);
+            setTowerProgress(result.progress);
+            towerProgressRef.current = result.progress;
+            if (result.ok) worldRef.current?.tower.setLevel(result.progress.level);
+            showToast(result.message);
+          },
+        }}
         onOpenMarket={() => {
           setDefenseOpen(false);
           setMarketTab("exchange");
@@ -4820,7 +4875,7 @@ export function TaerinWorld3D({
         initialTab={craftTab}
         onOpenDefense={() => {
           setCraftOpen(false);
-          setDefenseTab("line");
+          setDefenseTab("tower");
           openLayer("defense");
         }}
       />

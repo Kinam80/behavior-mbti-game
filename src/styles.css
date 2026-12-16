@@ -17423,6 +17423,136 @@ body.is-taerin-world {
   animation: none;
 }
 
+/* ---------- 🏰 v3.15.0 — 방어 타워 버튼·HUD·강화 창 ---------- */
+/* 타워 근처(3.6m)로 가면 나타나는 `[방어 타워 강화]` — 휘두르기 버튼이 있던 오른쪽 아래 자리 */
+.taerin-world-tower {
+  position: absolute;
+  right: 14px;
+  bottom: 34%;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 84px;
+  height: 84px;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-align: center;
+  color: #fff;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #9fd6ff, #3f7fd6 60%, #22499a);
+  box-shadow: 0 12px 26px -14px rgba(40, 80, 180, 0.9), inset 0 -4px 10px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: taerinWavePulse 1.6s ease-in-out infinite;
+}
+.taerin-world-tower span { font-size: 22px; line-height: 1; }
+.taerin-world-tower em { font-style: normal; font-size: 9.5px; color: #ffe9a8; }
+.taerin-world-tower:active { transform: scale(0.94); }
+
+/* 습격 HUD — 타워가 막는 중 */
+.taerin-world-hunt.is-tower {
+  background: linear-gradient(180deg, rgba(28, 44, 92, 0.86), rgba(20, 26, 52, 0.86));
+  border-color: rgba(159, 214, 255, 0.5);
+}
+.taerin-world-hunt.is-tower .taerin-world-hunt-tag { color: #ffe066; }
+
+/* 강화 창 카드 */
+.taerin-tower-sheet { max-height: min(86dvh, 700px); }
+.taerin-tower-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffffff, #f4f7ff);
+  border: 1px solid rgba(110, 140, 200, 0.26);
+  box-shadow: 0 12px 26px -20px rgba(40, 60, 120, 0.55);
+}
+.taerin-tower-head { display: flex; align-items: center; gap: 10px; }
+.taerin-tower-emoji {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  font-size: 22px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #eaf2ff, #d3e2ff);
+}
+.taerin-tower-title { flex: 1; min-width: 0; }
+.taerin-tower-title b { display: block; font-size: 15px; color: #1f2a44; }
+.taerin-tower-title b small { font-size: 11px; color: #5f6f92; font-weight: 800; }
+.taerin-tower-title em { display: block; font-style: normal; font-size: 11px; color: #55627f; margin-top: 1px; }
+.taerin-tower-dots { display: inline-flex; gap: 3px; }
+.taerin-tower-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d7ddea;
+}
+.taerin-tower-dots i.is-on { background: linear-gradient(160deg, #ffd166, #f6a623); }
+
+.taerin-tower-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.taerin-tower-stats li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: #eef3ff;
+  font-size: 11.5px;
+  color: #3a4766;
+}
+.taerin-tower-stats b { margin-left: auto; font-size: 13px; color: #1c2740; }
+
+.taerin-tower-raid {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #e7f0ff;
+  color: #23406e;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.taerin-tower-raid.is-idle { background: #f3f1ff; color: #4b4380; }
+
+.taerin-tower-next p { margin: 0 0 4px; font-size: 11.5px; color: #3c4a68; }
+.taerin-tower-cost { color: #7a5a12 !important; font-weight: 800; }
+.taerin-tower-maxed { margin: 0; font-size: 11.5px; color: #8a6a12; font-weight: 800; }
+
+.taerin-tower-upgrade {
+  width: 100%;
+  padding: 12px 10px;
+  border: 0;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(160deg, #5b9bf0, #2f63c8);
+  box-shadow: 0 10px 22px -16px rgba(40, 80, 170, 0.9);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.taerin-tower-upgrade:disabled {
+  background: #c9d2e3;
+  color: #6a7488;
+  box-shadow: none;
+  cursor: default;
+}
+.taerin-tower-note { margin: 0; font-size: 10.5px; color: #6b7690; line-height: 1.45; }
+
 /* ---------- 마을 방어 창 ---------- */
 .taerin-defense-sheet {
   max-height: min(88dvh, 720px);

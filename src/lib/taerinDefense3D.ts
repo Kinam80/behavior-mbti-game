@@ -377,7 +377,7 @@ const UNIFORM_DARK = "#2f4677";
 const SKIN = "#f0c9a6";
 const STEEL = "#c8d0da";
 
-function policeFigure(x: number): THREE.Group {
+export function buildPoliceFigure(x: number): THREE.Group {
   const figure = new THREE.Group();
   figure.add(
     mergeParts(
@@ -547,9 +547,9 @@ export function buildDefender(kind: keyof DefenseLevels, level: number): THREE.G
     group.userData.beacon = beacon;
 
     const figures: THREE.Group[] = [];
-    figures.push(policeFigure(0.52));
-    if (level >= 2) figures.push(policeFigure(-0.5));
-    if (level >= 3) figures.push(policeFigure(0.0));
+    figures.push(buildPoliceFigure(0.52));
+    if (level >= 2) figures.push(buildPoliceFigure(-0.5));
+    if (level >= 3) figures.push(buildPoliceFigure(0.0));
     for (const figure of figures) {
       figure.position.z = 0.72;
       group.add(figure);

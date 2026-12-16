@@ -31,7 +31,7 @@ function render(
       heroes={heroes}
       waveActive={waveActive}
       onToggleAutoAwaken={noop}
-      initialTab={initialTab}
+      initialTab={initialTab === "line" ? "tower" : initialTab}
     />,
   );
 }
@@ -51,14 +51,16 @@ describe("마을 방어 창", () => {
     expect(html).toBe("");
   });
 
-  it("방어선 탭 — 3개 방어선과 강화 버튼, 보상 0 안내", () => {
+  it("방어 타워 탭 — 타워 1개 · 1~5단계 · 방어 훈장 강화(v3.15.0)", () => {
+    /* 2026-12-16 확정 사양(#20032): 방어선 3종(경찰 초소·특공대·포탑)은 마을에서 없어지고
+       방어 타워 한 개(1~5단계)만 남았습니다. */
     const html = render(emptyDefenseState());
     expect(html).toContain("마을 방어");
-    expect(html).toContain("경찰 초소");
-    expect(html).toContain("특공대");
-    expect(html).toContain("방어 포탑");
-    expect(html).toContain("강화하기");
-    expect(html).toContain("보상이 0");
+    expect(html).toContain("방어 타워");
+    expect(html).toContain("나무 망루");
+    expect(html).toContain("방어 훈장");
+    expect(html).not.toContain("경찰 초소");
+    expect(html).not.toContain("특공대");
   });
 
   it("소굴 탭 — 혼자(12시간) · 함께(24시간) 보호막", () => {
@@ -69,33 +71,16 @@ describe("마을 방어 창", () => {
     expect(html).toContain("24시간");
   });
 
-  it("교환소 탭 — 무기·갑옷·변신·가구와 검은별 잔액", () => {
+  it("교환소 탭 — 변신 물약·희귀 가구만 남고, 무기·갑옷 판매·장착은 사라졌다(v3.15.0)", () => {
     const state = emptyDefenseState();
     const html = render({ ...state, dark_stars: 12 }, "shop");
     expect(html).toContain("★ 12");
-    expect(html).toContain("내 장비");
-    expect(html).toContain("강철 대검");
-    expect(html).toContain("수호자 갑옷");
     expect(html).toContain("별빛 요정 물약");
     expect(html).toContain("수호의 깃발");
-  });
-
-  it("장착한 무기는 '벗기', 가진 무기는 '장착'으로 보인다", () => {
-    const state = emptyDefenseState();
-    const html = render(
-      {
-        ...state,
-        equipment: {
-          weapon: "weapon-steel-greatsword",
-          armor: null,
-          bonus: { atk: 2, guard: 0, dark: 0, contribution: 1 },
-        },
-        owned: { "weapon-steel-greatsword": { kind: "weapon", qty: 1 } },
-      },
-      "shop",
-    );
-    expect(html).toContain("장착 중");
-    expect(html).toContain("벗기");
+    expect(html).not.toContain("내 장비");
+    expect(html).not.toContain("강철 대검");
+    expect(html).not.toContain("수호자 갑옷");
+    expect(html).not.toContain("장착 중");
   });
 
   it("🦸 히어로 탭 — 5명과 영입 조건·필살기가 보인다", () => {

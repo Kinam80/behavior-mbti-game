@@ -7,7 +7,7 @@
  * 탭
  * - ⭐ 별 상점 : 코디(옷·모자·안경·날개·가방)·가구·벽지·바닥·음악
  * - 💗 우정 상점 : 하트 10개 → ⭐ 친구 별, 커플 코디 1+1·우정 가구
- * - ★ 교환소 : 검은별로 변신 물약·무기·갑옷·희귀 가구 (마을 방어에서 옮겨 온 코너)
+ * - ★ 교환소 : 검은별로 변신 물약·희귀 가구 (v3.15.0 — **무기·갑옷 판매는 마을에서 삭제**)
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -177,7 +177,9 @@ export function TaerinMarket({
               </div>
               {notice ? <p className="taerin-shop-notice" role="status">{notice}</p> : null}
               {error ? <p className="taerin-mail-error" role="status">{error}</p> : null}
-              {FALLBACK_SHOP.sections.map((section) => (
+              {/* 🏰 v3.15.0 — 마을에서는 무기·갑옷을 팔지 않습니다(사냥터 방·파티 던전 전용).
+                  교환소에는 변신 물약·희귀 집 가구만 남깁니다. */}
+              {FALLBACK_SHOP.sections.filter((section) => section.id !== "gear").map((section) => (
                 <div key={section.id} className="taerin-market-section">
                   <h3>
                     {section.emoji} {section.name}
@@ -192,11 +194,6 @@ export function TaerinMarket({
                           <div>
                             <b>{entry.name}</b>
                             <em>{entry.desc}</em>
-                            {entry.kind === "weapon" || entry.kind === "armor" ? (
-                              <small>
-                                {entry.kind === "weapon" ? "⚔️" : "🛡️"} +{entry.kind === "weapon" ? entry.atk : entry.guard}
-                              </small>
-                            ) : null}
                           </div>
                           <button
                             type="button"

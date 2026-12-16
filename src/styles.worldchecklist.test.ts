@@ -412,14 +412,16 @@ describe("⚔️ 조이스틱·전투 HUD 전역 원칙 (v3.5.2)", () => {
     expect(base).toContain("width: var(--tw-pad)");
   });
 
-  it("내 HP 게이지·데미지 숫자·기절 안내가 마을과 필드에 모두 있다", () => {
-    expect(world3d).toContain("<TaerinVitals");
+  it("내 HP 게이지·데미지 숫자·기절 안내 — 필드에 있고, 마을에서는 없앴다(v3.15.0)", () => {
+    /* 2026-12-16 사용자 확정 사양(#20032): "마을 내 무기·방어구 UI(HUD/스탯) 완전 삭제".
+       마을 방어는 방어 타워가 맡으므로 HP·공격력·방어력 HUD 를 마을에서 그리지 않습니다. */
+    expect(world3d).not.toContain("<TaerinVitals");
     expect(world3d).toContain("<TaerinDamagePops");
     expect(world3d).toContain("<TaerinFaint");
+    /* 사냥터 방·파티 던전은 그대로 */
     expect(field).toContain("<TaerinVitals");
     expect(field).toContain("<TaerinDamagePops");
     expect(field).toContain("<TaerinFaint");
-    expect(css).toContain(".taerin-vitals.is-world");
     expect(css).toContain(".taerin-vitals.is-field");
     expect(css).toContain("@keyframes taerinPopFloat");
   });
@@ -445,7 +447,7 @@ describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", (
 
   it("버전 배지는 최신 화면 버전", async () => {
     const version = await import("./lib/taerinVersion");
-    expect(version.TAERIN_VERSION).toBe("v3.14.2");
+    expect(version.TAERIN_VERSION).toBe("v3.15.0");
     expect(version.TAERIN_VERSION_NOTE).toContain("v3.9.6");
     expect(version.TAERIN_VERSION_NOTE).toContain("v3.9.4");
   });

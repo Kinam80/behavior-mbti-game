@@ -184,6 +184,14 @@ export interface VrmLookMeasure {
   face: VrmBox;
   /** 🆕 v3.10.0 — 머리카락 상자 실측 */
   hair: VrmBox;
+  /**
+   * 🆕 v3.15.0 — **두상(머리통) 상자 실측** — 얼굴 + 귀 위쪽 피부(Body)를 합친 상자입니다.
+   *
+   * 🐞 2026-12-16 사용자 사진(`6863`): 캐릭터가 뒤돌으면 **뒤통수가 피부로 드러나 대머리**처럼 보였습니다.
+   * 원인은 덮개가 `face`(얼굴 메쉬) 상자만 보고 그려져, 여자 VRM 의 뒤통수(모델 z +0.116)보다
+   * 4.4cm 안쪽(z +0.072)에서 끝난 것입니다. 이제 두상 상자로 뒤통수까지 덮습니다.
+   */
+  crown: VrmBox;
   /** 🆕 v3.10.0 — 눈 높이·앞(z)·좌우 간격 — `leftEye`/`rightEye` 뼈 실측 */
   eyeY: number;
   eyeZ: number;
@@ -497,10 +505,39 @@ function usedVertexBox(mesh: THREE.Mesh): THREE.Box3 | null {
   return box;
 }
 
+/**
+ * 🆕 v3.15.0 — 이 메쉬가 실제로 쓰는 정점 중 **모델 y 가 `minY` 위인 것만**의 상자.
+ *
+ * 뒤통수는 `Body_00_SKIN`(전신 피부) 메쉬에만 들어 있어, 상자 전체를 쓰면 발끝까지 잡힙니다.
+ * 귀 위쪽 정점만 골라 **머리통**만 재기 위한 도구입니다.
+ */
+function usedVertexHeadBox(mesh: THREE.Mesh, toModel: THREE.Matrix4, minY: number): THREE.Box3 | null {
+  const geometry = mesh.geometry as THREE.BufferGeometry | undefined;
+  if (!geometry) return null;
+  const position = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+  if (!position) return null;
+  const index = geometry.getIndex?.() ?? null;
+  const box = new THREE.Box3();
+  const point = new THREE.Vector3();
+  const visit = (at: number) => {
+    point.fromBufferAttribute(position, at).applyMatrix4(toModel);
+    if (point.y >= minY) box.expandByPoint(point);
+  };
+  if (index) {
+    for (let at = 0; at < index.count; at += 1) visit(index.getX(at));
+  } else {
+    for (let at = 0; at < position.count; at += 1) visit(at);
+  }
+  if (box.isEmpty()) return null;
+  return box;
+}
+
 interface PartBoxes {
   face: THREE.Box3 | null;
   hair: THREE.Box3 | null;
   hairBack: THREE.Box3 | null;
+  /** 🆕 v3.15.0 — 두상(얼굴 + 귀 위쪽 피부) 상자 — 뒤통수 덮개 기준 */
+  crown: THREE.Box3 | null;
 }
 
 /** 실측 상자는 기하학이라 한 번만 재면 됩니다(파츠를 바꿀 때마다 다시 재지 않게) */
@@ -511,7 +548,7 @@ function measurePartBoxes(model: THREE.Object3D): PartBoxes {
   if (cached) return cached;
   const inverse = new THREE.Matrix4().copy(model.matrixWorld).invert();
   model.updateMatrixWorld(true);
-  const boxes: PartBoxes = { face: null, hair: null, hairBack: null };
+  const boxes: PartBoxes = { face: null, hair: null, hairBack: null, crown: null };
   model.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -531,6 +568,19 @@ function measurePartBoxes(model: THREE.Object3D): PartBoxes {
     if (hairBack) boxes.hairBack = boxes.hairBack ? boxes.hairBack.union(local) : local;
     else if (hair) boxes.hair = boxes.hair ? boxes.hair.union(local) : local;
   });
+  /* 🆕 v3.15.0 — 두상 상자: 얼굴 상자 + **귀 위쪽 피부**(Body) 정점. 뒤통수는 피부 메쉬에만 있어
+     얼굴 상자로는 절대 잡히지 않습니다(그래서 뒤통수가 대머리로 보였습니다). */
+  const headCutY = boxes.face ? boxes.face.min.y + (boxes.face.max.y - boxes.face.min.y) * 0.45 : Number.NEGATIVE_INFINITY;
+  let crown: THREE.Box3 | null = boxes.face ? boxes.face.clone() : null;
+  model.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!materialNames(mesh).some((name) => /_SKIN/i.test(name))) return;
+    const headBox = usedVertexHeadBox(mesh, new THREE.Matrix4().copy(mesh.matrixWorld).premultiply(inverse), headCutY);
+    if (!headBox) return;
+    crown = crown ? crown.union(headBox) : headBox;
+  });
+  boxes.crown = crown;
   boxCache.set(model, boxes);
   return boxes;
 }
@@ -599,6 +649,14 @@ function measureModel(host: VrmLookHost): VrmLookMeasure {
     frontZ: face.frontZ - 0.01,
     backZ: face.backZ + 0.12,
   });
+  /* 🆕 v3.15.0 — 두상(머리통) 상자 — 얼굴 + 뒤통수(귀 위쪽 피부). 뒤통수 덮개의 기준입니다. */
+  const crown = toBox(parts.crown ?? parts.face, {
+    topY: face.topY + 0.02,
+    bottomY: face.bottomY + face.height * 0.2,
+    halfWidth: face.halfWidth * 1.02,
+    frontZ: face.centerZ,
+    backZ: face.backZ + 0.09,
+  });
 
   /* 눈 — `leftEye`/`rightEye` 뼈 실측(VRM humanBones 에 있습니다) */
   const eyeL = modelLocal(model, bones.leftEye);
@@ -645,6 +703,7 @@ function measureModel(host: VrmLookHost): VrmLookMeasure {
     neckRadius: face.halfWidth * 0.42,
     face,
     hair,
+    crown,
     eyeY,
     eyeZ,
     eyeGap,
@@ -687,19 +746,56 @@ interface HairSpec {
 }
 
 /**
- * 머리 덮개(뒤통수) — 기본 뒷머리·긴 옆머리를 감췄을 때 두개골을 덮습니다.
- * 앞머리(VRM `Hair_00_HAIR`)는 그대로 두므로, 덮개는 **두개골에 딱 붙게** 작게 잡습니다
- * (크게 잡으면 머리 전체가 투구처럼 부풀어 보입니다 — 2026-12-15 눈으로 확인).
+ * 머리 덮개(뒤통수) — VRM 기본 뒷머리·긴 옆머리를 감췄을 때 **머리통을 덮습니다**.
+ *
+ * 🐞 v3.15.0 — 2026-12-16 사용자 사진(`6863`): 뒤돌아보면 **뒤통수가 피부로 드러나 대머리**.
+ * 예전에는 `face`(얼굴 메쉬) 상자만 보고 공 모양을 하나 그렸는데, 여자 VRM 의 뒤통수는
+ * **피부(`Body_00_SKIN`) 메쉬에만** 있고 z 가 +0.116 까지입니다. 얼굴 상자는 z +0.038 에서 끝나
+ * 덮개도 +0.072 에서 끝났습니다 → 뒤통수 4.4cm 가 그대로 드러났습니다(실측).
+ *
+ * 이제 **두상 상자(`m.crown`)로 뒤통수까지 덮는 껍데기**를 그립니다. 얼굴(앞)은 비워 두어
+ * 앞머리·얼굴을 가리지 않고, 옆머리는 귀 앞까지 자연스럽게 내려옵니다.
  */
 function skull(deco: Decor, m: VrmLookMeasure, color: string, grow = 1): void {
-  const face = m.face;
-  const top = face.topY + face.height * 0.06;
-  const ry = Math.max(0.05, (top - m.earY) * 0.86 * grow);
-  deco.ellipsoid(color, [0, top - ry * 0.9, face.centerZ + face.depth * 0.33], [
-    face.halfWidth * 1.02 * grow,
-    ry,
-    face.depth * 0.4 * grow,
-  ]);
+  const crown = m.crown;
+  const halfW = Math.max(crown.halfWidth, m.face.halfWidth) * 1.02 * grow;
+  const top = Math.max(crown.topY, m.face.topY) + 0.008;
+  const bottom = m.chinY + m.face.height * 0.02;
+  const centerY = (top + bottom) / 2;
+  const ry = Math.max(0.05, (top - bottom) / 2);
+  /* 머리 뒤 끝(z) — 뒤통수 피부 바로 바깥. 앞(코)은 비워 둡니다. */
+  const cz = crown.centerZ;
+  const rz = Math.max(0.06, (crown.backZ - crown.centerZ) * 1.04) * grow;
+
+  /* ① 정수리 덮개 — 둥근 모자처럼 위를 덮습니다 */
+  deco.ellipsoid(color, [0, top - ry * 0.5, cz], [halfW * 0.99, ry * 0.62, rz * 0.86]);
+
+  /*
+   * ② 뒤통수·옆머리 **커튼** — 높이마다 머리 폭을 따라가는 곡면.
+   *
+   * 🐞 v3.15.0: 공 하나로 덮으면 아래(목덜미)로 갈수록 공이 안쪽으로 말려 들어가
+   * **뒤통수 아래쪽 피부가 다시 드러납니다**(실기 확인). 그래서 높이별 단면을 이어 붙인
+   * 커튼으로 머리 뒤·옆을 따라 내려가게 그립니다. 정면(얼굴)은 각도에서 빼 둡니다.
+   */
+  const rings: BodySlice[] = [];
+  const steps = 5;
+  for (let index = 0; index <= steps; index += 1) {
+    const t = index / steps;
+    const y = top - (top - bottom) * t;
+    const dy = Math.min(1, Math.abs(y - centerY) / ry);
+    const width = halfW * Math.sqrt(Math.max(0.16, 1 - dy * dy));
+    rings.push({ y, cx: 0, cz, rx: width, rz });
+  }
+  /* -Z 가 정면 — 정면 ±24° 만 열어 둡니다. */
+  const open = 0.42;
+  deco.raw(
+    loftGeometry(rings, {
+      segments: 22,
+      angleFrom: -Math.PI / 2 + open,
+      angleTo: (-Math.PI / 2 + open) + (Math.PI * 2 - open * 2),
+    }),
+    color,
+  );
 }
 
 /**
@@ -707,7 +803,7 @@ function skull(deco: Decor, m: VrmLookMeasure, color: string, grow = 1): void {
  * 꼬리·땋은머리·묶은머리는 반드시 이 값을 써서 **머리 뒤**에 붙입니다.
  */
 function hairBehind(m: VrmLookMeasure): number {
-  return Math.max(m.hair.backZ, m.face.backZ + m.face.depth * 0.45);
+  return Math.max(m.hair.backZ, m.crown.backZ, m.face.backZ + m.face.depth * 0.45);
 }
 
 /**

@@ -1,9 +1,9 @@
 /**
  * 🛡️ 마을 방어 창 — `v3.2.0` 3단계.
  *
- * 탭 세 개
- * 탭 네 개 (`v3.3.0`)
- * 1. `방어선` — 🚓 경찰 초소 · 🥷 특공대 · 🔫 방어 포탑을 0→3단계로 강화(별⭐ + 2단계 재료).
+ * 탭 세 개 (v3.15.0)
+ * 1. `방어 타워` — 🏰 마을에 하나뿐인 방어 타워를 **1→5단계**로 강화(🛡️ 방어 훈장).
+ *    (예전 `방어선` 3종 — 경찰 초소·특공대·포탑 — 은 v3.15.0 에서 마을에서 없앴습니다)
  * 2. `소굴 토벌` — 하루 한 번. **혼자 가기(경찰 AI 동행, 12시간 보호막)** 또는
  *    **친구·접속자와 함께(24시간 보호막)**. 끝나면 고르지 않고 **자동으로 보호막 발동**.
  * 3. `🦸 히어로` — 동네 주민 5명을 영입하고, 습격 중에 **각성**시킵니다(쿨타임·공헌).
@@ -15,25 +15,18 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  FALLBACK_GEAR,
   FALLBACK_SHOP,
   FALLBACK_TRANSFORMS,
   clearLair,
-  equipGear,
-  ensureLine,
-  exchangeShopItem,
   formatDuration,
-  gearById,
   lairRewardText,
-  upgradeDefense,
   useTransformPotion,
-  type DefenseLine,
   type DefenseState,
   type Equipment,
-  type Gear,
-  type ShopEntry,
   type TransformForm,
 } from "../lib/taerinDefense";
+import { readTowerProgress, type TowerProgress } from "../lib/taerinTower";
+import { TowerUpgradeCard, type RaidHud } from "./TaerinTowerSheet";
 import { EconomyError, type Identity } from "../lib/taerinEconomy";
 import {
   cooldownText,
@@ -45,7 +38,11 @@ import {
   type HeroesState,
 } from "../lib/taerinHeroes";
 
-export type DefenseTab = "line" | "lair" | "hero" | "shop";
+/**
+ * 🏰 v3.15.0 — 탭 이름이 `line`(방어선 3종)에서 `tower`(방어 타워 1개 · 1~5단계)로 바뀌었습니다.
+ * (`line` 은 예전 주소·검사 호환을 위해 같은 탭으로 받습니다)
+ */
+export type DefenseTab = "tower" | "lair" | "hero" | "shop";
 
 export interface TaerinDefensePanelProps {
   open: boolean;
@@ -77,10 +74,12 @@ export interface TaerinDefensePanelProps {
   initialTab?: DefenseTab;
   /** 🛒 v3.7.0 — 교환소는 `🛒 마을 상점`으로 옮겼습니다. 이 버튼으로 바로 갑니다. */
   onOpenMarket?: () => void;
+  /** 🏰 v3.15.0 — 방어 타워(1~5단계) 진행과 강화 */
+  tower?: { progress: TowerProgress; raid?: RaidHud | null; onUpgrade: () => void };
 }
 
 const TABS: { id: DefenseTab; label: string; emoji: string }[] = [
-  { id: "line", label: "방어선", emoji: "🛡️" },
+  { id: "tower", label: "방어 타워", emoji: "🏰" },
   { id: "lair", label: "소굴 토벌", emoji: "🕳️" },
   { id: "hero", label: "히어로", emoji: "🦸" },
 ];
@@ -102,30 +101,7 @@ const LAIR_MODES: { id: "party" | "solo"; name: string; emoji: string; hours: nu
   },
 ];
 
-function LevelDots({ level, max = 3 }: { level: number; max?: number }) {
-  return (
-    <span className="taerin-defense-dots" aria-label={`${level}단계 / ${max}단계`}>
-      {Array.from({ length: max }, (_, index) => (
-        <i key={index} className={index < level ? "is-on" : ""} />
-      ))}
-    </span>
-  );
-}
-
-function CostRow({ line }: { line: DefenseLine }) {
-  if (line.maxed || !line.next) return <p className="taerin-defense-maxed">✨ 3단계 완성 — 더 올릴 수 없어요</p>;
-  const next = line.next;
-  return (
-    <p className="taerin-defense-cost">
-      <span className="taerin-defense-star">⭐ {next.cost_stars}</span>
-      {next.cost_items.map((cost) => (
-        <span key={cost.item} className="taerin-defense-chip">
-          <span aria-hidden="true">{cost.emoji}</span> {cost.name} {cost.qty}
-        </span>
-      ))}
-    </p>
-  );
-}
+/* 🏰 v3.15.0 — 방어선 3종(경찰 초소·특공대·포탑) UI 는 방어 타워 카드로 바뀌었습니다. */
 
 export function TaerinDefensePanel({
   open,
@@ -134,7 +110,7 @@ export function TaerinDefensePanel({
   identity,
   onRefresh,
   onToast,
-  onEquipped,
+  onEquipped: _onEquipped,
   onTransform,
   onLairBattle,
   heroes = null,
@@ -143,20 +119,26 @@ export function TaerinDefensePanel({
   onHeroSummon,
   autoAwaken = true,
   onToggleAutoAwaken,
-  initialTab = "line",
+  initialTab = "tower",
   onOpenMarket,
+  tower = undefined,
 }: TaerinDefensePanelProps) {
   const [tab, setTab] = useState<DefenseTab>(initialTab);
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setTab(initialTab === "shop" || initialTab === "line" || initialTab === "lair" || initialTab === "hero" ? initialTab : "line");
+    if (open) setTab(initialTab === "shop" || initialTab === "tower" || initialTab === "lair" || initialTab === "hero" ? initialTab : "tower");
   }, [open, initialTab]);
 
   const owned = state.owned ?? {};
+  /* 🏰 v3.15.0 — 타워 정보를 넘기지 않으면 기기에 저장된 내 타워 진행을 그대로 보여 줍니다. */
+  const towerCard = tower ?? {
+    progress: readTowerProgress(),
+    raid: null,
+    onUpgrade: () => onToast("방어 타워는 마을에서 타워를 눌러 강화할 수 있어요"),
+  };
   const shop = FALLBACK_SHOP;
   const transforms = useMemo(() => FALLBACK_TRANSFORMS, []);
-  const gearList = useMemo(() => FALLBACK_GEAR, []);
 
   if (!open) return null;
 
@@ -176,13 +158,6 @@ export function TaerinDefensePanel({
     }
   };
 
-  const upgrade = (line: DefenseLine) =>
-    run(`upgrade:${line.id}`, async () => {
-      const result = await upgradeDefense(identity!, line.id);
-      onToast(result.message);
-      onRefresh();
-    });
-
   const lair = (mode: "party" | "solo") => {
     if (onLairBattle) {
       // 3D 소굴 전투 → 끝나면 화면 쪽이 보호막·보상을 확정합니다.
@@ -200,19 +175,13 @@ export function TaerinDefensePanel({
     });
   };
 
-  const exchange = (entry: ShopEntry) =>
+  /**
+   * 🏰 v3.15.0 — 교환소 구매는 `🛒 마을 상점`(`TaerinMarket`)으로 옮겼습니다.
+   * (무기·갑옷 판매는 마을에서 없앴고, 여기서는 변신 물약·희귀 가구만 안내합니다)
+   */
+  const exchange = (entry: { id: string; kind?: string; name?: string; emoji?: string; price?: number; desc?: string }) =>
     run(`exchange:${entry.id}`, async () => {
-      const result = await exchangeShopItem(identity!, entry.id);
-      onToast(result.message);
-      onRefresh();
-    });
-
-  const equip = (slot: "weapon" | "armor", itemId: string) =>
-    run(`equip:${slot}:${itemId}`, async () => {
-      const result = await equipGear(identity!, slot, itemId);
-      onToast(itemId ? `${gearById(itemId)?.name ?? "장비"} 장착!` : "장비를 벗었어요");
-      onEquipped?.(result.equipment);
-      onRefresh();
+      onToast("🛒 상점·교환소에서 바꿀 수 있어요");
     });
 
   const usePotion = (form: TransformForm) =>
@@ -234,9 +203,6 @@ export function TaerinDefensePanel({
       if (!onHeroSummon) return;
       await onHeroSummon(hero);
     });
-
-  const ownedGear = (slot: "weapon" | "armor"): Gear[] =>
-    gearList.filter((entry) => entry.slot === slot && (owned[entry.id]?.qty ?? 0) > 0);
 
   const potionCount = (formId: string) => owned[formId]?.qty ?? 0;
 
@@ -298,53 +264,13 @@ export function TaerinDefensePanel({
         </div>
 
         <div className="taerin-craft-body">
-          {tab === "line" ? (
-            <section aria-label="방어선 강화">
+          {tab === "tower" ? (
+            <section aria-label="방어 타워 강화">
               <p className="taerin-craft-note">
-                방어선을 세우면 웨이브를 자동으로 막아요. <b>방어선도 없고 직접 잡은 몬스터도 없으면 보상이 0</b>
-                이에요 — 기본 마을 경비만으로는 검은별이 나오지 않아요.
+                마을 방어는 <b>방어 타워 하나</b>로만 합니다 — 1~5단계로 올리면 1분에 막는 마릿수가 늘어요.
+                습격은 10분마다 <b>몬스터 5마리 · 60초</b>이고, 타워가 스스로 알아보고 쏩니다.
               </p>
-              <ul className="taerin-defense-lines">
-                {state.defenses.map((raw) => {
-                  const line = ensureLine(raw, raw.current ?? 0);
-                  return (
-                  <li key={line.id} className={`taerin-defense-line is-lv-${line.current}`}>
-                    <div className="taerin-defense-line-head">
-                      <span className="taerin-defense-emoji" aria-hidden="true">
-                        {line.emoji}
-                      </span>
-                      <div>
-                        <b>{line.name}</b>
-                        <em>{line.now.name}</em>
-                      </div>
-                      <LevelDots level={line.current} />
-                    </div>
-                    <p className="taerin-defense-desc">{line.now.desc}</p>
-                    {line.next ? (
-                      <p className="taerin-defense-next">
-                        다음 → <b>{line.next.name}</b> · 공격 {line.next.atk} · 사거리 {line.next.range}m ·{" "}
-                        {line.next.rate}초마다
-                      </p>
-                    ) : null}
-                    <CostRow line={line} />
-                    <button
-                      type="button"
-                      className="taerin-defense-action"
-                      disabled={line.maxed || busy === `upgrade:${line.id}`}
-                      onClick={() => void upgrade(line)}
-                    >
-                      {line.maxed ? "3단계 완성" : busy === `upgrade:${line.id}` ? "강화 중…" : "⬆️ 강화하기"}
-                    </button>
-                  </li>
-                  );
-                })}
-              </ul>
-              <p className="taerin-defense-materials">
-                🧪 희귀 재료:{" "}
-                {state.materials.length === 0
-                  ? "아직 없어요 — 소굴 토벌에서 얻어요"
-                  : state.materials.map((entry) => `${entry.emoji} ${entry.name} ${entry.qty}`).join(" · ")}
-              </p>
+              <TowerUpgradeCard progress={towerCard.progress} onUpgrade={towerCard.onUpgrade} raid={towerCard.raid} />
             </section>
           ) : null}
 
@@ -526,48 +452,10 @@ export function TaerinDefensePanel({
                 ★ 검은별 <b>{state.dark_stars}</b> — 웨이브 방어와 소굴 토벌로만 모아요.
               </p>
 
-              <h3 className="taerin-defense-sub">🧍 내 장비</h3>
-              <ul className="taerin-defense-equip">
-                {(["weapon", "armor"] as const).map((slot) => {
-                  const equippedId = state.equipment[slot];
-                  const equipped = gearById(equippedId ?? null);
-                  const mine = ownedGear(slot);
-                  return (
-                    <li key={slot}>
-                      <div className="taerin-defense-equip-head">
-                        <b>{slot === "weapon" ? "🗡️ 무기" : "🛡️ 갑옷"}</b>
-                        <em>{equipped ? `${equipped.emoji} ${equipped.name}` : "기본"}</em>
-                      </div>
-                      <div className="taerin-defense-equip-list">
-                        {mine.length === 0 ? (
-                          <span className="taerin-defense-empty">교환소에서 바꾸면 여기에 나와요</span>
-                        ) : (
-                          mine.map((gear) => (
-                            <button
-                              key={gear.id}
-                              type="button"
-                              className={`taerin-defense-gear${equippedId === gear.id ? " is-on" : ""}`}
-                              disabled={busy === `equip:${slot}:${gear.id}`}
-                              onClick={() => void equip(slot, equippedId === gear.id ? "" : gear.id)}
-                            >
-                              <span aria-hidden="true">{gear.emoji}</span> {gear.name}
-                              <em>{equippedId === gear.id ? "장착 중 · 눌러서 벗기" : "장착"}</em>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                      {equipped ? (
-                        <p className="taerin-defense-gear-bonus">
-                          {equipped.atk > 0 ? `공격 +${equipped.atk} · ` : ""}
-                          {equipped.guard > 0 ? `방어 +${equipped.guard} · ` : ""}
-                          {equipped.contribution > 0 ? `웨이브 공헌 +${equipped.contribution} · ` : ""}
-                          {equipped.dark > 0 ? `검은별 +${equipped.dark}` : ""}
-                        </p>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
+              <p className="taerin-craft-note">
+                🔨 무기·갑옷은 <b>마을에서 쓰지 않습니다</b>(v3.15.0 — 사냥터 방·파티 던전 전용).
+                마을 방어는 🏰 <b>방어 타워 강화</b> 탭에서만 해요.
+              </p>
 
               <h3 className="taerin-defense-sub">🧪 10분 변신</h3>
               <ul className="taerin-defense-shop">
@@ -602,43 +490,6 @@ export function TaerinDefensePanel({
                           ★ {form.price}
                         </button>
                       )}
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <h3 className="taerin-defense-sub">⚔️ 무기 · 갑옷</h3>
-              <ul className="taerin-defense-shop">
-                {gearList.map((gear) => {
-                  const mine = (owned[gear.id]?.qty ?? 0) > 0;
-                  const equipped = state.equipment[gear.slot] === gear.id;
-                  return (
-                    <li key={gear.id}>
-                      <span className="taerin-defense-shop-emoji" aria-hidden="true">
-                        {gear.emoji}
-                      </span>
-                      <div>
-                        <b>{gear.name}</b>
-                        <em>
-                          {gear.slot === "weapon" ? `공격 +${gear.atk}` : `방어 +${gear.guard}`}
-                          {gear.contribution > 0 ? ` · 공헌 +${gear.contribution}` : ""}
-                          {gear.dark > 0 ? ` · ★ +${gear.dark}` : ""}
-                        </em>
-                      </div>
-                      <button
-                        type="button"
-                        className={`taerin-defense-buy${equipped ? " is-use" : ""}`}
-                        disabled={busy === `equip:${gear.slot}:${gear.id}` || busy === `exchange:gear:${gear.id}`}
-                        onClick={() => {
-                          if (!mine) {
-                            void exchange({ id: `gear:${gear.id}`, kind: gear.slot, gear: gear.id, name: gear.name, emoji: gear.emoji, price: gear.price, desc: gear.desc });
-                            return;
-                          }
-                          void equip(gear.slot, equipped ? "" : gear.id);
-                        }}
-                      >
-                        {!mine ? `★ ${gear.price}` : equipped ? "벗기" : "장착"}
-                      </button>
                     </li>
                   );
                 })}

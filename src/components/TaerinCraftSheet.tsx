@@ -44,7 +44,7 @@ export interface TaerinCraftSheetProps {
   onGuide: (target: GuideTarget) => void;
   initialTab?: CraftTab;
   initialItem?: string | null;
-  /** 🛡️ v3.7.0 — 제작·강화는 여기 한 곳, 방어선 강화도 여기서 바로 */
+  /** 🏰 v3.7.0 → v3.15.0 — 제작·강화는 여기 한 곳, **방어 타워 강화**도 여기서 바로 */
   onOpenDefense?: () => void;
 }
 
@@ -240,9 +240,9 @@ export function TaerinCraftSheet({
                 type="button"
                 className="taerin-craft-defense"
                 onClick={onOpenDefense}
-                aria-label="방어선 강화 — 경찰·특공대·포탑"
+                aria-label="방어 타워 강화 — 1~5단계"
               >
-                🛡️ 방어선 강화
+                🏰 방어 타워 강화
               </button>
             ) : null}
             <button type="button" className="taerin-sheet-close" onClick={onClose} aria-label="닫기">

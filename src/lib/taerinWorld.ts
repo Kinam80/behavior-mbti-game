@@ -52,20 +52,18 @@ import {
 } from "./taerinWalkSpeed";
 import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
 import { blendPose, figurePose, poseById, REST_VALUES, type PoseValues } from "./taerinPoses";
-import { mountVrmAvatar, aimInHand, readVrmScale, type VrmRig } from "./taerinVrm";
+import { mountVrmAvatar, readVrmScale, type VrmRig } from "./taerinVrm";
 import type { VrmLookState } from "./taerinVrmLook";
-import { SWING_HIT_AT, SWING_SECONDS, swingArmRadians, swingPose } from "./taerinSwing";
 import { buildEditorProp, propDef, type WorldPropKind } from "./taerinProps3D";
 import {
-  buildArmorOverlay,
-  buildGearWeapon,
   buildTransformAura,
   createDefenseLayer,
   type DefenseEvent,
 } from "./taerinDefense3D";
 import { createSharedHunt, type SharedWaveInput } from "./taerinSharedHunt3D";
+import { createTowerLayer, type TowerEvent } from "./taerinTower3D";
 import type { DefenseLevels, Equipment, TransformForm, WaveMonster } from "./taerinDefense";
-import { combatProfile, playerStrike, type CombatProfile } from "./taerinCombat";
+import { combatProfile, type CombatProfile } from "./taerinCombat";
 import { createHeroLayer, type HeroEvent } from "./taerinHeroes3D";
 import {
   buildAvatarFigure,
@@ -113,7 +111,9 @@ export type WorldHitData =
   /** 내 캐릭터를 직접 눌렀을 때 — 캐릭터 창을 엽니다 */
   | { kind: "player" }
   /** 입구 현판을 눌렀을 때 — 주인이면 글자를 고칩니다 */
-  | { kind: "gate" };
+  | { kind: "gate" }
+  /** 🏰 v3.15.0 — 방어 타워(또는 옆의 경찰 NPC)를 눌렀을 때 — `[방어 타워 강화]` 를 엽니다 */
+  | { kind: "tower" };
 
 export interface WorldBeat {
   key: string;
@@ -322,8 +322,29 @@ export interface TaerinWorld {
     defenders: () => { x: number; z: number; kind: keyof DefenseLevels; level: number }[];
   };
   /**
+   * 🏰 v3.15.0 — **방어 타워 한 개(1~5단계)**. 마을 방어는 이것 하나뿐입니다.
+   * 타워는 늘 마을에 서 있고, 습격이 열리면 몬스터 5마리를 스스로 쏘아 막습니다.
+   */
+  tower: {
+    setLevel: (level: number) => void;
+    level: () => number;
+    startRaid: (level?: number) => boolean;
+    stopRaid: () => void;
+    active: () => boolean;
+    kills: () => number;
+    shots: () => number;
+    alive: () => number;
+    total: () => number;
+    remaining: () => number;
+    spots: () => { name: string; x: number; z: number; hp: number; maxHp: number; dead: boolean }[];
+    base: () => { x: number; z: number };
+    top: () => { x: number; y: number; z: number };
+    units: () => { kind: "tower" | "police"; x: number; z: number; level: number }[];
+  };
+  /**
    * 🌍 공용 웨이브(v3.6.0) — **서버가 준** 몬스터·포탑을 그대로 그립니다.
    * 웨이브가 끝나면(`active:false`) 남은 몬스터를 즉시 전부 지웁니다.
+   * (v3.15.0 마을 습격은 방어 타워가 맡으므로 마을에서는 쓰지 않습니다 — 사냥터 방·던전은 그대로)
    */
   hunt: {
     set: (wave: SharedWaveInput | null) => void;
@@ -377,6 +398,9 @@ export interface WorldOptions {
   heroes?: string[];
   /** 🦸 히어로 각성·필살기·복귀 (화면이 각성 컷인·긴급 속보를 띄웁니다) */
   onHeroEvent?: (event: HeroEvent) => void;
+  /** 🏰 v3.15.0 — 방어 타워 단계(1~5)와 타워 연출(발사·피해·처치·습격 종료) */
+  towerLevel?: number;
+  onTowerEvent?: (event: TowerEvent) => void;
   onContextLost?: () => void;
 }
 
@@ -635,36 +659,13 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   /* ---------------- 내 캐릭터 ---------------- */
   /** 🧍 v3.7.0 — VRM 아바타(로드 뒤 로폴리 몸을 감춥니다) */
   let vrm: VrmRig | null = null;
-  let vrmWeapon: THREE.Group | null = null;
   let vrmTried = false;
 
-  function syncVrmWeapon(): void {
-    if (!vrm) return;
-    const hand = vrm.rightHand();
-    if (!hand) return;
-    if (vrmWeapon) {
-      hand.remove(vrmWeapon);
-      vrmWeapon = null;
-    }
-    if (!weaponMesh) return;
-    const clone = weaponMesh.clone(true);
-    clone.position.set(0, 0, 0);
-    /* 🞞 v3.9.0 — 로폴리 손의 고정 각도(1.42rad)는 VRM 손뼈 축에서 역수(칼날이 등 뒤)가 됐습니다.
-     * 손 뼈의 **월드 회전**을 읽어 칼날(로컬 +Y)이 위 + 살짝 앞을 향하게 맞춥니다. */
-    const facing = new THREE.Vector3(
-      Math.sin(figure.root.rotation.y),
-      0,
-      Math.cos(figure.root.rotation.y),
-    );
-    const aim = facing.multiplyScalar(0.28).add(new THREE.Vector3(0, 1, 0));
-    hand.updateWorldMatrix(true, false);
-    aimInHand(clone, hand, aim);
-    clone.scale.setScalar(0.8 / Math.max(0.001, vrm.scale()));
-    // 인형과 같은 규칙 — 상점에서 산 검을 들었을 때만 보입니다(기본 검은 손에 나타나지 않음).
-    clone.visible = weaponMesh.visible;
-    hand.add(clone);
-    vrmWeapon = clone;
-  }
+  /*
+   * 🏰 v3.15.0 — **마을에서는 손에 무기를 들지 않습니다.**
+   * (2026-12-16 사용자 확정 사양 #20032: 마을 무기·방어구 기능 완전 삭제 → 방어 타워로만 방어)
+   * 예전 `syncVrmWeapon()`(검은별 교환소 무기를 VRM 오른손에 쥐여 주던 함수)은 지웠습니다.
+   */
 
   const playerUmbrellaProp = avatar.hand === "umbrella";
   let playerSayAnchor: THREE.Object3D | null = null;
@@ -703,7 +704,6 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       delayMs: 0,
       onReady: () => {
         figure.body.visible = false;
-        syncVrmWeapon();
       },
       onFail: () => {
         // 로드 실패 — 빈 화면 대신 인형이 그대로 서 있습니다.
@@ -728,55 +728,22 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   });
   if (options.heroes?.length) heroLayer.setUnlocked(options.heroes);
 
-  /* ---------------- 🗡️ 검은별 교환소 무기·갑옷 · ✨ 변신 ---------------- */
-  let weaponMesh: THREE.Group | null = null;
-  let weaponLook: string = "sword";
-  let armorMesh: THREE.Group | null = null;
-  let armorLookNow = "";
+  /* ---------------- 🔮 변신(10분 물약) — 아바타에 붙는 빛 ---------------- */
   let transformGroup: THREE.Group | null = null;
   let transformPower = 0;
-  /** ⚔️ 내 전투 값 — 무기(한 방)·갑옷(HP·피해 감소)을 반영합니다(v3.5.2) */
+  /** ⚔️ 내 전투 값 — 마을에서는 무기·갑옷을 쓰지 않지만, 히어로 필살기 피해량 계산에 쓰입니다. */
   let combat = combatProfile(options.equipment ?? null);
 
-  function buildWeapon(next: "sword" | "greatsword" | "thunder"): void {
-    if (weaponLook === next && weaponMesh) return;
-    weaponLook = next;
-    if (weaponMesh) {
-      figure.arms[1].remove(weaponMesh);
-      weaponMesh.traverse((node) => {
-        const mesh = node as THREE.Mesh;
-        mesh.geometry?.dispose();
-      });
-      weaponMesh = null;
-    }
-    const mesh = buildGearWeapon(next);
-    // 손(팔 로컬 -0.34)에 쥐여 줍니다 — 필드 손 도구와 같은 규칙.
-    // 2026-12-13: rotation.x 를 90° 가까이 주어 **칼날이 정면(+z)** 을 향하게 합니다(역수 그립 수정).
-    mesh.position.set(0, -0.34, 0.03);
-    mesh.rotation.x = 1.42;
-    mesh.rotation.z = -0.3;
-    mesh.visible = next !== "sword";
-    figure.arms[1].add(mesh);
-    weaponMesh = mesh;
-    syncVrmWeapon();
-  }
-
+  /**
+   * 🏰 v3.15.0 — **마을 개인 장비(무기·갑옷) 완전 제거** (사용자 확정 사양 #20032).
+   *
+   * 예전에는 검은별 교환소에서 산 검·갑옷을 아바타 손·몸통에 3D 로 붙이고(`buildWeapon`·`buildArmorOverlay`),
+   * 습격 때 칼을 휘둘러(`swingNow`) 몬스터를 직접 벱니다. 이제 마을 방어는 **방어 타워 강화** 하나뿐이라
+   * 장비는 만들지도, 보여 주지도, 쓰지도 않습니다. (사냥터 방·파티 던전의 장비는 `taerinField3D` 가 따로 씁니다)
+   * 화면 쪽 `setEquipment` 는 남겨 두되 **아무것도 그리지 않습니다**(호출부 호환).
+   */
   function applyEquipment(next: Equipment): void {
-    const weapon = next.weapon === "weapon-thunder-blade" ? "thunder" : next.weapon === "weapon-steel-greatsword" ? "greatsword" : "sword";
-    buildWeapon(weapon);
     combat = combatProfile(next);
-    const armorLook = next.armor === "armor-starlight-cape" ? "cape" : next.armor === "armor-guardian-plate" ? "plate" : "";
-    if (armorLook !== armorLookNow) {
-      if (armorMesh) {
-        figure.body.remove(armorMesh);
-        armorMesh = null;
-      }
-      armorLookNow = armorLook;
-      if (armorLook) {
-        armorMesh = buildArmorOverlay(armorLook as "plate" | "cape");
-        figure.body.add(armorMesh);
-      }
-    }
   }
 
   function applyTransform(form: TransformForm | null): void {
@@ -800,95 +767,18 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     transformPower = 1;
   }
 
-  /* ---------------- 칼을 휘두르는 동작 ---------------- */
-  /**
-   * ⚔️ v3.9.3 — 마을에서도 **VRM 아바타의 팔**이 실제로 움직이도록 동작 값을 같이 담아 둡니다.
-   * (예전에는 로폴리 인형 팔만 돌려, VRM 으로 노는 사람은 칼이 거의 안 움직였습니다.)
-   */
-  const swingPoseNow = { armX: 0, armZ: 0, elbow: 0, shoulder: 0, leftArm: 0, pitch: 0, yaw: 0, playing: false };
-  const SWING_DURATION = SWING_SECONDS.swing;
-  const swing = {
-    active: false,
-    t: 0,
-    dur: SWING_DURATION,
-    hitAt: SWING_DURATION * SWING_HIT_AT,
-    hitDone: false,
-    queued: false,
-  };
-  /**
-   * ⚔️ 2026-12-13 v3.7.0 — 연타해도 **모션이 끊기지 않게**.
-   * 예전에는 누를 때마다 t=0 으로 되돌려 팔이 내려찍지 못하고 위에서 떨었습니다.
-   * 지금은 모션 70% 전에는 다시 시작하지 않고 **한 번 예약**해 두었다가,
-   * 이번 휘두르기가 끝나는 순간 이어서 다음 휘두르기를 시작합니다(체이닝).
-   */
-  function swingNow(): void {
-    if (swing.active && swing.t < swing.dur * 0.7) {
-      swing.queued = true;
-      return;
-    }
-    swing.active = true;
-    swing.t = 0;
-    swing.hitDone = false;
-    swing.queued = false;
-    figure.root.rotation.y = player.heading;
-    if (weaponMesh) weaponMesh.visible = true;
-  }
+  /* ---------------- 🏰 방어 타워 (v3.15.0 — 마을 방어의 전부) ---------------- */
+  const tower = createTowerLayer({
+    scene,
+    reducedMotion,
+    level: options.towerLevel ?? 1,
+    onEvent: (event) => options.onTowerEvent?.(event),
+  });
+  /* 타워·경찰 NPC 를 누르면 `[방어 타워 강화]` 가 열립니다. */
+  pickables.push(tower.group);
 
-  function updateSwing(dt: number): void {
-    if (!swing.active) {
-      /* 쉬는 동안에는 동작 값을 천천히 풀어 줍니다(끝나고 팔이 튀지 않게). */
-      const relax = Math.min(1, dt * 10);
-      swingPoseNow.armX *= 1 - relax;
-      swingPoseNow.armZ *= 1 - relax;
-      swingPoseNow.elbow *= 1 - relax;
-      swingPoseNow.shoulder *= 1 - relax;
-      swingPoseNow.pitch *= 1 - relax;
-      swingPoseNow.yaw *= 1 - relax;
-      swingPoseNow.playing = Math.abs(swingPoseNow.armX) > 0.02;
-      if (defenseLayer.active() && weaponMesh) {
-        // 습격 중에는 검을 계속 들고 있습니다(방어 자세).
-        weaponMesh.visible = true;
-        figure.arms[1].rotation.x = -0.32;
-        figure.arms[1].rotation.z = -0.12;
-      }
-      return;
-    }
-    swing.t += dt;
-    const phase = Math.min(1, swing.t / swing.dur);
-    if (!swing.hitDone && swing.t >= swing.hitAt) {
-      swing.hitDone = true;
-      // ⚔️ 무기에 따른 한 방 + 치명타 — 맞은 몬스터는 번쩍이며 뒤로 밀립니다.
-      const strike = playerStrike(combat);
-      defenseLayer.hitFromPlayer(player.x, player.z, player.heading, strike.damage, strike.crit);
-    }
-    /* ⚔️ v3.9.3 — 사냥터와 **같은 한 곡선**(위 +65° → 아래 -35° → 복귀 · easeInOut) */
-    const pose = swingPose(swing.t, swing.dur);
-    const arm = swingArmRadians(pose);
-    figure.arms[1].rotation.x = -arm.armX;
-    figure.arms[1].rotation.z = -0.12 - pose.abduct * 0.9;
-    figure.body.rotation.y = -pose.yaw;
-    swingPoseNow.armX = arm.armX;
-    swingPoseNow.armZ = -pose.abduct * 0.6;
-    swingPoseNow.elbow = arm.elbow;
-    swingPoseNow.shoulder = arm.shoulder;
-    swingPoseNow.leftArm = -arm.armX * 0.18;
-    swingPoseNow.pitch = pose.pitch;
-    swingPoseNow.yaw = -pose.yaw;
-    swingPoseNow.playing = true;
-    if (phase >= 1) {
-      figure.body.rotation.y = 0;
-      figure.arms[1].rotation.z = 0;
-      if (swing.queued) {
-        // 예약된 다음 한 방 — 내려찍기까지 끝낸 뒤 이어서.
-        swing.queued = false;
-        swing.t = 0;
-        swing.hitDone = false;
-        if (weaponMesh) weaponMesh.visible = true;
-      } else {
-        swing.active = false;
-      }
-    }
-  }
+  /** ⚔️ 마을 휘두르기 제거 — 화면 호환용 빈 함수(사냥터 방은 자기 동작을 따로 씁니다) */
+  function swingNow(): void {}
 
   if (options.equipment) applyEquipment(options.equipment);
   if (options.transform) applyTransform(options.transform);
@@ -1329,7 +1219,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       figure.body.position.z = 0;
     }
 
-    /* 🧍 VRM — 같은 걷기·자세·**휘두르기** 값을 뼈에 겁니다. */
+    /* 🧍 VRM — 같은 걷기·자세 값을 뼈에 겁니다. (휘두르기는 v3.15.0 에서 마을에서 없앴습니다) */
     if (vrm) {
       vrm.update({
         swing,
@@ -1337,17 +1227,6 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         idle: elapsed,
         pose: poseWeight > 0 ? poseValues : REST_VALUES,
         poseWeight,
-        action: swingPoseNow.playing
-          ? {
-              armX: swingPoseNow.armX,
-              armZ: swingPoseNow.armZ,
-              elbow: swingPoseNow.elbow,
-              shoulder: swingPoseNow.shoulder,
-              leftArm: swingPoseNow.leftArm,
-              bodyPitch: swingPoseNow.pitch,
-              bodyYaw: swingPoseNow.yaw,
-            }
-          : undefined,
       });
     }
   }
@@ -1646,7 +1525,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       if (base) selectRing.scale.setScalar(base * pulse);
     }
     applyEmote();
-    updateSwing(step);
+    /* 🏰 v3.15.0 — 마을 방어의 전부: 방어 타워가 몬스터를 알아보고 스스로 쏩니다. */
+    tower.frame(step);
     defenseLayer.frame(step, { x: player.x, z: player.z });
     hunt.frame(step, { x: player.x, z: player.z });
     heroLayer.frame(step, { x: player.x, z: player.z });
@@ -2020,6 +1900,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     vrm?.dispose();
     vrm = null;
     heroLayer.dispose();
+    tower.dispose();
     defenseLayer.dispose();
     canvas.removeEventListener("webglcontextlost", contextLost as EventListener);
     scene.traverse((node) => {
@@ -2064,13 +1945,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       const body = { x: Math.sin(yaw), z: Math.cos(yaw) };
       return { vrm: model, body, dot: Number((model.x * body.x + model.z * body.z).toFixed(3)) };
     },
-    vrmWeaponAim: () => {
-      if (!vrmWeapon) return null;
-      const world = new THREE.Quaternion();
-      vrmWeapon.getWorldQuaternion(world);
-      const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(world).normalize();
-      return { x: Number(dir.x.toFixed(3)), y: Number(dir.y.toFixed(3)), z: Number(dir.z.toFixed(3)) };
-    },
+    /** 🏰 v3.15.0 — 마을에서는 손에 무기가 없습니다(검사 스크립트 호환용으로 null). */
+    vrmWeaponAim: () => null,
     resize,
     hitTest,
     walkToPointer,
@@ -2173,6 +2049,22 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       defenders: () => defenseLayer.defenders(),
     },
     teleport,
+    tower: {
+      setLevel: (level: number) => tower.setLevel(level),
+      level: () => tower.level(),
+      startRaid: (level?: number) => tower.startRaid(level),
+      stopRaid: () => tower.stopRaid(),
+      active: () => tower.active(),
+      kills: () => tower.kills(),
+      shots: () => tower.shots(),
+      alive: () => tower.alive(),
+      total: () => tower.total(),
+      remaining: () => tower.remaining(),
+      spots: () => tower.spots(),
+      base: () => tower.base(),
+      top: () => tower.top(),
+      units: () => tower.units(),
+    },
     setEquipment: applyEquipment,
     setTransform: applyTransform,
     heroes: {

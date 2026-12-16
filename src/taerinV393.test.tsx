@@ -173,10 +173,13 @@ describe("🛋️ v3.9.3 — 내 집 배치 UI", () => {
 });
 
 describe("⚔️ v3.9.3 — 휘두르기", () => {
-  it("마을도 VRM 에 동작 값을 넘깁니다(예전엔 인형 팔만 움직였음)", () => {
-    expect(worldRaw).toContain("action: swingPoseNow.playing");
-    expect(worldRaw).toContain("swingPose(swing.t, swing.dur)");
-    expect(worldRaw).toContain("SWING_SECONDS.swing");
+  it("v3.15.0 — 마을 휘두르기는 없앴고, 사냥터·던전의 휘두르기만 남았습니다", () => {
+    /* 2026-12-16 확정 사양(#20032): 마을 무기·전투 삭제 → 방어 타워로만 방어.
+       VRM 동작(`action`) 전달 자체는 사냥터 방이 그대로 씁니다. */
+    expect(worldRaw).not.toContain("swingPoseNow");
+    expect(worldRaw).not.toContain("SWING_SECONDS.swing");
+    expect(fieldRaw).toContain("action:");
+    expect(vrmRaw).toContain("action?:");
   });
 
   it("사냥터도 같은 곡선을 쓰고, 연타는 예약했다가 이어서 시작합니다", () => {

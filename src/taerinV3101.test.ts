@@ -234,7 +234,7 @@ describe("👕 v3.10.1 — 옷 19벌 모두 3D 모양(garment)을 갖는다", ()
 
 describe("👕 v3.10.1 — 화면 없이도 규칙이 남는다", () => {
   it("버전이 v3.10.x 이후이고 설명에 옷 교체가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.14.2");
+    expect(TAERIN_VERSION).toBe("v3.15.0");
   });
 
   it("옷 통은 실측 단면(loft)으로 짓고, 소매는 팔 두께에서 나온다", () => {

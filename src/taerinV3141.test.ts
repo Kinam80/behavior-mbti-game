@@ -42,7 +42,7 @@ function installStorage() {
 
 describe("🏷️ v3.14.1 — 버전", () => {
   it("화면 버전이 최신(v3.14.2)이고 설명에 아바타 생성·채널·HUD 수정이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.14.2");
+    expect(TAERIN_VERSION).toBe("v3.15.0");
     expect(TAERIN_VERSION_NOTE).toContain("아바타 생성 일원화");
     expect(TAERIN_VERSION_NOTE).toContain("1채널");
     expect(TAERIN_VERSION_NOTE).toContain("서버에 등록");
@@ -82,10 +82,13 @@ describe("👋 손님도 공용 채널에 들어간다", () => {
 });
 
 describe("⚔️ 아바타가 없는 손님에게는 전투 HUD·조이스틱이 없다", () => {
-  it("습격 중에도 휘두르기·HP·기절은 아바타가 있을 때만 그린다", () => {
-    expect(world3d).toContain("{waveRunning && hasAvatar ? (");
+  it("v3.15.0 — 마을은 방어 타워 HUD 만 그리고, 손님에게는 타워 버튼도 보이지 않는다", () => {
+    /* 2026-12-16 확정 사양(#20032)으로 마을에서 휘두르기·HP·공격력·방어력 HUD 를 없앴습니다.
+       남은 것은 방어 타워 습격 HUD(raidHud)와 `[방어 타워 강화]` 버튼입니다. */
+    expect(world3d).not.toContain("휘두르기\n          </button>");
+    expect(world3d).toContain("taerin-world-tower");
+    expect(world3d).toContain("taerin-world-hunt is-tower");
     expect(world3d).toContain('<TaerinFaint show={hasAvatar && battleFaint} where="마을 입구" />');
-    expect(world3d).toContain("{waveRunning && hasAvatar && heroes.heroes.some((entry) => entry.unlocked) ? (");
     // 조이스틱·친구 버튼은 예전부터 hasAvatar 조건
     expect(world3d).toContain("{hasAvatar && !chatOpen && !typing ? (\n        <WorldJoystick");
   });

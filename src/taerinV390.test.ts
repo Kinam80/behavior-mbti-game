@@ -93,9 +93,11 @@ describe("🧍 v3.9.0 — VRM 제보 3건", () => {
     expect(previewRaw).toContain("figure.body.visible = !options.vrm");
   });
 
-  it("칼은 손 뼈의 월드 회전을 읽어 정방향으로 쥔다(역수 금지)", () => {
+  it("손에 쥐는 소품(사냥터 무기·낚싯대)은 손 뼈 월드 회전으로 정방향을 잡는다", () => {
+    /* 🏰 v3.15.0 — 마을에서는 무기를 들지 않으므로(`syncVrmWeapon` 삭제) 검사 대상에서 마을을 뺐습니다.
+       사냥터 방·아바타 미리보기·낚시는 그대로 `aimInHand` 로 정방향을 잡습니다. */
     expect(vrmRaw).toContain("export function aimInHand(");
-    expect(worldRaw).toContain("aimInHand(clone, hand, aim)");
+    expect(worldRaw).not.toContain("function syncVrmWeapon(");
     expect(previewRaw).toContain("rig.aimInHand(mesh");
     expect(lake3dRaw).toContain("rig.aimInHand(rod");
   });
