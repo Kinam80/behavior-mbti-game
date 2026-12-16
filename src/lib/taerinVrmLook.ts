@@ -756,6 +756,23 @@ interface HairSpec {
  * 앞머리를 **한 벌로** 그립니다. 정면 얼굴 창(눈·코·입)은 어떤 스타일도 침범하지 않습니다.
  * ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ *
+ * v3.15.2 — 14종 헤어를 **스타일마다 다른 3D 실루엣**으로
+ *
+ * 2026-12-17 사용자 제보(사진 `6899`):
+ *   "머리 모양이 바뀌는 게 아니고 지금 머리카락이 긴 상태에서 붙였다 뗐다 하는 거밖에 없네.
+ *    이게 댄디컷은 아니잖아. 기본 단발머리에서 이것저것 갖다 붙였다 뗐다 하는 거잖아."
+ *
+ * 원인: v3.15.1 은 14종 모두 **같은 바가지 껍데기**(일자 앞머리 + 귀 아래 목까지 내려오는 커튼)를
+ * 씌우고 뒤에 꼬리·뭉치만 덧붙였습니다. 이제 껍데기 자체를 스타일별로 다르게 짓습니다.
+ *   ① 정수리·앞머리(`hairCap`) — 앞머리 아래 끝선을 각도마다 다르게 그립니다:
+ *        일자 풀뱅 · 사선 댄디 뱅 · 가르마 V 오픈 · 가벼운 층진 뱅 · 올백 헤어라인.
+ *   ② 옆·뒷머리(`hairCurtain`) — 길이·각도 범위·퍼짐/모아짐·말림·물결을 스타일마다 다르게:
+ *        귀 위에서 끝나는 숏 테이퍼 · 턱선 단발 · 어깨 아래 긴 머리 · 목덜미 울프 테일.
+ *   ③ 앞·옆 머리 한 올(`hairTube`) — 턱선 옆머리(히메)·가슴 앞 잔머리(생머리·웨이브)·울프 잔머리.
+ *   ④ 묶은 파츠(꼬리·트윈테일·땋은 머리·만두)는 묶는 자리에서 자연스럽게 이어지는 관으로 그립니다.
+ * ------------------------------------------------------------------ */
+
 /** 정수리 맨 위(모델 y) — 두상 상자보다 살짝 위(머리카락 두께) */
 function hairTopY(m: VrmLookMeasure): number {
   return Math.max(m.crown.topY, m.face.topY) + 0.012;
@@ -776,83 +793,197 @@ function hairDepth(m: VrmLookMeasure): number {
   return Math.max(0.05, m.crown.backZ - m.crown.centerZ) * 1.06;
 }
 
-interface HairShellOpts {
-  /** 전체 크기 배율(1 = 보통) */
+/** 머리 **뒤통수 z** — 꼬리·땋은머리·묶은머리를 반드시 머리 뒤에 붙이게 하는 기준. */
+function hairBehind(m: VrmLookMeasure): number {
+  return Math.max(m.crown.backZ, m.face.backZ + m.face.depth * 0.45);
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+/** 0→1 부드러운 곡선 (a 이하 0 · b 이상 1) */
+function smooth01(a: number, b: number, x: number): number {
+  const t = clamp01((x - a) / Math.max(1e-6, b - a));
+  return t * t * (3 - 2 * t);
+}
+
+/** 머리 스타일을 지을 때 한 번만 재는 기준값들 */
+interface HairRefs {
+  m: VrmLookMeasure;
+  /** 정수리 맨 위 */
+  top: number;
+  /** 헤어라인(이마 위) */
+  line: number;
+  /** 앞머리 가장 아래(눈 위) — 어떤 앞머리도 이 아래로 내려오지 않습니다 */
+  floor: number;
+  /** 귀 위~중간(짧은 옆머리가 끝나는 선) */
+  earTop: number;
+  /** 머리카락 반폭 */
+  halfW: number;
+  /** 머리카락 앞뒤 반지름 */
+  depth: number;
+  /** 두상 중심 z */
+  cz: number;
+  chin: number;
+  neck: number;
+  shoulder: number;
+  chest: number;
+  /** 짧은 머리 뒷목선 — 목덜미 위, 턱보다 살짝 아래 */
+  shortNape: number;
+  /** 앞머리 최대 길이(헤어라인 → 눈 위) */
+  full: number;
+}
+
+function hairstyleRefs(m: VrmLookMeasure): HairRefs {
+  const line = hairLineY(m);
+  const floor = m.eyeY + m.face.height * 0.1;
+  return {
+    m,
+    top: hairTopY(m),
+    line,
+    floor,
+    earTop: Math.min(line - 0.01, m.earY + 0.03),
+    halfW: hairHalfW(m),
+    depth: hairDepth(m),
+    cz: m.crown.centerZ,
+    chin: m.chinY,
+    neck: m.neckY,
+    shoulder: m.shoulderY,
+    chest: m.chestY,
+    shortNape: m.chinY + m.face.height * 0.24,
+    full: Math.max(0.02, line - floor),
+  };
+}
+
+/** 각도(라디안, 0=정면 · 음수/양수 좌우)마다의 앞머리 길이(m) — 0 이면 이마가 드러납니다 */
+type HairDrop = (phi: number) => number;
+
+/** 일자 풀뱅 — 앞머리 아래 끝이 눈 위에서 가로로 반듯합니다 */
+function dropBlunt(h: HairRefs, wrap = 1.04): HairDrop {
+  return (phi) => {
+    const a = Math.abs(phi);
+    return a >= wrap ? 0 : h.full;
+  };
+}
+
+/** 사선 댄디 뱅 — 한쪽 가르마에서 반대쪽으로 비스듬히 흘러 내려갑니다 */
+function dropDandy(h: HairRefs, sweep: -1 | 1, wrap = 1.05, depth = 1): HairDrop {
+  return (phi) => {
+    const a = Math.abs(phi);
+    if (a >= wrap) return 0;
+    const u = phi / wrap;
+    const across = smooth01(-0.95, 0.34, u * sweep);
+    return h.full * depth * across;
+  };
+}
+
+/** 가르마 오픈 뱅 — 가르마 자리(partPhi)에서 이마가 V자로 열리고 양옆으로 흐릅니다 */
+function dropParted(h: HairRefs, partPhi: number, gap: number, wrap = 1.05, depth = 1): HairDrop {
+  return (phi) => {
+    const a = Math.abs(phi);
+    if (a >= wrap) return 0;
+    const d = Math.abs(phi - partPhi);
+    const open = smooth01(gap * 0.5, gap * 2.8, d);
+    return h.full * depth * open;
+  };
+}
+
+/** 가벼운 층진 뱅(숏컷·울프 컷) — 길이가 제각각인 가는 앞머리 올 */
+function dropWispy(h: HairRefs, wrap: number, count: number, min: number, max: number, phase = 0): HairDrop {
+  return (phi) => {
+    const a = Math.abs(phi);
+    if (a >= wrap) return 0;
+    const u = clamp01((phi / wrap) * 0.5 + 0.5);
+    if (u <= 0 || u >= 1) return 0;
+    const slot = u * count;
+    const index = Math.floor(slot);
+    const frac = slot - index;
+    /* 올 하나는 가운데가 뾰족하게 내려오는 곡선 — 올 사이는 살짝 들립니다 */
+    const tip = Math.sin(Math.PI * frac);
+    const shape = Math.pow(Math.max(0, tip), 0.75);
+    const varied = 0.82 + 0.18 * Math.sin(index * 2.17 + phase);
+    const edge = Math.sin(Math.PI * u) ** 0.35;
+    return h.full * (min + (max - min) * shape * varied) * edge;
+  };
+}
+
+/** 앞머리 없이 이마가 드러나는 올백 헤어라인 — 관자놀이에서만 자연스럽게 내려옵니다 */
+const dropSlick: HairDrop = () => 0;
+
+interface CapOpts {
+  /** 전체 반지름 배율 */
   grow?: number;
-  /** 뒤통수 커튼이 내려가는 끝(모델 y) — 기본 턱 아래 */
-  nape?: number;
-  /** 아래로 갈수록 퍼지는 정도(1 = 그대로, 1.2 = 아래가 20% 넓음) */
-  flare?: number;
-  /** 물결 — 뒤 커튼의 좌우를 높이마다 흔듭니다(물결 웨이브) */
-  wave?: number;
-  /** 앞머리 — 정수리 덮개가 **이마까지 이어져 내려오는 길이**(모델 m) */
-  fringe?: number;
-  /** 앞머리 모양 — 일자 · 옆으로 넘김 · 두꺼운 덮머 · 히메(넓은 일자) */
-  fringeStyle?: "straight" | "side" | "heavy" | "blunt" | "none";
-  /** 앞머리가 옆으로 퍼지는 정도 — 클수록 옆에서 빨리 짧아짐(0.7 = 넓은 일자) */
-  fringeWrap?: number;
-  /** 옆으로 넘기는 방향(-1 왼쪽 · 1 오른쪽) */
-  sweep?: -1 | 1;
+  /** 정수리 높이 올림(m) — 가르마 펌·댄디 컷의 볼륨 */
+  topLift?: number;
+  /** 정수리 꼭대기를 좌우로 치우침(m) — 옆으로 넘긴 결 */
+  topShiftX?: number;
+  /** 정수리 중간 높이의 둥근 부풀림(0~0.35) — 가르마 펌의 풍성한 웨이브 볼륨 */
+  crownPuff?: number;
+  /** 앞머리 끝이 이마에서 얼마나 앞으로 부풀지(배율) */
+  bulge?: number;
+  /** 옆머리가 끝나는 높이 — 기본 귀 위 */
+  sideBottom?: number;
+  /** 앞머리와 옆머리가 만나는 각도 */
+  wrap?: number;
+  /** 앞머리 아래 끝선 */
+  drop?: HairDrop;
 }
 
 /**
- * **머리 껍데기** — ① 정수리 돔(헤어라인까지 360°) ② 뒤통수·옆 커튼(뒤 136°만).
- *
- * 정면(얼굴)은 두 조각 모두 비웁니다. 커튼은 각도 `open = 1.95rad(112°)`씩 앞을 열어
- * **귀 뒤쪽부터** 덮으므로 볼·눈·코를 절대 가로지르지 않습니다.
+ * **정수리 덮개 + 앞머리** — 정수리부터 각도별 아래 끝선까지 **한 장의 격자**.
+ * 아래 끝선이 앞머리 모양(일자·사선·V 오픈·층진·올백)을 그대로 만듭니다.
  */
-function hairShell(deco: Decor, m: VrmLookMeasure, color: string, opts: HairShellOpts = {}): void {
+function hairCap(deco: Decor, h: HairRefs, color: string, opts: CapOpts = {}): void {
   const grow = opts.grow ?? 1;
-  const top = hairTopY(m);
-  const line = hairLineY(m);
-  const halfW = hairHalfW(m) * grow;
-  const depth = hairDepth(m) * grow;
-  const cz = m.crown.centerZ;
-
-  /* ① 정수리 덮개 + 앞머리 — **한 장의 격자**입니다.
-     (예전에는 덮개와 앞머리를 따로 그려, 두 판이 이마에서 겹치며 지글거리고 이음선이 보였습니다)
-     - 각도 θ: 정면(-π/2)에서 시작해 한 바퀴
-     - 아래 끝: 정면은 **이마(눈 위)까지** 내려오고, 옆으로 갈수록 헤어라인으로 올라갑니다
-     - 반지름: 헤어라인 위는 둥근 두상, 아래(앞머리)는 그 폭을 그대로 이어 내립니다 */
-  const fringeDrop = Math.max(0, opts.fringe ?? 0);
-  const fringeStyle = opts.fringeStyle ?? "straight";
-  const sweep = opts.sweep ?? 1;
-  const floorY = m.eyeY + m.face.height * 0.10;
-  const earTop = Math.min(line - 0.01, m.earY + 0.03);
-  const wrap = Math.max(0, opts.fringeWrap ?? 1);
-  const cols = 64;
-  const rowsN = 6;
+  const top = h.top + (opts.topLift ?? 0);
+  const line = h.line;
+  const rx = h.halfW * grow;
+  const rz = h.depth * grow;
+  const sideBottom = opts.sideBottom ?? h.earTop;
+  const base = Math.max(0, line - sideBottom);
+  const wrap = opts.wrap ?? 1.04;
+  const bulge = opts.bulge ?? 0.03;
+  const shiftX = opts.topShiftX ?? 0;
+  const crownPuff = opts.crownPuff ?? 0;
+  const cols = 96;
+  const rowsN = 8;
   const capPositions: number[] = [];
   const capUvs: number[] = [];
   const capIndices: number[] = [];
   for (let column = 0; column <= cols; column += 1) {
-    const theta = -Math.PI / 2 + (Math.PI * 2 * column) / cols;
-    const front = Math.max(0, Math.cos(theta + Math.PI / 2));
-    let drop = fringeDrop * Math.pow(front, wrap);
-    if (fringeStyle === "side") drop *= 0.55 + 0.45 * (Math.cos(theta) * sweep * 0.5 + 0.5);
-    else if (fringeStyle === "heavy") drop *= 0.96 + 0.04 * front;
-    else if (fringeStyle === "blunt") drop *= 0.92 + 0.08 * front;
-    /* 앞은 이마(눈 위)까지, 옆·뒤는 귀 위까지 — **한 높이**로 이어져 이마 경계선이 머리 중간에
-       가로줄처럼 남지 않습니다. */
-    const bottomY = Math.max(floorY, Math.min(line - drop, earTop - 0.005));
-    const sinT = Math.sin(theta);
+    const phi = -Math.PI + (Math.PI * 2 * column) / cols;
+    const a = Math.abs(phi);
+    /* 앞머리 끝선을 각도마다 다르게 — 가장자리에서는 옆머리(관자놀이)로 부드럽게 이어집니다.
+       (v3.15.2: max 로 섞으면 경계에서 아래 끝이 올라가 notch 가 생기므로 **보간**으로 잇습니다) */
+    const pattern = a < wrap && opts.drop ? opts.drop(phi) : 0;
+    const fade = smooth01(wrap * 0.78, wrap, a);
+    const total = Math.max(0, Math.min(h.full, a >= wrap ? base : pattern * (1 - fade) + base * fade));
+    let bottomY = line - total;
+    if (a < wrap) bottomY = Math.max(h.floor, bottomY);
     for (let row = 0; row <= rowsN; row += 1) {
       const v = row / rowsN;
       const y = top - (top - bottomY) * v;
-      const t = Math.min(1, (top - y) / Math.max(0.001, top - line));
-      const k = Math.sqrt(Math.max(0.05, 1 - (1 - t) * (1 - t)));
-      /* 이마 아래(앞머리)는 **얼굴 단면(타원)** 을 따라 12mm 앞으로 — 두상 타원만 쓰면
-         옆으로 갈수록 판이 얼굴 **속**으로 들어가 이마가 삐져나옵니다(2026-12-17 확대 확인). */
-      const below = Math.max(0, Math.min(1, ((line - y) / Math.max(0.001, fringeDrop || 0.001)) * 1.15));
-      const zCap = cz + depth * k * sinT;
-      const zFace = m.face.centerZ - (m.face.centerZ - m.face.frontZ) * Math.max(0, 1 - Math.cos(theta) * Math.cos(theta)) ** 0.5 - 0.022;
-      const z = zCap + (zFace - zCap) * below * front;
-      capPositions.push(halfW * k * Math.cos(theta), y, z);
+      let k: number;
+      if (y >= line) {
+        const t = (top - y) / Math.max(0.001, top - line);
+        k = Math.sqrt(Math.max(0.0004, 1 - (1 - t) * (1 - t)));
+        /* 정수리 중간이 동그랗게 부풀어 오른다 — 껍데기 하나로 만드는 웨이브 볼륨(이음선 없음) */
+        if (crownPuff) k *= 1 + crownPuff * Math.sin(Math.PI * t);
+      } else {
+        /* 이마 아래로 늘어진 앞머리 — 이마 곡면을 따라 살짝 부풀며 수직으로 떨어집니다.
+           옆·뒤(관자놀이 바깥)는 부풀리지 않아 옆 커튼과 반지름이 딱 맞습니다(귀 높이 턱 없음). */
+        const frontK = 1 - smooth01(wrap * 0.72, wrap * 1.06, a);
+        k = 1 + bulge * clamp01((line - y) / Math.max(0.02, h.full)) * frontK;
+      }
+      const domeT = clamp01((y - line) / Math.max(0.001, top - line));
+      const x = rx * k * Math.sin(phi) + shiftX * domeT * domeT;
+      const z = h.cz - rz * k * Math.cos(phi);
+      capPositions.push(x, y, z);
       capUvs.push(column / cols, v);
     }
   }
-  /* 정점은 **열(각도) 우선**으로 쌓았습니다 — 인덱스도 같은 순서로 이어야 합니다.
-     (행 우선으로 이었더니 삼각형이 이웃 열의 엉뚱한 정점과 붙어 앞머리 끝이 톱니처럼 찢어졌습니다) */
+  /* 정점은 **열(각도) 우선**으로 쌓았습니다 — 인덱스도 같은 순서로 이어야 합니다. */
   for (let row = 0; row < rowsN; row += 1) {
     for (let column = 0; column < cols; column += 1) {
       const a = column * (rowsN + 1) + row;
@@ -868,235 +999,418 @@ function hairShell(deco: Decor, m: VrmLookMeasure, color: string, opts: HairShel
   capGeometry.setIndex(capIndices);
   capGeometry.computeVertexNormals();
   deco.raw(capGeometry, color);
+}
 
-  /* ② 옆·뒤 커튼 — **두 겹**입니다.
-     ① 관자놀이 띠: 헤어라인 → 귀 위까지 넓게(앞 49°씩만 열어 옆얼굴을 덮음)
-     ② 뒤통수 커튼: 귀 위 → 목덜미까지 뒤쪽만(앞 77°씩 열어 볼·눈과 무관) */
-  const nape = Math.min(opts.nape ?? m.chinY, line - 0.02);
+interface CurtainOpts {
+  /** 전체 반지름 배율(정수리 덮개와 맞추기) */
+  grow?: number;
+  /** 커튼이 시작하는 높이(기본 귀 위 + 겹침) */
+  topY?: number;
+  /** 뒤통수 가운데 아래 끝 */
+  nape: number;
+  /** 옆 가장자리 아래 끝 — 기본은 nape 와 같음(일자 끝) */
+  edgeY?: number;
+  /** 가장자리로 갈수록 아래 끝이 올라가는 곡선(1=선형, 2↑=가운데 평평하고 모서리 둥글게) */
+  edgePow?: number;
+  /** 정면에서 얼마나 뒤에서부터 덮을지(라디안, 0=정면 · 1.57=옆 · π=뒤) */
+  phiStart?: number;
+  /** 아래로 갈수록 퍼짐(1=그대로, 1.1=10% 퍼짐) / 1보다 작으면 오므라듦 */
+  flare?: number;
+  /** 가운데 높이에서 부푸는 정도(둥근 볼륨) */
+  bulge?: number;
+  /** 아래 끝이 안쪽으로 말리는 정도(0~0.3) — C컬 */
+  curl?: number;
+  /** 말림이 시작되는 높이 비율(기본 0.62) */
+  curlStart?: number;
+  /** 물결 흔들림(비율 0~0.12) */
+  wave?: number;
+  waveCycles?: number;
+  wavePhase?: number;
+  cols?: number;
+  rows?: number;
+}
+
+/**
+ * **옆·뒷머리 커튼** — 정해진 각도 구간에서 아래 끝까지 떨어지는 머리.
+ * 길이·각도·퍼짐·말림·물결이 스타일마다 다르고, 위는 정수리 덮개 안쪽에 겹쳐 이음선이 없습니다.
+ */
+function hairCurtain(deco: Decor, h: HairRefs, color: string, opts: CurtainOpts): void {
+  const grow = opts.grow ?? 1;
+  const phiStart = opts.phiStart ?? 1.3;
+  const phiEnd = Math.PI * 2 - phiStart;
+  const topY = opts.topY ?? h.earTop + 0.02;
+  const nape = Math.min(opts.nape, topY - 0.01);
+  const edgeY = opts.edgeY ?? nape;
+  const edgePow = opts.edgePow ?? 2;
   const flare = opts.flare ?? 1;
+  const bulge = opts.bulge ?? 0;
+  const curl = opts.curl ?? 0;
+  const curlStart = opts.curlStart ?? 0.62;
   const wave = opts.wave ?? 0;
-  const at = (y: number, spread: number, swing: number): BodySlice => ({
-    y,
-    cx: 0,
-    cz: cz + 0.004 * spread + (wave ? Math.cos(spread * Math.PI * 2.4) * wave * 0.6 : 0),
-    rx: halfW * (1 + (flare - 1) * spread) + swing * 0.4,
-    rz: depth * (1 + (flare - 1) * spread),
-  });
-
-  /* ② 뒤통수 커튼 — 귀 위에서 목덜미(또는 스타일별 끝)까지 */
-  const curtain: BodySlice[] = [];
-  const rows = 4;
-  const capBottom = Math.max(floorY, Math.min(line, earTop - 0.005));
-  for (let index = 0; index <= rows; index += 1) {
-    const t = index / rows;
-    const y = capBottom - (capBottom - nape) * t;
-    const spread = 0.06 + 0.94 * t;
-    curtain.push(at(y, spread, wave ? Math.sin(t * Math.PI * 2.4) * wave : 0));
+  const waveCycles = opts.waveCycles ?? 2;
+  const wavePhase = opts.wavePhase ?? 0;
+  const cols = opts.cols ?? 40;
+  const rows = opts.rows ?? 10;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const span = Math.max(0.001, Math.PI - phiStart);
+  for (let column = 0; column <= cols; column += 1) {
+    const phi = phiStart + ((phiEnd - phiStart) * column) / cols;
+    const u = clamp01(Math.abs(Math.PI - phi) / span);
+    const round = Math.pow(u, edgePow);
+    const bottomY = Math.min(topY - 0.005, nape + (edgeY - nape) * round);
+    for (let row = 0; row <= rows; row += 1) {
+      const t = row / rows;
+      const y = topY - (topY - bottomY) * t;
+      let r = grow * 1.004 * (1 + (flare - 1) * Math.pow(t, 1.15));
+      if (bulge) r *= 1 + bulge * Math.sin(Math.PI * clamp01(t * 1.08));
+      if (curl) r *= 1 - curl * smooth01(curlStart, 1, t);
+      const wob = wave ? wave * Math.sin(t * waveCycles * Math.PI * 2 + wavePhase) * smooth01(0.06, 0.3, t) : 0;
+      const rr = r * (1 + wob);
+      const x = h.halfW * rr * Math.sin(phi) + wob * h.halfW * 0.35 * Math.sin(phi);
+      const z = h.cz - h.depth * rr * Math.cos(phi) + wob * h.depth * 0.25 * Math.cos(phi);
+      positions.push(x, y, z);
+      uvs.push(column / cols, t);
+    }
   }
-  const open = 1.35;
-  deco.raw(
-    loftGeometry(curtain, {
-      segments: 22,
-      angleFrom: -Math.PI / 2 + open,
-      angleTo: Math.PI * 1.5 - open,
-    }),
-    color,
-  );
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < cols; column += 1) {
+      const a = column * (rows + 1) + row;
+      const b = (column + 1) * (rows + 1) + row;
+      const c = a + 1;
+      const d = b + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  deco.raw(geometry, color);
+}
+
+/** 한 올/한 줌의 단면 — y 높이마다 중심과 가로(x)·앞뒤(z) 반지름 */
+interface StrandRing {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  rz: number;
 }
 
 /**
- * 머리 **뒤통수 z** — 꼬리·땋은머리·묶은머리를 반드시 머리 뒤에 붙이게 하는 기준.
+ * **머리 한 올/한 줌** — 위에서 아래로 이어지는 타원 단면 관.
+ * 끝은 평평하게 닫히므로(중심 정점으로 부채꼴) 턱선에서 직각으로 자른 옆머리도 그대로 됩니다.
  */
-function hairBehind(m: VrmLookMeasure): number {
-  return Math.max(m.crown.backZ, m.face.backZ + m.face.depth * 0.45);
+function hairTube(deco: Decor, color: string, rings: StrandRing[], cols = 16): void {
+  if (rings.length < 2) return;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let r = 0; r < rings.length; r += 1) {
+    const ring = rings[r];
+    for (let c = 0; c < cols; c += 1) {
+      const angle = (Math.PI * 2 * c) / cols;
+      positions.push(ring.x + Math.cos(angle) * ring.rx, ring.y, ring.z + Math.sin(angle) * ring.rz);
+    }
+  }
+  for (let r = 0; r < rings.length - 1; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const a = r * cols + c;
+      const b = r * cols + ((c + 1) % cols);
+      const d = (r + 1) * cols + c;
+      const e = (r + 1) * cols + ((c + 1) % cols);
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+  const topCenter = positions.length / 3;
+  positions.push(rings[0].x, rings[0].y, rings[0].z);
+  const bottomCenter = positions.length / 3;
+  const last = rings[rings.length - 1];
+  positions.push(last.x, last.y, last.z);
+  for (let c = 0; c < cols; c += 1) {
+    indices.push(topCenter, c, (c + 1) % cols);
+    const base = (rings.length - 1) * cols;
+    indices.push(bottomCenter, base + ((c + 1) % cols), base + c);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  deco.raw(geometry, color);
 }
 
-/**
- * 옆으로 흐르는 머리 한 줄기 — **귀 옆**(얼굴 바깥)에만 붙습니다.
- * x 는 얼굴 반폭보다 바깥(`halfWidth * 1.02`)이라 눈·볼을 덮지 않습니다.
- */
-function sideLock(deco: Decor, m: VrmLookMeasure, color: string, side: -1 | 1, bottom: number, width = 0.36): void {
-  const top = m.earY + 0.03;
-  const height = Math.max(0.05, top - bottom);
-  const x = side * m.face.halfWidth * 1.07;
-  const z = m.face.centerZ + 0.028;
-  /* 얇은 세로 띠 — 두께(x)는 1cm 남짓, 폭(z)은 4cm. 공처럼 보이던 것을 판에 가깝게. */
-  deco.ellipsoid(color, [x, top - height / 2, z], [m.face.halfWidth * width * 0.3, height / 2, 0.042]);
-  deco.ellipsoid(color, [x + side * 0.003, bottom, z - 0.004], [m.face.halfWidth * width * 0.26, height * 0.14, 0.034]);
+/** 머리 한 올을 부드럽게 잇는 초록(보간) — 점 목록으로 관을 만듭니다 */
+function strand(
+  deco: Decor,
+  color: string,
+  points: Array<[number, number, number, number, number]>,
+  cols = 16,
+): void {
+  const rings: StrandRing[] = points.map(([x, y, z, rx, rz]) => ({ x, y, z, rx, rz }));
+  hairTube(deco, color, rings, cols);
 }
 
-/** 묶은 머리 한 줌 — 위(묶은 곳)에서 아래로 떨어지는 타원 */
-function tail(deco: Decor, color: string, at: Vec3, radius: number, length: number, tilt = 0): void {
-  deco.ellipsoid(color, [at[0], at[1] - length / 2, at[2]], [radius, length / 2, radius * 0.9], [tilt, 0, 0]);
+/** 얼굴 옆을 따라 흔들리며 가슴 앞으로 떨어지는 잔머리 — x 는 얼굴 밖, z 는 이마 앞쪽에서 가슴 앞으로 */
+function faceLock(
+  deco: Decor,
+  h: HairRefs,
+  color: string,
+  side: -1 | 1,
+  opts: { topY: number; bottomY: number; width?: number; thick?: number; out?: number; wave?: number; waveCycles?: number },
+): void {
+  const m = h.m;
+  const width = opts.width ?? 0.024;
+  const thick = opts.thick ?? 0.009;
+  const out = opts.out ?? 0.003;
+  const wave = opts.wave ?? 0;
+  const cycles = opts.waveCycles ?? 2;
+  const n = 12;
+  const zNear = m.face.centerZ - 0.004;
+  const zFar = Math.min(m.torsoFront - 0.013, zNear - 0.03);
+  const pts: Array<[number, number, number, number, number]> = [];
+  for (let i = 0; i <= n; i += 1) {
+    const t = i / n;
+    const y = opts.topY - (opts.topY - opts.bottomY) * t;
+    const phase = t * cycles * Math.PI * 2 + 0.4;
+    const sway = wave ? Math.sin(phase) * wave : 0;
+    const x = side * (m.face.halfWidth * 0.975 + out + 0.008 * t) + sway * side;
+    const z = zNear + (zFar - zNear) * smooth01(0.02, 0.96, t) + (wave ? Math.cos(phase) * wave * 0.35 : 0);
+    const root = 0.82 + 0.18 * smooth01(0, 0.14, t);
+    const tip = 1 - 0.74 * smooth01(0.72, 1, t);
+    const full = 1 + 0.1 * Math.sin(Math.PI * clamp01(t * 0.95));
+    pts.push([x, y, z, thick * root * tip, width * root * tip * full]);
+  }
+  strand(deco, color, pts);
 }
 
 const HAIR_SPECS: Record<string, HairSpec> = {
-  /* 긴 생머리 — 뒤로 길게 떨어지는 머리 + 단정한 앞머리 + 양옆 한 줄기 */
+  /* 긴 생머리 — 가슴까지 곧게 흐르는 옆·뒷머리 + 일자 풀뱅 + 가슴 앞 잔머리 */
   long: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chestY + 0.03, flare: 1.16, fringe: 0.062 });
-      sideLock(deco, m, color, -1, m.chestY + 0.04, 0.34);
-      sideLock(deco, m, color, 1, m.chestY + 0.04, 0.34);
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { topLift: 0.004, drop: dropBlunt(h, 1.04), bulge: 0.035 });
+      hairCurtain(deco, h, color, { nape: m.chestY + 0.045, edgeY: m.chestY + 0.085, edgePow: 2.4, phiStart: 1.34, flare: 1.06, bulge: 0.02, rows: 16, cols: 48 });
+      faceLock(deco, h, color, -1, { topY: h.line - 0.015, bottomY: m.chestY + 0.05, width: 0.028, thick: 0.011 });
+      faceLock(deco, h, color, 1, { topY: h.line - 0.015, bottomY: m.chestY + 0.05, width: 0.028, thick: 0.011 });
     },
   },
-  /* 물결 웨이브 — 뒤 커튼이 물결로 흔들리고 옆머리에 마디가 있습니다 */
+  /* 물결 웨이브 — S자로 출렁이는 긴 머리 + 가르마 커튼 뱅 + 물결 잔머리 */
   wave: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chestY - 0.02, flare: 1.2, wave: 0.012, fringe: 0.06, fringeStyle: "side" });
-      for (const side of [-1, 1] as const) {
-        for (let index = 0; index < 3; index += 1) {
-          const y = m.earY - 0.02 - index * 0.085;
-          const z = m.face.centerZ + 0.03 + (index % 2 === 0 ? 0.008 : 0.026);
-          deco.ellipsoid(color, [side * (m.face.halfWidth * 1.03 + (index % 2 === 0 ? 0.004 : 0.012)), y, z], [
-            m.face.halfWidth * 0.2,
-            0.05,
-            0.038,
-          ]);
-        }
-      }
-      tail(deco, color, [0, m.chestY + 0.02, hairBehind(m) * 1.02], m.hair.halfWidth * 0.9, 0.16);
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { topLift: 0.006, drop: dropParted(h, 0.12, 0.16, 1.05, 0.94), bulge: 0.05 });
+      hairCurtain(deco, h, color, { nape: m.chestY + 0.01, edgeY: m.chestY + 0.045, phiStart: 1.3, flare: 1.12, bulge: 0.04, wave: 0.085, waveCycles: 2.15, wavePhase: 0.5, rows: 20, cols: 48 });
+      faceLock(deco, h, color, -1, { topY: h.line - 0.015, bottomY: m.chestY + 0.03, width: 0.03, thick: 0.011, wave: 0.011, waveCycles: 2.05 });
+      faceLock(deco, h, color, 1, { topY: h.line - 0.015, bottomY: m.chestY + 0.03, width: 0.03, thick: 0.011, wave: 0.011, waveCycles: 2.05 });
     },
   },
-  /* 양갈래 트윈테일 — 양옆으로 묶은 두 줌 + 리본 */
+  /* 양갈래 트윈테일 — 매끈한 묶음 베이스 + 양옆으로 크게 묶은 두 줌 + 리본 */
   twin: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chinY - 0.02, flare: 0.96, fringe: 0.06 });
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { grow: 0.99, bulge: 0.02, drop: dropSlick });
+      hairCurtain(deco, h, color, { grow: 0.99, nape: h.shortNape + 0.005, edgeY: h.earTop, phiStart: 1.5, flare: 0.93, bulge: 0.015, edgePow: 1.3, rows: 8 });
       for (const side of [-1, 1] as const) {
-        const x = side * (m.face.halfWidth * 1.26);
-        deco.ellipsoid("#f2789a", [x - side * 0.02, m.earY + 0.022, m.face.centerZ + 0.05], [0.02, 0.014, 0.01], [0, 0, side * 0.4]);
-        deco.ellipsoid("#f2789a", [x + side * 0.02, m.earY + 0.022, m.face.centerZ + 0.05], [0.02, 0.014, 0.01], [0, 0, side * -0.4]);
-        deco.ellipsoid("#e05f85", [x, m.earY + 0.022, m.face.centerZ + 0.052], [0.01, 0.01, 0.01]);
-        deco.ellipsoid(color, [x + side * 0.035, m.earY - 0.12, m.face.centerZ + 0.04], [
-          m.face.halfWidth * 0.4,
-          0.13,
-          m.face.halfWidth * 0.38,
-        ], [0.06, 0, side * -0.12]);
-        deco.ellipsoid(color, [x + side * 0.05, m.earY - 0.25, m.face.centerZ + 0.045], [
-          m.face.halfWidth * 0.25,
-          0.08,
-          m.face.halfWidth * 0.25,
-        ]);
+        const tieX = side * h.halfW * 1.12;
+        const tieY = m.earY + 0.012;
+        const tieZ = m.face.centerZ + 0.012;
+        /* 묶은 자리에서 바깥·아래로 부풀었다가 끝이 안쪽으로 살짝 도는 두 줌 */
+        strand(deco, color, [
+          [tieX, tieY + 0.008, tieZ, 0.014, 0.014],
+          [tieX + side * 0.018, tieY - 0.022, tieZ + 0.002, 0.033, 0.028],
+          [tieX + side * 0.04, tieY - 0.066, tieZ + 0.004, 0.052, 0.041],
+          [tieX + side * 0.05, tieY - 0.125, tieZ + 0.004, 0.044, 0.035],
+          [tieX + side * 0.045, tieY - 0.178, tieZ + 0.002, 0.028, 0.023],
+          [tieX + side * 0.032, tieY - 0.218, tieZ - 0.002, 0.013, 0.011],
+          [tieX + side * 0.022, m.shoulderY + 0.008, tieZ - 0.004, 0.004, 0.004],
+        ], 18);
+        /* 리본 — 묶은 자리에 붙은 작은 나비 리본(위·아래 두 고리 + 매듭) */
+        deco.ellipsoid("#f2789a", [tieX + side * 0.01, tieY + 0.023, tieZ - 0.008], [0.018, 0.011, 0.008], [0, 0, side * 0.55]);
+        deco.ellipsoid("#f2789a", [tieX + side * 0.016, tieY + 0.002, tieZ - 0.01], [0.015, 0.011, 0.008], [0, 0, side * -0.55]);
+        deco.ellipsoid("#e05f85", [tieX + side * 0.004, tieY + 0.012, tieZ - 0.014], [0.009, 0.01, 0.009]);
       }
     },
   },
-  /* 포니테일 — 정수리에서 하나로 묶어 뒤로 길게 */
+  /* 포니테일 — 올백 헤어라인 + 뒤통수 위에서 하나로 묶어 등 뒤로 길게 흐르는 꼬리 */
   pony: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chinY - 0.02, flare: 0.96, fringe: 0.058, fringeStyle: "side" });
-      deco.torus(m.face.halfWidth * 0.28, 0.011, "#f2789a", [0, hairTopY(m) - 0.06, m.crown.centerZ + 0.04], [Math.PI / 2 - 0.3, 0, 0]);
-      deco.ellipsoid(color, [0, hairTopY(m) - 0.19, hairBehind(m) * 0.98], [
-        m.face.halfWidth * 0.58,
-        0.16,
-        m.face.halfWidth * 0.5,
-      ], [0.15, 0, 0]);
-      tail(deco, color, [0, hairTopY(m) - 0.32, hairBehind(m) * 1.05], m.face.halfWidth * 0.4, hairTopY(m) - 0.32 - m.chestY + 0.02, 0.1);
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { grow: 0.99, topLift: 0.004, bulge: 0.02, drop: dropSlick });
+      hairCurtain(deco, h, color, { grow: 0.99, nape: h.shortNape, edgeY: h.earTop, phiStart: 1.52, flare: 0.92, bulge: 0.015, edgePow: 1.3, rows: 8 });
+      const tieY = h.top - 0.058;
+      const tieZ = hairBehind(m) * 0.98;
+      /* 묶은 띠(핑크 리본) */
+      deco.torus(h.halfW * 0.3, 0.011, "#f2789a", [0, tieY, tieZ + 0.004], [0.42, 0, 0]);
+      /* 위로 살짝 솟았다가 등 뒤로 흐르는 긴 꼬리 — 앞에서도 정수리 위로 살짝 보입니다 */
+      const backZ = Math.max(hairBehind(m) + 0.01, m.torsoBack + 0.035);
+      strand(deco, color, [
+        [0, tieY, tieZ, 0.018, 0.018],
+        [0, tieY + 0.046, tieZ + 0.018, 0.034, 0.03],
+        [0, tieY - 0.004, tieZ + 0.05, 0.052, 0.043],
+        [0, tieY - 0.11, backZ, 0.056, 0.044],
+        [0, tieY - 0.2, backZ + 0.006, 0.05, 0.04],
+        [0, m.shoulderY - 0.01, backZ + 0.004, 0.042, 0.034],
+        [0, m.chestY + 0.1, backZ, 0.026, 0.022],
+        [0, m.chestY + 0.03, backZ - 0.006, 0.008, 0.007],
+      ], 18);
     },
   },
-  /* 단발 — 턱 아래에서 딱 끝나는 짧은 머리 */
+  /* 단발 — 턱선에서 반듯하게 떨어지는 둥근 단발 + 일자 풀뱅 */
   bob: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chinY, flare: 1.02, fringe: 0.062, fringeStyle: "blunt", fringeWrap: 0.8 });
-      for (const side of [-1, 1] as const) sideLock(deco, m, color, side, m.chinY + 0.01, 0.38);
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { drop: dropBlunt(h, 1.04), bulge: 0.035 });
+      hairCurtain(deco, h, color, { nape: m.chinY - 0.004, edgeY: m.chinY + 0.026, edgePow: 2.4, phiStart: 1.1, flare: 1.05, bulge: 0.03, rows: 10 });
     },
   },
-  /* 단발 C컬 — 단발 끝이 안쪽으로 말리는 모양 */
+  /* 단발 C컬 — 단발 끝이 안쪽으로 동그랗게 말려 들어가는 실루엣 + 일자 풀뱅 */
   bobcurl: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chinY + 0.01, flare: 1.0, fringe: 0.062, fringeStyle: "blunt", fringeWrap: 0.8 });
-      for (const side of [-1, 1] as const) {
-        sideLock(deco, m, color, side, m.chinY + 0.02, 0.4);
-        deco.ellipsoid(color, [side * m.face.halfWidth * 0.98, m.chinY + 0.012, m.face.centerZ + 0.045], [
-          m.face.halfWidth * 0.22,
-          0.03,
-          0.036,
-        ]);
-      }
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { drop: dropBlunt(h, 1.04), bulge: 0.04 });
+      hairCurtain(deco, h, color, { nape: m.chinY - 0.008, edgeY: m.chinY + 0.016, edgePow: 2.0, phiStart: 1.07, flare: 1.03, bulge: 0.085, curl: 0.27, curlStart: 0.54, rows: 14 });
     },
   },
-  /* 뒤로 땋은 머리 — 마디가 이어지는 땋은 머리 */
+  /* 뒤로 땋은 머리 — 올백 베이스 + 뒤통수에서 등으로 내려오는 땋은 마디 + 리본 */
   braid: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chinY - 0.02, flare: 0.94, fringe: 0.058 });
-      const top = m.earY - 0.02;
-      for (let index = 0; index < 6; index += 1) {
-        const y = top - index * 0.062;
-        deco.ellipsoid(color, [index % 2 === 0 ? -0.014 : 0.014, y, hairBehind(m) * 0.98], [
-          m.face.halfWidth * 0.28 * (1 - index * 0.06),
-          0.038,
-          0.032,
-        ]);
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { grow: 0.99, bulge: 0.02, drop: dropParted(h, 0, 0.07, 1.05, 0.2) });
+      hairCurtain(deco, h, color, { grow: 0.99, nape: h.shortNape, edgeY: h.earTop, phiStart: 1.52, flare: 0.92, bulge: 0.015, edgePow: 1.3, rows: 8 });
+      const top = m.earY + 0.02;
+      const backZ = Math.max(hairBehind(m) + 0.012, m.torsoBack + 0.035);
+      for (let index = 0; index < 8; index += 1) {
+        const y = top - index * 0.047;
+        const yEnd = m.chestY + 0.09;
+        if (y < yEnd) break;
+        deco.ellipsoid(color, [index % 2 === 0 ? -0.015 : 0.015, y, backZ], [h.halfW * 0.3 * (1 - index * 0.055), 0.031, h.halfW * 0.25], [0, 0, index % 2 === 0 ? 0.32 : -0.32]);
       }
-      deco.ellipsoid("#f2789a", [0, top - 0.38, hairBehind(m) * 0.98], [0.024, 0.012, 0.024]);
-      deco.ellipsoid(color, [0, top - 0.44, hairBehind(m) * 0.98], [0.022, 0.045, 0.022]);
+      const endY = m.chestY + 0.105;
+      deco.ellipsoid("#f2789a", [0, endY, backZ], [0.026, 0.013, 0.024]);
+      strand(deco, color, [
+        [0, endY - 0.01, backZ, 0.02, 0.018],
+        [0, endY - 0.055, backZ, 0.024, 0.02],
+        [0, endY - 0.11, backZ - 0.004, 0.014, 0.012],
+        [0, endY - 0.15, backZ - 0.006, 0.004, 0.004],
+      ]);
     },
   },
-  /* 숏컷 — 짧고 동글동글, 이마가 드러나는 짧은 앞머리 */
+  /* 숏컷 — 귀 위에서 짧게 끝나고 목덜미로 모아지는 둥근 숏 헤어 + 가벼운 층진 앞머리 */
   short: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { grow: 0.98, nape: m.chinY + 0.02, flare: 0.98, fringe: 0.042, fringeWrap: 1.3 });
+      const h = hairstyleRefs(m);
+      const sideBottom = h.earTop + 0.006;
+      hairCap(deco, h, color, { grow: 0.985, topLift: 0.011, sideBottom, wrap: 1.0, drop: dropWispy(h, 1.0, 5, 0.2, 0.62, 0.4), bulge: 0.03 });
+      hairCurtain(deco, h, color, { grow: 0.985, nape: h.shortNape, edgeY: sideBottom - 0.002, edgePow: 1.25, phiStart: 1.62, flare: 0.8, bulge: 0.03, rows: 9, cols: 34 });
     },
   },
-  /* 댄디 컷 — 옆으로 넘긴 짧은 머리 */
+  /* 댄디 컷 — 한쪽으로 비스듬히 넘긴 사선 앞머리 + 치켜올린 앞가르마 볼륨 + 짧고 매끈한 옆·뒷머리 */
   dandy: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { grow: 0.98, nape: m.chinY + 0.02, flare: 0.97, fringe: 0.05, fringeStyle: "side", sweep: -1 });
+      const h = hairstyleRefs(m);
+      const sideBottom = h.earTop + 0.007;
+      const sweep: -1 | 1 = -1;
+      hairCap(deco, h, color, { grow: 0.98, topLift: 0.014, topShiftX: sweep * 0.012, sideBottom, wrap: 1.04, drop: dropDandy(h, sweep, 1.04, 1), bulge: 0.045 });
+      hairCurtain(deco, h, color, { grow: 0.98, nape: h.shortNape, edgeY: sideBottom - 0.002, edgePow: 1.25, phiStart: 1.62, flare: 0.78, bulge: 0.035, rows: 9, cols: 34 });
+      /* 옆으로 넘긴 결을 따라 정수리 위로 살짝 솟는 볼륨 — 껍데기 안쪽에 박혀 이음선이 없습니다 */
+      deco.ellipsoid(color, [sweep * h.halfW * 0.3, h.top + 0.001, h.cz - h.depth * 0.14], [h.halfW * 0.64, 0.024, h.depth * 0.62], [0, 0, sweep * 0.18]);
+      deco.ellipsoid(color, [sweep * h.halfW * 0.56, h.line + 0.043, h.cz - h.depth * 0.6], [h.halfW * 0.3, 0.019, h.depth * 0.26], [0, 0, sweep * 0.34]);
     },
   },
-  /* 가르마 펌 — 한쪽으로 볼륨을 크게 올린 가르마 */
+  /* 가르마 펌 — 6:4 가르마로 이마가 V자로 열리고, 양옆 웨이브 볼륨이 풍성하게 올라간 짧은 머리 */
   swept: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chinY + 0.01, flare: 1.0, fringe: 0.052, fringeStyle: "side", sweep: 1 });
-      /* 가르마 쪽 볼륨 — 정수리 **안쪽**에 살짝만(밖으로 튀어나오면 모자처럼 보입니다) */
-      deco.ellipsoid(color, [-m.face.halfWidth * 0.3, hairLineY(m) + 0.03, m.crown.centerZ - 0.02], [
-        m.face.halfWidth * 0.42,
-        0.03,
-        m.face.depth * 0.3,
-      ], [0, 0, 0.18]);
+      const h = hairstyleRefs(m);
+      const sideBottom = h.earTop + 0.005;
+      const part = -0.17;
+      hairCap(deco, h, color, { grow: 1.038, topLift: 0.028, topShiftX: 0.005, sideBottom, wrap: 1.05, drop: dropParted(h, part, 0.17, 1.05, 0.92), bulge: 0.055 });
+      hairCurtain(deco, h, color, { grow: 1.038, nape: h.shortNape, edgeY: sideBottom - 0.002, edgePow: 1.25, phiStart: 1.6, flare: 0.8, bulge: 0.035, rows: 9, cols: 34 });
+      /* 가르마 양옆으로 풍성하게 부푼 웨이브 볼륨은 정수리 덮개(grow·topLift)로 — 별도 덩어리 없이 매끈하게 이어집니다.
+         관자놀이 위로 말려 올라간 앞머리 끝만 살짝 얹습니다(오른쪽을 조금 크게). */
+      for (const side of [-1, 1] as const) {
+        deco.ellipsoid(color, [side * h.halfW * 0.74, h.line + 0.03, h.cz - h.depth * 0.24], [h.halfW * (side > 0 ? 0.23 : 0.19), 0.016, h.depth * 0.3], [0, 0, side * -0.4]);
+      }
     },
   },
-  /* 울프 컷 — 층이 진 긴 머리(목덜미로 뾰족한 결) */
+  /* 울프 컷 — 위·옆은 숏컷처럼 가볍게, 뒷목 아래만 층지게 길게 빠지는 울프 테일 + 잔머리 */
   wolf: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.shoulderY - 0.02, flare: 1.06, fringe: 0.058, fringeStyle: "side" });
-      /* 층진 결 — 목덜미로 갈수록 짧아지는 **얇은 층**을 뒤쪽에 겹칩니다(귀 앞은 건드리지 않음) */
+      const h = hairstyleRefs(m);
+      const sideBottom = h.earTop + 0.004;
+      hairCap(deco, h, color, { grow: 0.985, topLift: 0.01, sideBottom, wrap: 1.04, drop: dropWispy(h, 1.04, 6, 0.22, 0.72, 1.3), bulge: 0.04 });
+      /* 뒷목만 길게 — 나머지 뒤통수는 짧게 덮고 가운데만 아래로 빠집니다 */
+      hairCurtain(deco, h, color, { grow: 0.985, topY: sideBottom + 0.02, nape: m.shoulderY - 0.05, edgeY: sideBottom + 0.002, edgePow: 1.5, phiStart: 1.72, flare: 1.02, bulge: 0.05, rows: 15, cols: 36 });
+      /* 울프 테일 끝의 층진 결 — 뾰족한 갈래 세 개 */
+      const tailZ = hairBehind(m) * 0.93;
+      for (let index = 0; index < 3; index += 1) {
+        const off = (index - 1) * h.halfW * 0.32;
+        const drop = index === 1 ? 0.062 : 0.036;
+        strand(deco, color, [
+          [off * 0.7, m.shoulderY - 0.005, tailZ, 0.024, 0.019],
+          [off, m.shoulderY - 0.03 - drop * 0.45, tailZ, 0.017, 0.015],
+          [off * 1.18, m.shoulderY - 0.03 - drop, tailZ - 0.004, 0.004, 0.005],
+        ], 12);
+      }
+      /* 턱 옆으로 길게 빠진 가는 잔머리 두 올 */
       for (const side of [-1, 1] as const) {
-        for (let index = 0; index < 3; index += 1) {
-          const top = m.earY - 0.02 - index * 0.07;
-          deco.ellipsoid(color, [
-            side * (m.face.halfWidth * (0.78 - index * 0.06)),
-            top - 0.075,
-            hairBehind(m) * (0.7 + index * 0.08),
-          ], [m.face.halfWidth * 0.3, 0.085, 0.03]);
-        }
+        const fh = m.face.halfWidth;
+        strand(deco, color, [
+          [side * fh * 0.965, h.line - 0.018, m.face.centerZ + 0.004, 0.007, 0.024],
+          [side * fh * 1.0, m.earY - 0.012, m.face.centerZ - 0.006, 0.009, 0.026],
+          [side * fh * 1.035, m.chinY + 0.008, m.face.centerZ - 0.02, 0.007, 0.02],
+          [side * fh * 1.035, m.neckY - 0.018, m.face.centerZ - 0.026, 0.004, 0.011],
+          [side * fh * 1.015, m.neckY - 0.055, m.face.centerZ - 0.03, 0.0015, 0.003],
+        ]);
       }
     },
   },
-  /* 히메컷 — 단정한 생머리 + 턱선에서 자른 옆머리 + 일자 앞머리 */
+  /* 히메컷 — 긴 생머리 + 턱선에서 직각으로 자른 뚜렷한 옆머리 + 일자 풀뱅 */
   hime: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chestY + 0.01, flare: 1.06, fringe: 0.064, fringeStyle: "blunt", fringeWrap: 0.7 });
-      for (const side of [-1, 1] as const) sideLock(deco, m, color, side, m.chinY + 0.005, 0.44);
-    },
-  },
-  /* 뿌까 만두머리 — 정수리 양쪽에 동그란 만두 두 개 */
-  bun: {
-    draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.chinY, flare: 0.95, fringe: 0.056 });
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { drop: dropBlunt(h, 1.05), bulge: 0.04 });
+      hairCurtain(deco, h, color, { nape: m.chestY + 0.035, edgeY: m.chestY + 0.035, phiStart: 1.36, flare: 1.05, bulge: 0.015, rows: 15, cols: 44 });
       for (const side of [-1, 1] as const) {
-        deco.ellipsoid(color, [side * m.face.halfWidth * 0.62, hairTopY(m) + 0.016, m.face.centerZ + 0.015], [
-          m.face.halfWidth * 0.3,
-          m.face.halfWidth * 0.28,
-          m.face.halfWidth * 0.28,
-        ]);
-        deco.ellipsoid("#f2c94c", [side * m.face.halfWidth * 0.62, hairTopY(m) - 0.012, m.face.centerZ + 0.015], [m.face.halfWidth * 0.17, 0.01, m.face.halfWidth * 0.17]);
+        const x = side * (h.halfW * 1.035);
+        /* 턱선에서 반듯하게 잘린 넓고 평평한 옆머리 판 — 위는 정수리 덮개 안쪽에서 시작해 자연스럽게 이어집니다 */
+        strand(deco, color, [
+          [side * h.halfW * 0.93, h.line + 0.012, m.face.centerZ + 0.012, 0.004, 0.016],
+          [side * h.halfW * 0.99, h.line - 0.01, m.face.centerZ + 0.008, 0.008, 0.03],
+          [side * h.halfW * 1.02, m.earY + 0.005, m.face.centerZ + 0.003, 0.012, 0.041],
+          [x, m.earY - 0.045, m.face.centerZ - 0.001, 0.014, 0.046],
+          [x + side * 0.003, m.chinY + 0.03, m.face.centerZ - 0.002, 0.014, 0.048],
+          [x + side * 0.004, m.chinY + 0.004, m.face.centerZ - 0.002, 0.013, 0.047],
+        ], 18);
+        /* 옆머리 판 아래로 이어져 가슴까지 흐르는 긴 앞머리 — 앞에서도 긴 생머리 길이가 보입니다 */
+        faceLock(deco, h, color, side, { topY: m.chinY + 0.03, bottomY: m.chestY + 0.045, width: 0.024, thick: 0.01, out: 0.016 });
       }
     },
   },
-  /* 앞머리 덮머 — 이마를 덮는 두꺼운 앞머리(그래도 눈은 덮지 않습니다) */
+  /* 뿌까 만두머리 — 매끈한 베이스 + 정수리 양쪽에 크게 올린 동그란 만두 두 개 + 금색 고리 */
+  bun: {
+    draw: (deco, m, color) => {
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { grow: 0.99, bulge: 0.02, drop: dropSlick });
+      hairCurtain(deco, h, color, { grow: 0.99, nape: h.shortNape, edgeY: h.earTop, phiStart: 1.52, flare: 0.92, bulge: 0.015, edgePow: 1.3, rows: 8 });
+      for (const side of [-1, 1] as const) {
+        const bx = side * h.halfW * 0.64;
+        const by = h.top + 0.024;
+        const bz = m.face.centerZ + 0.012;
+        deco.ellipsoid(color, [bx, by, bz], [h.halfW * 0.32, h.halfW * 0.3, h.halfW * 0.3]);
+        deco.torus(h.halfW * 0.245, 0.007, "#f2c94c", [bx, by - h.halfW * 0.22, bz], [Math.PI / 2 - 0.35, 0, 0]);
+      }
+    },
+  },
+  /* 앞머리 덮머 — 이마를 두툼하게 덮는 앞머리 + 어깨에 닿는 둥근 중간 길이 머리 */
   bangs: {
     draw: (deco, m, color) => {
-      hairShell(deco, m, color, { nape: m.shoulderY + 0.02, flare: 1.04, fringe: 0.072, fringeStyle: "heavy", fringeWrap: 0.8 });
-      for (const side of [-1, 1] as const) sideLock(deco, m, color, side, m.chinY - 0.02, 0.3);
+      const h = hairstyleRefs(m);
+      hairCap(deco, h, color, { grow: 1.0, topLift: 0.006, drop: dropBlunt(h, 1.05), bulge: 0.06 });
+      hairCurtain(deco, h, color, { nape: m.shoulderY + 0.02, edgeY: m.shoulderY + 0.06, edgePow: 2.4, phiStart: 1.14, flare: 1.06, bulge: 0.06, curl: 0.06, rows: 12, cols: 44 });
+      faceLock(deco, h, color, -1, { topY: h.line - 0.015, bottomY: m.shoulderY + 0.035, width: 0.026, thick: 0.01 });
+      faceLock(deco, h, color, 1, { topY: h.line - 0.015, bottomY: m.shoulderY + 0.035, width: 0.026, thick: 0.01 });
     },
   },
 };
@@ -1328,6 +1642,18 @@ function buttonRow(deco: Decor, m: VrmLookMeasure, color: string, count = 3, rad
   }
 }
 
+/**
+ * 🆕 v3.15.2 — **가슴 표면 앞 z** — 높이 y·가로 x 의 달걀 단면 앞표면에서 `pad` 만큼 앞(카메라 쪽).
+ * 고정 `torsoFront` 는 **가슴 가운데** 기준이라, 어깨 쪽으로 치우친 금단추·견장은 몸 밖에 떠 보였습니다
+ * (사진 `6899` 의 어깨 옆 노란 점). 표면 곡선을 따라 z 를 잡아 항상 천 위에 붙입니다.
+ */
+function chestSurfaceZ(m: VrmLookMeasure, x: number, y: number, pad = 0.02): number {
+  const sl = sliceAt(m.body.torso, y);
+  if (!sl || sl.rx <= 0.001) return m.torsoFront - 0.006;
+  const k = Math.max(0.12, 1 - (x / sl.rx) ** 2);
+  return sl.cz - sl.rz * Math.sqrt(k) - pad;
+}
+
 const OUTFIT_SPECS: Record<string, OutfitSpec> = {
   /* 👕 v3.9.6 — 기본 옷: 깔끔한 흰 티 + 단정한 바지 + 흰 운동화 (사용자 확정) */
   tee: {
@@ -1437,11 +1763,13 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
       {
         bone: "chest",
         draw: (deco, m) => {
-          /* 망토 걸이(어깨 금색 단추) + 가슴 별 휘장 */
+          /* 망토 걸이(어깨 금색 단추) + 가슴 별 휘장 — v3.15.2: 가슴 **표면 곡선** 위에 붙여 몸 밖에 뜨지 않습니다 */
+          const claspY = m.neckY - 0.06;
           for (const side of [-1, 1] as const) {
-            deco.sphere(0.014, "#f2c94c", [side * m.bodyHalfWidth * 0.86, m.neckY - 0.05, m.torsoFront - 0.006]);
+            const bx = side * m.bodyHalfWidth * 0.58;
+            deco.sphere(0.013, "#f2c94c", [bx, claspY, chestSurfaceZ(m, bx, claspY, 0.022)]);
           }
-          deco.star(0.026, "#ffe9a8", [0, m.chestY + 0.07, m.torsoFront - 0.012]);
+          deco.star(0.026, "#ffe9a8", [0, m.chestY + 0.07, chestSurfaceZ(m, 0, m.chestY + 0.07, 0.03)]);
           collarRing(deco, m, "#f2c94c", 1.3);
         },
       },
@@ -1647,12 +1975,15 @@ const OUTFIT_SPECS: Record<string, OutfitSpec> = {
       {
         bone: "chest",
         draw: (deco, m) => {
-          /* 금색 견장 + 별 장식 + 리본 */
+          /* 금색 견장 + 별 장식 + 리본 — v3.15.2: 가슴 표면 곡선 위에 붙여 뜨지 않게 */
+          const epY = m.neckY - 0.05;
           for (const side of [-1, 1] as const) {
-            deco.plate([0.05, 0.016, 0.026], "#f2c94c", [side * m.bodyHalfWidth * 0.82, m.neckY - 0.045, m.torsoFront - 0.004], [0, 0, side * 0.12]);
-            deco.star(0.016, "#ffe9a8", [side * m.bodyHalfWidth * 0.6, m.chestY + 0.09, m.torsoFront - 0.012]);
+            const ex = side * m.bodyHalfWidth * 0.74;
+            deco.plate([0.05, 0.016, 0.026], "#f2c94c", [ex, epY, chestSurfaceZ(m, ex, epY, 0.022)], [0, 0, side * 0.12]);
+            const sx = side * m.bodyHalfWidth * 0.56;
+            deco.star(0.016, "#ffe9a8", [sx, m.chestY + 0.09, chestSurfaceZ(m, sx, m.chestY + 0.09, 0.028)]);
           }
-          deco.star(0.022, "#ffe9a8", [0, m.chestY + 0.05, m.torsoFront - 0.012]);
+          deco.star(0.022, "#ffe9a8", [0, m.chestY + 0.05, chestSurfaceZ(m, 0, m.chestY + 0.05, 0.03)]);
           chestRibbon(deco, m, "#f2c94c");
         },
       },

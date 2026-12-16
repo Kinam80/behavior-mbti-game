@@ -111,7 +111,7 @@ function hairPoints(host: VrmLookHost): THREE.Vector3[] {
 
 describe("✨ v3.15.1 — 버전", () => {
   it("화면 버전이 v3.15.1 이고 설명에 헤어·9부위 장비가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.15.1");
+    expect(TAERIN_VERSION).toBe("v3.15.2");
     expect(TAERIN_VERSION_NOTE).toContain("얼굴 가림 0");
     expect(TAERIN_VERSION_NOTE).toContain("9부위");
   });
@@ -176,10 +176,11 @@ describe("💇 v3.15.1 — VRM 기본 머리를 완전히 감추고 우리 머�
     }
   });
 
-  it("덮개·앞머리·커튼은 **한 벌의 격자**로 그리고, 두 판을 겹쳐 그리지 않는다", () => {
-    expect(lookRaw).toContain("function hairShell(");
+  it("덮개·앞머리는 **한 벌의 격자**(hairCap)로 그리고, 앞머리를 따로 붙이지 않는다", () => {
+    /* 🐞 v3.15.2 — 껍데기 자체를 스타일별로 짓도록 hairCap + hairCurtain 으로 나눴습니다(한 격자 원칙 유지) */
+    expect(lookRaw).toContain("function hairCap(");
+    expect(lookRaw).toContain("function hairCurtain(");
     expect(lookRaw).toContain("capPositions");
-    expect(lookRaw).toContain("const curtain: BodySlice[] = [];");
     /* 앞머리를 따로 붙이던 함수는 없앴습니다(이음선·지글거림의 원인) */
     expect(lookRaw).not.toContain("function fringe(");
   });
