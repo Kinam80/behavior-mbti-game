@@ -196,6 +196,12 @@ describe("⚔️ v3.15.1 — 내 캐릭터는 옛 마을 장비 대신 9부위 �
     expect(avatarRaw).toContain("TaerinGearSummary");
   });
 
+  it("아바타 화면 3D 미리보기에는 마을 무기(검)·갑옷을 달지 않는다", () => {
+    expect(avatarRaw).toContain("showGear={false}");
+    expect(avatarRaw).not.toContain("weaponLook=");
+    expect(avatarRaw).not.toContain("armorLook=");
+  });
+
   it("내 아바타 장비 탭과 내 캐릭터 창 모두 9부위 요약을 쓴다", () => {
     expect(avatarRaw).toContain("<TaerinGearSummary inventory={dungeonInv} />");
     expect(worldRaw).toContain("<TaerinGearSummary inventory={profileGear} />");

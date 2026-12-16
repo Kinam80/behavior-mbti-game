@@ -1217,7 +1217,9 @@ export function TaerinAvatarScreen() {
                 캔버스를 투명하게 두어 [배경] 탭을 누르면 즉시 바뀝니다. */}
             <AvatarBackdrop background={parts.background} className="taerin-av-backdrop" />
             {/* 🧍 v3.9.6 — VRM 이 **유일한 기본 아바타**입니다(토글 없음). 스튜디오를 열면
-                무거운 캔버스를 두 개 띄우지 않도록 이 미리보기는 잠깐 쉬게 합니다. */}
+                무거운 캔버스를 두 개 띄우지 않도록 이 미리보기는 잠깐 쉬게 합니다.
+                🐞 v3.15.1 — 미리보기에 **마을 무기(검)·갑옷을 달지 않습니다**(사진 `6878`).
+                마을 장비는 v3.15.0 에서 없어졌고, 이 화면은 꾸미기 상태만 보여 줍니다. */}
             {studioOpen ? (
               <div className="taerin-av-preview-rest" aria-hidden="true">
                 <span>🎨 꾸미는 중…</span>
@@ -1226,6 +1228,7 @@ export function TaerinAvatarScreen() {
               <TaerinGearPreview
                 parts={parts}
                 vrm
+                showGear={false}
                 equipment={
                   defense?.equipment ?? {
                     weapon: null,
