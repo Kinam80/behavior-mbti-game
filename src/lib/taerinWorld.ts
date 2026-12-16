@@ -340,6 +340,8 @@ export interface TaerinWorld {
     base: () => { x: number; z: number };
     top: () => { x: number; y: number; z: number };
     units: () => { kind: "tower" | "police"; x: number; z: number; level: number }[];
+    /** 이 타워 겹이 만들어진 시각(검사용) */
+    createdAt: () => number;
   };
   /**
    * 🌍 공용 웨이브(v3.6.0) — **서버가 준** 몬스터·포탑을 그대로 그립니다.
@@ -2064,6 +2066,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       base: () => tower.base(),
       top: () => tower.top(),
       units: () => tower.units(),
+      createdAt: () => tower.createdAt(),
     },
     setEquipment: applyEquipment,
     setTransform: applyTransform,
