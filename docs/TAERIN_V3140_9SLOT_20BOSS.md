@@ -95,12 +95,24 @@
 
 - 게임: `tsc --noEmit` · `npm test` **1,088건 통과** · `npm run build` 통과.
 - 서버: `pytest` 전체 통과(배치 실행, 신규 `test_taerin_party.py` 14건 포함).
-- `scripts/check_v3140.py` (로컬 390×844, 실기) — 34개 항목 전부 통과:
-  방어구 4부위 부착·가슴/골반/손/발 높이·칼 방향·공격 2,508/방어 250/HP 2,620·세트 9/9 띠·
-  9부위 칸 클릭 필터·보스 20목록·20번 방 전투·존 4 표지판/몬스터/보스·마을 원복·옛 저장 마이그레이션·콘솔 오류 0.
-- 스크린샷: `downloads/taerin-v3140/` (`01`~`15`, `crop-*` 클로즈업, `check.json`).
+- `scripts/check_v3140.py` (로컬 390×844, 실기) — **31개 항목 전부 통과**:
+  방어구 4부위 부착·가슴/골반/손/발 높이·망토 뒤쪽/길이·칼 방향·공격 2,508/방어 250/HP 2,620·세트 9/9 띠·
+  9부위 칸 필터·보스 20목록·20번 방 전투·존 4 표지판/몬스터/보스·마을 원복·옛 저장 마이그레이션·콘솔 오류 0.
+- `scripts/live_check_v3140.py` (라이브 `https://mbti.hancum.com/`, 390×844) — **11개 항목 전부 통과**
+  (`downloads/taerin-v3140/live/live-check.json`).
+- 서버 실호출(`https://api.hancum.com/api/taerin/party`): 파티 생성 → 2명 참가 → 둘 다 신화 9/9 →
+  `attack_buff 2.0`(두 명이어도 2.0 유지) → 20번 방(HP 700,000) 입장 → **피해 12,000 그대로 반영**,
+  50,000 은 상한 20,000 으로 잘림 → `leave` 로 정리.
+- 스크린샷: `downloads/taerin-v3140/` — `01-village`, `02-dungeon-mythic-back`, `03-back-closeup`,
+  `04-side-closeup`, `05-front-closeup`, `06-quarter-closeup`(+`crop-*` 확대본), `07-bag-slots`, `08-bag-gloves`,
+  `09-boss-list-20`, `10-boss20-room`, `11-boss20-fight`, `12-zone4`, `13-hunt-boss`, `14-village-again`,
+  `15-legacy-migrated`, `check.json`, `live/01`~`06` + `live-check.json`.
 
 ## 남은 점
+
+- 사냥터 바닥은 지시대로 **단색 한 장**(`HUNT_BANDS.zone4.ground` 는 데이터로만 남음) — 존 4도 잔디색 위에
+  검보랏빛 결정·균열·표지판으로 구분합니다.
+- 망토는 **평면(천)** 이라 정확히 옆에서 보면 얇은 선으로 보입니다(게임 카메라 각도에서는 천으로 보임).
 
 - 파티원(다른 사람)은 마을 접속자와 같은 **로폴리 인형**으로 그려지며, 그 인형의 방어구는 인형 비율(`DOLL_FIT`)로 붙습니다.
 - 장비·강화·세트는 여전히 **기기(localStorage)** 저장입니다(서버가 재계산하지 않음 — 기존 신뢰 수준 유지).
