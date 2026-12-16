@@ -44,7 +44,7 @@ import fieldRaw from "./components/TaerinField.tsx?raw";
 import field3dRaw from "./lib/taerinField3D.ts?raw";
 
 /** 서버(office-server-v2/taerin_craft.py)가 아는 구역 — 이 밖의 zone 은 사냥·채집이 거절됩니다. */
-const SERVER_ZONES = new Set(["forest", "mountain", "ruins"]);
+const SERVER_ZONES = new Set(["forest", "mountain", "ruins", "abyss"]);
 
 function installStorage() {
   const store = new Map<string, string>();
@@ -68,7 +68,7 @@ beforeEach(() => {
 
 describe("🏷️ v3.11.0 — 버전", () => {
   it("화면 버전은 v3.13.0 이고 설명에 두 방·던전이 함께 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.13.0");
+    expect(TAERIN_VERSION).toBe("v3.14.0");
     expect(TAERIN_VERSION_NOTE).toContain("사냥터 방");
     expect(TAERIN_VERSION_NOTE).toContain("채집·낚시 방");
     expect(TAERIN_VERSION_NOTE).toContain("3~5분");
@@ -78,7 +78,8 @@ describe("🏷️ v3.11.0 — 버전", () => {
 
 describe("⚔️ 사냥터 방 — 문 없이 이어진 한 필드", () => {
   it("존이 초급 → 중급 → 상급 → 보스 순서로 남→북으로 이어지고 빈 곳이 없다", () => {
-    expect(HUNT_ROOM.bands.map((band) => band.id)).toEqual(["zone1", "zone2", "zone3", "boss"]);
+    /* 🌑 v3.14.0 — 최상위 존 4(심연/전장)가 존 3과 보스 사이에 들어갔습니다. */
+    expect(HUNT_ROOM.bands.map((band) => band.id)).toEqual(["zone1", "zone2", "zone3", "zone4", "boss"]);
     const bands = HUNT_ROOM.bands;
     for (let index = 1; index < bands.length; index += 1) {
       // 앞 존의 끝(zTo)과 다음 존의 시작(zFrom)이 **같은 자리**라 문 없이 걸어서 넘어갑니다.
@@ -147,7 +148,8 @@ describe("⚔️ 사냥터 방 — 문 없이 이어진 한 필드", () => {
     expect(bandAt(HUNT_ROOM, 20)?.id).toBe("zone1");
     expect(bandAt(HUNT_ROOM, -20)?.id).toBe("zone2");
     expect(bandAt(HUNT_ROOM, -45)?.id).toBe("zone3");
-    expect(bandAt(HUNT_ROOM, -70)?.id).toBe("boss");
+    expect(bandAt(HUNT_ROOM, -70)?.id).toBe("zone4");
+    expect(bandAt(HUNT_ROOM, -100)?.id).toBe("boss");
     expect(bandLabel(HUNT_ROOM, -20)).toContain("존 2");
   });
 });

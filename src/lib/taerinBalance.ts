@@ -1,22 +1,21 @@
 /**
- * ⚖️ v3.13.0 — **전투 밸런스 한 곳** (사냥터 존 1~3 · 사냥터 보스 · 파티 던전 보스 1~10).
+ * ⚖️ v3.14.0 — **전투 밸런스 한 곳** (사냥터 존 1~4 · 사냥터 보스 · 파티 던전 보스 1~20).
  *
- * 2026-12-16 권기남 님 요청(#19602 계열)
- *  - "기본 장비로 모든 존·보스가 다 잡히는 현상"을 막는다.
- *  - **사냥터** — 기본 장비로는 **존 1(초급)**에서 무난히 놀고, **존 2(중급)**는 꽤 아프고 오래 걸리며,
- *    **존 3(상급)·보스**는 던전 장비와 강화 없이는 버겁게.
- *  - **파티 던전 1~10번 보스** — 기본 장비로 **1번은 쉽게**, **2번은 아슬아슬하게**,
- *    **3~10번은 상위 장비 드롭 + 중복 합성 강화(+1~+50) 또는 파티 협동 없이는** 어렵게.
+ * 2026-12-17 권기남 님 요청(v3.14.0)
+ *  - 파티 던전 보스를 **1~20번**으로 늘린다 — **1~10번 값은 v3.13.0 그대로** 두고,
+ *    11~20번은 **9부위 장비 파밍 + 고강화(+1~+50) + 세트 + 파티 협동**이 없으면 못 잡게 배치한다.
+ *  - 사냥터에 최상위 **존 4(심연/전장)** 를 더한다 — 11~20번 던전과 맞물리는 고스펙.
  *
  * 이 파일은 **숫자와 판정만** 정합니다(3D·화면·서버는 이 값을 그대로 씁니다).
  * `taerinDungeon.ts`(보스) · `taerinRoomData.ts`(사냥터)가 여기서 값을 가져가고,
- * `npm test` 의 `taerinBalance.test.ts` 가 "기본 장비로 잡히면 안 되는 보스"를 숫자로 확인합니다.
+ * `npm test` 의 `taerinBalance.test.ts` / `taerinV3140.test.ts` 가 "기본 장비로 잡히면 안 되는 보스"를
+ * 숫자로 확인합니다.
  *
  * ## 싸움 계산(테스트와 같은 규칙)
  *  - 내 한 방 = `attack` (치명타 20% ×2 를 기대값 1.2 배로 반영)
  *  - 한 번 휘두르는 데 `PLAYER_SWING`(0.5초) — 누르고 있으면 이 간격으로 계속 칩니다.
  *  - 보스가 나를 때리는 간격 = `BOSS_HIT_GAP`(1.9초), 일반 몬스터 `MONSTER_HIT_GAP`(2.2초)
- *  - 맞는 피해 = `reduceDamage(보스 damage, 내 guard)` — 갑옷은 피해를 최대 70% 깎습니다.
+ *  - 맞는 피해 = `reduceDamage(보스 damage, 내 guard)` — 갑옷은 피해를 최대 88% 깎습니다.
  *  - 마지막 피격 뒤 5초가 지나면 초당 7씩 HP가 찹니다(도망가서 쉬면 회복).
  */
 
@@ -112,7 +111,7 @@ export function difficultyOf(result: FightResult): Difficulty {
 }
 
 /* ------------------------------------------------------------------ *\
- * ① 사냥터 방 — 존 1(초급) · 존 2(중급) · 존 3(상급) · 보스의 둥지
+ * ① 사냥터 방 — 존 1(초급) · 존 2(중급) · 존 3(상급) · 존 4(심연/전장) · 보스의 둥지
 \* ------------------------------------------------------------------ */
 
 export interface HuntMonsterStats {
@@ -122,28 +121,36 @@ export interface HuntMonsterStats {
   damage: number;
 }
 
+export type HuntBandId = "zone1" | "zone2" | "zone3" | "zone4" | "boss";
+
 /**
- * 존별 몬스터 — 존 1 은 기본 장비로 **무난**, 존 2 는 **아프고 오래**, 존 3 은 **기본 장비로 불가**.
- * (값의 근거는 `taerinBalance.test.ts` — 기본 장비로 존 1 은 이기고 존 3 은 지는지 확인)
+ * 존별 몬스터 — 존 1 은 기본 장비로 **무난**, 존 2 는 **아프고 오래**, 존 3 은 **기본 장비로 불가**,
+ * **존 4(심연/전장)** 는 9부위 장비와 강화를 갖춘 사람의 사냥터, 보스의 둥지는 그 끝의 최종 사냥 보스.
+ * (값의 근거는 `taerinBalance.test.ts` — 기본 장비로 존 1 은 이기고 존 3·4 는 지는지 확인)
  */
-export const HUNT_ZONE_STATS: Record<"zone1" | "zone2" | "zone3" | "boss", HuntMonsterStats> = {
+export const HUNT_ZONE_STATS: Record<HuntBandId, HuntMonsterStats> = {
   /* 기본 장비(공격 4 · HP 60): 6방에 쓰러지고, 맞아도 20대는 버팁니다 */
   zone1: { maxHp: 24, damage: 3 },
   /* 기본 장비: 23방(11초) 동안 맞으면서 6대(13초)면 눕습니다 — 물약·조심 필요 */
   zone2: { maxHp: 90, damage: 10 },
   /* 기본 장비: 4대면 눕습니다 — 던전 장비(3단계 이상) 없이는 못 잡습니다 */
   zone3: { maxHp: 420, damage: 18 },
-  /* 사냥터 보스 — 5단계 장비(+강화) 없이는 버겁습니다 */
-  boss: { maxHp: 1400, damage: 30 },
+  /* 🌑 존 4(심연/전장) — 9부위 장비(10단계 이상) + 강화가 있어야 편합니다 */
+  zone4: { maxHp: 20000, damage: 140 },
+  /* 사냥터 최종 보스 — [신화 전장 세트]나 심연 세트(+강화)급이 아니면 버겁습니다 */
+  boss: { maxHp: 70000, damage: 240 },
 };
 
 /* ------------------------------------------------------------------ *\
- * ② 파티 던전 보스 1~10 — HP·공격
+ * ② 파티 던전 보스 1~20 — HP·공격
 \* ------------------------------------------------------------------ */
 
 /**
- * 1번이 가장 약하고 10번이 가장 강합니다.
- * 기준 장비(그 번호 바로 앞 단계 무기·방어구)로 **10~35초** 싸우는 값입니다.
+ * 1번이 가장 약하고 20번이 가장 강합니다.
+ *  - **1~10번은 v3.13.0 값 그대로**(난이도 곡선 유지).
+ *  - 11~20번은 **9부위 장비를 모으고 강화해야** 잡힙니다:
+ *    같은 번호의 장비를 다 갖춘 혼자로는 11~19번이 대개 불가, 2인 파티면 가능,
+ *    **16~20번은 [신화 전장 세트] + 강화 + 파티**가 필요합니다(`taerinBalance.test.ts` 가 확인).
  */
 export const DUNGEON_BOSS_STATS: { no: number; maxHp: number; damage: number }[] = [
   { no: 1, maxHp: 60, damage: 6 },
@@ -156,7 +163,20 @@ export const DUNGEON_BOSS_STATS: { no: number; maxHp: number; damage: number }[]
   { no: 8, maxHp: 3200, damage: 56 },
   { no: 9, maxHp: 3900, damage: 64 },
   { no: 10, maxHp: 4800, damage: 74 },
+  /* ---- 11~20번 — 심연의 문을 넘은 자들의 구간 ---- */
+  { no: 11, maxHp: 36000, damage: 110 },
+  { no: 12, maxHp: 40000, damage: 124 },
+  { no: 13, maxHp: 60000, damage: 140 },
+  { no: 14, maxHp: 85000, damage: 158 },
+  { no: 15, maxHp: 120000, damage: 178 },
+  { no: 16, maxHp: 165000, damage: 200 },
+  { no: 17, maxHp: 215000, damage: 224 },
+  { no: 18, maxHp: 290000, damage: 250 },
+  { no: 19, maxHp: 480000, damage: 278 },
+  { no: 20, maxHp: 700000, damage: 310 },
 ];
+
+export const DUNGEON_BOSS_COUNT = DUNGEON_BOSS_STATS.length;
 
 export function bossStats(no: number): { maxHp: number; damage: number } {
   return DUNGEON_BOSS_STATS.find((row) => row.no === no) ?? DUNGEON_BOSS_STATS[0];
@@ -170,5 +190,8 @@ export function bossChallengeText(no: number): string {
   if (no === 1) return "기본 장비로도 잡을 수 있어요";
   if (no === 2) return "기본 장비로는 아슬아슬 — 회복하며 도전";
   if (no <= 5) return "이전 단계 장비를 갖추고 도전";
-  return "상위 장비 강화(+10 이상) 또는 2인 파티 권장";
+  if (no <= 10) return "상위 장비 강화(+10 이상) 또는 2인 파티 권장";
+  if (no <= 14) return "9부위 장비 + 강화 · 2인 파티 필요";
+  if (no <= 17) return "[신화 전장 세트] 파츠 + 강화 · 파티 권장";
+  return "[신화 전장 세트] 9/9 + 고강화 + 파티 필수";
 }

@@ -74,6 +74,8 @@ import {
   DUNGEON_BOSSES,
   addItem,
   bossById,
+  bodyGearLooks,
+  dropSummary,
   dungeonPower,
   gearById,
   gearLookOf,
@@ -81,9 +83,11 @@ import {
   recordKill,
   rollDrop,
   saveInventory,
+  type BodyGearLooks,
   type DungeonInventory,
   type GearLook,
 } from "../lib/taerinDungeon";
+import { bossChallengeText } from "../lib/taerinBalance";
 import {
   TaerinBossList,
   TaerinDropCard,
@@ -106,6 +110,7 @@ import {
   PARTY_ATTACK_GAP_MS,
   PARTY_POLL_MS,
   attackBoss,
+  bodyLooksFrom,
   canEnterDungeon,
   enterDungeon,
   gearLookFrom,
@@ -207,15 +212,16 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   const dungeonInvRef = useRef(dungeonInv);
   dungeonInvRef.current = dungeonInv;
   const dungeonPowerNow = useMemo(() => dungeonPower(dungeonInv), [dungeonInv]);
-  /** ⚔️🛡️ v3.13.0 — 장착한 던전 장비의 **3D 외형**(전투 방에서만). 강화 단계까지 그대로 넘깁니다. */
+  /** ⚔️🛡️ v3.14.0 — 장착한 던전 장비의 **3D 외형**(전투 방에서만). 강화 단계까지 그대로 넘깁니다. */
   const weaponGear = useMemo<GearLook | null>(
     () => (combatRoom ? gearLookOf(dungeonInv, "weapon") : null),
     [combatRoom, dungeonInv],
   );
-  const armorGear = useMemo<GearLook | null>(
-    () => (combatRoom ? gearLookOf(dungeonInv, "armor") : null),
-    [combatRoom, dungeonInv],
-  );
+  /** 방어구 4부위(상의·하의·장갑·신발) — 장신구 4부위는 3D 외형이 없습니다. */
+  const bodyGear = useMemo<BodyGearLooks | null>(() => (combatRoom ? bodyGearLooks(dungeonInv) : null), [combatRoom, dungeonInv]);
+  /** 상의 하나 — 서버 파티 동기화·이전 이름과의 호환 */
+  /** 👑 v3.14.0 — 내가 [신화 전장 세트] 9/9 를 입고 있는가(파티 버프 판정) */
+  const mythicNow = dungeonPowerNow.mythicFull;
   /** 👑 보스 목록을 열 때 그 순간의 보스 상태를 담아 둡니다(3D 는 ref 라 렌더 밖에서 읽어야 함) */
   const [bossRows, setBossRows] = useState<BossRow[]>([]);
   const writeDungeonInventory = useCallback((next: DungeonInventory) => {
@@ -224,22 +230,51 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     setDungeonRev((count) => count + 1);
   }, []);
 
+  /* ---------------- 🤝 v3.13.0 — 파티 던전 동시 입장(보스 HP 서버 공유) ----------------
+     (v3.14.0 — 신화 세트 파티 버프를 profile 계산보다 먼저 읽으려고 이 블록을 위로 올렸습니다) */
+  const [party, setParty] = useState<PartyState | null>(null);
+  const [partySheetOpen, setPartySheetOpen] = useState(false);
+  /** 지금 함께 서 있는 보스 방 번호(0 = 아직) */
+  const [partyBoss, setPartyBoss] = useState(0);
+  const partyBossRef = useRef(0);
+  const partyRef = useRef<PartyState | null>(null);
+  partyRef.current = party;
+  const lastServerAttackRef = useRef(0);
+  /** 검사용 — 지금 서 있는 존(room3 …)과 마지막 입장 오류 */
+  const bandRef = useRef<string | null>(null);
+  const enterErrorRef = useRef<string>("");
+  const lastAttackAtRef = useRef(0);
+  /** 이미 보여 준 드롭 — `보스번호:처치수` 로 기억해 한 번만 보관함에 넣습니다. */
+  const dropSeenRef = useRef<Set<string>>(new Set());
+  /** 주소 `?party=CODE` — 친구가 보낸 초대 링크로 들어온 경우 */
+  const partyCodeFromLink = useMemo(() => {
+    const search = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
+    return (new URLSearchParams(search).get("party") ?? "").trim().toUpperCase();
+  }, [hash]);
+
   /* ---------------- ⚔️ 내 HP · 타격감 (v3.5.2) ---------------- */
-  /** 장비(무기·갑옷)를 반영한 내 전투 값 — 무기가 세면 한 방이 커지고, 갑옷이 좋으면 덜 아픕니다 */
+  /** 장비(9부위)를 반영한 내 전투 값 — 무기가 세면 한 방이 커지고, 방어구가 좋으면 덜 아프며 HP가 늘어납니다 */
   const profile = useMemo(() => {
     const base = combatProfile(recallEquipment());
-    /* ⚔️ v3.13.0 — **사냥터 방에서도** 던전 장비·강화 스탯이 그대로 더해집니다.
-       (예전에는 `isDungeon` 에서만 더해, 사냥터로 나가면 기본 스탯으로 돌아갔습니다.) */
-    if (!combatRoom) return base;
+    /* ⚔️ v3.13.0 — **사냥터 방에서도** 던전 장비·강화 스탯이 그대로 더해집니다. */
+    if (!combatRoom) return { ...base, attackMul: 1, worn: 0, mythicFull: false };
+    /* 👑 v3.14.0 — [신화 전장 세트] 9/9 면 **파티원 전원 공격 +100%**.
+       서버가 파티 버프를 알려 주면 그 값을 쓰고(2명이 입어도 ×2 한 번), 아니면 내 세트로 판단합니다. */
+    const serverMul = Number(partyRef.current?.attack_buff ?? 0) || 1;
+    const mul = Math.max(dungeonPowerNow.partyAttackMul, serverMul);
+    const attack = Math.round((base.attack + dungeonPowerNow.attack) * mul);
     return {
       ...base,
-      attack: base.attack + dungeonPowerNow.attack,
+      attack,
       guard: base.guard + dungeonPowerNow.guard,
       maxHp: base.maxHp + dungeonPowerNow.hpBonus,
       weaponName: dungeonPowerNow.weaponName,
       armorName: dungeonPowerNow.armorName,
+      attackMul: mul,
+      worn: dungeonPowerNow.worn,
+      mythicFull: dungeonPowerNow.mythicFull,
     };
-  }, [combatRoom, dungeonPowerNow]);
+  }, [combatRoom, dungeonPowerNow, party?.attack_buff, party?.member_count]);
   const [hp, setHp] = useState(() => profile.maxHp);
   const hpRef = useRef(profile.maxHp);
   const [faint, setFaint] = useState(false);
@@ -323,27 +358,6 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
-  /* ---------------- 🤝 v3.13.0 — 파티 던전 동시 입장(보스 HP 서버 공유) ---------------- */
-  const [party, setParty] = useState<PartyState | null>(null);
-  const [partySheetOpen, setPartySheetOpen] = useState(false);
-  /** 지금 함께 서 있는 보스 방 번호(0 = 아직) */
-  const [partyBoss, setPartyBoss] = useState(0);
-  const partyBossRef = useRef(0);
-  const partyRef = useRef<PartyState | null>(null);
-  partyRef.current = party;
-  const lastServerAttackRef = useRef(0);
-  /** 검사용 — 지금 서 있는 존(room3 …)과 마지막 입장 오류 */
-  const bandRef = useRef<string | null>(null);
-  const enterErrorRef = useRef<string>("");
-  const lastAttackAtRef = useRef(0);
-  /** 이미 보여 준 드롭 — `보스번호:처치수` 로 기억해 한 번만 보관함에 넣습니다. */
-  const dropSeenRef = useRef<Set<string>>(new Set());
-  /** 주소 `?party=CODE` — 친구가 보낸 초대 링크로 들어온 경우 */
-  const partyCodeFromLink = useMemo(() => {
-    const search = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
-    return (new URLSearchParams(search).get("party") ?? "").trim().toUpperCase();
-  }, [hash]);
-
   /** 서버가 준 드롭 하나를 내 보관함에 넣고 결과 카드를 띄웁니다. */
   const awardPartyDrop = useCallback(
     (bossNo: number, drop: { outcome: "weapon" | "armor" | "none"; gear: string | null } | null) => {
@@ -396,7 +410,9 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
           attackAt: member.attack_at,
           parts: { ...loadStoredAvatar().parts, ...(member.avatar as Record<string, string>) },
           weapon: gearLookFrom(member, "weapon"),
-          armor: gearLookFrom(member, "armor"),
+          armor: gearLookFrom(member, "top"),
+          /* ⚔️ v3.14.0 — 파티원의 방어구 4부위(상의·하의·장갑·신발)를 그대로 그립니다. */
+          body: bodyLooksFrom(member) ?? (gearLookFrom(member, "top") ? { top: gearLookFrom(member, "top"), bottom: null, gloves: null, shoes: null } : null),
         }));
       worldRef.current?.setPartyMates(mates);
       const me = state.members.find((member) => member.is_me);
@@ -460,7 +476,19 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   const partyCode = party?.code ?? "";
   /** 파티 인원 — 1명 → 2명으로 늘면 그때 다시 입장을 시도해야 합니다(2026-12-16 실기). */
   const partyMembers = party?.member_count ?? 0;
-  const partyGearKey = `${weaponGear?.baseId ?? ""}:${weaponGear?.level ?? -1}|${armorGear?.baseId ?? ""}:${armorGear?.level ?? -1}`;
+  const partyGearKey = [
+    weaponGear?.baseId ?? "",
+    weaponGear?.level ?? -1,
+    bodyGear?.top?.baseId ?? "",
+    bodyGear?.top?.level ?? -1,
+    bodyGear?.bottom?.baseId ?? "",
+    bodyGear?.bottom?.level ?? -1,
+    bodyGear?.gloves?.baseId ?? "",
+    bodyGear?.gloves?.level ?? -1,
+    bodyGear?.shoes?.baseId ?? "",
+    bodyGear?.shoes?.level ?? -1,
+    mythicNow ? "mythic" : "",
+  ].join(":");
   useEffect(() => {
     if (!isDungeon || !partyCode || !identity) return;
     let alive = true;
@@ -477,7 +505,14 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
           walking: Boolean(pose?.walking),
           attackAt: lastAttackAtRef.current,
           weapon: gearPayload(weaponGear),
-          armor: gearPayload(armorGear),
+          armor: gearPayload(bodyGear?.top ?? null),
+          body: {
+            top: gearPayload(bodyGear?.top ?? null),
+            bottom: gearPayload(bodyGear?.bottom ?? null),
+            gloves: gearPayload(bodyGear?.gloves ?? null),
+            shoes: gearPayload(bodyGear?.shoes ?? null),
+          },
+          mythic: mythicNow,
         });
         if (!alive) return;
         setParty(state);
@@ -760,7 +795,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         weapon: weaponLook(recallEquipment()),
         /* ⚔️🛡️ v3.13.0 — 던전 보관함에서 장착한 무기·방어구가 **손과 몸에 실제로** 나타납니다. */
         weaponGear,
-        armorGear,
+        bodyGear,
         // 🧍 v3.9.1 — 사냥터도 마을·내 집과 같은 VRM 아바타(꾸민 모습 그대로)
         vrm: readVrmEnabled(),
         // ⚔️ 전투(v3.5.2) — 무기 한 방·몬스터 반격·타격감
@@ -866,6 +901,10 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         maxHp: profileRef.current.maxHp,
         weapon: profileRef.current.weaponName,
         armor: profileRef.current.armorName,
+        /* 👑 v3.14.0 — 9부위 착용 수·신화 세트·파티 공격 배율(검사용) */
+        worn: (profileRef.current as { worn?: number }).worn ?? 0,
+        mythicFull: Boolean((profileRef.current as { mythicFull?: boolean }).mythicFull),
+        attackMul: (profileRef.current as { attackMul?: number }).attackMul ?? 1,
       },
       /* 🤝 v3.13.0 — 파티 던전(멤버·공유 보스 HP·입장 가능 여부) */
       party: isDungeon
@@ -878,6 +917,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
             respawnIn: partyRef.current?.dungeon.respawn_in ?? 0,
             kills: partyRef.current?.dungeon.kills ?? 0,
             canEnter: isAdmin || (partyRef.current?.member_count ?? 0) >= 2,
+            attackBuff: partyRef.current?.attack_buff ?? 1,
+            mythicCount: partyRef.current?.mythic_count ?? 0,
             isAdmin,
             partyBoss: partyBossRef.current,
             bandId: bandRef.current,
@@ -1183,8 +1224,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     worldRef.current?.setWeaponGear(weaponGear);
   }, [weaponGear, zone, flat]);
   useEffect(() => {
-    worldRef.current?.setArmorGear(armorGear);
-  }, [armorGear, zone, flat]);
+    worldRef.current?.setBodyGear(bodyGear);
+  }, [bodyGear, zone, flat]);
 
   /* ---------------- 주소로 받은 목표 — 바뀔 때마다 길 안내를 다시 겁니다 ---------------- */
   useEffect(() => {
@@ -1577,6 +1618,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
           kills: dungeonInvRef.current.kills[String(boss.no)] ?? 0,
           weapon: gearById(boss.weapon) ?? null,
           armor: gearById(boss.armor) ?? null,
+          summary: `${dropSummary(boss)}${bossChallengeText(boss.no) ? ` · ${bossChallengeText(boss.no)}` : ""}`,
         };
       }),
     );
@@ -1974,6 +2016,12 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
 
         {/* ⚔️ 내 HP · 무기/갑옷 — 왼쪽 위(top bar 아래), 몬스터 HP는 3D 머리 위 게이지 */}
         <TaerinVitals hp={hp} maxHp={profile.maxHp} profile={profile} faint={faint} className="is-field" />
+        {/* 👑 v3.14.0 — [신화 전장 세트] 9/9 파티 버프 안내 */}
+        {combatRoom && profile.mythicFull ? (
+          <div className="taerin-mythic-banner" role="status" data-mythic-mul={profile.attackMul} data-worn={profile.worn}>
+            👑 신화 전장 세트 9/9 — 파티원 전원 공격력 ×{profile.attackMul}
+          </div>
+        ) : null}
         <TaerinDamagePops pops={pops} className="is-field" />
         <TaerinFaint show={faint} where="마을 문 앞" />
 

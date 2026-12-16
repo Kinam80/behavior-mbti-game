@@ -109,11 +109,29 @@ export function playerStrike(
   return { damage, crit };
 }
 
-/** 갑옷을 뚫고 들어오는 실제 피해 */
+/**
+ * 갑옷을 뚫고 들어오는 실제 피해.
+ *
+ * 🛡️ v3.14.0 — 9부위 장비로 **방어력이 100을 넘는 시대**가 되어, guard 4(70%)에서 멈추던
+ * 상한을 **완만하게 이어** 올렸습니다(최대 88%).
+ *  - guard 0~3.9 : 예전 그대로 `guard × 18%` — v3.13.0 밸런스가 1도 바뀌지 않습니다.
+ *  - guard 4 이상 : 70% → 88% 로 천천히 (신화 세트의 방어 +100 이 실제로 덜 아프게).
+ */
 export function reduceDamage(raw: number, guard: number): number {
-  const cut = Math.min(0.7, Math.max(0, guard) * COMBAT.guardCut);
-  return Math.max(1, Math.round(raw * (1 - cut)));
+  const points = Math.max(0, guard);
+  const linear = Math.min(DEEP_CUT_FROM, points * COMBAT.guardCut);
+  let cut = linear;
+  if (linear >= DEEP_CUT_FROM) {
+    const over = points - DEEP_CUT_FROM / COMBAT.guardCut;
+    cut = DEEP_CUT_FROM + (DEEP_CUT_MAX - DEEP_CUT_FROM) * (over / (over + DEEP_CUT_SOFT));
+  }
+  return Math.max(1, Math.round(raw * (1 - Math.min(DEEP_CUT_MAX, cut))));
 }
+
+/** 방어 감소의 꺾임점(70%) · 최대(88%) · 완만함(클수록 천천히 오름) */
+export const DEEP_CUT_FROM = 0.7;
+export const DEEP_CUT_MAX = 0.88;
+export const DEEP_CUT_SOFT = 10;
 
 /** 몬스터 한 마리가 주는 피해(갑옷 반영 전) — 서버 hp 가 높을수록 아픕니다. */
 export function monsterRawDamage(monsterHp: number, boss = false): number {

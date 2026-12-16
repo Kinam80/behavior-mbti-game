@@ -16,8 +16,18 @@ import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { FIELD_BOUNDS, FIELD_GATE, FIELD_SPAWN } from "./taerinCraftData";
 import type { RoomSpec } from "./taerinRoomData";
 import { bandAt, isFishingSlotId } from "./taerinRoomData";
-import { DUNGEON_BOSSES, type GearLook } from "./taerinDungeon";
-import { buildDungeonArmor, buildDungeonWeapon } from "./taerinGear3D";
+import { DUNGEON_BOSSES, type GearLook, type GearSlot } from "./taerinDungeon";
+import {
+  DOLL_FIT,
+  buildBodyParts,
+  buildDungeonWeapon,
+  buildGloveHand,
+  buildGlovesArmor,
+  measureBodyFit,
+  weaponAim,
+  type BodyFit,
+  type FitAnchors,
+} from "./taerinGear3D";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
 import { SWING_HIT_AT, swingArmRadians, swingPose } from "./taerinSwing";
 import { pickAimTarget, stepInSpot, type AimPick } from "./taerinAim";
@@ -108,8 +118,18 @@ export interface PartyMateView {
   parts: AvatarParts;
   weapon?: GearLook | null;
   armor?: GearLook | null;
+  /** ⚔️ v3.14.0 — 방어구 4부위(상의·하의·장갑·신발) */
+  body?: BodyGearView | null;
   /** 공격한 시각(서버 epoch ms) — 값이 바뀌면 한 번 휘두릅니다 */
   attackAt?: number;
+}
+
+/** 방어구 4부위 외형 값 — 화면이 `setBodyGear` 로 넘깁니다 */
+export interface BodyGearView {
+  top?: GearLook | null;
+  bottom?: GearLook | null;
+  gloves?: GearLook | null;
+  shoes?: GearLook | null;
 }
 
 export interface TaerinField {
@@ -153,15 +173,24 @@ export interface TaerinField {
   setAttack: (attack: number) => void;
   /** ⚔️ v3.13.0 — 장착한 던전 무기를 손의 3D 무기로 **바로** 갈아 끼웁니다(없으면 기본 칼). */
   setWeaponGear: (look: GearLook | null) => void;
-  /** 🛡️ v3.13.0 — 장착한 던전 방어구를 몸에 덧입힙니다(없으면 원래 옷 그대로). */
+  /** 🛡️ v3.13.0 — 던전 방어구를 몸에 덧입힙니다(없으면 원래 옷 그대로). */
   setArmorGear: (look: GearLook | null) => void;
+  /**
+   * ⚔️ v3.14.0 — **방어구 4부위**를 한 번에 갈아입힙니다(상의·하의·장갑·신발).
+   * 몸을 재어(`BodyFit`) 정확한 높이에 붙입니다.
+   */
+  setBodyGear: (looks: BodyGearView | null) => void;
+  /** 🧍 v3.14.0 — 검사용: 지금 잰 몸 치수(파츠가 이 위에 붙습니다) */
+  bodyFit: () => BodyFit | null;
   /**
    * ⚔️ v3.13.0 — 검사용: 지금 손·몸에 붙어 있는 장비 외형 상태.
    * "무기를 착용하면 3D 에 실제로 나타나는가"를 숫자로 확인합니다.
    */
   gearState: () => {
-    weapon: { baseId: string; level: number; shape: string; pieces: number; visible: boolean } | null;
+    weapon: { baseId: string; level: number; shape: string; pieces: number; visible: boolean; aim?: { x: number; y: number; z: number } } | null;
     armor: { baseId: string; level: number; shape: string; pieces: number; attached: string } | null;
+    parts: { slot: string; baseId: string; pieces: number; anchor: { minY: number; maxY: number; centerY: number } }[];
+    fit: BodyFit | null;
   };
   /** 🤝 v3.13.0 — 파티원들의 3D 아바타(착용 장비·공격 모션 포함)를 이 방에 세웁니다. */
   setPartyMates: (mates: PartyMateView[]) => void;
@@ -276,8 +305,10 @@ export interface FieldOptions {
    * 넘기면 손에 그 무기(검·도끼·창·대검·성검)가 등급 색·광채 그대로 보입니다.
    */
   weaponGear?: GearLook | null;
-  /** 🛡️ v3.13.0 — 던전 방어구의 3D 외형(흉갑·견갑·망토·보호대) — 전투 방에서만 */
+  /** 🛡️ v3.13.0 / v3.14.0 — 던전 방어구의 3D 외형(상의) — 전투 방에서만. `bodyGear` 를 쓰는 것이 정석입니다. */
   armorGear?: GearLook | null;
+  /** ⚔️ v3.14.0 — 방어구 4부위(상의·하의·장갑·신발)의 3D 외형 — 전투 방에서만 */
+  bodyGear?: BodyGearView | null;
   /** ⚔️ 몬스터를 한 대 맞혔을 때 — 화면이 데미지 숫자·처치 보상을 이어받습니다 */
   onMonsterHit?: (info: FieldHitInfo) => void;
   /** 💔 몬스터가 나를 때렸을 때 — 화면이 내 HP를 깎습니다 */
@@ -706,10 +737,17 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const theme = room ? room.id : zone.id;
   const clamp = (x: number, z: number) => clampField(x, z, bounds);
   const weaponLook = options.weapon ?? "sword";
-  /* ⚔️ v3.13.0 — 던전 보관함 장비 외형(전투 방에서만 넘어옵니다). */
+  /* ⚔️ v3.13.0 / v3.14.0 — 던전 보관함 장비 외형(전투 방에서만 넘어옵니다). */
   let weaponGear: GearLook | null = options.weaponGear ?? null;
-  let armorGear: GearLook | null = options.armorGear ?? null;
-  let armorMesh: THREE.Group | null = null;
+  let bodyGear: BodyGearView = { ...(options.bodyGear ?? {}) };
+  if (!bodyGear.top && options.armorGear) bodyGear.top = options.armorGear;
+  let armorGear: GearLook | null = bodyGear.top ?? null;
+  /** 부위별로 몸에 붙은 파츠 묶음 — 몸을 다시 잴 때(VRM 도착·배율 변경) 모두 다시 만듭니다. */
+  const bodyMeshes = new Map<GearSlot, THREE.Group>();
+  /** 장갑 — VRM 은 양손 뼈에 따로 붙여 두 개입니다(휘두를 때 손과 같이 움직임) */
+  const gloveMeshes: THREE.Group[] = [];
+  /** 몸 치수 — VRM 뼈를 재어 채우고, 뼈를 못 읽으면 인형 비율 */
+  let fit: BodyFit = DOLL_FIT;
   const onLoot = options.onLoot;
   const onMonsterHit = options.onMonsterHit;
   const onPlayerHurt = options.onPlayerHurt;
@@ -858,19 +896,22 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     if (room.id === "dungeon") {
       /* 🏰 v3.12.0 — 파티 던전: 돌 복도·횃불·방마다 번호 팻말과 보스 마법진 */
       const wallLength = roomDepth + 20;
+      const wallBlocks = Math.max(9, Math.ceil(wallLength / 13));
       for (const side of [-1, 1]) {
-        for (let index = 0; index < 9; index += 1) {
+        for (let index = 0; index < wallBlocks; index += 1) {
           const block = mergeParts(
             [box(1.2, 2.6 + (index % 2) * 0.4, 12.4, index % 2 ? "#2f2942" : "#3a3350", { y: 1.3 + (index % 2) * 0.2 })],
             { flat: true },
           );
-          block.position.set(side * 25.6, 0, bounds.maxZ - 6 - index * (wallLength / 9));
+          block.position.set(side * 25.6, 0, bounds.maxZ - 6 - index * (wallLength / wallBlocks));
           decor.add(block);
         }
       }
-      /* 복도 기둥·횃불 — 10m 마다 좌우로 */
-      for (let index = 0; index < 11; index += 1) {
+      /* 복도 기둥·횃불 — 10m 마다 좌우로(1~20번 방 전부) */
+      const pillarCount = 1 + Math.ceil(roomDepth / 10) + 1;
+      for (let index = 0; index < pillarCount; index += 1) {
         const z = 12 - index * 10;
+        if (z < bounds.minZ + 4) break;
         for (const side of [-1, 1]) {
           const pillar = mergeParts(
             [
@@ -1040,7 +1081,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         crystal.position.set(Math.cos(angle) * (6 + (index % 6) * 2.6), 0, -46 + Math.sin(angle) * (5 + (index % 4) * 2));
         decor.add(crystal);
       }
-      /* 보스 둥지 — 어두운 돌 고리·마법진 */
+      /* 보스 둥지 — 어두운 돌 고리·마법진 (존 위치는 `HUNT_BANDS` 가 정합니다) */
+      const bossBand = room.bands.find((band) => band.id === "boss");
+      const nestZ = bossBand ? Math.round((bossBand.zFrom + bossBand.zTo) / 2) : -100;
       const nest = new THREE.Group();
       for (let index = 0; index < 10; index += 1) {
         const angle = (index / 10) * Math.PI * 2;
@@ -1048,7 +1091,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           [part(new THREE.DodecahedronGeometry(0.9 + (index % 3) * 0.25, 0), "#4c4258", { y: 0.6, sy: 1.3 })],
           { flat: true },
         );
-        stone.position.set(Math.cos(angle) * 10, 0, -70 + Math.sin(angle) * 10);
+        stone.position.set(Math.cos(angle) * 10, 0, nestZ + Math.sin(angle) * 10);
         nest.add(stone);
       }
       const rune = new THREE.Mesh(
@@ -1056,7 +1099,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         new THREE.MeshBasicMaterial({ color: "#b388ff", transparent: true, opacity: 0.3, side: THREE.DoubleSide }),
       );
       rune.rotation.x = -Math.PI / 2;
-      rune.position.set(0, 0.03, -70);
+      rune.position.set(0, 0.03, nestZ);
       nest.add(rune);
       for (const side of [-1, 1]) {
         const obelisk = mergeParts(
@@ -1066,13 +1109,40 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           ],
           { flat: true },
         );
-        obelisk.position.set(side * 8.5, 0, -62);
+        obelisk.position.set(side * 8.5, 0, nestZ + 8);
         nest.add(obelisk);
       }
       decor.add(nest);
       const bossSign = makeSignSprite("👑 보스의 둥지", "#ffd166");
-      bossSign.position.set(-8.0, 2.9, -61.0);
+      bossSign.position.set(-8.0, 2.9, nestZ + 9.0);
       decor.add(bossSign);
+      /* 🌑 v3.14.0 — 존 4(심연/전장): 검보랏빛 결정 가시·갈라진 바닥 금 */
+      const zone4 = room.bands.find((band) => band.id === "zone4");
+      if (zone4) {
+        for (let index = 0; index < 18; index += 1) {
+          const angle = index * 2.35;
+          const x = Math.cos(angle) * (7 + (index % 6) * 2.4);
+          const z = (zone4.zFrom + zone4.zTo) / 2 + Math.sin(angle) * (zone4.zFrom - zone4.zTo) * 0.34;
+          if (Math.abs(x) < 3.6) continue;
+          const spike = mergeParts(
+            [
+              part(new THREE.ConeGeometry(0.34 + (index % 3) * 0.12, 2.0 + (index % 4) * 0.5, 5), "#4b3a78", { y: 1.0 }),
+              part(new THREE.OctahedronGeometry(0.2), "#c9a7ff", { y: 2.1 + (index % 3) * 0.2 }),
+            ],
+            { glow: index % 2 === 0 },
+          );
+          spike.position.set(x, 0, z);
+          spike.rotation.y = angle;
+          decor.add(spike);
+        }
+        const crack = new THREE.Mesh(
+          new THREE.PlaneGeometry(roomWidth - 8, 1.1),
+          new THREE.MeshBasicMaterial({ color: "#8b5cf6", transparent: true, opacity: 0.28 }),
+        );
+        crack.rotation.x = -Math.PI / 2;
+        crack.position.set(0, 0.03, zone4.zTo + 4);
+        decor.add(crack);
+      }
       return;
     }
 
@@ -1904,25 +1974,119 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   }
 
   /** 🛡️ v3.13.0 — 던전 방어구를 몸에 덧입힙니다(흉갑·견갑·망토·보호대). */
-  function applyArmorGear(next: GearLook | null): void {
-    armorGear = next;
-    if (armorMesh) {
-      armorMesh.parent?.remove(armorMesh);
-      disposeGroup(armorMesh);
-      armorMesh = null;
+  /**
+   * 🧍 v3.14.0 — **몸을 실제로 잽니다.** VRM 뼈(가슴·어깨·골반·무릎·발목·손)의 월드 좌표를
+   * `figure.root` 로컬(발밑 0)로 바꿔 `BodyFit` 을 만듭니다. 뼈가 없으면 인형 비율(`DOLL_FIT`).
+   *
+   * 이렇게 재야 파츠가 **모델마다 다른 키·어깨 높이**에 맞습니다
+   * (2026-12-16 제보: 갑옷이 허리로 처지고 견갑이 팔꿈치에 붙음 — 고정 좌표 때문).
+   */
+  function measureFit(): BodyFit {
+    if (!vrm?.ready()) return DOLL_FIT;
+    const bone = (name: string): THREE.Vector3 | null => {
+      const object = vrmBones()[name];
+      if (!object) return null;
+      object.updateWorldMatrix(true, false);
+      const world = new THREE.Vector3().setFromMatrixPosition(object.matrixWorld);
+      return figure.root.worldToLocal(world);
+    };
+    const head = bone("head");
+    /* 어깨 **관절** — VRM 의 `shoulder` 뼈는 목에 가까운 빗장뼈라 폭이 좁습니다(실기 2026-12-17).
+       팔이 시작되는 `upperArm` 을 먼저 쓰고, 없을 때만 shoulder 로 내려갑니다. */
+    const leftShoulder = bone("leftUpperArm") ?? bone("leftShoulder");
+    const rightShoulder = bone("rightUpperArm") ?? bone("rightShoulder");
+    const hips = bone("hips");
+    const leftLeg = bone("leftUpperLeg");
+    const rightLeg = bone("rightUpperLeg");
+    const leftKnee = bone("leftLowerLeg");
+    const leftFoot = bone("leftFoot");
+    const leftHand = bone("leftHand");
+    const rightHand = bone("rightHand");
+    const shoulderY = leftShoulder && rightShoulder ? (leftShoulder.y + rightShoulder.y) / 2 : undefined;
+    const shoulderHalfW =
+      leftShoulder && rightShoulder ? Math.max(0.1, Math.abs(rightShoulder.x - leftShoulder.x) / 2) : undefined;
+    const hipY = hips ? hips.y : leftLeg && rightLeg ? (leftLeg.y + rightLeg.y) / 2 : undefined;
+    const hipHalfW =
+      leftLeg && rightLeg ? Math.max(0.05, Math.abs(rightLeg.x - leftLeg.x) / 2) : undefined;
+    /* 키 — 머리뼈 위로 머리 반지름만큼 더합니다(측정 박스보다 가볍고 흔들리지 않음) */
+    const height = head ? head.y + Math.max(0.1, (head.y - (shoulderY ?? head.y)) * 0.9) : undefined;
+    const anchors: FitAnchors = {
+      height,
+      shoulderY,
+      shoulderHalfW,
+      hipY,
+      hipHalfW,
+      kneeY: leftKnee ? leftKnee.y : undefined,
+      ankleY: leftFoot ? leftFoot.y : undefined,
+      handL: leftHand ? { x: leftHand.x, y: leftHand.y, z: leftHand.z } : null,
+      handR: rightHand ? { x: rightHand.x, y: rightHand.y, z: rightHand.z } : null,
+    };
+    return measureBodyFit(anchors);
+  }
+
+  /** VRM 뼈 이름 → 오브젝트(없으면 빈 표) */
+  function vrmBones(): Record<string, THREE.Object3D | undefined> {
+    return (vrm as unknown as { bones?: () => Record<string, THREE.Object3D | undefined> })?.bones?.() ?? {};
+  }
+
+  /** 붙어 있는 방어구 파츠를 모두 떼고 반납합니다 */
+  function clearBodyGear(): void {
+    for (const [slot, mesh] of bodyMeshes) {
+      mesh.parent?.remove(mesh);
+      disposeGroup(mesh);
+      bodyMeshes.delete(slot);
     }
-    if (!armorGear) return;
-    const mesh = buildDungeonArmor(armorGear);
-    if (vrm?.ready()) {
-      /* VRM — 발밑이 원점인 `figure.root` 에 붙이고, 모델 배율만큼 나눠 **사람 몸 좌표**로 맞춥니다.
-         (가슴뼈에 붙이면 뼈 원점이 어깨라 갑옷이 머리 위로 떠올랐습니다 — 2026-12-16 실기 확인) */
-      mesh.scale.setScalar(1 / Math.max(0.001, vrm.scale()));
+    for (const glove of gloveMeshes) {
+      glove.parent?.remove(glove);
+      disposeGroup(glove);
+    }
+    gloveMeshes.length = 0;
+  }
+
+  /**
+   * 방어구 4부위를 **지금 잰 몸** 위에 다시 얹습니다(착용 변경·VRM 도착).
+   *  - 상의·하의·신발 — `figure.root` 아래 **몸 좌표 그대로**(발밑 0)
+   *  - 장갑 — VRM 은 **양손 뼈에 직접**(휘두를 때 같이 움직입니다), 인형은 잰 손 좌표에
+   */
+  function applyBodyGear(next: BodyGearView | null): void {
+    bodyGear = { ...(next ?? {}) };
+    armorGear = bodyGear.top ?? null;
+    clearBodyGear();
+    fit = measureFit();
+    for (const slot of ["top", "bottom", "shoes"] as const) {
+      const look = bodyGear[slot];
+      if (!look) continue;
+      const mesh = buildBodyParts(slot, look, fit);
       mesh.position.set(0, 0, 0);
+      mesh.scale.setScalar(1);
       figure.root.add(mesh);
-    } else {
-      figure.body.add(mesh);
+      bodyMeshes.set(slot, mesh);
     }
-    armorMesh = mesh;
+    const gloves = bodyGear.gloves ?? null;
+    if (gloves) {
+      if (vrm?.ready()) {
+        for (const [side, hand] of [
+          [-1, vrm.leftHand()],
+          [1, vrm.rightHand()],
+        ] as const) {
+          if (!hand) continue;
+          const glove = buildGloveHand(gloves, fit, side);
+          /* 손뼈는 모델 배율 안에 있습니다 — 몸 좌표와 같은 크기로 보이게 배율을 나눕니다. */
+          glove.scale.setScalar(1 / Math.max(0.001, vrm.scale()));
+          hand.add(glove);
+          gloveMeshes.push(glove);
+        }
+      } else {
+        const mesh = buildGlovesArmor(gloves, fit);
+        figure.body.add(mesh);
+        bodyMeshes.set("gloves", mesh);
+      }
+    }
+  }
+
+  /** 🛡️ 상의 하나만 — 예전 호출(`setArmorGear`)과의 호환 */
+  function applyArmorGear(next: GearLook | null): void {
+    applyBodyGear({ ...bodyGear, top: next });
   }
 
   /** 손 도구 갈아 끼우기 — 새 도구는 작게 튀어나오며 등장합니다 */
@@ -1992,21 +2156,35 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     aimVrmTool();
   }
 
-  /** 손에 쥔 도구의 방향 — 손뼈의 월드 회전을 읽어 칼날(로컬 +Y)을 위/앞/아래로 돌립니다. */
+  /**
+   * 손에 쥔 도구의 방향 — 칼날이 **몸 밖·앞 대각선**을 향하게.
+   *
+   * 2026-12-16 제보(#19681): “손에 든 검이 몸통과 갑옷 안쪽으로 파묻혀 겹친다.”
+   * 예전엔 위(+Y)+앞(0.32)뿐이라 칼이 몸 앞을 수직으로 지나갔습니다.
+   * 이제 `weaponAim` 이 **바깥(+손 쪽)** 으로도 기울여, 칼날이 몸에서 떨어집니다.
+   */
   function aimVrmTool(): void {
     if (!vrmTool || !vrm?.ready()) return;
     const hand = vrm.rightHand();
     if (!hand) return;
     const yaw = figure.root.rotation.y;
-    const facing = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     // 동작 중이면 팔을 든 만큼 날이 뒤→앞→아래로 돌아갑니다.
-    const tilt = actionPose.playing ? -0.5 - actionPose.armX * 0.55 - actionPose.wrist * 0.6 : 0.28;
-    const aim = new THREE.Vector3(0, 1, 0)
-      .applyAxisAngle(right, tilt)
-      .add(facing.clone().multiplyScalar(0.32))
-      .normalize();
-    aimInHand(vrmTool, hand, aim);
+    const raised = actionPose.playing ? Math.min(1, Math.max(0, (actionPose.armX + 0.4) / 1.4)) : 0;
+    const aim = weaponAim(yaw, rightHandSide(), raised);
+    aimInHand(vrmTool, hand, new THREE.Vector3(aim.x, aim.y, aim.z));
+  }
+
+  /**
+   * 오른손이 몸의 어느 쪽에 있는지(-1 / +1) — 아바타 로컬 x 로 판단합니다.
+   * VRM 모델마다 좌표계가 달라도 "몸 중심에서 손이 있는 쪽"을 그대로 써서 칼이 몸 밖으로 나갑니다.
+   */
+  function rightHandSide(): number {
+    if (!vrm?.ready()) return 1;
+    const hand = vrm.rightHand();
+    if (!hand) return 1;
+    hand.updateWorldMatrix(true, false);
+    const local = figure.root.worldToLocal(new THREE.Vector3().setFromMatrixPosition(hand.matrixWorld));
+    return local.x >= 0 ? 1 : -1;
   }
 
   if (useVrm) {
@@ -2018,18 +2196,19 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       onReady: () => {
         figure.body.visible = false;
         syncVrmTool();
-        /* 🛡️ v3.13.0 — VRM 이 도착하면 갑옷도 가슴뼈로 옮겨 답니다. */
-        applyArmorGear(armorGear);
+        /* 🛡️ v3.14.0 — VRM 이 도착하면 **뼈를 재서** 방어구 4부위를 다시 붙입니다. */
+        applyBodyGear(bodyGear);
       },
       onFail: () => {
         // 로드 실패 — 인형이 그대로 서서 사냥을 계속할 수 있습니다.
         figure.body.visible = true;
+        applyBodyGear(bodyGear);
       },
     });
   }
 
-  /* 🛡️ v3.13.0 — 처음부터 갑옷을 입고 시작합니다(VRM 이 늦게 오면 그때 가슴뼈로 옮깁니다). */
-  if (armorGear) applyArmorGear(armorGear);
+  /* 🛡️ v3.14.0 — 처음부터 방어구 4부위를 입고 시작합니다(VRM 이 늦게 오면 그때 다시 잽니다). */
+  if (bodyGear.top || bodyGear.bottom || bodyGear.gloves || bodyGear.shoes) applyBodyGear(bodyGear);
 
   /* ---------------- 🤝 v3.13.0 — 같은 파티 던전에 들어온 파티원 3D 아바타 ---------------- */
   interface MateEntry {
@@ -2048,16 +2227,22 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     swingAt: number;
     weapon: THREE.Group | null;
     armor: THREE.Group | null;
+    /** ⚔️ v3.14.0 — 방어구 4부위 묶음 */
+    body: THREE.Group | null;
   }
   const mateEntries = new Map<string, MateEntry>();
   const MATE_SWING_SEC = 0.5;
 
   /** 파츠·장비가 같으면 인형을 새로 만들지 않습니다(매 폴링마다 만드는 비용 방지). */
   function mateKeyOf(view: PartyMateView): string {
+    const body = view.body ?? (view.armor ? { top: view.armor } : null);
+    const bodyKey = (["top", "bottom", "gloves", "shoes"] as const)
+      .map((slot) => (body?.[slot] ? `${slot}:${body[slot]!.baseId}+${body[slot]!.level}` : ""))
+      .join(",");
     return [
       JSON.stringify(view.parts),
       view.weapon ? `${view.weapon.baseId}+${view.weapon.level}` : "",
-      view.armor ? `${view.armor.baseId}+${view.armor.level}` : "",
+      bodyKey,
     ].join("|");
   }
 
@@ -2085,9 +2270,21 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       mateFigure.arms[1].add(weaponMesh);
     }
     let armorGroup: THREE.Group | null = null;
-    if (view.armor) {
-      armorGroup = buildDungeonArmor(view.armor);
-      mateFigure.body.add(armorGroup);
+    const mateBody = view.body ?? (view.armor ? { top: view.armor } : null);
+    if (mateBody) {
+      const group = new THREE.Group();
+      for (const slot of ["top", "bottom", "gloves", "shoes"] as const) {
+        const look = mateBody[slot];
+        if (!look) continue;
+        /* 파티원은 로폴리 인형 — 인형 비율(`DOLL_FIT`)로 몸에 맞춰 붙입니다. */
+        const part = buildBodyParts(slot, look, DOLL_FIT);
+        part.position.set(0, 0, 0);
+        group.add(part);
+      }
+      if (group.children.length) {
+        mateFigure.body.add(group);
+        armorGroup = group;
+      }
     }
     scene.add(mateFigure.root);
     return {
@@ -2106,6 +2303,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       swingAt: -10,
       weapon: weaponMesh,
       armor: armorGroup,
+      body: armorGroup,
     };
   }
 
@@ -3304,8 +3502,61 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       }
       applyArmorGear(look);
     },
+    /* ⚔️ v3.14.0 — 방어구 4부위를 한 번에(상의·하의·장갑·신발) */
+    setBodyGear(looks: BodyGearView | null) {
+      const next = looks ?? {};
+      const same = (["top", "bottom", "gloves", "shoes"] as const).every((slot) => {
+        const before = bodyGear[slot];
+        const after = next[slot] ?? null;
+        return (before?.baseId ?? "") === (after?.baseId ?? "") && (before?.level ?? -1) === (after?.level ?? -1);
+      });
+      if (same) return;
+      applyBodyGear(next);
+    },
+    bodyFit() {
+      return fit;
+    },
     gearState() {
       const sword = toolMeshes.get("sword");
+      /** 장갑(VRM) — 손뼈는 손 좌표에 붙어 있어, 손의 몸 좌표를 그대로 알려 줍니다. */
+      function handAnchor(): { minY: number; maxY: number; centerY: number } {
+        const hand = vrm?.rightHand() ?? null;
+        if (!hand) return { minY: 0, maxY: 0, centerY: 0 };
+        hand.updateWorldMatrix(true, false);
+        const local = figure.root.worldToLocal(new THREE.Vector3().setFromMatrixPosition(hand.matrixWorld));
+        return {
+          minY: Number((local.y - 0.08).toFixed(3)),
+          maxY: Number((local.y + 0.1).toFixed(3)),
+          centerY: Number(local.y.toFixed(3)),
+        };
+      }
+      const topMesh = bodyMeshes.get("top") ?? null;
+      const swordAim = (() => {
+        if (!vrmTool) return undefined;
+        const world = new THREE.Quaternion();
+        vrmTool.getWorldQuaternion(world);
+        const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(world).normalize();
+        return { x: Number(dir.x.toFixed(3)), y: Number(dir.y.toFixed(3)), z: Number(dir.z.toFixed(3)) };
+      })();
+      const parts = (["top", "bottom", "gloves", "shoes"] as const)
+        .map((slot) => {
+          const look = bodyGear[slot];
+          if (!look) return null;
+          const meshes = slot === "gloves" && gloveMeshes.length ? gloveMeshes : ([bodyMeshes.get(slot)].filter(Boolean) as THREE.Group[]);
+          if (!meshes.length) return null;
+          const anchor =
+            (meshes[0].userData.anchor as { minY: number; maxY: number; centerY: number } | undefined) ??
+            (slot === "gloves" && vrm?.ready()
+              ? handAnchor()
+              : { minY: 0, maxY: 0, centerY: 0 });
+          return {
+            slot,
+            baseId: look.baseId,
+            pieces: meshes.reduce((sum, mesh) => sum + mesh.children.length, 0),
+            anchor,
+          };
+        })
+        .filter(Boolean) as { slot: string; baseId: string; pieces: number; anchor: { minY: number; maxY: number; centerY: number } }[];
       return {
         weapon: weaponGear
           ? {
@@ -3314,22 +3565,21 @@ export function createTaerinField(options: FieldOptions): TaerinField {
               shape: String(sword?.userData.shape ?? "sword"),
               pieces: sword?.children.length ?? 0,
               visible: Boolean(sword?.visible),
+              aim: swordAim,
             }
           : null,
         armor:
-          armorGear && armorMesh
+          armorGear && topMesh
             ? {
                 baseId: armorGear.baseId,
                 level: armorGear.level,
-                shape: String(armorMesh.userData.shape ?? "plate"),
-                pieces: armorMesh.children.length,
-                attached: armorMesh.parent === figure.root ? "vrm-body" : "figure-body",
-                /* 검사용 배율 — 갑옷이 사람 몸 크기로 붙었는지 숫자로 확인합니다. */
-                scale: Number(armorMesh.scale.x.toFixed(3)),
-                parentScale: Number((armorMesh.parent?.scale.x ?? 1).toFixed(3)),
-                vrmScale: Number((vrm?.scale() ?? 0).toFixed(3)),
+                shape: String(topMesh.userData.shape ?? "plate"),
+                pieces: topMesh.children.length,
+                attached: topMesh.parent === figure.root ? "vrm-body" : "figure-body",
               }
             : null,
+        parts,
+        fit,
       };
     },
     setPartyMates,

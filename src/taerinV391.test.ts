@@ -94,7 +94,8 @@ describe("🌲 v3.9.1 — 사냥터도 같은 VRM 한 사람", () => {
 
   it("손 도구를 VRM 손에 쥐고 방향을 월드 기준으로 맞춘다", () => {
     expect(field3dRaw).toContain("syncVrmTool");
-    expect(field3dRaw).toContain("aimInHand(vrmTool, hand, aim)");
+    /* ⚔️ v3.14.0 — 칼 방향은 `weaponAim`(몸 밖·앞 대각선)이 정하고, 손뼈에 그 방향으로 쥐여 줍니다. */
+    expect(field3dRaw).toContain("aimInHand(vrmTool, hand, new THREE.Vector3(aim.x, aim.y, aim.z))");
     expect(field3dRaw).toContain("actionPose");
   });
 

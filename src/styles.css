@@ -24388,6 +24388,199 @@ body.is-taerin-world {
 }
 
 /* 입장 안내 — 일반 유저가 혼자 던전에 들어오면 화면을 덮습니다(관리자만 1인 입장). */
+/* ---------------- ⚔️ v3.14.0 — 9부위 장비창 · 세트 · 신화 버프 ---------------- */
+
+.taerin-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0 0 9px;
+}
+
+.taerin-slot-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 6px;
+  border-radius: 11px;
+  border: 1px solid rgba(90, 70, 140, 0.14);
+  background: rgba(255, 255, 255, 0.72);
+  text-align: left;
+  cursor: pointer;
+}
+
+.taerin-slot-chip.has-gear {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.95), rgba(240, 234, 255, 0.9));
+  border-color: rgba(139, 92, 246, 0.28);
+}
+
+.taerin-slot-chip.is-on {
+  border-color: #6d3fd6;
+  box-shadow: 0 0 0 2px rgba(109, 63, 214, 0.2);
+}
+
+.taerin-slot-emoji {
+  flex: 0 0 auto;
+  width: 17px;
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+}
+
+.taerin-slot-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.taerin-slot-text b {
+  font-size: 11px;
+  font-weight: 900;
+  color: #332d44;
+  white-space: nowrap;
+}
+
+.taerin-slot-text em {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #857aa0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.taerin-set-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 9px;
+}
+
+.taerin-set-row {
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(90, 70, 140, 0.14);
+}
+
+.taerin-set-row.is-full {
+  border-color: rgba(255, 209, 102, 0.9);
+  background: linear-gradient(150deg, rgba(255, 246, 214, 0.95), rgba(255, 236, 179, 0.85));
+  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.25);
+}
+
+.taerin-set-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.taerin-set-head b {
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.taerin-set-head em {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #5b5270;
+}
+
+.taerin-set-bar {
+  height: 5px;
+  margin: 4px 0 4px;
+  border-radius: 999px;
+  background: rgba(90, 70, 140, 0.12);
+  overflow: hidden;
+}
+
+.taerin-set-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.taerin-set-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+}
+
+.taerin-set-stages span {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.taerin-set-stages span.is-on {
+  background: rgba(109, 63, 214, 0.14);
+  color: #5432a8;
+}
+
+.taerin-set-stages span.is-next {
+  background: rgba(0, 0, 0, 0.05);
+  color: #8a8298;
+}
+
+.taerin-gear-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.taerin-gear-merge {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(109, 63, 214, 0.12);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.taerin-drop-set {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 900;
+  margin-top: 2px;
+}
+
+/* 👑 신화 전장 세트 9/9 — 전투 방 안내 띠 */
+.taerin-mythic-banner {
+  position: absolute;
+  left: 50%;
+  top: 62px;
+  transform: translateX(-50%);
+  z-index: 26;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(150deg, rgba(255, 209, 102, 0.96), rgba(245, 158, 11, 0.92));
+  color: #3a2a00;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(120, 70, 0, 0.22);
+  pointer-events: none;
+}
+
+@media (max-width: 400px) {
+  .taerin-mythic-banner {
+    top: 58px;
+    font-size: 10px;
+    padding: 5px 10px;
+  }
+}
+
 .taerin-party-guard {
   position: absolute;
   inset: 0;

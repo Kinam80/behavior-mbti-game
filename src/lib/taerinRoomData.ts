@@ -17,7 +17,7 @@
 
 import type { CraftZone, FieldMonster, FieldNode } from "./taerinCraft";
 import { DUNGEON_BOSSES } from "./taerinDungeon";
-import { HUNT_ZONE_STATS } from "./taerinBalance";
+import { HUNT_ZONE_STATS, type HuntBandId } from "./taerinBalance";
 
 /** 🏰 v3.12.0 — 마을 밖은 세 방: 사냥터 · 채집낚시 · 파티 던전 */
 export type RoomId = "hunt" | "gather" | "dungeon";
@@ -134,15 +134,26 @@ export const HUNT_BANDS: RoomBand[] = [
     ground: "#a596c4",
     note: "무너진 수정탑 — 유적 수호자·번개 정령",
   },
+  /* 🌑 v3.14.0 — 최상위 존 4. 길 안쪽으로 계속 걸어 들어가면 나옵니다. */
+  {
+    id: "zone4",
+    label: "존 4 (심연/전장)",
+    short: "존 4",
+    emoji: "🌑",
+    zFrom: -60,
+    zTo: -88,
+    ground: "#3b2f5e",
+    note: "심연이 갈라진 전장 — 9부위 장비와 강화가 필요합니다",
+  },
   {
     id: "boss",
     label: "보스의 둥지",
     short: "보스",
     emoji: "👑",
-    zFrom: -60,
-    zTo: -82,
-    ground: "#6c5b8b",
-    note: "필드 가장 안쪽 — 어둠의 대수호자가 지킵니다",
+    zFrom: -88,
+    zTo: -112,
+    ground: "#241d3a",
+    note: "필드 가장 안쪽 — 심연의 대수호자가 지킵니다",
   },
 ];
 
@@ -184,20 +195,31 @@ const HUNT_MONSTERS_RAW: FieldMonster[] = [
   monster({ id: "ruins-spark-c", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 14, z: -55, look: "spark", hp: 6, scale: 1.22, tint: "#fffbe0", damage: 9 }),
   monster({ id: "ruins-spark-d", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 22, z: -58, look: "spark", hp: 6, scale: 1.22, tint: "#fffbe0", damage: 9 }),
   monster({ id: "ruins-spark-e", zone: "ruins", name: "번개 정령", emoji: "⚡", respawn: 16, x: 6, z: -59, look: "spark", hp: 6, scale: 1.22, tint: "#fffbe0", damage: 9 }),
+  /* 🌑 v3.14.0 — 존 4(심연/전장): 심연 망령 5 + 심연 기사 5 (서버가 아는 `abyss-*` id) */
+  monster({ id: "abyss-wraith", zone: "abyss", name: "심연 망령", emoji: "👻", respawn: 22, x: -17, z: -64, look: "spark", hp: 8, scale: 1.32, tint: "#cdb8ff", damage: 140 }),
+  monster({ id: "abyss-wraith-b", zone: "abyss", name: "심연 망령", emoji: "👻", respawn: 22, x: -6, z: -69, look: "spark", hp: 8, scale: 1.32, tint: "#cdb8ff", damage: 140 }),
+  monster({ id: "abyss-wraith-c", zone: "abyss", name: "심연 망령", emoji: "👻", respawn: 22, x: 7, z: -65, look: "spark", hp: 8, scale: 1.32, tint: "#cdb8ff", damage: 140 }),
+  monster({ id: "abyss-wraith-d", zone: "abyss", name: "심연 망령", emoji: "👻", respawn: 22, x: 18, z: -73, look: "spark", hp: 8, scale: 1.32, tint: "#cdb8ff", damage: 140 }),
+  monster({ id: "abyss-wraith-e", zone: "abyss", name: "심연 망령", emoji: "👻", respawn: 22, x: -13, z: -80, look: "spark", hp: 8, scale: 1.32, tint: "#cdb8ff", damage: 140 }),
+  monster({ id: "abyss-knight", zone: "abyss", name: "심연 기사", emoji: "⚔️", respawn: 24, x: -20, z: -74, look: "guardian", hp: 8, scale: 1.42, tint: "#b8a6e8", damage: 140 }),
+  monster({ id: "abyss-knight-b", zone: "abyss", name: "심연 기사", emoji: "⚔️", respawn: 24, x: -2, z: -78, look: "guardian", hp: 8, scale: 1.42, tint: "#b8a6e8", damage: 140 }),
+  monster({ id: "abyss-knight-c", zone: "abyss", name: "심연 기사", emoji: "⚔️", respawn: 24, x: 12, z: -83, look: "guardian", hp: 8, scale: 1.42, tint: "#b8a6e8", damage: 140 }),
+  monster({ id: "abyss-knight-d", zone: "abyss", name: "심연 기사", emoji: "⚔️", respawn: 24, x: 21, z: -66, look: "guardian", hp: 8, scale: 1.42, tint: "#b8a6e8", damage: 140 }),
+  monster({ id: "abyss-knight-e", zone: "abyss", name: "심연 기사", emoji: "⚔️", respawn: 24, x: -24, z: -86, look: "guardian", hp: 8, scale: 1.42, tint: "#b8a6e8", damage: 140 }),
   /* 👑 보스 — 필드 가장 안쪽 한 마리 (다른 존보다 훨씬 크고 단단합니다) */
   monster({
-    id: "ruins-guardian-e",
-    zone: "ruins",
-    name: "어둠의 대수호자",
+    id: "abyss-warden",
+    zone: "abyss",
+    name: "심연의 대수호자",
     emoji: "👑",
     respawn: 210,
     x: 0,
-    z: -70,
+    z: -100,
     look: "boss",
-    hp: 9,
-    scale: 1.25,
-    damage: 15,
-    /* ⚖️ v3.13.0 — 사냥터 보스임을 명시합니다(존 3 몬스터와 HP·피해를 확실히 벌리기 위해). */
+    hp: 12,
+    scale: 1.45,
+    damage: 240,
+    /* ⚖️ 사냥터 보스임을 명시합니다(존 4 몬스터와 HP·피해를 확실히 벌리기 위해). */
     boss: true,
   }),
 ];
@@ -208,13 +230,15 @@ const HUNT_MONSTERS_RAW: FieldMonster[] = [
  *  존 3·보스는 던전 장비 없이는 버겁게. 위 표의 hp 는 서버 보상용 값이라 그대로 둡니다.)
  */
 const HUNT_MONSTERS: FieldMonster[] = HUNT_MONSTERS_RAW.map((monster) => {
-  const band = monster.boss
+  const band: HuntBandId = monster.boss
     ? "boss"
     : monster.zone === "forest"
       ? "zone1"
       : monster.zone === "mountain"
         ? "zone2"
-        : "zone3";
+        : monster.zone === "abyss"
+          ? "zone4"
+          : "zone3";
   const stats = HUNT_ZONE_STATS[band];
   return { ...monster, maxHp: stats.maxHp, damage: stats.damage };
 });
@@ -334,8 +358,8 @@ export const HUNT_ROOM: RoomSpec = {
   name: "사냥터 방",
   short: "사냥터",
   emoji: "⚔️",
-  subtitle: "걸어 들어가며 존 1 → 존 2 → 존 3 → 보스",
-  bounds: { minX: -30, maxX: 30, minZ: -82, maxZ: 30 },
+  subtitle: "걸어 들어가며 존 1 → 존 2 → 존 3 → 존 4 → 보스",
+  bounds: { minX: -30, maxX: 30, minZ: -112, maxZ: 30 },
   /* 🚪 문은 **길 왼쪽**에 — 화면 뒤통수에 큰 문짝이 걸리지 않게(마을 외곽 필드와 같은 자리 규칙). */
   spawn: { x: 0, z: 16 },
   gate: { x: -7.5, z: 24 },
@@ -344,7 +368,7 @@ export const HUNT_ROOM: RoomSpec = {
   fishingSlots: [],
   river: null,
   bossRespawn: 210,
-  bossId: "ruins-guardian-e",
+  bossId: "abyss-warden",
 };
 
 export const GATHER_ROOM: RoomSpec = {
@@ -370,7 +394,7 @@ export const GATHER_ROOM: RoomSpec = {
  * ③ 파티 던전 방 — 1번~10번 보스
  * ------------------------------------------------------------------ */
 
-/** 던전 복도의 방 10개 — 1번(입구)에서 10번(가장 깊은 곳)까지 */
+/** 던전 복도의 방 20개 — 1번(입구)에서 20번(가장 깊은 곳)까지 */
 export const DUNGEON_BANDS: RoomBand[] = DUNGEON_BOSSES.map((boss) => ({
   id: `room${boss.no}`,
   label: `${boss.no}번 방 · ${boss.name}`,
@@ -382,7 +406,7 @@ export const DUNGEON_BANDS: RoomBand[] = DUNGEON_BOSSES.map((boss) => ({
   note: boss.desc,
 }));
 
-/** 던전 보스 10마리 — 전투·드롭은 방 안에서만 돌고 서버를 부르지 않습니다. */
+/** 던전 보스 20마리 — 전투·드롭은 방 안에서만 돌고 서버를 부르지 않습니다. */
 const DUNGEON_MONSTERS: FieldMonster[] = DUNGEON_BOSSES.map((boss) =>
   monster({
     id: boss.id,
@@ -409,8 +433,9 @@ const DUNGEON_ZONE: CraftZone = {
   short: "던전",
   emoji: "🏰",
   level: 5,
-  difficulty: "보스 10",
-  desc: "1번부터 10번까지 — 깊이 들어갈수록 강한 보스가 기다립니다",
+  difficulty: "보스 20",
+  desc: "1번부터 20번까지 — 깊이 들어갈수록 강한 보스가 기다립니다",
+  /* 🌑 v3.14.0 — 11번부터는 심연의 색(보랏빛)으로 이어집니다. */
   ground: "#3b3350",
   sky: "#1b1630",
   nodes: [],
@@ -423,8 +448,8 @@ export const DUNGEON_ROOM: RoomSpec = {
   name: "파티 던전 방",
   short: "던전",
   emoji: "🏰",
-  subtitle: "1번 방부터 10번 방까지 — 보스 10마리",
-  bounds: { minX: -26, maxX: 26, minZ: -104, maxZ: 22 },
+  subtitle: "1번 방부터 20번 방까지 — 보스 20마리",
+  bounds: { minX: -26, maxX: 26, minZ: -206, maxZ: 22 },
   spawn: { x: 0, z: 16 },
   gate: { x: -7.5, z: 22 },
   zone: DUNGEON_ZONE,

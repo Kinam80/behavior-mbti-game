@@ -829,6 +829,8 @@ export interface VrmRig {
   update: (input: VrmAnimInput) => void;
   rightHand: () => THREE.Object3D | null;
   leftHand: () => THREE.Object3D | null;
+  /** ⚔️ v3.14.0 — 뼈 이름 → 오브젝트(방어구 파츠를 몸 실제 높이에 붙이려고 잽니다) */
+  bones: () => Record<string, THREE.Object3D | undefined>;
   /** 몸통(갑옷·소품을 붙일 곳) */
   chest: () => THREE.Object3D | null;
   /** 🧍 팔 방향(어깨→팔꿈치, 월드 좌표 단위벡터) — T포즈인지 검사(E2E)에 씁니다 */
@@ -900,6 +902,7 @@ export function mountVrmAvatar(options: {
     update: (input: VrmAnimInput) => avatar?.update(input),
     rightHand: () => avatar?.rightHand ?? null,
     leftHand: () => avatar?.leftHand ?? null,
+    bones: () => avatar?.bones ?? {},
     chest: () => avatar?.bones.chest ?? avatar?.bones.spine ?? null,
     arms: () => {
       const left = avatar?.bones.leftUpperArm;

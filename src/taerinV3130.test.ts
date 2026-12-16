@@ -31,7 +31,7 @@ import type { GearLook } from "./lib/taerinDungeon";
 /** 장비 표 → 3D 외형 값(화면의 `gearLookOf` 와 같은 모양) */
 const lookOf = (id: string, level = 0): GearLook => {
   const gear = gearById(id)!;
-  return { baseId: gear.id, kind: gear.kind, level, tier: gear.tier, color: gear.color, glow: gear.glow, grade: gear.grade };
+  return { baseId: gear.id, kind: gear.slot, level, tier: gear.tier, color: gear.color, glow: gear.glow, grade: gear.grade };
 };
 import { canEnterDungeon, normalizePartyCode, partyHpRatio, type PartyState } from "./lib/taerinParty";
 
@@ -46,7 +46,7 @@ const serverStore = repoFile("../../office-server-v2/taerin_party_store.py");
 
 describe("🏷️ v3.13.0 — 버전", () => {
   it("화면 버전이 v3.13.0 이고 설명에 장비 외형·강화 스탯·밸런스·파티가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.13.0");
+    expect(TAERIN_VERSION).toBe("v3.14.0");
     for (const word of ["장비", "강화", "밸런스", "파티", "관리자만", "3D VRM"]) {
       expect(TAERIN_VERSION_NOTE, word).toContain(word);
     }
@@ -112,32 +112,34 @@ describe("⚔️① 장비 외형 — 무기 모양은 등급마다 다르고, �
       ),
     };
     const weapon = gearLookOf(inventory, "weapon")!;
-    const armor = gearLookOf(inventory, "armor")!;
+    /* 🛡️ v3.14.0 — 예전 `dun-armor-*` 는 이제 **상의(top)** 칸입니다. */
+    const armor = gearLookOf(inventory, "top")!;
     expect(weapon.baseId).toBe("dun-weapon-7");
     expect(weapon.level).toBe(23);
     expect(weapon.tier).toBe(7);
     expect(weapon.color).toBe(gearById("dun-weapon-7")!.color);
     expect(armor.baseId).toBe("dun-armor-6");
-    expect(armor.kind).toBe("armor");
+    expect(armor.kind).toBe("top");
   });
 
   it("사냥터·던전 방에서만 장비 외형을 넘긴다(마을·채집은 원래 옷)", () => {
     expect(fieldSource).toContain('const combatRoom = room === "hunt" || room === "dungeon";');
     expect(fieldSource).toContain("weaponGear,");
-    expect(fieldSource).toContain("armorGear,");
+    /* 🛡️ v3.14.0 — 방어구는 상의 하나가 아니라 **4부위(bodyGear)** 를 넘깁니다. */
+    expect(fieldSource).toContain("bodyGear,");
     expect(fieldSource).toContain("worldRef.current?.setWeaponGear(weaponGear);");
-    expect(fieldSource).toContain("worldRef.current?.setArmorGear(armorGear);");
+    expect(fieldSource).toContain("worldRef.current?.setBodyGear(bodyGear);");
     /* 3D 엔진은 전투 방에서 손의 칼·몸의 갑옷을 만들고, VRM 가슴뼈로 옮깁니다. */
     expect(field3dSource).toContain("buildDungeonWeapon(weaponGear)");
-    expect(field3dSource).toContain("buildDungeonArmor(armorGear)");
+    expect(field3dSource).toContain("buildBodyParts(slot, look, fit)");
     expect(field3dSource).toContain("figure.root.add(mesh)");
   });
 });
 
 describe("⚔️② 던전 장비·강화 스탯이 사냥터 방에서도 유지된다", () => {
   it("전투 방(사냥터·던전)이면 던전 장비 스탯이 profile 에 더해진다", () => {
-    expect(fieldSource).toContain("if (!combatRoom) return base;");
-    expect(fieldSource).toContain("attack: base.attack + dungeonPowerNow.attack");
+    expect(fieldSource).toContain("if (!combatRoom) return { ...base, attackMul: 1, worn: 0, mythicFull: false };");
+    expect(fieldSource).toContain("(base.attack + dungeonPowerNow.attack)");
     expect(fieldSource).toContain("maxHp: base.maxHp + dungeonPowerNow.hpBonus");
     expect(fieldSource).not.toContain("if (!isDungeon) return base;");
   });
@@ -158,7 +160,7 @@ describe("⚔️② 던전 장비·강화 스탯이 사냥터 방에서도 유�
 
 describe("⚖️④ 사냥터 존 난이도가 기본 장비 기준으로 벌어졌다", () => {
   it("존 1 → 존 2 → 존 3 → 보스 순서로 HP·피해가 커진다", () => {
-    const order = ["zone1", "zone2", "zone3", "boss"] as const;
+    const order = ["zone1", "zone2", "zone3", "zone4", "boss"] as const;
     for (let index = 1; index < order.length; index += 1) {
       const previous = HUNT_ZONE_STATS[order[index - 1]];
       const current = HUNT_ZONE_STATS[order[index]];
@@ -177,7 +179,9 @@ describe("⚖️④ 사냥터 존 난이도가 기본 장비 기준으로 벌어
           ? HUNT_ZONE_STATS.zone1
           : monster.zone === "mountain"
             ? HUNT_ZONE_STATS.zone2
-            : HUNT_ZONE_STATS.zone3;
+            : monster.zone === "abyss"
+              ? HUNT_ZONE_STATS.zone4
+              : HUNT_ZONE_STATS.zone3;
       expect(monster.maxHp, monster.id).toBe(stats.maxHp);
       expect(monster.damage, monster.id).toBe(stats.damage);
     }
@@ -187,7 +191,7 @@ describe("⚖️④ 사냥터 존 난이도가 기본 장비 기준으로 벌어
 
   it("채집·낚시 방에는 몬스터가 없다(전투 없음 — 무기 숨김 원칙)", () => {
     expect(GATHER_ROOM.zone.monsters).toHaveLength(0);
-    expect(DUNGEON_ROOM.zone.monsters).toHaveLength(10);
+    expect(DUNGEON_ROOM.zone.monsters).toHaveLength(20);
   });
 });
 

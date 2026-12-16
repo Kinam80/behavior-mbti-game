@@ -26,6 +26,24 @@ export const PARTY_POLL_MS = 1200;
 /** 서버도 이 간격보다 잦은 타격을 무시합니다(0.35초) */
 export const PARTY_ATTACK_GAP_MS = 420;
 
+export type PartyGearSlot = "weapon" | "top" | "bottom" | "gloves" | "shoes";
+
+/** 서버로 보내는 방어구 4부위(전송 형식) */
+export interface BodyGearPayload {
+  top: PartyGear | null;
+  bottom: PartyGear | null;
+  gloves: PartyGear | null;
+  shoes: PartyGear | null;
+}
+
+/** 화면이 그리는 방어구 4부위 */
+export interface BodyLooks {
+  top: GearLook | null;
+  bottom: GearLook | null;
+  gloves: GearLook | null;
+  shoes: GearLook | null;
+}
+
 export interface PartyGear {
   baseId: string;
   level: number;
@@ -49,7 +67,12 @@ export interface PartyMember {
   attack_at: number;
   boss_no: number;
   weapon: PartyGear | null;
+  /** 예전 이름 — 상의 한 벌(서버가 `body.top` 을 그대로 넣어 줍니다) */
   armor: PartyGear | null;
+  /** ⚔️ v3.14.0 — 방어구 4부위(상의·하의·장갑·신발) */
+  body?: Partial<Record<PartyGearSlot, PartyGear | null>> | null;
+  /** 👑 v3.14.0 — [신화 전장 세트] 9/9 를 입고 있는가 */
+  mythic?: boolean;
   avatar: Record<string, string>;
   last_drop: { outcome: "weapon" | "armor" | "none"; gear: string | null } | null;
   seen_sec: number;
@@ -74,6 +97,10 @@ export interface PartyState {
   you: string;
   can_solo: boolean;
   min_members: number;
+  /** 👑 v3.14.0 — 신화 세트 파티 버프(2 = 공격 ×2). 여러 명이 입어도 2 그대로 */
+  attack_buff?: number;
+  /** 파티에서 신화 세트 9/9 를 입은 사람 수 */
+  mythic_count?: number;
   dungeon: PartyDungeon;
   server_ms: number;
 }
@@ -136,17 +163,29 @@ async function request<T>(path: string, init: { method?: string; body?: unknown 
 }
 
 /** 화면이 그릴 수 있는 형태로만 — 서버가 준 값을 그대로 쓰되 없으면 null */
-export function gearLookFrom(member: PartyMember, kind: "weapon" | "armor"): GearLook | null {
-  const gear = kind === "weapon" ? member.weapon : member.armor;
+export function gearLookFrom(member: PartyMember, slot: PartyGearSlot): GearLook | null {
+  const gear =
+    slot === "weapon" ? member.weapon : slot === "top" && !member.body ? member.armor : (member.body?.[slot] ?? null);
   if (!gear || !gear.baseId) return null;
   return {
     baseId: gear.baseId,
-    kind,
+    kind: slot,
     level: Math.max(0, Math.min(50, Number(gear.level) || 0)),
-    tier: Math.max(1, Math.min(11, Number(gear.tier) || 1)),
+    tier: Math.max(1, Math.min(21, Number(gear.tier) || 1)),
     color: gear.color || "#cfd8e3",
     glow: gear.glow || "#ffffff",
     grade: gear.grade || "기본",
+  };
+}
+
+/** 파티원의 방어구 4부위 — 화면이 `body` 로 그립니다 */
+export function bodyLooksFrom(member: PartyMember): BodyLooks | null {
+  if (!member.body && !member.armor) return null;
+  return {
+    top: gearLookFrom(member, "top"),
+    bottom: gearLookFrom(member, "bottom"),
+    gloves: gearLookFrom(member, "gloves"),
+    shoes: gearLookFrom(member, "shoes"),
   };
 }
 
@@ -201,6 +240,10 @@ export async function pushPartyState(
     attackAt?: number;
     weapon?: PartyGear | null;
     armor?: PartyGear | null;
+    /** ⚔️ v3.14.0 — 방어구 4부위 */
+    body?: BodyGearPayload | null;
+    /** 👑 신화 세트 9/9 */
+    mythic?: boolean;
     avatar?: Record<string, string>;
   },
 ): Promise<PartyState> {
@@ -216,6 +259,8 @@ export async function pushPartyState(
       attack_at: payload.attackAt ? payload.attackAt / 1000 : 0,
       weapon: payload.weapon ?? undefined,
       armor: payload.armor ?? undefined,
+      body: payload.body ?? undefined,
+      mythic: Boolean(payload.mythic),
       avatar: payload.avatar,
     },
   });

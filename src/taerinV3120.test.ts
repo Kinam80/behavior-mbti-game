@@ -86,7 +86,7 @@ beforeEach(() => {
 
 describe("🏷️ v3.12.0 — 버전", () => {
   it("화면 버전이 v3.13.0 이고 설명에 던전·보스 10·+50 이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.13.0");
+    expect(TAERIN_VERSION).toBe("v3.14.0");
     expect(TAERIN_VERSION_NOTE).toContain("파티 던전");
     expect(TAERIN_VERSION_NOTE).toContain("보스 10마리");
     expect(TAERIN_VERSION_NOTE).toContain("+50");
@@ -106,10 +106,12 @@ describe("⚔️ 사냥터 방 — 단색 바닥 · 존 표지판 · 밀도·난
   });
 
   it("존 표지판 글자가 `존 1 (초급)`·`존 2 (중급)`·`존 3 (상급)` 이다", () => {
+    /* 🌑 v3.14.0 — 최상위 존 4(심연/전장) 표지판이 하나 더 섭니다. */
     expect(HUNT_ROOM.bands.map((band) => band.label)).toEqual([
       "존 1 (초급)",
       "존 2 (중급)",
       "존 3 (상급)",
+      "존 4 (심연/전장)",
       "보스의 둥지",
     ]);
     // 표지판은 문이 아니라 **모든 존**(존 1 포함)에 섭니다.
@@ -209,10 +211,13 @@ describe("🌾 채집·낚시 방 — 촘촘한 채집물 · 낚시 자리로 �
 
 describe("🏰 파티 던전 — 보스 10마리", () => {
   it("1번부터 10번까지 10마리, 이름이 모두 다르고 번호 순서대로 강해진다", () => {
-    expect(DUNGEON_BOSSES).toHaveLength(10);
-    expect(DUNGEON_BOSSES.map((boss) => boss.no)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(new Set(DUNGEON_BOSSES.map((boss) => boss.id)).size).toBe(10);
-    expect(new Set(DUNGEON_BOSSES.map((boss) => boss.name)).size).toBe(10);
+    /* 🏰 v3.14.0 — 11~20번이 이어 붙어 **보스 20마리**입니다(1~10번 값·이름은 그대로). */
+    expect(DUNGEON_BOSSES).toHaveLength(20);
+    expect(DUNGEON_BOSSES.map((boss) => boss.no)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+    ]);
+    expect(new Set(DUNGEON_BOSSES.map((boss) => boss.id)).size).toBe(20);
+    expect(new Set(DUNGEON_BOSSES.map((boss) => boss.name)).size).toBe(20);
     for (let index = 1; index < DUNGEON_BOSSES.length; index += 1) {
       const before = DUNGEON_BOSSES[index - 1];
       const now = DUNGEON_BOSSES[index];
@@ -227,11 +232,12 @@ describe("🏰 파티 던전 — 보스 10마리", () => {
 
   it("던전 방은 마을 끝에서 들어가는 10개의 방(밴드)으로 이어진다", () => {
     expect(DUNGEON_ROOM.route).toBe("#/taerin-dungeon");
-    expect(DUNGEON_ROOM.bands).toHaveLength(10);
+    expect(DUNGEON_ROOM.bands).toHaveLength(20);
     expect(bandAt(DUNGEON_ROOM, 16)?.id).toBe("room1");
     expect(bandAt(DUNGEON_ROOM, -4 + 0.1)?.id).toBe("room1");
     expect(bandAt(DUNGEON_ROOM, -54)?.id).toBe("room6");
     expect(bandAt(DUNGEON_ROOM, -94)?.id).toBe("room10");
+    expect(bandAt(DUNGEON_ROOM, -194)?.id).toBe("room20");
     expect(roomSpecOf("dungeon")?.name).toBe("파티 던전 방");
     expect(Object.keys(ROOM_SPECS).sort()).toEqual(["dungeon", "gather", "hunt"]);
     expect(roomOfZone("dungeon")).toBe("dungeon");
@@ -241,7 +247,7 @@ describe("🏰 파티 던전 — 보스 10마리", () => {
     expect(DUNGEON_ROOM.bossRespawn).toBeGreaterThan(0);
     expect(DUNGEON_ROOM.bossRespawn).toBeLessThanOrEqual(60);
     const monsters = DUNGEON_ROOM.zone.monsters;
-    expect(monsters).toHaveLength(10);
+    expect(monsters).toHaveLength(20);
     for (const monster of monsters) {
       expect(monster.boss).toBe(true);
       expect(monster.bossNo).toBeGreaterThanOrEqual(1);
@@ -280,7 +286,7 @@ describe("🎁 드롭 — 무기 / 방어구 / 꽝", () => {
   });
 
   it("6~10번은 5번 무기를 벼린 1강·2강·1광·2광·3광(+10번은 4광) 과 상위 장비", () => {
-    const grades = DUNGEON_BOSSES.slice(5).map((boss) => gearById(boss.weapon)?.grade);
+    const grades = DUNGEON_BOSSES.slice(5, 10).map((boss) => gearById(boss.weapon)?.grade);
     expect(grades).toEqual(["1강", "2강", "1광", "2광", "3광"]);
     for (let no = 6; no <= 10; no += 1) {
       const boss = DUNGEON_BOSSES[no - 1];
@@ -313,7 +319,8 @@ describe("🎁 드롭 — 무기 / 방어구 / 꽝", () => {
     expect(weapon.gear?.id).toBe(boss.weapon);
     const armor = rollDrop(boss, fixed(0.6));
     expect(armor.outcome).toBe("armor");
-    expect(armor.gear?.id).toBe(boss.armor);
+    /* 🛡️ v3.14.0 — 방어구 결과는 **그 보스의 후보 목록(상의·하의·장갑·신발·장신구)** 에서 뽑습니다. */
+    expect(boss.armorPool.map((row) => row.id)).toContain(armor.gear?.id);
     const none = rollDrop(boss, fixed(0.95));
     expect(none.outcome).toBe("none");
     expect(none.gear).toBeNull();
@@ -408,12 +415,12 @@ describe("⚒️ 중복 합성 — +1 ~ +50 · 성공·실패·파괴", () => {
     const target = addItem(inventory, gearById("dun-weapon-5")!, 4000);
     inventory = target.inventory;
     // 처음 얻은 무기는 자동 장착됩니다.
-    expect(inventory.equippedWeapon).toBe(target.item.uid);
+    expect(inventory.equipped.weapon).toBe(target.item.uid);
     inventory = addItem(inventory, gearById("dun-weapon-5")!, 4001).inventory;
     const result = mergeItem(inventory, target.item.uid, fixed(0.999), "destroy");
     expect(result.outcome).toBe("destroy");
     expect(result.inventory.items).toHaveLength(0);
-    expect(result.inventory.equippedWeapon).toBeNull();
+    expect(result.inventory.equipped.weapon).toBeUndefined();
     expect(result.message).toContain("파괴");
   });
 
@@ -448,7 +455,7 @@ describe("⚒️ 중복 합성 — +1 ~ +50 · 성공·실패·파괴", () => {
     expect(stacks[0].count).toBe(3);
     // ⚒️ v3.13.0 — +5 로 올려 두면 **공격 +5 · 방어 +5 · HP +60** (강화 단계가 그대로 스탯)
     const weapon = inventory.items.find((item) => item.kind === "weapon")!;
-    const armor = inventory.items.find((item) => item.kind === "armor")!;
+    const armor = inventory.items.find((item) => item.kind === "top")!;
     inventory = {
       ...inventory,
       items: inventory.items.map((item) =>
