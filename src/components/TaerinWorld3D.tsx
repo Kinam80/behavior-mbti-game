@@ -2226,6 +2226,7 @@ export function TaerinWorld3D({
         remaining: Math.ceil(view?.tower.remaining() ?? 0),
         base: view?.tower.base() ?? null,
         units: view?.tower.units() ?? [],
+        stamp: view?.tower.createdAt() ?? 0,
         spots: view?.tower.spots() ?? [],
         near: towerNearRef.current,
       };

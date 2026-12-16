@@ -80,6 +80,8 @@ export interface TowerLayer {
   top: () => { x: number; y: number; z: number };
   /** 방어 유닛 목록(검사용) — 타워 1기 + 경찰 NPC 1명 */
   units: () => { kind: "tower" | "police"; x: number; z: number; level: number }[];
+  /** 이 타워 겹이 만들어진 시각(검사용 — 3D 장면이 다시 만들어졌는지 확인) */
+  createdAt: () => number;
   dispose: () => void;
 }
 
@@ -130,6 +132,7 @@ export function createTowerLayer(options: TowerLayerOptions): TowerLayer {
   scene.add(group);
 
   let currentLevel = Math.max(1, Math.min(5, Math.round(options.level ?? 1)));
+  const createdAt = Date.now();
   let towerNode: THREE.Group | null = null;
   let head: THREE.Group | null = null;
   let muzzle: THREE.Object3D | null = null;
@@ -648,6 +651,7 @@ export function createTowerLayer(options: TowerLayerOptions): TowerLayer {
       { kind: "tower", x: TOWER_SPOT.x, z: TOWER_SPOT.z, level: currentLevel },
       { kind: "police", x: POLICE_SPOT.x, z: POLICE_SPOT.z, level: 1 },
     ],
+    createdAt: () => createdAt,
     dispose: () => {
       clearMonsters();
       if (towerNode) disposeTree(towerNode);
