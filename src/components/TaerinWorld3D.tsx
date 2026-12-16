@@ -2426,7 +2426,10 @@ export function TaerinWorld3D({
        * 습격 시계는 10분마다(00·10·20…분) 60초 — 서버 웨이브와 같은 기준점·같은 주기라
        * 마을에서 보이는 습격 시각은 예전과 같습니다(화면만 타워 디펜스로 바뀜). */
       const guard = defenseRef.current;
-      const raid = raidClock(now);
+      /* 🐞 v3.15.0 — 습격 시계는 **벽시계**(Date.now)로 읽습니다.
+         rAF 의 `now` 는 페이지를 연 뒤 흐른 시간이라, 그대로 쓰면 습격이 10분 주기가 아니라
+         "페이지를 연 지 60초"에 열렸습니다(실기에서 확인). */
+      const raid = raidClock(Date.now());
       const peace = guard.shield.active;
       if (raid.active && !peace && !waveActiveRef.current) {
         waveActiveRef.current = true;
