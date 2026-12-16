@@ -181,6 +181,12 @@ describe("🗺️ 사이트맵·정적 페이지 메타", () => {
     expect(new Set(mods)).toEqual(new Set(["2026-12-16"]));
   });
 
+  it("이미지 사이트맵으로 대표 썸네일도 함께 알린다(네이버·구글 이미지 수집)", () => {
+    expect(sitemap).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
+    expect(sitemap).toContain("<image:loc>https://mbti.hancum.com/og-image.png</image:loc>");
+    expect(sitemap).toContain("<image:title>행동 MBTI 테스트");
+  });
+
   it("하위 정적 페이지에도 twitter:title 을 그 페이지 제목으로 바꾼다", () => {
     expect(prerender).toContain('name="twitter:title"');
     expect(prerender).toContain("v3.14.2");
