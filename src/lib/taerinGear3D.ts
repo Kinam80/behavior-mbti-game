@@ -364,7 +364,7 @@ export function buildTopArmor(look: GearLook, fit: BodyFit): THREE.Group {
       const x = position.getX(index);
       const y = position.getY(index);
       const down = Math.max(0, (capeH / 2 - y) / capeH);
-      position.setX(index, x * (1 + down * 0.34));
+      position.setX(index, x * (1 + down * 0.16));
       position.setZ(index, position.getZ(index) - down * down * 0.12);
     }
     position.needsUpdate = true;
@@ -372,7 +372,7 @@ export function buildTopArmor(look: GearLook, fit: BodyFit): THREE.Group {
     const cape = new THREE.Mesh(
       capeGeo,
       new THREE.MeshLambertMaterial({
-        color: new THREE.Color(base).multiplyScalar(0.68).getStyle(),
+        color: new THREE.Color(base).multiplyScalar(0.55).getStyle(),
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.96,
