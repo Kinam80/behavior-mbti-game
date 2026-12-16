@@ -84,11 +84,21 @@ def label_overlaps(page):
     )
 
 
+def _headers() -> dict:
+    # 실서버 앞 Cloudflare 가 `Python-urllib` 기본 User-Agent 를 403 으로 막습니다.
+    return {
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+        "Origin": "https://mbti.hancum.com",
+        "Referer": "https://mbti.hancum.com/",
+    }
+
+
 def api_post(api: str, path: str, body: dict):
     req = urllib.request.Request(
         f"{api}{path}",
         data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=_headers(),
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=10) as resp:
@@ -96,7 +106,8 @@ def api_post(api: str, path: str, body: dict):
 
 
 def api_get(api: str, path: str):
-    with urllib.request.urlopen(f"{api}{path}", timeout=10) as resp:
+    req = urllib.request.Request(f"{api}{path}", headers=_headers())
+    with urllib.request.urlopen(req, timeout=10) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -165,8 +176,8 @@ def main() -> int:
             a.wait_for_timeout(400)
             badge = a.locator(".taerin-version-badge").first.inner_text() if a.locator(".taerin-version-badge").count() else ""
             check("라이브 화면 버전 v3.14.1", badge.strip() == "v3.14.1", badge)
-            a.locator(".taerin-world-menu-toggle").click()
-            a.wait_for_timeout(300)
+            a.keyboard.press("Escape")
+            a.wait_for_timeout(400)
             # 겹침 검사(손님 배너)
             banner = rect(a, ".taerin-world-guest")
             hits = []
