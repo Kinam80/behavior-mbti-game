@@ -1,39 +1,62 @@
 /**
- * 🚶 v3.16.1 — **자연스러운 보행 한 곡선** (Three 를 모르는 순수 규칙).
+ * 🚶 v3.16.2 — **사람 보행 한 곡선** (Three 를 모르는 순수 규칙).
  *
- * 2026-12-17 권기남 님 제보(`#20880`)
- *  - "걸을 때라든지, 마을에서 걸을 때도 그렇고 항상 걷는 거라든지, 꼭 로보트가 걷는 느낌인데
- *     뼈대를 좀 더 자연스럽게 만들어 달라."
+ * 2026-12-18 권기남 님 제보(`#20902`, 폰으로 직접 찍은 걷기 영상 `6939`)
+ *  - "앞다리가 뻗을 때 종아리(무릎)가 뒤로 굽지 않고 **앞·위로 꺾여 발차기하듯** 들린다."
+ *  - "상체가 앞으로 실리지 않고 **뒤로 젖혀진** 느낌이다."
  *
- * ## 예전에 왜 로봇처럼 보였나
- * - 다리는 `sin(phase)` 하나로 **일자로** 앞뒤만 흔들었고, 무릎은 뒤로 갈 때만 살짝 접혔습니다.
- * - 팔은 어깨만 흔들고 **팔꿈치가 펴진 채** 굳어 있었습니다.
- * - 골반·어깨가 한 덩어리로 같이 돌아 **체중 이동·교차 회전**이 없었고,
- *   걷다 멈추면 `walking = false` 로 **뚝** 서 버렸습니다.
+ * ## v3.16.1 이 왜 그렇게 보였나 — **부호를 정면 사진만 보고 정했습니다**
+ * VRM 뼈의 로컬 X축이 다리·몸통에서 어느 쪽을 향하는지는 파일마다 다를 수 있는데,
+ * v3.16.1 은 "무릎 +각 = 굽힘", "몸통 +각 = 숙임"이라고 **추측**하고 값을 넣었습니다.
+ * 실제 `.vrm`(`public/avatars/taerin-boy.vrm`·`taerin-girl.vrm`)의 rest 변환을 재어 보니
+ * (`node scripts/measure-gait-axes.mjs`) 두 모델 모두 이렇게 나왔습니다.
  *
- * ## 지금 규칙 (한 주기 = 두 걸음)
- * 1. **무릎** — 발을 앞으로 내디딜 때(스윙 구간) 크게 굽혔다가 내디디며 펴지고,
- *    뒤로 차는 다리는 살짝만 굽습니다(사람의 무릎 곡선 = 두 번 접히는 곡선).
- * 2. **발목** — 뒤꿈치가 들리고 발끝이 떨어지는 각을 무릎과 반대로 겁니다.
- * 3. **팔꿈치** — 팔이 앞으로 나갈수록 조금 더 굽고, 뒤로 갈수록 펴집니다(걷기 기본 굽힘 12°).
- * 4. **골반** — 두 걸음마다 한 번 위아래로 살짝 내려앉고(바운스), 좌우로 기웁니다(체중 이동),
- *    어깨(spine·chest)는 골반과 **반대로** 비틀립니다.
- * 5. **시작·정지** — `weight`(0~1)로 부드럽게 섞습니다. 화면은 `weight` 를 지수 감쇠로 넘기므로
- *    멈출 때 로봇처럼 뚝 끊기지 않고 대기 자세로 돌아갑니다.
+ * | 뼈 | 로컬 +X 회전 | 사람이 원하는 값 |
+ * |---|---|---|
+ * | `upperLeg` | 다리를 **앞으로** | 앞 = +  ✅ (맞았음) |
+ * | `lowerLeg` | 정강이를 **앞으로** = 무릎 **과신전** | 굽힘(뒤) = **−** ❌ (부호가 반대였음) |
+ * | `foot` | 발끝 **들기** | 들기 = + ✅ |
+ * | `spine`·`chest` | 상체를 **뒤로** = 젖힘 | 숙임 = **−** ❌ (부호가 반대였음) |
  *
- * 각도 단위는 라디안이고, 부호 규칙은 `taerinVrm.ts` 의 다리·팔 뼈 회전과 같습니다
- * (다리 + 앞으로 들기 / 팔은 몸의 좌우축 기준 + 앞으로 들기).
+ * 그래서 v3.16.1 은 무릎이 **한 번도 뒤로 굽지 않고 늘 앞으로 꺾였고**(발차기),
+ * 허리는 걸을수록 **뒤로 젖혀졌습니다**.
+ *
+ * ## v3.16.2 규칙 — 의미는 사람 기준, 부호는 `VRM_BONE_SIGN` 한 곳에서만
+ * 이 파일의 각도는 **사람 기준 의미**입니다(무릎은 언제나 0 이상 = 굽힘, 척추 +는 숙임).
+ * 뼈에 넣을 때는 `gaitBones()` 를 거쳐 위 표의 부호를 곱합니다. 그래서
+ * **무릎이 앞으로 꺾이는 값은 구조적으로 나올 수 없습니다**(`lowerLeg` 는 0 이하만 나옴).
+ *
+ * 한 주기(2π) = 두 걸음:
+ *   p = π/2  왼발 **뒤꿈치 닿는 순간**(가장 앞)   ·  p = π  왼발이 몸 아래(딛는 중)
+ *   p = 3π/2 왼발 **발끝 떨어지는 순간**(가장 뒤)  ·  p = 0  왼발이 몸 아래(들어 앞으로)
+ *
+ * 각도 단위는 라디안입니다.
  */
 
 /** 한 걸음(발 하나)의 위상 폭 — 한 주기(2π) 안에 두 걸음 */
 export const GAIT_STEP = Math.PI;
 
-/** 보행 자세 한 순간의 뼈 각도(라디안) */
+/**
+ * 🧭 VRM 뼈 로컬 X축 **실측 부호** (2026-12-18, `scripts/measure-gait-axes.mjs` — 남·여 동일)
+ * 값은 "로컬 +X 회전이 사람 기준 어느 쪽인가"입니다.
+ */
+export const VRM_BONE_SIGN = {
+  /** `upperLeg` — +X 는 다리를 **앞으로** → 앞으로 들 때 + */
+  upperLeg: 1,
+  /** `lowerLeg` — +X 는 정강이를 **앞으로**(무릎 과신전) → 굽힐 때 − */
+  lowerLeg: -1,
+  /** `foot` — +X 는 발끝 **들기** → 들 때 + */
+  foot: 1,
+  /** `spine`·`chest` — +X 는 상체를 **뒤로**(젖힘) → 숙일 때 − */
+  torso: -1,
+} as const;
+
+/** 보행 자세 한 순간의 뼈 각도 — **사람 기준 의미**(라디안) */
 export interface GaitPose {
-  /** 넓적다리(고관절) 앞뒤 — + 앞 */
+  /** 넓적다리(고관절) — + 앞 */
   thighL: number;
   thighR: number;
-  /** 무릎 굽힘 — + 굽힘(뒤꿈치가 엉덩이 쪽) */
+  /** 무릎 굽힘 — **언제나 0 이상**(+ 굽힘 = 뒤꿈치가 엉덩이 쪽) */
   kneeL: number;
   kneeR: number;
   /** 발목 — + 발끝 들기 */
@@ -42,7 +65,7 @@ export interface GaitPose {
   /** 어깨 앞뒤 — + 앞 */
   armL: number;
   armR: number;
-  /** 팔꿈치 굽힘 — + 굽힘 */
+  /** 팔꿈치 굽힘 — **언제나 0 이상**(+ 굽힘) */
   elbowL: number;
   elbowR: number;
   /** 골반 위아래(발밑 기준 m, - 내려앉음) */
@@ -53,13 +76,42 @@ export interface GaitPose {
   hipsYaw: number;
   /** 가슴(어깨) 비틀기 — 골반과 반대 */
   chestYaw: number;
-  /** 몸통 앞으로 숙임 */
+  /** 몸통 앞으로 숙임 — **+ 앞** (뒤로 젖히는 값은 나오지 않음) */
   spinePitch: number;
   /** 어깨 들썩임(걸음마다 반대) */
   shoulderLift: number;
 }
 
+/** `gaitBones()` 가 돌려주는 **뼈 로컬 각도**(부호를 이미 곱한 값) */
+export interface GaitBoneAngles {
+  upperLegL: number;
+  upperLegR: number;
+  /** 0 이하만 나옵니다 — 앞으로 꺾이면 과신전 */
+  lowerLegL: number;
+  lowerLegR: number;
+  footL: number;
+  footR: number;
+  spine: number;
+  chest: number;
+}
+
 const RAD = Math.PI / 180;
+const TWO_PI = Math.PI * 2;
+
+/** 위상 차를 -π~π 로 접습니다 */
+function wrapDelta(a: number, b: number): number {
+  let d = (a - b) % TWO_PI;
+  if (d < -Math.PI) d += TWO_PI;
+  if (d > Math.PI) d -= TWO_PI;
+  return d;
+}
+
+/** 위상 `p` 에서 `center` 를 중심으로 반폭 `half` 인 부드러운 마루(0~1) — 주기 함수 */
+function lobe(p: number, center: number, half: number): number {
+  const d = Math.abs(wrapDelta(p, center));
+  if (d >= half) return 0;
+  return 0.5 * (1 + Math.cos((Math.PI * d) / half));
+}
 
 /** 걷는 속도에 따른 보폭·팔 흔들기 크기 — 빠를수록 크게 (0.55~1.15) */
 export function gaitAmplitude(weight: number): number {
@@ -67,36 +119,50 @@ export function gaitAmplitude(weight: number): number {
   return 0.62 + 0.5 * w;
 }
 
-/** 무릎 곡선 — 스윙(발이 떠 있는) 구간에서 크게, 딛는 구간에서는 거의 펴짐 */
+/** 뒤로 차는 다리(딛는 구간)의 살짝 굽힘 — 체중이 실릴 때 무릎이 조금 꺾입니다 */
+const KNEE_STANCE_AMP = 0.2;
+/** 발이 떠서 앞으로 넘어오는 구간의 굽힘 — 사람의 스윙 무릎(≈41°) */
+const KNEE_SWING_AMP = 0.70;
+/** 무릎은 **완전히 펴지지 않습니다**(사람도 서 있을 때 2~3° 굽어 있습니다) */
+const KNEE_BASE = 0.04;
+
+/**
+ * 무릎 곡선 — 발끝을 떼고 나서(뒤) 가장 크게 굽혔다가, 몸 아래를 지나며 펴지고,
+ * 뒤꿈치가 닿는 순간에는 거의 펴집니다. 무릎 **최대 굽힘은 발끝을 뗀 직후**입니다
+ * (스윙 한복판으로 미루면 다리를 높이 치켜들어 행진처럼 보입니다).
+ */
 function kneeBend(phase: number): number {
-  /* phase 0 = 그 다리가 가장 앞.  π/2 = 딛고 서서 몸을 지나감. π = 가장 뒤. 3π/2 = 들어 올려 앞으로 */
-  const swing = Math.sin(phase - Math.PI / 2); // -1(앞) → +1(뒤)
-  const lift = Math.max(0, -swing); // 앞으로 내디딜 때(스윙) 1
-  const carry = Math.max(0, swing); // 뒤로 차 있을 때 1
-  return 0.03 + lift * 0.72 + carry * 0.16;
+  const swing = lobe(phase, 6.0, 1.5); // 몸 아래를 지나기 직전 — 뒤꿈치가 엉덩이 쪽으로
+  const stance = lobe(phase, 2.05, 0.95); // 뒤꿈치가 닿은 직후의 충격 흡수
+  return KNEE_BASE + swing * KNEE_SWING_AMP + stance * KNEE_STANCE_AMP;
 }
 
 /**
- * 한 순간의 보행 자세.
+ * 한 순간의 보행 자세(사람 기준).
  *
- * @param phase  0~2π (왼다리 위상) — 화면은 이동 거리로 위상을 쌓습니다
+ * @param phase  0~2π (왼다리 위상) — 화면은 **걸은 거리**로 위상을 쌓습니다
  * @param weight 0(서 있음)~1(완전히 걷는 중)
  */
 export function gaitPose(phase: number, weight = 1): GaitPose {
   const w = Math.min(1, Math.max(0, weight));
   const amp = gaitAmplitude(w) * w;
-  const p = phase % (Math.PI * 2);
+  const p = phase % TWO_PI;
   const half = p + Math.PI;
 
-  /** 넓적다리 — 앞으로 26°, 뒤로 20° (사람 걸음의 앞뒤 비대칭) */
+  /** 넓적다리 — 앞으로 25°, 뒤로 20° (사람 걸음의 앞뒤 비대칭, 보폭과 맞춘 값) */
   const thigh = (x: number): number => {
     const s = Math.sin(x);
-    return (s >= 0 ? s * 0.46 : s * 0.35) * amp;
+    return (s >= 0 ? s * 0.42 : s * 0.335) * amp;
   };
-  /** 발목 — 딛는 순간 발끝 들기, 뒤로 차면 발끝이 떨어짐 */
-  const ankle = (x: number): number => Math.sin(x + Math.PI * 0.55) * 0.16 * amp;
-  /** 팔 — 다리와 반대(왼다리 앞 → 오른팔 앞) */
-  const arm = (x: number): number => -Math.sin(x) * 0.34 * amp;
+  /**
+   * 발목 — 스윙 중간에 발끝을 들어 바닥에 끌리지 않게, 발끝을 떼고 차는 순간엔
+   * 발끝이 아래로(뒤꿈치가 들림). 뒤꿈치가 닿는 순간에는 살짝만 들려 있습니다.
+   */
+  const ankle = (x: number): number => Math.cos(x - 0.6) * 0.17 * amp;
+  /** 팔 — 다리와 반대(왼다리가 나가면 왼팔은 뒤로) */
+  const arm = (x: number): number => -Math.sin(x) * 0.33 * amp;
+  /** 팔꿈치 — 팔이 앞으로 나갈수록 조금 더 굽습니다(사람의 팔은 일자가 아님) */
+  const elbow = (x: number): number => (0.17 - Math.sin(x) * 0.1) * amp;
 
   return {
     thighL: thigh(p),
@@ -107,20 +173,37 @@ export function gaitPose(phase: number, weight = 1): GaitPose {
     ankleR: ankle(half),
     armL: arm(p),
     armR: arm(half),
-    /* 팔꿈치 — 뒤로 갈수록 펴지고 앞으로 나가면 조금 더 굽습니다(기본 10° 는 항상) */
-    elbowL: (0.18 - arm(p) * 0.45) * amp + 0.05 * w,
-    elbowR: (0.18 - arm(half) * 0.45) * amp + 0.05 * w,
-    /* 두 걸음마다 한 번 내려앉습니다(위상의 두 배) */
-    hipsY: -Math.abs(Math.sin(p)) * 0.022 * amp + 0.01 * amp,
+    elbowL: elbow(p),
+    elbowR: elbow(half),
+    /* 두 걸음마다 한 번 내려앉습니다(위상의 두 배) — 뒤꿈치가 닿을 때 가장 낮습니다 */
+    hipsY: -(1 - Math.cos(p * 2)) * 0.011 * amp,
     /* 좌우 체중 이동 — 한 걸음에 한 번 */
-    hipsRoll: Math.sin(p) * 0.05 * amp,
+    hipsRoll: Math.sin(p) * 0.045 * amp,
     /* 골반 비틀기 — 다리와 같은 쪽이 앞으로 */
-    hipsYaw: Math.sin(p) * 0.1 * amp,
+    hipsYaw: Math.sin(p) * 0.085 * amp,
     /* 어깨는 골반과 반대로 */
-    chestYaw: -Math.sin(p) * 0.13 * amp,
-    /* 살짝 앞으로 숙임 + 걸음마다 미세하게 */
-    spinePitch: 0.035 * w + Math.abs(Math.sin(p)) * 0.012 * amp,
-    shoulderLift: Math.cos(p) * 0.03 * amp,
+    chestYaw: -Math.sin(p) * 0.11 * amp,
+    /* 🧍 몸통은 **아주 살짝 앞으로**(2~3°) — 뒤로 젖히면 넘어질 듯 보입니다 */
+    spinePitch: (0.05 + Math.abs(Math.sin(p)) * 0.006) * w,
+    shoulderLift: Math.cos(p) * 0.02 * amp,
+  };
+}
+
+/**
+ * 🧭 사람 기준 자세 → **뼈 로컬 각도**.
+ * 부호를 여기 한 곳에서만 곱하므로, 무릎(`lowerLeg`)은 **0 이하**,
+ * 몸통(`spine`·`chest`)도 **0 이하**(= 뒤로 젖힘 없음)만 나옵니다.
+ */
+export function gaitBones(pose: GaitPose): GaitBoneAngles {
+  return {
+    upperLegL: pose.thighL * VRM_BONE_SIGN.upperLeg,
+    upperLegR: pose.thighR * VRM_BONE_SIGN.upperLeg,
+    lowerLegL: Math.max(0, pose.kneeL) * VRM_BONE_SIGN.lowerLeg,
+    lowerLegR: Math.max(0, pose.kneeR) * VRM_BONE_SIGN.lowerLeg,
+    footL: pose.ankleL * VRM_BONE_SIGN.foot,
+    footR: pose.ankleR * VRM_BONE_SIGN.foot,
+    spine: pose.spinePitch * VRM_BONE_SIGN.torso,
+    chest: pose.spinePitch * 0.45 * VRM_BONE_SIGN.torso,
   };
 }
 

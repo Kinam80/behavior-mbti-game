@@ -28,7 +28,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { REST_VALUES, type PoseValues } from "./taerinPoses";
 import type { AvatarParts } from "./taerinAvatar";
 import { armRaiseDegrees } from "./taerinSwing";
-import { gaitPose, idlePose, type GaitPose } from "./taerinGait";
+import { VRM_BONE_SIGN, gaitBones, gaitPose, idlePose, type GaitPose } from "./taerinGait";
 import {
   applyVrmLook,
   onVrmLookChange,
@@ -570,7 +570,9 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
     const w = Math.min(1, poseWeight);
     const side = lateral();
 
-    /* 🚶 v3.16.1 — **한 곡선 보행**(`taerinGait`). 무릎·발목·팔꿈치·골반·어깨 교차 회전을 함께 그립니다. */
+    /* 🚶 v3.16.2 — **한 곡선 보행**(`taerinGait`). 무릎·발목·팔꿈치·골반·어깨 교차 회전을 함께 그립니다.
+       각도는 사람 기준이고, 뼈 로컬 부호는 `gaitBones()` 가 실측표(`VRM_BONE_SIGN`)로 곱해 줍니다.
+       → 무릎은 **0 이하**로만 들어가므로 앞으로 꺾이는(과신전) 일이 없습니다. */
     const targetWeight = walking ? Math.min(1, Math.max(0, input.walkWeight ?? 1)) : 0;
     walkBlend += (targetWeight - walkBlend) * 0.22;
     if (walkBlend < 0.003) walkBlend = 0;
@@ -578,15 +580,16 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
     lastPhase = phase;
     const gait = gaitPose(phase, walkBlend);
     lastGait = gait;
+    const bones3 = gaitBones(gait);
     const calm = idlePose(idle, 1 - walkBlend);
 
-    /* 다리 — 넓적다리(앞뒤) + **무릎 굽힘** + 발목. 뼈 로컬 X축(잘 걷던 축 그대로). */
-    set("leftUpperLeg", gait.thighL, 0, 0);
-    set("rightUpperLeg", gait.thighR, 0, 0);
-    set("leftLowerLeg", gait.kneeL, 0, 0);
-    set("rightLowerLeg", gait.kneeR, 0, 0);
-    set("leftFoot", gait.ankleL, 0, 0);
-    set("rightFoot", gait.ankleR, 0, 0);
+    /* 다리 — 넓적다리(앞뒤) + **무릎 굽힘(뒤로만)** + 발목. */
+    set("leftUpperLeg", bones3.upperLegL, 0, 0);
+    set("rightUpperLeg", bones3.upperLegR, 0, 0);
+    set("leftLowerLeg", bones3.lowerLegL, 0, 0);
+    set("rightLowerLeg", bones3.lowerLegR, 0, 0);
+    set("leftFoot", bones3.footL, 0, 0);
+    set("rightFoot", bones3.footR, 0, 0);
     /* 팔 — 몸의 좌우축 기준 앞뒤 스윙. 왼다리가 나가면 오른팔이 나갑니다. */
     spinWorld("leftUpperArm", side, gait.armL, -0.04);
     spinWorld("rightUpperArm", side, gait.armR, 0.04);
@@ -608,8 +611,9 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       );
       set("hips", calm.chestPitch * 0.6, gait.hipsYaw, gait.hipsRoll + calm.hipsRoll);
     }
-    set("spine", gait.spinePitch, gait.chestYaw * 0.45, 0);
-    set("chest", breathe + calm.chestPitch, gait.chestYaw * 0.55, 0);
+    /* 🧍 몸통 — 아주 살짝 **앞으로**(뒤로 젖히지 않음). 비틀기는 골반과 반대. */
+    set("spine", bones3.spine, gait.chestYaw * 0.45, 0);
+    set("chest", bones3.chest + breathe + calm.chestPitch, gait.chestYaw * 0.55, 0);
 
     /* 🎣 낚싯대 — 오른팔을 앞으로 들고, 왼팔은 살짝 받칩니다(낚시터·도구 든 자세). */
     if (input.rod) {
@@ -642,10 +646,13 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
 
     // 🪑 공용 자세 — 서기 값(0)과 그 자세 값을 섞어 뼈에 겁니다(0.7초에 걸쳐 부드럽게).
     if (w > 0.001) {
-      set("leftUpperLeg", pose.legX, 0, 0, w);
-      set("rightUpperLeg", pose.legX * 0.94, 0, 0, w);
-      set("leftLowerLeg", Math.max(0, -pose.legX) * 0.85, 0, 0, w);
-      set("rightLowerLeg", Math.max(0, -pose.legX) * 0.85, 0, 0, w);
+      /* 🪑 v3.16.2 — 앉기 자세도 **무릎이 뒤로** 굽습니다.
+         `pose.legX` 는 사람 기준 `- = 앞` 이고 뼈 로컬은 `+ = 앞` 이라 부호를 뒤집고,
+         무릎 굽힘은 `lowerLeg` 실측 부호(−)로 넣습니다(예전엔 +66° 로 앞으로 꺾였습니다). */
+      set("leftUpperLeg", pose.legX * VRM_BONE_SIGN.upperLeg, 0, 0, w);
+      set("rightUpperLeg", pose.legX * 0.94 * VRM_BONE_SIGN.upperLeg, 0, 0, w);
+      set("leftLowerLeg", Math.max(0, -pose.legX) * 0.85 * VRM_BONE_SIGN.lowerLeg, 0, 0, w);
+      set("rightLowerLeg", Math.max(0, -pose.legX) * 0.85 * VRM_BONE_SIGN.lowerLeg, 0, 0, w);
       set("leftUpperArm", pose.armX, 0, -pose.armZ, w);
       set("rightUpperArm", pose.armX, 0, pose.armZ, w);
       set("leftLowerArm", pose.armX * 0.4, 0, 0, w);

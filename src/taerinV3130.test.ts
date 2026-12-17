@@ -46,7 +46,7 @@ const serverStore = repoFile("../../office-server-v2/taerin_party_store.py");
 
 describe("🏷️ v3.13.0 — 버전", () => {
   it("화면 버전이 v3.13.0 이고 설명에 장비 외형·강화 스탯·밸런스·파티가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.1");
+    expect(TAERIN_VERSION).toBe("v3.16.2");
     for (const word of ["장비", "강화", "밸런스", "파티", "관리자만", "3D VRM"]) {
       expect(TAERIN_VERSION_NOTE, word).toContain(word);
     }

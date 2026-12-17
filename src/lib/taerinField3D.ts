@@ -42,6 +42,7 @@ import { COMBAT, hpRatio, monsterMaxHp, monsterRawDamage } from "./taerinCombat"
 import { createHpBarSprite, type HpBar } from "./taerinCombat3D";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
 import { isMobileLike, scenePixelRatio } from "./taerinPerf";
+import { strideForSpeed } from "./taerinWalkSpeed";
 import { aimInHand, mountVrmAvatar, readVrmEnabled, type VrmRig } from "./taerinVrm";
 import type { VrmLookState } from "./taerinVrmLook";
 /* 🧑‍🤝‍🧑 v3.16.0 — 파티원도 자기 VRM 으로 섭니다. */
@@ -3266,7 +3267,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     }
     const targetSwing = reducedMotion ? 0 : Math.min(1, speed / WALK_SPEED + 0.08);
     player.swing += (targetSwing - player.swing) * Math.min(1, dt * 7);
-    player.phase += moved * (Math.PI / 0.62);
+    /* 🚶 v3.16.2 — 보폭을 **속도에 맞춰** 늘립니다(4.6m/s 인데 0.62m 보폭이면 1초에 7걸음 = 다리 휘저음). */
+    player.phase += moved * (Math.PI / strideForSpeed(WALK_SPEED));
     const swing = Math.sin(player.phase) * 0.62 * player.swing;
     figure.legs[0].rotation.x = swing;
     figure.legs[1].rotation.x = -swing;

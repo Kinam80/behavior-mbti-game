@@ -53,6 +53,7 @@ import {
 import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
 import { blendPose, figurePose, poseById, REST_VALUES, type PoseValues } from "./taerinPoses";
 import { mountVrmAvatar, readVrmScale, type VrmRig } from "./taerinVrm";
+import type { GaitPose } from "./taerinGait";
 import type { VrmLookState } from "./taerinVrmLook";
 /* 🧑‍🤝‍🧑 v3.16.0 — 친구도 **자기 VRM**으로 섭니다(블록 인형은 로드 실패 때만). */
 import { memberLookKey, mountMemberAvatar, type MemberAvatar } from "./taerinMemberAvatar";
@@ -297,6 +298,8 @@ export interface TaerinWorld {
   vrmHands: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
   /** ⚔️ v3.9.3 — 두 팔이 몸 앞(+)/뒤(-) 몇 도인지(마을 휘두르기 검사) */
   vrmArmRaise: () => { left: number; right: number } | null;
+  /** 🚶 v3.16.2 — 지금 걷기 자세(무릎·발목·몸통) — 라이브에서 무릎이 뒤로 굽는지 숫자로 확인 */
+  vrmGait: () => (GaitPose & { weight: number; phase: number }) | null;
   /** 🧑‍🤝‍🧑 v3.16.0 — 검사용: 지금 카메라 거리·화각(줌이 실제로 걸렸는지) */
   cameraState: () => { dist: number; target: number; aspect: number; fov: number; clear: number; zoom: number };
   /**
@@ -2011,6 +2014,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
     vrmHands: () => vrm?.hands() ?? null,
     vrmArmRaise: () => vrm?.armRaise() ?? null,
+    vrmGait: () => vrm?.gait() ?? null,
     cameraState: () => ({
       dist: Number(orbitDist.toFixed(2)),
       target: Number(orbitDistTarget.toFixed(2)),

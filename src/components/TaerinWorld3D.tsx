@@ -2409,6 +2409,8 @@ export function TaerinWorld3D({
       weaponAim: world.vrmWeaponAim(),
       look: world.vrmLook(),
       armRaise: world.vrmArmRaise(),
+      /* 🚶 v3.16.2 — 지금 걷기 각도(무릎·발목·몸통) — 측면 검사에서 숫자로 함께 남깁니다 */
+      gait: world.vrmGait(),
     });
     // 🧭 `#/taerin?guide=craft` 로 들어오면 그 건물까지 핀·화살표로 안내합니다.
     const requested = parseVillageGuide(window.location.hash);

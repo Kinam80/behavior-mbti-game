@@ -14,6 +14,7 @@ import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 import type { AvatarParts } from "./taerinAvatar";
 import { figurePose, poseById, REST_VALUES, blendPose } from "./taerinPoses";
 import { nearestSeat, type SeatSpot } from "./taerinSeat";
+import { strideForSpeed } from "./taerinWalkSpeed";
 
 export type InteriorKind = "craft" | "forge" | "school" | "arcade" | "admin" | "shop";
 
@@ -619,7 +620,8 @@ export function createInterior(options: InteriorOptions): Interior3D {
       }
     }
     player.walking = speed > 0.25;
-    player.phase += moved * 5.2;
+    /* 🚶 v3.16.2 — 걸음 위상을 **걸은 거리**로(3.4m/s 에 고정 0.60m 보폭이면 1초에 5.6걸음). */
+    player.phase += moved * (Math.PI / strideForSpeed(3.4));
     const swing = reduced ? 0 : Math.sin(player.phase) * 0.46 * Math.min(1, speed / 3);
     figure.root.position.set(player.x, 0, player.z);
     figure.root.rotation.y = player.heading;

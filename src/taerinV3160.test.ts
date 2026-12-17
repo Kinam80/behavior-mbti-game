@@ -40,7 +40,7 @@ import stylesRaw from "./styles.css?raw";
 
 describe("🏷️ v3.16.0 — 버전", () => {
   it("화면 버전이 v3.16.0 이고 설명에 VRM 동기화·터치 메뉴가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.1");
+    expect(TAERIN_VERSION).toBe("v3.16.2");
     expect(TAERIN_VERSION_NOTE).toContain("v3.16.0");
     expect(TAERIN_VERSION_NOTE).toContain("VRM");
     expect(TAERIN_VERSION_NOTE).toContain("파티");
