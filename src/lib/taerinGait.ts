@@ -159,10 +159,10 @@ export function gaitPose(phase: number, weight = 1): GaitPose {
    * 발끝이 아래로(뒤꿈치가 들림). 뒤꿈치가 닿는 순간에는 살짝만 들려 있습니다.
    */
   const ankle = (x: number): number => Math.cos(x - 0.6) * 0.17 * amp;
-  /** 팔 — 다리와 반대(왼다리가 나가면 왼팔은 뒤로) */
-  const arm = (x: number): number => -Math.sin(x) * 0.33 * amp;
-  /** 팔꿈치 — 팔이 앞으로 나갈수록 조금 더 굽습니다(사람의 팔은 일자가 아님) */
-  const elbow = (x: number): number => (0.17 - Math.sin(x) * 0.1) * amp;
+  /** 팔 — 다리와 반대(왼다리가 나가면 왼팔은 뒤로) — 사람 걸음의 25° 안팎 */
+  const arm = (x: number): number => -Math.sin(x) * 0.4 * amp;
+  /** 팔꿈치 — 팔이 앞으로 나갈수록 조금 더 굽습니다(사람의 팔은 일자가 아님, 늘 5° 이상 굽음) */
+  const elbow = (x: number): number => (0.21 - Math.sin(x) * 0.13) * amp;
 
   return {
     thighL: thigh(p),
