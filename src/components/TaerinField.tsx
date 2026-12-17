@@ -88,6 +88,19 @@ import {
   type GearLook,
 } from "../lib/taerinDungeon";
 import { bossChallengeText } from "../lib/taerinBalance";
+/* 🪬 v3.17.0 — 유물(일반 사냥터 드롭) · 보유 효과 · 사냥터/던전 전투 보너스 한 줄기 */
+import {
+  addRelic,
+  noteRelicMiss,
+  readRelics,
+  relicBandOf,
+  rollRelicDrop,
+  saveRelics,
+  type RelicBand,
+  type RelicDef,
+  type RelicInventory,
+} from "../lib/taerinRelic";
+import { critChanceOf, loadoutBonus, regenOf } from "../lib/taerinLoadout";
 import {
   TaerinBossList,
   TaerinDropCard,
@@ -216,6 +229,35 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   const dungeonInvRef = useRef(dungeonInv);
   dungeonInvRef.current = dungeonInv;
   const dungeonPowerNow = useMemo(() => dungeonPower(dungeonInv), [dungeonInv]);
+  /** 🪬 v3.17.0 — 보유 유물(기기 저장 · 사냥터·던전에서만 적용) */
+  const [relics, setRelics] = useState<RelicInventory>(() => readRelics());
+  const relicsRef = useRef(relics);
+  relicsRef.current = relics;
+  const writeRelics = useCallback((next: RelicInventory) => {
+    relicsRef.current = next;
+    setRelics(next);
+    saveRelics(next);
+  }, []);
+  /** ⚔️ 전투 보너스 한 줄기 — 9부위 장비 + 세트 + 유물 + 보유 효과 */
+  const bonus = useMemo(() => loadoutBonus(dungeonInv, relics), [dungeonInv, relics]);
+  /**
+   * 🪬 v3.17.0 — 처치 한 번의 유물 뽑기.
+   * 나오면 보관함에 넣고, 꽝이면 연속 꽝 횟수만 올립니다(6연속 꽝 → 다음은 반드시).
+   */
+  const rollRelicFor = useCallback(
+    (band: RelicBand, now = Date.now()): RelicDef | null => {
+      const current = relicsRef.current;
+      const relic = rollRelicDrop(band, current.dry);
+      if (!relic) {
+        writeRelics(noteRelicMiss(current));
+        return null;
+      }
+      const result = addRelic(current, relic.id, now);
+      writeRelics(result.inventory);
+      return result.relic;
+    },
+    [writeRelics],
+  );
   /** ⚔️🛡️ v3.14.0 — 장착한 던전 장비의 **3D 외형**(전투 방에서만). 강화 단계까지 그대로 넘깁니다. */
   const weaponGear = useMemo<GearLook | null>(
     () => (combatRoom ? gearLookOf(dungeonInv, "weapon") : null),
@@ -266,25 +308,27 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   /** 장비(9부위)를 반영한 내 전투 값 — 무기가 세면 한 방이 커지고, 방어구가 좋으면 덜 아프며 HP가 늘어납니다 */
   const profile = useMemo(() => {
     const base = combatProfile(recallEquipment());
-    /* ⚔️ v3.13.0 — **사냥터 방에서도** 던전 장비·강화 스탯이 그대로 더해집니다. */
+    /* 🎯 v3.17.0 — 세트·유물·보유 효과의 치명타는 사냥터·던전에서만 */
     if (!combatRoom) return { ...base, attackMul: 1, worn: 0, mythicFull: false };
     /* 👑 v3.14.0 — [신화 전장 세트] 9/9 면 **파티원 전원 공격 +100%**.
        서버가 파티 버프를 알려 주면 그 값을 쓰고(2명이 입어도 ×2 한 번), 아니면 내 세트로 판단합니다. */
     const serverMul = Number(partyRef.current?.attack_buff ?? 0) || 1;
     const mul = Math.max(dungeonPowerNow.partyAttackMul, serverMul);
-    const attack = Math.round((base.attack + dungeonPowerNow.attack) * mul);
+    /* 🪬 v3.17.0 — 9부위 기본+강화 + 세트 + **유물 + 보유 효과**가 실제 피해·방어·HP 에 합산 */
+    const attack = Math.round((base.attack + bonus.attack) * mul);
     return {
       ...base,
       attack,
-      guard: base.guard + dungeonPowerNow.guard,
-      maxHp: base.maxHp + dungeonPowerNow.hpBonus,
+      guard: base.guard + bonus.guard,
+      maxHp: base.maxHp + bonus.hp,
       weaponName: dungeonPowerNow.weaponName,
       armorName: dungeonPowerNow.armorName,
       attackMul: mul,
       worn: dungeonPowerNow.worn,
       mythicFull: dungeonPowerNow.mythicFull,
+      critChance: critChanceOf(bonus),
     };
-  }, [combatRoom, dungeonPowerNow, party?.attack_buff, party?.member_count]);
+  }, [combatRoom, dungeonPowerNow, bonus, party?.attack_buff, party?.member_count]);
   const [hp, setHp] = useState(() => profile.maxHp);
   const hpRef = useRef(profile.maxHp);
   const [faint, setFaint] = useState(false);
@@ -329,6 +373,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
      최대 HP 는 늘어난 만큼만 허용하고, 줄었으면 그만큼만 내립니다. */
   useEffect(() => {
     worldRef.current?.setAttack(profile.attack);
+    worldRef.current?.setCritChance(profile.critChance ?? COMBAT.critChance);
     setHp((current) => {
       const next = Math.min(profile.maxHp, Math.max(1, current));
       if (next === current) return current;
@@ -727,6 +772,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
       const world = worldRef.current;
       if (!boss) return;
       const roll = rollDrop(boss);
+      /* 🪬 v3.17.0 — 던전 보스는 유물도 잘 줍니다(50%). */
+      const relic = rollRelicFor("dungeon");
       let next = recordKill(dungeonInvRef.current, boss.no);
       if (roll.gear) next = addItem(next, roll.gear).inventory;
       dungeonInvRef.current = next;
@@ -737,21 +784,28 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         bossName: boss.name,
         outcome: roll.outcome,
         gear: roll.gear,
-        message: roll.message,
+        message: `${roll.message}${relic ? `\n🪬 유물 — ${relic.emoji} ${relic.name}` : ""}`,
       });
+      if (relic) {
+        showToast(`🪬 유물 발견! ${relic.emoji} ${relic.name}`);
+        playTownSound("sparkle");
+      }
       /* 🧾 마을로는 **아이템 + 행동 기록** 두 가지만 — 집 TV '1일 행동 MBTI'가 읽습니다. */
       rememberRoomRecord({
         room: "dungeon",
         action: "dungeon",
-        items: roll.gear
-          ? [{ item: roll.gear.id, name: roll.gear.name, emoji: roll.gear.emoji, qty: 1, rare: roll.gear.grade !== "기본" }]
-          : [],
+        items: [
+          ...(roll.gear
+            ? [{ item: roll.gear.id, name: roll.gear.name, emoji: roll.gear.emoji, qty: 1, rare: roll.gear.grade !== "기본" }]
+            : []),
+          ...(relic ? [{ item: relic.id, name: relic.name, emoji: relic.emoji, qty: 1, rare: true }] : []),
+        ],
         where: `${boss.no}번 방`,
-        note: `${boss.name} 처치${roll.gear ? ` · ${roll.gear.name}` : " · 꽝"}`,
+        note: `${boss.name} 처치${roll.gear ? ` · ${roll.gear.name}` : " · 꽝"}${relic ? ` · 유물 ${relic.name}` : ""}`,
       });
       playTownSound("sparkle");
     },
-    [writeDungeonInventory],
+    [writeDungeonInventory, rollRelicFor, showToast],
   );
 
   /** ⚔️ 몬스터를 때렸다 — 데미지 숫자를 띄우고, HP가 0이면 서버에 사냥을 알립니다. */
@@ -793,19 +847,26 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
       /* 🎯 v3.9.5 — 서버가 예상과 다른 모양(빈 응답·필드 누락)을 돌려줘도 화면이 멈추지 않게. */
       const granted = Array.isArray(result?.granted) ? result.granted : [];
       const starsAwarded = Number(result?.stars_awarded) || 0;
-      setDrops(granted);
+      /* 🪬 v3.17.0 — **일반 몹에서도 유물**이 떨어집니다(보스만 기다리지 않게). */
+      const relic = rollRelicFor(relicBandOf(target?.zone || zoneId, info.boss));
+      const relicEntry = relic
+        ? [{ item: relic.id, name: relic.name, emoji: relic.emoji, qty: 1, rare: true }]
+        : [];
+      setDrops([...granted, ...relicEntry]);
       const extra = starsAwarded > 0 ? ` · ⭐+${starsAwarded}` : "";
+      const relicText = relic ? ` · 🪬 ${relic.name}!` : "";
       const bossTag = info.boss && !info.name.startsWith("👑") ? "👑 보스 처치! " : "";
       showToast(
-        granted.length
-          ? `${bossTag}${info.name} 처치! ${granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${extra}`
+        granted.length || relic
+          ? `${bossTag}${info.name} 처치! ${granted.map((entry) => `${entry.emoji}${entry.name} ×${entry.qty}`).join(" · ")}${relicText}${extra}`
           : `${bossTag}${info.name} 처치! 이번엔 아무것도 떨어지지 않았어요${extra}`,
       );
+      if (relic) playTownSound("sparkle");
       /* 🧾 아이템(전리품) + 사냥 행동 기록 — 마을 집 TV 가 이 두 가지만 받습니다. */
       rememberRoomRecord({
         room: roomSpec?.id ?? "hunt",
         action: "hunt",
-        items: granted.map((entry) => ({
+        items: [...granted, ...relicEntry].map((entry) => ({
           item: entry.item,
           name: entry.name,
           emoji: entry.emoji,
@@ -813,14 +874,14 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
           rare: entry.rare,
         })),
         where: band?.label ?? roomSpec?.name ?? zone?.name,
-        note: `${info.name} 처치`,
+        note: `${info.name} 처치${relic ? ` · 유물 ${relic.name}` : ""}`,
       });
       cooldownsRef.current[`monster:${info.id}`] = Number(result?.cooldown) || 0;
       world?.setCooldowns(cooldownsRef.current);
       world?.harvest(
         "monster",
         info.id,
-        granted.map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
+        [...granted, ...relicEntry].map((entry) => ({ item: entry.item, qty: entry.qty, rare: entry.rare })),
       );
       await refreshState(who);
       void syncWallet(who);
@@ -839,17 +900,17 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   hitRef.current = onMonsterHit;
   hurtRef.current = hurtMe;
 
-  /* HP는 마지막 피격 뒤 5초가 지나면 저절로 찹니다 */
+  /* HP는 마지막 피격 뒤 5초가 지나면 저절로 찹니다 — 💚 v3.17.0 최대 HP 비례(유물 회복력 포함) */
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (faintRef.current) return;
       if (performance.now() - lastHurtRef.current < COMBAT.regenDelay * 1000) return;
       if (hpRef.current >= profile.maxHp) return;
-      hpRef.current = Math.min(profile.maxHp, hpRef.current + COMBAT.regenPerSec);
+      hpRef.current = Math.min(profile.maxHp, hpRef.current + regenOf(profile.maxHp, bonus));
       setHp(hpRef.current);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [profile.maxHp]);
+  }, [profile.maxHp, bonus]);
 
   /* ---------------- 3D 필드 ---------------- */
   useEffect(() => {
@@ -878,6 +939,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         vrm: readVrmEnabled(),
         // ⚔️ 전투(v3.5.2) — 무기 한 방·몬스터 반격·타격감
         attack: profile.attack,
+        /* 🎯 v3.17.0 — 세트·유물·보유 효과가 더한 치명타 확률 */
+        critChance: profile.critChance,
         onMonsterHit: (info) => hitRef.current(info),
         onPlayerHurt: (info) => hurtRef.current(info),
         /* 🎣 v3.12.0 — 낚시 자리에 도착한 순간 찌를 던집니다. */
@@ -888,6 +951,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
       return;
     }
     worldRef.current = world;
+    /* 🧪 v3.17.0 — 검사용: 3D 반달 검기 상태(실제로 떳는지 · 몇 번 그렸는지) */
+    (window as unknown as { __taerinSlash3d?: () => unknown }).__taerinSlash3d = () => world.slashArcState();
     world.setCooldowns(cooldownsRef.current);
     /*
      * 검사(E2E) 스크립트가 읽는 작은 손잡이 — 화면 동작에는 영향이 없습니다.

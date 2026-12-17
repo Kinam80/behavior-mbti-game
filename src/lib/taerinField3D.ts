@@ -34,7 +34,8 @@ import {
   type FitAnchors,
 } from "./taerinGear3D";
 import { ACTION_SECONDS, type FieldActionId, type FieldToolKind } from "./taerinFieldAction";
-import { SWING_HIT_AT, swingArmRadians, swingPose } from "./taerinSwing";
+import { SWING_HIT_AT, swingArmRadians, swingBodyRadians, swingPose } from "./taerinSwing";
+import { createSlashArc, type SlashArcState } from "./taerinSlash3D";
 import { pickAimTarget, stepInSpot, type AimPick } from "./taerinAim";
 import { TOOL_ROLL, TOOL_TILT, buildFieldTool } from "./taerinFieldTools";
 import { buildGearWeapon } from "./taerinDefense3D";
@@ -167,8 +168,10 @@ export interface TaerinField {
   assistTarget: () => AimPick | null;
   /** 🎯 v3.9.5 — 타격 연출 상태(검사용): 히트 스톱·카메라 흔들림·보정 횟수 */
   fxState: () => { hitStop: number; lastHitStop: number; shake: number; sparks: number; assists: number };
-  /** ⚔️ v3.9.7 — 칼 궤적 상태(화면이 이 좌표에 궤적을 그립니다) */
+  /** ⚔️ v3.9.7 — 칼 궤적 상태(화면이 궤적을 그립니다) */
   slashState: () => { count: number; visible: boolean; at: { x: number; y: number } };
+  /** 🌙 v3.17.0 — 3D 반달 검기 상태(검사용) */
+  slashArcState: () => SlashArcState;
   setCooldowns: (map: Record<string, number>) => void;
   setGuide: (target: { x: number; z: number } | null) => void;
   guideDistance: () => number;
@@ -181,6 +184,8 @@ export interface TaerinField {
   acting: () => boolean;
   /** ⚔️ 무기에 따른 한 방 피해 — 장비를 바꾸면 화면이 다시 알려 줍니다 */
   setAttack: (attack: number) => void;
+  /** 🎯 v3.17.0 — 치명타 확률(0~1)을 바로 갈아 끼웁니다(유물·세트가 바뀔 때) */
+  setCritChance: (chance: number) => void;
   /** ⚔️ v3.13.0 — 장착한 던전 무기를 손의 3D 무기로 **바로** 갈아 끼웁니다(없으면 기본 칼). */
   setWeaponGear: (look: GearLook | null) => void;
   /** 🛡️ v3.13.0 — 던전 방어구를 몸에 덧입힙니다(없으면 원래 옷 그대로). */
@@ -322,6 +327,8 @@ export interface FieldOptions {
   weapon?: "sword" | "greatsword" | "thunder";
   /** ⚔️ 무기에 따른 한 방 피해(없으면 기본검) */
   attack?: number;
+  /** 🎯 v3.17.0 — 치명타 확률(0~1). 세트·유물·보유 효과가 더해진 값(없으면 20%) */
+  critChance?: number;
   /**
    * ⚔️ v3.13.0 — **던전 보관함에서 장착한 무기**의 3D 외형(전투 방에서만 넘깁니다).
    * 넘기면 손에 그 무기(검·도끼·창·대검·성검)가 등급 색·광채 그대로 보입니다.
@@ -806,6 +813,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const onFishingArrive = options.onFishingArrive;
   /** ⚔️ 무기에 따른 한 방 피해 — 화면이 `setAttack` 으로 바꿉니다 */
   let attackPower = Math.max(1, options.attack ?? COMBAT.baseAttack);
+  /* 🎯 v3.17.0 — 세트·유물·보유 효과가 더한 치명타 확률(기본 20%) */
+  let critChance = Math.min(1, Math.max(0, options.critChance ?? COMBAT.critChance));
   /** 💔 기절·무적 중에는 몬스터가 때리지 않습니다 */
   let vulnerable = true;
   /** 🤝 v3.13.0 — 2인 이상 파티에서는 **보스 HP 를 서버가 정합니다**(내 타격은 깎기만). */
@@ -841,6 +850,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   const fovFor = (aspect: number) => (aspect < 0.75 ? 72 : 60);
   const startAspect = aspectOf(canvas.clientWidth || 390, canvas.clientHeight || 844);
   const camera = new THREE.PerspectiveCamera(fovFor(startAspect), startAspect, 0.1, room ? 340 : 220);
+  /* 🌙 v3.17.0 — 반달 검기(칼 궤적) — 칼을 휘두른 순간 3D 로 짧고 선명하게 띄웁니다. */
+  const slashArc3d = createSlashArc(scene, camera, { color: "#fff2c4" });
 
   const orbit: OrbitGoal = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
   /** 🕹️ v3.9.4 — 손가락이 만든 목표 각도(실제 각도가 여기로 부드럽게 따라갑니다) */
@@ -2194,7 +2205,22 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   /* ---------------- 🧍 v3.9.1 — VRM 아바타·손 도구 ---------------- */
 
   /** 지금 동작(휘두르기) 각도 — VRM 팔·도구가 인형과 **같은 순간**에 움직이도록 나눠 씁니다. */
-  const actionPose = { armX: 0, armZ: 0, elbow: 0, shoulder: 0, wrist: 0, yaw: 0, pitch: 0, playing: false };
+  const actionPose = {
+    armX: 0,
+    armZ: 0,
+    elbow: 0,
+    shoulder: 0,
+    wrist: 0,
+    yaw: 0,
+    pitch: 0,
+    /* 🆕 v3.17.0 — 전신(무릎 굽힘·골반 내려앉기·몸 앞으로 실리기·반대팔·검기 세기) */
+    knee: 0,
+    crouch: 0,
+    lunge: 0,
+    leftArm: 0,
+    arc: 0,
+    playing: false,
+  };
 
   /* ---------------- ⚔️ v3.9.7 — 칼 궤적(휘무른 호) 표시 ----------------
      사용자 제보: "이펙트만 살짝 튀고 칼이 시원하게 휘둘러지지 않는다".
@@ -3075,13 +3101,24 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     if (swipe.id === "attack" || swipe.id === "swing" || swipe.id === "chop" || swipe.id === "mine") {
       slashArc();
     }
+    /* 🌙 v3.17.0 — 칼질이면 **3D 반달 검기**도 함께(짧고 선명하게, 어떤 시점에서도 보임). */
+    if (swipe.id === "attack" || swipe.id === "swing") {
+      slashArc3d.play({
+        x: player.x,
+        z: player.z,
+        heading: player.heading,
+        y: 1.12,
+        color: "#fff2c4",
+        scale: 1.02,
+      });
+    }
     if (swipe.target) shakeTarget(swipe.target);
     /* ⚔️ 몬스터를 베었다면 — 이 순간에 실제로 HP가 깎입니다(무기 한 방 + 치명타). */
     if (swipe.target?.kind === "monster" && (swipe.id === "attack" || swipe.id === "swing")) {
       const entry = monsterEntries.find((candidate) => candidate.monster.id === swipe.target!.id);
       if (entry && !entry.harvested && !entry.beaten) {
         const swingScale = 0.88 + Math.random() * 0.24;
-        const crit = Math.random() < COMBAT.critChance;
+        const crit = Math.random() < critChance;
         const damage = Math.round(attackPower * swingScale * (crit ? COMBAT.critMul : 1));
         damageMonster(entry, damage, crit);
         spawnBurst("spark", { x: at.x, y: 1.1, z: at.z }, crit ? 16 : 10);
@@ -3120,6 +3157,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       actionPose.wrist *= 1 - rest;
       actionPose.yaw *= 1 - rest;
       actionPose.pitch *= 1 - rest;
+      /* 🆕 v3.17.0 — 전신 값도 함께 제자리로 돌아옵니다. */
+      actionPose.knee *= 1 - rest;
+      actionPose.crouch *= 1 - rest;
+      actionPose.lunge *= 1 - rest;
+      actionPose.leftArm *= 1 - rest;
+      actionPose.arc *= 1 - rest;
       actionPose.playing = Math.abs(actionPose.armX) > 0.02;
       /* 🎣 v3.12.0 — 낙시 중 자세: 강 쪽으로 낙싯대를 내밀고 기다리거나(wait), 릴을 감습니다(reel). */
       if (fishPose === "wait" || fishPose === "reel") {
@@ -3149,8 +3192,6 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     const p = pose.phase;
     let armX = 0;
     let armZ = 0;
-    let yaw = 0;
-    let pitch = 0;
     let toolX = TOOL_TILT[equipped];
     let vrmArmX = 0;
     let vrmArmZ = 0;
@@ -3163,7 +3204,6 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       else if (p < 0.6) armX = -1.45 - 0.09 * Math.sin((p - 0.28) * 26);
       else armX = -1.45 + 1.95 * easeInOut((p - 0.6) / 0.4);
       toolX += 0.26 * Math.sin(p * Math.PI);
-      yaw = 0.14 * Math.sin(p * Math.PI);
       vrmArmX = -armX;
     } else {
       // ⚔️ 인형 팔은 회전 부호가 반대(−가 앞으로 들기) — 같은 곡선을 부호만 뒤집어 씁니다.
@@ -3175,24 +3215,31 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       vrmWrist = arm.wrist;
       armX = -arm.armX;
       armZ = arm.armZ;
-      yaw = pose.yaw;
-      pitch = pose.pitch;
       toolX += arm.elbow * 0.4 - arm.wrist * 0.5;
     }
     figure.arms[1].rotation.x = armX;
     figure.arms[1].rotation.z = armZ;
-    figure.arms[0].rotation.x += 0.4 * Math.sin(Math.min(1, p) * Math.PI);
-    figure.body.rotation.y = yaw;
-    figure.body.rotation.x = pitch;
+    /* 🆕 v3.17.0 —전신: 반대팔 균형 · 상체 비틀기 · 무게가 앞으로 실리며 골반이 내려앉습니다. */
+    const body = swingBodyRadians(pose);
+    figure.arms[0].rotation.x += body.leftArm * 0.5;
+    figure.body.rotation.y = body.chestYaw * 0.8;
+    figure.body.rotation.x = body.spine;
+    figure.body.position.z = body.lunge * 0.55;
+    figure.body.position.y -= body.crouch * 0.6;
     if (tool) tool.rotation.x = toolX;
-    // 🧍 VRM — 인형과 같은 동작 값을 뼈에 겁니다(팔을 들고 내려찍기).
+    // 🧍 VRM — 인형과 같은 동작 값을 뼈에 겁니다(팔을 들고 내려찍기 · 전신).
     actionPose.armX = vrmArmX;
     actionPose.armZ = vrmArmZ;
     actionPose.elbow = vrmElbow;
     actionPose.shoulder = vrmShoulder;
     actionPose.wrist = vrmWrist;
-    actionPose.yaw = yaw;
-    actionPose.pitch = pitch;
+    actionPose.yaw = body.chestYaw;
+    actionPose.pitch = body.spine;
+    actionPose.knee = body.knee;
+    actionPose.crouch = body.crouch;
+    actionPose.lunge = body.lunge;
+    actionPose.leftArm = body.leftArm;
+    actionPose.arc = body.arc;
     actionPose.playing = true;
 
     if (!swipe.hitDone && swipe.t >= swipe.hitAt) {
@@ -3704,9 +3751,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
             elbow: actionPose.elbow,
             shoulder: actionPose.shoulder,
             wrist: actionPose.wrist,
-            leftArm: -actionPose.armX * 0.22,
+            leftArm: actionPose.leftArm,
             bodyPitch: actionPose.pitch,
             bodyYaw: actionPose.yaw,
+            knee: actionPose.knee,
+            crouch: actionPose.crouch,
+            lunge: actionPose.lunge,
           },
         });
         aimVrmTool();
@@ -3716,6 +3766,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     /** ⚔️ v3.9.7 — 칼 궤적 상태(화면이 궤적을 그리는 데 씁니다) */
     slashState() {
       return { count: slashCount, visible: slashLife > 0, at: slashScreenPoint() };
+    },
+    /** 🌙 v3.17.0 — 3D 반달 검기 상태(검사용: 실제로 떴는지) */
+    slashArcState() {
+      return slashArc3d.state();
     },
     probeArm(rad: number) {
       if (!vrm?.ready()) return null;
@@ -3742,6 +3796,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       hurtCool = Math.max(0, hurtCool - step);
       updatePlayer(step);
       updateAction(step);
+      slashArc3d.update(step);
       /* 🤝 v3.13.0 — 파티원 걷기·공격 모션 */
       updateMates(step);
       /* 🧍 VRM — 걷기 스윙과 동작을 뼈에 겁니다(다리·팔이 함께 움직입니다). */
@@ -3762,9 +3817,13 @@ export function createTaerinField(options: FieldOptions): TaerinField {
                 elbow: actionPose.elbow,
                 shoulder: actionPose.shoulder,
                 wrist: actionPose.wrist,
-                leftArm: -actionPose.armX * 0.22,
+                leftArm: actionPose.leftArm,
                 bodyPitch: actionPose.pitch,
                 bodyYaw: actionPose.yaw,
+                /* 🆕 v3.17.0 — 전신: 무릎 굽힘·골반 내려앉기·몸 앞으로 실리기 */
+                knee: actionPose.knee,
+                crouch: actionPose.crouch,
+                lunge: actionPose.lunge,
               }
             : undefined,
         });
@@ -3806,6 +3865,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     },
     setAttack(attack: number) {
       attackPower = Math.max(1, Math.round(attack));
+    },
+    setCritChance(chance: number) {
+      critChance = Math.min(1, Math.max(0, chance));
     },
     /* ⚔️ v3.13.0 — 장착한 던전 무기·방어구 외형(장착·해제·강제 강화 모두 이 두 길로) */
     setWeaponGear(look: GearLook | null) {

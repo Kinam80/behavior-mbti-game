@@ -86,7 +86,7 @@ export interface VrmAvatar {
   /** 매 프레임 — 걷기·자세 */
   update: (input: VrmAnimInput) => void;
   /** 🚶 v3.16.1 — 지금 걷기 자세(무릎·팔꿈치 굽힘·골반) — 실기 검사에서 숫자로 확인합니다 */
-  gait: () => GaitPose & { weight: number; phase: number };
+  gait: () => GaitPose & { weight: number; phase: number; run?: number };
 }
 
 export interface VrmAnimInput {
@@ -101,6 +101,8 @@ export interface VrmAnimInput {
   walkPhase?: number;
   /** 🚶 v3.16.1 — 걷기 세기 0~1 (화면이 이미 부드럽게 만든 값). 없으면 1 */
   walkWeight?: number;
+  /** 🏃 v3.17.0 — 달리기 혼합값 0(걷기)~1(달리기). 없으면 걷기 */
+  run?: number;
   /** 서 있는 시간(초) */
   idle: number;
   /** 자세 값(서기 = 0) */
@@ -130,6 +132,12 @@ export interface VrmAnimInput {
     bodyPitch?: number;
     /** 몸통 돌리기 */
     bodyYaw?: number;
+    /** 🆕 v3.17.0 — 무릎 굽힘(라디안, 사람 기준 + = 굽힘) — 내려찍을 때 무게를 받습니다 */
+    knee?: number;
+    /** 🆕 v3.17.0 — 골반이 내려앉는 높이(미터) */
+    crouch?: number;
+    /** 🆕 v3.17.0 — 몸이 앞으로 실리는 거리(미터) */
+    lunge?: number;
   };
 }
 
@@ -563,6 +571,8 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
   let fallbackPhase = 0;
   let lastGait: GaitPose = gaitPose(0, 0);
   let lastPhase = 0;
+  /** 🏃 v3.17.0 — 지금 적용된 달리기 혼합값(검사용) */
+  let lastRun = 0;
 
   function update(input: VrmAnimInput): void {
     const { walking, idle, pose, poseWeight } = input;
@@ -578,7 +588,10 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
     if (walkBlend < 0.003) walkBlend = 0;
     const phase = input.walkPhase ?? (fallbackPhase += walking ? 0.16 : 0);
     lastPhase = phase;
-    const gait = gaitPose(phase, walkBlend);
+    /* 🏃 v3.17.0 — 달리기 혼합(0 = 걷기). 상체 숙임·팔꿈치·앞무릎이 자세에 함께 반영됩니다. */
+    const runNow = Math.min(1, Math.max(0, input.run ?? 0));
+    lastRun = runNow;
+    const gait = gaitPose(phase, walkBlend, runNow);
     lastGait = gait;
     const bones3 = gaitBones(gait);
     const calm = idlePose(idle, 1 - walkBlend);
@@ -638,10 +651,23 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       if (action.wrist) spinWorld("rightHand", side, action.wrist * 0.6);
       spinWorld("leftUpperArm", side, action.leftArm ?? 0);
       if (action.bodyPitch) {
-        spinWorld("spine", side, action.bodyPitch * 0.6);
-        spinWorld("chest", side, action.bodyPitch * 0.4);
+        /* ⚔️ v3.17.0 — 상체 숙임은 보행과 **같은 실측 부호표**(`VRM_BONE_SIGN.torso`, v3.16.2)를 씁니다.
+           사람 기준 + = 앞으로 숙임 → 로컬 X 에는 −(torso = -1). 추측한 부호를 쓰지 않습니다. */
+        set("spine", action.bodyPitch * 0.6 * VRM_BONE_SIGN.torso, 0, 0);
+        set("chest", action.bodyPitch * 0.4 * VRM_BONE_SIGN.torso, 0, 0);
       }
-      if (action.bodyYaw) spinWorld("chest", Y_AXIS, action.bodyYaw);
+      if (action.bodyYaw) {
+        /* 🆕 v3.17.0 — 어깨만 돌리지 말고 **골반도 함께** 돌려야 체중이 실립니다. */
+        spinWorld("hips", Y_AXIS, action.bodyYaw * 0.5);
+        spinWorld("chest", Y_AXIS, action.bodyYaw);
+      }
+      /* 🆕 v3.17.0 — 내려찍을 때 무릎이 **뒤로** 굽습니다(부호는 `VRM_BONE_SIGN.lowerLeg` 실측값). */
+      if (action.knee) {
+        set("leftLowerLeg", action.knee * VRM_BONE_SIGN.lowerLeg, 0, 0);
+        set("rightLowerLeg", action.knee * VRM_BONE_SIGN.lowerLeg, 0, 0);
+        set("leftUpperLeg", -action.knee * 0.28 * VRM_BONE_SIGN.upperLeg, 0, 0);
+        set("rightUpperLeg", -action.knee * 0.28 * VRM_BONE_SIGN.upperLeg, 0, 0);
+      }
     }
 
     // 🪑 공용 자세 — 서기 값(0)과 그 자세 값을 섞어 뼈에 겁니다(0.7초에 걸쳐 부드럽게).
@@ -676,6 +702,21 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
         hips.position.copy(origin);
         const original = base.get(hips);
         if (original) hips.quaternion.copy(original);
+      }
+    }
+
+    /* 🆕 v3.17.0 — 전신 칼질: 골반이 **내려앉고**(crouch) 몸이 **앞으로 실립니다**(lunge).
+       자세 블록이 골반을 제자리로 돌려놓은 **뒤**에 더해야 값이 살아남습니다. */
+    if (input.action && ((input.action.crouch ?? 0) > 0.0005 || Math.abs(input.action.lunge ?? 0) > 0.0005)) {
+      const hips = bones.hips;
+      const origin = hips ? basePos.get(hips) : undefined;
+      if (hips && origin) {
+        /* 모델 정면은 **-Z** (v3.9.0 규칙) — 앞으로 실리면 z 가 줄어듭니다. */
+        hips.position.set(
+          origin.x,
+          origin.y - Math.max(0, input.action.crouch ?? 0) * unit,
+          origin.z - (input.action.lunge ?? 0) * unit,
+        );
       }
     }
   }
@@ -767,6 +808,7 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       ...lastGait,
       weight: Number(walkBlend.toFixed(3)),
       phase: Number(lastPhase.toFixed(3)),
+      run: Number(lastRun.toFixed(3)),
     }),
     update,
     dispose(): void {
@@ -904,7 +946,7 @@ export interface VrmRig {
   /** 🐞 v3.9.0 — 발 경계(발이 바닥에 닿는지 검사) */
   foot: () => { minY: number; leftFootY: number | null; rightFootY: number | null; height: number } | null;
   /** 🚶 v3.16.1 — 지금 걷기 자세(무릎·팔꿈치·골반) — 실기 검사용 */
-  gait: () => (GaitPose & { weight: number; phase: number }) | null;
+  gait: () => (GaitPose & { weight: number; phase: number; run?: number }) | null;
   /** 🎨 v3.9.1 — 이 자리에 서 있는 VRM 에 파츠(머리색·옷·소품)를 바로 입힙니다(미리보기용). */
   applyLook: (parts: AvatarParts) => void;
   /** 🎨 v3.9.1 — 지금 입힌 꾸미기 상태(검사용) */

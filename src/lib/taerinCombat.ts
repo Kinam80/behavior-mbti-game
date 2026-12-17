@@ -25,6 +25,11 @@ export interface CombatProfile {
   maxHp: number;
   weaponName: string;
   armorName: string;
+  /**
+   * 🎯 v3.17.0 — 치명타 확률(0~1). 없으면 기본 20%.
+   * 세트(치명타 옵션)·유물·보유 효과가 여기에 더해집니다(최대 50%).
+   */
+  critChance?: number;
 }
 
 export const COMBAT = {
@@ -55,6 +60,15 @@ export const COMBAT = {
   bossHitGap: 1.9,
   /** 마지막 피격 뒤 이만큼 지나면 HP가 저절로 찹니다 */
   regenDelay: 5,
+  /**
+   * 💚 v3.17.0 — **최대 HP 비례 회복**(초당 비율).
+   *
+   * 2026-12-18 제보(`#21338`): "HP 60일 때도 700일 때도 똑같이 70씩 차서 피통이 클수록
+   * 가득 차는 데 오래 걸린다". 이제 **최대 HP의 11.7%/초** — HP 60이면 초당 7(예전과 거의 같고),
+   * HP 2,000이면 초당 234로 **가득까지 걸리는 시간(약 8.5초)이 언제나 같습니다**.
+   */
+  regenRatioPerSec: 0.117,
+  /** 예전 고정 회복값(참고용) — 기본 HP 60 기준 7/초. 실제 계산은 `regenPerSecond()` */
   regenPerSec: 7,
   /** 기절 지속(초) — 이 동안은 맞지 않습니다 */
   faintSeconds: 2.4,
@@ -85,7 +99,32 @@ export function combatProfile(equipment?: Equipment | null): CombatProfile {
     maxHp: Math.round(COMBAT.baseHp + guard * COMBAT.hpPerGuard),
     weaponName: equipment?.weapon ? gearLabel(equipment.weapon) : "기본 검",
     armorName: equipment?.armor ? gearLabel(equipment.armor) : "맨몸",
+    critChance: COMBAT.critChance,
   };
+}
+
+/**
+ * 💚 v3.17.0 — 1초에 차는 HP. **최대 HP에 비례**하므로 피통이 커져도 가득 차는 시간이 같습니다.
+ *
+ * @param maxHp 지금 최대 HP
+ * @param extraRatio 유물·세트가 더해 주는 추가 비율(0.02 = +2%/초)
+ */
+export function regenPerSecond(maxHp: number, extraRatio = 0): number {
+  const hp = Number.isFinite(maxHp) ? Math.max(1, maxHp) : COMBAT.baseHp;
+  const ratio = Math.max(0, COMBAT.regenRatioPerSec + Math.max(0, extraRatio));
+  return Math.max(1, hp * ratio);
+}
+
+/** 0 → 가득까지 걸리는 시간(초) — 화면 안내용 */
+export function fullHealSeconds(extraRatio = 0): number {
+  const ratio = Math.max(0.01, COMBAT.regenRatioPerSec + Math.max(0, extraRatio));
+  return Math.round((1 / ratio) * 10) / 10;
+}
+
+/** 회복 한 줄 안내 — `초당 최대 HP의 11.7% (가득까지 8.5초)` */
+export function regenText(extraRatio = 0): string {
+  const ratio = COMBAT.regenRatioPerSec + Math.max(0, extraRatio);
+  return `초당 최대 HP의 ${Math.round(ratio * 1000) / 10}% (가득까지 ${fullHealSeconds(extraRatio)}초)`;
 }
 
 function gearLabel(id: string): string {
@@ -104,7 +143,8 @@ export function playerStrike(
   roll: () => number = Math.random,
 ): { damage: number; crit: boolean } {
   const swing = 0.85 + roll() * 0.3;
-  const crit = roll() < COMBAT.critChance;
+  const chance = Math.min(1, Math.max(0, profile.critChance ?? COMBAT.critChance));
+  const crit = roll() < chance;
   const damage = Math.max(1, Math.round(profile.attack * swing * (crit ? COMBAT.critMul : 1)));
   return { damage, crit };
 }
@@ -148,6 +188,19 @@ export function monsterMaxHp(serverHp: number, boss = false): number {
 /** 보스가 되면 몇 번 더 때려야 쓰러지는지(화면 안내용) */
 export function hitsToKill(attack: number, maxHp: number): number {
   return Math.max(1, Math.ceil(maxHp / Math.max(1, attack)));
+}
+
+/**
+ * 🕳️ v3.17.0 — **소굴 우두머리**의 화면 HP 기준값(서버 hp 1~6 눈금).
+ *
+ * 내 한 방의 **약 12배**가 되도록 잡아, 장비가 약해도 강해도 "서녀 대 베고 끝나는" 느낌을 줍니다.
+ * (예전 `hp: 16` 고정값은 기본 장비로 40대를 베아 했고, 경찰 AI 가 다 잡을 때까지 기다려야 했습니다.)
+ */
+export function lairBossServerHp(attack: number): number {
+  const hits = 12;
+  const expected = Math.max(1, attack) * hits * (1 + COMBAT.critChance * (COMBAT.critMul - 1));
+  const serverHp = expected / (COMBAT.monsterHpScale * COMBAT.bossHpMul);
+  return Math.max(6, Math.min(600, Math.round(serverHp)));
 }
 
 /** 떠오르는 데미지 숫자 — `-28`, 치명타면 `💥 -42` */

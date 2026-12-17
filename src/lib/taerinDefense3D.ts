@@ -76,7 +76,13 @@ export type DefenseEvent =
 export interface DefenseLayer {
   group: THREE.Group;
   setLevels: (levels: DefenseLevels) => void;
-  startWave: (monsters: WaveMonster[], waveNumber: number, allyPoliceLevel?: number) => void;
+  startWave: (
+    monsters: WaveMonster[],
+    waveNumber: number,
+    allyPoliceLevel?: number,
+    /** 🆕 v3.17.0 — 무리가 나타나는 자리(없으면 외곽 3곳). 소굴 토벌은 플레이어 앞으로. */
+    spawn?: { x?: number; z?: number },
+  ) => void;
   stopWave: () => void;
   active: () => boolean;
   kills: () => number;
@@ -90,7 +96,19 @@ export interface DefenseLayer {
    * 🦸 히어로 필살기 — (x, z) 반경 안의 몬스터를 모두 때립니다.
    * 방어선·칼과 구분해 `by: "hero"` 로 알리고, 쓰러뜨린 수를 돌려줍니다.
    */
-  strikeArea: (x: number, z: number, radius: number, amount: number) => number;
+  strikeArea: (x: number, z: number, radius: number, amount: number, by?: "hero" | "player") => number;
+  /**
+   * ⚔️ v3.17.0 — **소굴 토벌 전용 타격** — 보는 방향과 상관없이 `reach` 안에서 **가장 가까운** 몬스터를 벱니다.
+   * (소굴 우두머리는 걸어서 다가가야만 닿던 3.6m 대신, 토벌 버튼은 조금 더 멀리서도 맞게 해
+   *  "기다리기만 하는" 일을 없앴습니다. 처치는 `by: "player"` 로 세어 보상에 들어갑니다.)
+   */
+  strikeNearest: (
+    x: number,
+    z: number,
+    reach: number,
+    amount: number,
+    crit?: boolean,
+  ) => { hit: boolean; killed: boolean; name: string; x: number; z: number; hp: number; maxHp: number; boss: boolean } | null;
   frame: (dt: number, player: { x: number; z: number }) => void;
   /** 지금 살아 있는 몬스터 자리 — 화면(미니맵)·테스트가 씁니다 */
   spots: () => { x: number; z: number; hp: number; maxHp: number; boss: boolean; name: string }[];
@@ -1034,7 +1052,12 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     monsters.length = 0;
   }
 
-  function startWave(specs: WaveMonster[], number: number, allyPoliceLevel = 0): void {
+  function startWave(
+    specs: WaveMonster[],
+    number: number,
+    allyPoliceLevel = 0,
+    spawn?: { x?: number; z?: number },
+  ): void {
     clearMonsters();
     removeTempDefenders();
     waveActive = true;
@@ -1064,7 +1087,9 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     specs.forEach((spec, index) => {
       const groupNode = buildWaveMonster(spec.look);
       // 외곽 세 곳에서 무리 지어 — 같은 무리는 조금씩 옆으로 벌어져 걸어옵니다.
-      const groupSpot = WAVE_SPAWN_GROUPS[index % WAVE_SPAWN_GROUPS.length] ?? { x: 0, z: WAVE_SPAWN_Z };
+      const groupSpot = spawn
+        ? { x: spawn.x ?? 0, z: spawn.z ?? WAVE_SPAWN_Z }
+        : WAVE_SPAWN_GROUPS[index % WAVE_SPAWN_GROUPS.length] ?? { x: 0, z: WAVE_SPAWN_Z };
       const laneX = groupSpot.x + ((index % 3) - 1) * 1.5 + (Math.random() - 0.5) * 0.6;
       const spawnZ = groupSpot.z + ((index % 4) - 1.5) * 0.9;
       const boss = Boolean(spec.boss);
@@ -1218,16 +1243,49 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
   }
 
   /** 🦸 히어로 필살기 — 반경 안 몬스터를 한 번에 때립니다. */
-  function strikeArea(x: number, z: number, radius: number, amount: number): number {
+  function strikeArea(x: number, z: number, radius: number, amount: number, by: "hero" | "player" = "hero"): number {
     if (!waveActive) return 0;
     const reach = Math.max(0.5, radius);
     let killed = 0;
     for (const entry of monsters) {
       if (entry.dead || entry.emerge < 0.4) continue;
       if (Math.hypot(entry.x - x, entry.z - z) > reach) continue;
-      if (damage(entry, Math.max(1, amount), "hero")) killed += 1;
+      if (damage(entry, Math.max(1, amount), by)) killed += 1;
     }
     return killed;
+  }
+
+  /** ⚔️ v3.17.0 — 소굴 토벌: `reach` 안 가장 가까운 몬스터 한 마리를 벱니다(방향 무관). */
+  function strikeNearest(
+    x: number,
+    z: number,
+    reach: number,
+    amount: number,
+    crit = false,
+  ): { hit: boolean; killed: boolean; name: string; x: number; z: number; hp: number; maxHp: number; boss: boolean } | null {
+    if (!waveActive) return null;
+    let best: MonsterEntry | null = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    const limit = Math.max(1, reach) + (0.6);
+    for (const entry of monsters) {
+      if (entry.dead || entry.emerge < 0.5) continue;
+      const distance = Math.hypot(entry.x - x, entry.z - z);
+      if (distance > limit || distance >= bestDistance) continue;
+      best = entry;
+      bestDistance = distance;
+    }
+    if (!best) return null;
+    const killed = damage(best, Math.max(1, amount), "player", crit);
+    return {
+      hit: true,
+      killed,
+      name: best.spec.name,
+      x: best.x,
+      z: best.z,
+      hp: best.hp,
+      maxHp: best.maxHp,
+      boss: best.boss,
+    };
   }
 
   function spawnLoot(x: number, z: number): void {
@@ -1592,6 +1650,7 @@ export function createDefenseLayer(options: DefenseLayerOptions): DefenseLayer {
     alive: () => monsters.filter((entry) => !entry.dead).length,
     total: () => totalSpawned,
     hitFromPlayer,
+    strikeNearest,
     setVulnerable: (on: boolean) => {
       vulnerable = on;
     },

@@ -143,7 +143,7 @@ function kneeBend(phase: number): number {
  * @param phase  0~2π (왼다리 위상) — 화면은 **걸은 거리**로 위상을 쌓습니다
  * @param weight 0(서 있음)~1(완전히 걷는 중)
  */
-export function gaitPose(phase: number, weight = 1): GaitPose {
+export function walkPose(phase: number, weight = 1): GaitPose {
   const w = Math.min(1, Math.max(0, weight));
   const amp = gaitAmplitude(w) * w;
   const p = phase % TWO_PI;
@@ -187,6 +187,128 @@ export function gaitPose(phase: number, weight = 1): GaitPose {
     spinePitch: (0.05 + Math.abs(Math.sin(p)) * 0.006) * w,
     shoulderLift: Math.cos(p) * 0.02 * amp,
   };
+}
+
+/**
+ * 🏃 v3.17.0 — **달리기 자세 상수** (사람 기준 의미, 라디안)
+ *
+ * 2026-12-18 제보(`#21402`, Run Cycles 레퍼런스 `.tmp/v6949/f02.jpg`):
+ *  ① 상체를 **앞으로 12~16°** 숙이고 ② 팔꿈치를 **80~95°** 굽혀 힘차게 젓고
+ *  ③ **앞무릎을 높이고 뒤꿈치를 뒤로 차오르게** 달립니다.
+ *
+ * 무릎은 언제나 **0 이상(굽힘)** — 뼈에 넣을 때 `VRM_BONE_SIGN.lowerLeg`(−1)를 거치므로
+ * **앞으로 꺾이는(과신전) 값은 구조적으로 나올 수 없습니다**.
+ */
+export const RUN_POSE = {
+  /** 상체 숙임 — 0.24rad ≈ 13.8° (레퍼런스 12~16° 안) */
+  spinePitch: 0.24,
+  /** 넓적다리 — 앞 45° / 뒤 32° (달리기는 걷기보다 크게) */
+  thighForward: 0.78,
+  thighBack: 0.56,
+  /** 뒤꿈치를 뒤로 차오르는 무릎(83°) · 앞무릎 들기(32°) · 딛는 충격 흡수(32°) */
+  kneeKick: 1.45,
+  kneeLift: 0.56,
+  kneeStance: 0.55,
+  /** 발목 — 뒤로 차일 때 발끝이 아래로 · 앞으로 나올 때 발끝 들기 */
+  ankle: 0.34,
+  /** 팔 — 어깨 앞뒤 41°, 팔꿈치는 **항상 80° 이상** 굽힌 채로 흔듭니다(레퍼런스 80~95°) */
+  armSwing: 0.72,
+  elbowCurl: 1.48,
+  elbowSwing: 0.08,
+  /** 골반 상하 바운스 — 달리기는 두 걸음마다 크게 내려앉습니다 */
+  hipsBounce: 0.045,
+  hipsRoll: 0.05,
+  hipsYaw: 0.13,
+  chestYaw: 0.19,
+  /** 치솟는 높이(미터) — 무게중심이 떴다 내려앉는 느낌은 화면이 씁니다 */
+  lift: 0.02,
+} as const;
+
+/**
+ * 🏃 한 순간의 **달리기** 자세(사람 기준) — 걷기와 같은 위상 규칙을 씁니다.
+ * 앞무릎을 높게 들고 뒤꿈치를 뒤로 차며, 팔꿈치를 굽힌 채 크게 젓습니다.
+ */
+export function runCycle(phase: number, weight = 1): GaitPose {
+  const w = Math.min(1, Math.max(0, weight));
+  const p = phase % TWO_PI;
+  const half = p + Math.PI;
+
+  const thigh = (x: number): number => {
+    const s = Math.sin(x);
+    return (s >= 0 ? s * RUN_POSE.thighForward : s * RUN_POSE.thighBack) * w;
+  };
+  /* 무릎 — 발끝을 떼고 뒤로 차는 순간(≈5.9) 가장 크게, 앞으로 나오며(≈1.0) 높이 들고,
+     뒤꿈치가 닿은 직후(≈2.0) 충격을 받아 조금 굽습니다. 언제나 0 이상. */
+  const knee = (x: number): number => {
+    const kick = lobe(x, 5.9, 1.7);
+    const lift = lobe(x, 1.0, 1.25);
+    const stance = lobe(x, 2.0, 0.95);
+    return (0.1 + kick * RUN_POSE.kneeKick + lift * RUN_POSE.kneeLift + stance * RUN_POSE.kneeStance) * w;
+  };
+  const ankle = (x: number): number => Math.cos(x - 0.9) * RUN_POSE.ankle * w;
+  /* 팔 — 다리와 반대. 어깨는 크게, 팔꿈치는 굽힌 채로 젓습니다. */
+  const arm = (x: number): number => -Math.sin(x) * RUN_POSE.armSwing * w;
+  const elbow = (x: number): number => RUN_POSE.elbowCurl * w + Math.sin(x) * RUN_POSE.elbowSwing * w;
+
+  return {
+    thighL: thigh(p),
+    thighR: thigh(half),
+    kneeL: knee(p),
+    kneeR: knee(half),
+    ankleL: ankle(p),
+    ankleR: ankle(half),
+    armL: arm(p),
+    armR: arm(half),
+    elbowL: elbow(p),
+    elbowR: elbow(half),
+    hipsY: -(1 - Math.cos(p * 2)) * RUN_POSE.hipsBounce * w,
+    hipsRoll: Math.sin(p) * RUN_POSE.hipsRoll * w,
+    hipsYaw: Math.sin(p) * RUN_POSE.hipsYaw * w,
+    chestYaw: -Math.sin(p) * RUN_POSE.chestYaw * w,
+    /* 상체를 앞으로 — 달리기의 핵심(걷기는 3°, 달리기는 14°) */
+    spinePitch: (RUN_POSE.spinePitch + Math.abs(Math.sin(p)) * 0.02) * w,
+    shoulderLift: Math.cos(p) * 0.05 * w,
+  };
+}
+
+/** 두 자세를 `t`(0~1)만큼 섞습니다 — 값은 전부 사람 기준 의미라 그대로 더해도 됩니다. */
+export function blendGait(walk: GaitPose, run: GaitPose, t: number): GaitPose {
+  const k = Math.min(1, Math.max(0, t));
+  if (k <= 0) return walk;
+  if (k >= 1) return run;
+  const mix = (a: number, b: number) => a + (b - a) * k;
+  return {
+    thighL: mix(walk.thighL, run.thighL),
+    thighR: mix(walk.thighR, run.thighR),
+    kneeL: mix(walk.kneeL, run.kneeL),
+    kneeR: mix(walk.kneeR, run.kneeR),
+    ankleL: mix(walk.ankleL, run.ankleL),
+    ankleR: mix(walk.ankleR, run.ankleR),
+    armL: mix(walk.armL, run.armL),
+    armR: mix(walk.armR, run.armR),
+    elbowL: mix(walk.elbowL, run.elbowL),
+    elbowR: mix(walk.elbowR, run.elbowR),
+    hipsY: mix(walk.hipsY, run.hipsY),
+    hipsRoll: mix(walk.hipsRoll, run.hipsRoll),
+    hipsYaw: mix(walk.hipsYaw, run.hipsYaw),
+    chestYaw: mix(walk.chestYaw, run.chestYaw),
+    spinePitch: mix(walk.spinePitch, run.spinePitch),
+    shoulderLift: mix(walk.shoulderLift, run.shoulderLift),
+  };
+}
+
+/**
+ * 한 순간의 보행 자세 — **걷기 + (선택) 달리기**를 섞어 돌려줍니다.
+ *
+ * @param phase  0~2π (왼다리 위상) — 화면은 **걸은 거리**로 위상을 쌓습니다
+ * @param weight 0(서 있음)~1(완전히 걷는 중)
+ * @param run    0(걷기)~1(달리기) — v3.17.0 자동 달리기 혼합값
+ */
+export function gaitPose(phase: number, weight = 1, run = 0): GaitPose {
+  const walk = walkPose(phase, weight);
+  const r = Math.min(1, Math.max(0, run));
+  if (r <= 0) return walk;
+  return blendGait(walk, runCycle(phase, weight), r);
 }
 
 /**

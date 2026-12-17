@@ -84,7 +84,7 @@ const MYTHIC_BUILD = nineSlotInventory(MYTHIC_GEAR_IDS);
 
 describe("🏷️ v3.14.0 — 버전", () => {
   it("화면 버전이 v3.14.0 이고 설명에 9부위·신화 세트·보스 20·존 4가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.2");
+    expect(TAERIN_VERSION).toBe("v3.17.0");
     for (const word of ["9부위", "신화 전장 세트", "보스 20", "존 4", "파티"]) {
       expect(TAERIN_VERSION_NOTE, word).toContain(word);
     }
@@ -382,7 +382,8 @@ describe("👑③ 세트 — [신화 전장 세트]", () => {
   it("여러 명이 9/9 를 입어도 파티 공격 버프는 ×2 한 번뿐이다", () => {
     /* 클라이언트 — 배율은 더하지 않고 **최댓값**만 씁니다 */
     expect(fieldSourceValue).toContain("const mul = Math.max(dungeonPowerNow.partyAttackMul, serverMul);");
-    expect(fieldSourceValue).toContain("const attack = Math.round((base.attack + dungeonPowerNow.attack) * mul);");
+    /* ⚔️ v3.17.0 — 공격 합계는 `bonus`(9부위+세트+유물+보유)로 바뀌었고, 배율은 여전히 **한 번만** 곱합니다. */
+    expect(fieldSourceValue).toContain("const attack = Math.round((base.attack + bonus.attack) * mul);");
     /* 서버 — 신화 착용자가 한 명이라도 있으면 2.0, 여러 명이어도 2.0 */
     expect(serverStore).toContain("mythic_count = sum(1 for member in active if member.mythic)");
     expect(serverStore).toContain('attack_buff = 2.0 if mythic_count > 0 else 1.0');

@@ -111,6 +111,8 @@ export interface SetStage {
   attack?: number;
   guard?: number;
   hp?: number;
+  /** 🎯 v3.17.0 — 치명타 확률 %p */
+  crit?: number;
   /** 파티원 전원 공격 배율(9/9 신화 = 2) */
   partyAttackMul?: number;
   text: string;
@@ -127,6 +129,11 @@ export interface GearSet {
 }
 
 export const GEAR_SETS: Record<string, GearSet> = {
+  /**
+   * 🛡️ **수호자 세트** — 5등급 **무기 + 방어구 4부위**(5부위).
+   * v3.17.0 — 5등급 상의(`수호자 판금`)가 세트에서 빠져 4/5 로 보이던 것을 바로잡았습니다.
+   * 첫 단계는 2부위가 아니라 **3부위**부터(무기 하나만으론 켜지지 않게 — 기존 난이도 곡선 유지).
+   */
   guardian: {
     id: "guardian",
     name: "수호자 세트",
@@ -134,8 +141,8 @@ export const GEAR_SETS: Record<string, GearSet> = {
     total: 5,
     color: "#c9a7ff",
     stages: [
-      { need: 2, attack: 25, text: "2/5 — 공격력 +25" },
-      { need: 3, guard: 15, text: "3/5 — 방어력 +15" },
+      { need: 3, attack: 25, text: "3/5 — 공격력 +25" },
+      { need: 4, guard: 15, text: "4/5 — 방어력 +15" },
       { need: 5, attack: 60, text: "5/5 — 공격력 +60 · 수호자의 빛" },
     ],
   },
@@ -149,6 +156,58 @@ export const GEAR_SETS: Record<string, GearSet> = {
       { need: 3, attack: 80, text: "3/9 — 공격력 +80" },
       { need: 6, guard: 50, text: "6/9 — 방어력 +50" },
       { need: 9, attack: 220, text: "9/9 — 공격력 +220 · 심연의 힘" },
+    ],
+  },
+  /** 🌑 **심연 파편 세트** — 11등급 방어구·장신구 6부위 + 심연의 검(v3.17.0) */
+  abyss_shard: {
+    id: "abyss_shard",
+    name: "심연 파편 세트",
+    emoji: "🕳️",
+    total: 7,
+    color: "#a78bfa",
+    stages: [
+      { need: 2, attack: 40, text: "2/7 — 공격력 +40" },
+      { need: 4, hp: 120, text: "4/7 — 최대 HP +120" },
+      { need: 7, attack: 120, crit: 1.5, text: "7/7 — 공격력 +120 · 치명타 +1.5%p" },
+    ],
+  },
+  /** 💥 **균열 세트** — 12등급 상의·신발·반지·목걸이·귀걸이 5부위(v3.17.0) */
+  rift: {
+    id: "rift",
+    name: "균열 세트",
+    emoji: "💥",
+    total: 5,
+    color: "#f472b6",
+    stages: [
+      { need: 2, attack: 45, text: "2/5 — 공격력 +45" },
+      { need: 3, guard: 25, text: "3/5 — 방어력 +25" },
+      { need: 5, attack: 110, crit: 2, text: "5/5 — 공격력 +110 · 치명타 +2%p" },
+    ],
+  },
+  /** 🌌 **성운 세트** — 성운의 창 + 13등급 하의·장갑·신발·팔찌·목걸이 6부위(v3.17.0) */
+  nebula: {
+    id: "nebula",
+    name: "성운 세트",
+    emoji: "🌌",
+    total: 6,
+    color: "#60a5fa",
+    stages: [
+      { need: 2, attack: 60, text: "2/6 — 공격력 +60" },
+      { need: 4, guard: 35, hp: 150, text: "4/6 — 방어력 +35 · 최대 HP +150" },
+      { need: 6, attack: 160, crit: 2.5, text: "6/6 — 공격력 +160 · 치명타 +2.5%p" },
+    ],
+  },
+  /** 🔥 **종말 세트** — 종말의 도끼 + 14등급 방어구·장신구 8부위 = **9부위**(v3.17.0) */
+  doom: {
+    id: "doom",
+    name: "종말 세트",
+    emoji: "🔥",
+    total: 9,
+    color: "#fb7185",
+    stages: [
+      { need: 3, attack: 120, text: "3/9 — 공격력 +120" },
+      { need: 6, guard: 45, hp: 300, text: "6/9 — 방어력 +45 · 최대 HP +300" },
+      { need: 9, attack: 300, crit: 3, text: "9/9 — 공격력 +300 · 치명타 +3%p" },
     ],
   },
   /**
@@ -166,10 +225,21 @@ export const GEAR_SETS: Record<string, GearSet> = {
       { need: 2, hp: 100, text: "2/9 — 최대 HP +100" },
       { need: 5, guard: 30, text: "5/9 — 방어력 +30" },
       { need: 7, attack: 100, text: "7/9 — 공격력 +100" },
-      { need: 9, partyAttackMul: 2, text: "9/9 — 파티원 전원 공격력 +100% (×2)" },
+      { need: 9, partyAttackMul: 2, crit: 3, text: "9/9 — 파티원 전원 공격력 +100% (×2) · 치명타 +3%p" },
     ],
   },
 };
+
+/** 세트 목록 순서 — 상위 세트를 뒤에(장비창·도감이 이 순서로 그립니다) */
+export const GEAR_SET_ORDER: string[] = [
+  "guardian",
+  "abyss",
+  "abyss_shard",
+  "rift",
+  "nebula",
+  "doom",
+  "mythic_warlord",
+];
 
 export const MYTHIC_SET_ID = "mythic_warlord";
 
@@ -263,7 +333,7 @@ const WEAPONS: GearSeed[] = [
   { id: "dun-weapon-8", slot: "weapon", name: "1광 수호자의 성검", emoji: "✨", tier: 8, grade: "1광", attack: 54, color: "#8bf0d0", glow: "#d9fff2", desc: "성검에 첫 빛이 감돈 형태" },
   { id: "dun-weapon-9", slot: "weapon", name: "2광 수호자의 성검", emoji: "✨", tier: 9, grade: "2광", attack: 64, color: "#7fd0ea", glow: "#d2f5ff", desc: "성검에 두 겹의 빛이 감돈 형태" },
   { id: "dun-weapon-10", slot: "weapon", name: "3광 수호자의 성검", emoji: "🌟", tier: 10, grade: "3광", attack: 76, color: "#c9a7ff", glow: "#eee0ff", desc: "성검에 세 겹의 빛이 감돈 형태" },
-  { id: "dun-weapon-11", slot: "weapon", name: "4광 수호자의 성검", emoji: "🌟", tier: 11, grade: "4광", attack: 90, color: "#ff9ec4", glow: "#ffdcea", desc: "성검의 마지막 빛 — 10번 보스의 보물" },
+  { id: "dun-weapon-11", slot: "weapon", name: "4광 수호자의 성검", emoji: "🌟", tier: 11, grade: "4광", attack: 90, color: "#ff9ec4", glow: "#ffdcea", desc: "성검의 마지막 빛 — 10번 보스의 보물 · 수호자 세트의 완성형", setId: "guardian" },
 ];
 
 /* 12~20단계 무기 — 11번 보스부터의 상위 무기(심연·균열·성운·종말) */
@@ -333,10 +403,60 @@ const ABYSS_PIECES: Record<GearSlot, number> = {
   earring: 13,
 };
 
+/**
+ * 이 부위·등급이 **어떤 세트**의 파츠인가.
+ *
+ * 🌑 **심연 세트**는 11~14번 보스가 떨어뜨리는 9부위가 대각선으로 섞여 있습니다(기존 v3.14.0 그대로).
+ * 🆕 v3.17.0 — 그 위 등급(11~20)의 장비에도 세트를 붙입니다. 한 세트의 한 부위에 **여러 등급**이
+ * 들어갈 수 있어서(예: 종말 세트 무기 = 15~20등급), 높은 무기를 무엇을 끼든 세트가 완성됩니다.
+ */
+const HIGH_SET_PIECES: { setId: string; pieces: Partial<Record<GearSlot, number[]>> }[] = [
+  /* 🛡️ 수호자 세트의 완성형 — 10번 보스의 `4광 수호자의 성검`(11등급)도 같은 세트 */
+  { setId: "guardian", pieces: { weapon: [11] } },
+  /* 🌑 심연 파편 — 11등급 방어구·장신구 6부위 + 심연의 검(12등급) */
+  {
+    setId: "abyss_shard",
+    pieces: { weapon: [12], top: [11], bottom: [11], gloves: [11], ring: [11], bracelet: [11], earring: [11] },
+  },
+  /* 💥 균열 — 12등급 상의·신발·반지·목걸이·귀걸이 5부위 */
+  {
+    setId: "rift",
+    pieces: { top: [12], shoes: [12], ring: [12], necklace: [12], earring: [12] },
+  },
+  /* 🌌 성운 — 성운의 창(14등급) + 13등급 하의·장갑·신발·팔찌·목걸이 6부위 */
+  {
+    setId: "nebula",
+    pieces: { weapon: [14], bottom: [13], gloves: [13], shoes: [13], bracelet: [13], necklace: [13] },
+  },
+  /* 🔥 종말 — 종말의 도끼(15등급) 이상 무기 + 14등급 방어구·장신구 8부위 = 9부위 */
+  {
+    setId: "doom",
+    pieces: {
+      weapon: [15, 16, 17, 18, 19, 20],
+      top: [14],
+      bottom: [14],
+      gloves: [14],
+      shoes: [14],
+      ring: [14],
+      bracelet: [14],
+      necklace: [14],
+      earring: [14],
+    },
+  },
+];
+
+/** `부위:등급` → 세트 id (한 장비는 한 세트에만 속합니다) */
+const HIGH_SET_BY_PIECE = new Map<string, string>();
+for (const row of HIGH_SET_PIECES) {
+  for (const [slot, tiers] of Object.entries(row.pieces)) {
+    for (const tier of tiers ?? []) HIGH_SET_BY_PIECE.set(`${slot}:${tier}`, row.setId);
+  }
+}
+
 /** 이 부위·등급이 심연 세트 파츠인가 */
 function setOfSlot(slot: GearSlot, tier: number): string | undefined {
   if (ABYSS_PIECES[slot] === tier) return "abyss";
-  return undefined;
+  return HIGH_SET_BY_PIECE.get(`${slot}:${tier}`);
 }
 
 /** 예전 `dun-armor-1..10` 은 **상의(top)** 로 그대로 남습니다(저장 호환). */
@@ -380,7 +500,7 @@ function buildBodyGear(): GearSeed[] {
         color: style.color,
         glow: style.glow,
         desc,
-        setId: style.tier === 5 && slot !== "top" ? "guardian" : setOfSlot(slot, style.tier),
+        setId: style.tier === 5 ? "guardian" : setOfSlot(slot, style.tier),
       });
     }
   }
@@ -1269,14 +1389,49 @@ export function setProgress(inventory: DungeonInventory): SetProgress[] {
       text: `${set.emoji} ${set.name} ${worn}/${set.total}`,
     });
   }
-  return rows.sort((a, b) => b.worn / b.total - a.worn / a.total);
+  const order = (id: string) => {
+    const index = GEAR_SET_ORDER.indexOf(id);
+    return index < 0 ? GEAR_SET_ORDER.length : index;
+  };
+  return rows.sort((a, b) => order(a.id) - order(b.id) || b.worn / b.total - a.worn / a.total);
 }
 
-/** 세트 효과 합계 — 공격·방어·HP 보너스와 파티 공격 배율 */
+/**
+ * 🆕 v3.17.0 — **세트 도감** — 등록된 세트 전부와 그 효과(0/9 포함).
+ * 장비창 `전체 세트 보기` 가 이 값을 그립니다 — 어떤 상위 세트가 있는지 한눈에 보게.
+ */
+export function allSets(inventory: DungeonInventory): SetProgress[] {
+  const wornById = new Map(setProgress(inventory).map((row) => [row.id, row]));
+  return GEAR_SET_ORDER.map((id) => {
+    const worn = wornById.get(id);
+    if (worn) return worn;
+    const set = GEAR_SETS[id]!;
+    return {
+      id,
+      name: set.name,
+      emoji: set.emoji,
+      total: set.total,
+      worn: 0,
+      color: set.color,
+      active: [],
+      next: set.stages[0] ?? null,
+      text: `${set.emoji} ${set.name} 0/${set.total}`,
+    } as SetProgress;
+  });
+}
+
+/** 세트 하나의 모든 단계 설명 — 도감 목록에 씁니다 */
+export function setStageLines(setId: string): string[] {
+  return (GEAR_SETS[setId]?.stages ?? []).map((stage) => stage.text);
+}
+
+/** 세트 효과 합계 — 공격·방어·HP·치명타 보너스와 파티 공격 배율 */
 export function setBonuses(inventory: DungeonInventory): {
   attack: number;
   guard: number;
   hp: number;
+  /** 🎯 v3.17.0 — 치명타 확률 %p */
+  crit: number;
   partyAttackMul: number;
   mythicWorn: number;
 } {
@@ -1284,6 +1439,7 @@ export function setBonuses(inventory: DungeonInventory): {
   let attack = 0;
   let guard = 0;
   let hp = 0;
+  let crit = 0;
   let partyAttackMul = 1;
   let mythicWorn = 0;
   for (const row of progress) {
@@ -1292,10 +1448,11 @@ export function setBonuses(inventory: DungeonInventory): {
       attack += stage.attack ?? 0;
       guard += stage.guard ?? 0;
       hp += stage.hp ?? 0;
+      crit += stage.crit ?? 0;
       if (stage.partyAttackMul) partyAttackMul = Math.max(partyAttackMul, stage.partyAttackMul);
     }
   }
-  return { attack, guard, hp, partyAttackMul, mythicWorn };
+  return { attack, guard, hp, crit: Math.round(crit * 100) / 100, partyAttackMul, mythicWorn };
 }
 
 /** [신화 전장 세트] 9/9 인가 — 파티 버프 판정의 기준 */
@@ -1313,6 +1470,8 @@ export function dungeonPower(inventory: DungeonInventory): {
   setAttack: number;
   setGuard: number;
   setHp: number;
+  /** 🎯 v3.17.0 — 세트가 주는 치명타 %p */
+  setCrit: number;
   weaponName: string;
   armorName: string;
   /** 9부위 중 착용 수 */
@@ -1345,6 +1504,7 @@ export function dungeonPower(inventory: DungeonInventory): {
     setAttack: set.attack,
     setGuard: set.guard,
     setHp: set.hp,
+    setCrit: set.crit,
     weaponName: weapon ? gearTitle(weapon.baseId, weapon.level) : "맨손",
     armorName: top ? gearTitle(top.baseId, top.level) : "맨몸",
     worn,

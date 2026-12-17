@@ -14,6 +14,7 @@ import {
   DUNGEON_MAX_LEVEL,
   GEAR_SLOTS,
   SLOT_META,
+  allSets,
   dungeonPower,
   gearById,
   gearStats,
@@ -25,6 +26,7 @@ import {
   mergeOdds,
   oddsText,
   setProgress,
+  setStageLines,
   stacksOf,
   statText,
   type DungeonGear,
@@ -34,6 +36,7 @@ import {
   type MergeOutcome,
   type MergeResult,
 } from "../lib/taerinDungeon";
+import { TaerinRelicPanel } from "./TaerinRelicPanel";
 
 /* ------------------------------------------------------------------ *\
  * 1~20번 보스 목록
@@ -411,13 +414,14 @@ export function TaerinDungeonBag({
   /** 합성 결과를 마을 기록(`taerinRoomLog`)에도 남기게 합니다. */
   onMergeResult?: (result: MergeResult) => void;
 }) {
-  const [tab, setTab] = useState<"bag" | "merge">("bag");
+  const [tab, setTab] = useState<"bag" | "merge" | "relic">("bag");
   const [slot, setSlot] = useState<GearSlot>("weapon");
   const [picked, setPicked] = useState<string | null>(null);
   const [last, setLast] = useState<MergeResult | null>(null);
   const stacks = useMemo(() => stacksOf(inventory, tab === "merge" ? undefined : slot), [inventory, slot, tab]);
   const allStacks = useMemo(() => stacksOf(inventory), [inventory]);
   const sets = useMemo(() => setProgress(inventory), [inventory]);
+  const everySet = useMemo(() => allSets(inventory), [inventory]);
   const selected = picked ? itemById(inventory, picked) : null;
   const selectedGear = selected ? gearById(selected.baseId) ?? null : null;
   const material = selected ? mergeMaterial(inventory, selected.uid) : null;
@@ -464,7 +468,7 @@ export function TaerinDungeonBag({
           </button>
         </div>
 
-        {/* 👑 세트 진행 — 2/9 · 5/9 · 9/9 */}
+        {/* 👑 세트 진행 — 2/9 · 5/9 · 9/9 (착용한 세트가 있을 때) */}
         {sets.length > 0 ? (
           <div className="taerin-set-strip" data-set-count={sets[0]?.worn ?? 0}>
             {sets.map((row) => (
@@ -502,6 +506,30 @@ export function TaerinDungeonBag({
           </p>
         )}
 
+        {/* 🆕 v3.17.0 — **전체 세트 도감** — 수호자·심연·심연 파편·균열·성운·종말·신화의 구성과 효과 */}
+        <details className="taerin-set-book" data-set-book={everySet.length}>
+          <summary>📚 전체 세트 보기 — {everySet.length}종</summary>
+          <ul className="taerin-set-book-list">
+            {everySet.map((row) => (
+              <li key={row.id} data-set={row.id} className={row.worn > 0 ? "is-worn" : ""}>
+                <div className="taerin-set-book-head">
+                  <b style={{ color: row.color }}>
+                    {row.emoji} {row.name}
+                  </b>
+                  <em>
+                    {row.worn}/{row.total}
+                  </em>
+                </div>
+                <p>{setStageLines(row.id).join(" · ")}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="taerin-bonus-note">
+            상위 등급(11~14등급 방어구·장신구, 12~20등급 무기)에는 각자의 세트가 있습니다 — 무기를 무엇으로 들어도
+            그 등급 세트가 이어집니다. 세트 효과는 <b>착용</b>한 부위만 세요.
+          </p>
+        </details>
+
         {/* 9부위 장착 칸 */}
         <div className="taerin-slot-grid" role="group" aria-label="9부위 장착">
           {GEAR_SLOTS.map((entry) => (
@@ -538,10 +566,19 @@ export function TaerinDungeonBag({
           >
             ⚒️ 중복 합성
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "relic"}
+            className={tab === "relic" ? "is-on" : ""}
+            onClick={() => setTab("relic")}
+          >
+            🪬 유물 · 보유 효과
+          </button>
         </div>
 
         <div className="taerin-dungeon-body">
-          {tab === "bag" ? (
+          {tab === "relic" ? null : tab === "bag" ? (
             <>
               <p className="taerin-dungeon-note">
                 <b>{SLOT_META[slot].label}</b> 칸이에요. 장착한 9부위의 <b>기본 스탯 + 강화</b>가 사냥터·던전 HUD와 실제
@@ -699,6 +736,9 @@ export function TaerinDungeonBag({
               )}
             </>
           )}
+          {tab === "relic" ? (
+            <TaerinRelicPanel inventory={inventory} rev={inventory.items.length + inventory.items.reduce((sum, item) => sum + item.level, 0)} />
+          ) : null}
         </div>
         <button type="button" className="taerin-sheet-close" onClick={onClose}>
           닫기

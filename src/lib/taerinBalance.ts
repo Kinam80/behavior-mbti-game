@@ -16,10 +16,11 @@
  *  - 한 번 휘두르는 데 `PLAYER_SWING`(0.5초) — 누르고 있으면 이 간격으로 계속 칩니다.
  *  - 보스가 나를 때리는 간격 = `BOSS_HIT_GAP`(1.9초), 일반 몬스터 `MONSTER_HIT_GAP`(2.2초)
  *  - 맞는 피해 = `reduceDamage(보스 damage, 내 guard)` — 갑옷은 피해를 최대 88% 깎습니다.
- *  - 마지막 피격 뒤 5초가 지나면 초당 7씩 HP가 찹니다(도망가서 쉬면 회복).
+ *  - 마지막 피격 뒤 5초가 지나면 **최대 HP 비례**(초당 11.7%)로 HP가 찹니다 — 피통이 커져도
+ *    가득 차는 시간이 같습니다(v3.17.0).
  */
 
-import { COMBAT, reduceDamage } from "./taerinCombat";
+import { COMBAT, reduceDamage, regenPerSecond } from "./taerinCombat";
 
 /** 한 번 휘두르는 데 걸리는 시간(초) — 난이도 계산의 기준 박자
  *
@@ -90,8 +91,8 @@ export function simulateFight(player: FighterLike, foe: FoeLike, options: { part
         hits: Math.ceil(foeHp / Math.max(1, player.attack * CRIT_EXPECT)),
       };
     }
-    /* 회복 — 마지막으로 맞은 지 5초가 지났으면 */
-    if (time - lastHurt > COMBAT.regenDelay) hp = Math.min(player.maxHp, hp + COMBAT.regenPerSec * dt);
+    /* 회복 — 마지막으로 맞은 지 5초가 지났으면 (최대 HP 비례) */
+    if (time - lastHurt > COMBAT.regenDelay) hp = Math.min(player.maxHp, hp + regenPerSecond(player.maxHp) * dt);
     /* 반격 — 파티면 표적이 번갈아 바뀌어 한 사람이 맞는 양이 1/N 로 줄어듭니다. */
     if (survive > 0 && time >= nextHit) {
       nextHit = time + hitGap;

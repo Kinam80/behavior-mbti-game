@@ -25282,3 +25282,449 @@ body.is-taerin-world {
   max-height: 92px;
   padding-bottom: 0;
 }
+
+/* ========================================================================
+   ⚔️ v3.17.0 — 소굴 토벌 HUD · 유물/보유 효과 창 · 전체 세트 도감 · 자동 달리기 표시
+   - 소굴 토벌 중에만 보이는 전용 액션(조이스틱과 **좌우 대칭**, 바닥 여백 동일)
+   - 평화로운 마을 HUD 원칙은 그대로: 이 패널은 토벌 중에만 존재합니다.
+   ======================================================================== */
+.taerin-world-lair {
+  position: absolute;
+  right: max(12px, calc(50% - 198px));
+  bottom: var(--tw-pad-bottom, var(--tw-stick-bottom));
+  z-index: var(--tw-z-hud, 4);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.taerin-world-lair-card {
+  display: grid;
+  gap: 4px;
+  width: min(220px, 62vw);
+  padding: 8px 11px 9px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(28, 20, 38, 0.82), rgba(46, 26, 46, 0.78));
+  border: 1px solid rgba(255, 214, 150, 0.42);
+  box-shadow: 0 8px 18px rgba(24, 12, 30, 0.32);
+  color: #fff6e6;
+  pointer-events: auto;
+}
+
+.taerin-world-lair-card b {
+  font-size: 12.5px;
+  letter-spacing: -0.01em;
+}
+
+.taerin-world-lair-card em {
+  font-size: 10.5px;
+  font-style: normal;
+  color: rgba(255, 238, 210, 0.82);
+  line-height: 1.35;
+  /* `내 한 방 ⚔️1233` 이 중간에서 줄바뀌지 않게 */
+  word-break: keep-all;
+}
+
+.taerin-world-lair-bar {
+  display: block;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.taerin-world-lair-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff9d6b, #ff5f6d);
+  transition: width 0.18s linear;
+}
+
+.taerin-world-lair-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.taerin-world-lair-hit,
+.taerin-world-lair-blast {
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  border: 0;
+  color: #4a1f05;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.taerin-world-lair-hit {
+  width: var(--tw-pad, 88px);
+  height: var(--tw-pad, 88px);
+  border-radius: 999px;
+  font-size: 12px;
+  background: radial-gradient(circle at 50% 34%, #ffe9a8, #ffb347 62%, #f97316 100%);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 10px 22px rgba(249, 115, 22, 0.38);
+}
+
+.taerin-world-lair-hit span {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.taerin-world-lair-hit:active {
+  transform: scale(0.95);
+}
+
+.taerin-world-lair-blast {
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 11.5px;
+  background: linear-gradient(180deg, #ffffff, #ffe7c2);
+  border: 1px solid rgba(255, 175, 90, 0.6);
+  box-shadow: 0 6px 14px rgba(80, 40, 18, 0.22);
+}
+
+.taerin-world-lair-blast em {
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: rgba(120, 70, 24, 0.85);
+}
+
+.taerin-world-lair-blast:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
+/* 🏃 자동 달리기 — 상단 속도 버튼이 달리기 상태를 보여 줍니다 */
+.taerin-world-speed.is-run {
+  background: linear-gradient(180deg, #fff3c9, #ffd98a);
+  color: #6b3d05;
+  box-shadow: 0 6px 14px rgba(214, 150, 40, 0.32);
+}
+
+.taerin-world-speed.is-run b {
+  font-weight: 800;
+}
+
+/* 🪬 유물 · 보유 효과 창 (던전 장비창·공방 가방 공통) */
+.taerin-relic-panel {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 6px;
+}
+
+.taerin-bonus-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(244, 247, 255, 0.9));
+  border: 1px solid rgba(140, 160, 205, 0.35);
+}
+
+.taerin-bonus-card header {
+  display: grid;
+  gap: 2px;
+}
+
+.taerin-bonus-card header b {
+  font-size: 13px;
+  color: #2a3350;
+}
+
+.taerin-bonus-card header em {
+  font-size: 10.5px;
+  font-style: normal;
+  color: #7b849c;
+}
+
+.taerin-bonus-lines {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-bonus-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #3d4560;
+}
+
+.taerin-bonus-lines li b {
+  font-variant-numeric: tabular-nums;
+  color: #1f2a44;
+}
+
+.taerin-bonus-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(120, 140, 180, 0.45);
+  font-size: 12px;
+}
+
+.taerin-bonus-total b {
+  color: #b3541e;
+  font-variant-numeric: tabular-nums;
+}
+
+.taerin-bonus-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #6c7488;
+}
+
+.taerin-bonus-note b {
+  color: #2a3350;
+}
+
+.taerin-relic-summary,
+.taerin-collection {
+  display: grid;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(140, 160, 205, 0.3);
+}
+
+.taerin-relic-summary header,
+.taerin-collection header {
+  display: grid;
+  gap: 2px;
+}
+
+.taerin-relic-summary header em,
+.taerin-collection header em {
+  font-size: 10.5px;
+  font-style: normal;
+  color: #6c7488;
+}
+
+.taerin-relic-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(120, 140, 180, 0.22);
+  overflow: hidden;
+}
+
+.taerin-relic-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9f7aea, #f0b45a);
+}
+
+.taerin-relic-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-relic-card {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(140, 160, 205, 0.4);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.taerin-relic-emoji {
+  font-size: 18px;
+  text-align: center;
+}
+
+.taerin-relic-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.taerin-relic-text b {
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+
+.taerin-relic-text em,
+.taerin-relic-text small {
+  font-style: normal;
+  font-size: 9.5px;
+  color: #6c7488;
+  line-height: 1.35;
+}
+
+.taerin-relic-count {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #8a6d3b;
+}
+
+.taerin-relic-book {
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(140, 160, 205, 0.3);
+  padding: 8px 12px;
+}
+
+.taerin-relic-book summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+  color: #2a3350;
+}
+
+.taerin-relic-book-body {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.taerin-relic-grade b {
+  font-size: 11px;
+  color: #4a5470;
+}
+
+.taerin-relic-grade ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-relic-grade li {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  background: rgba(235, 240, 252, 0.9);
+}
+
+.taerin-relic-grade li.is-locked {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.taerin-relic-grade li em {
+  font-style: normal;
+}
+
+.taerin-collection-list {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-collection-list li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 2px 6px;
+  font-size: 10.5px;
+  color: #3d4560;
+}
+
+.taerin-collection-list li em {
+  grid-column: 2;
+  font-style: normal;
+  font-size: 9.5px;
+  color: #6c7488;
+}
+
+.taerin-collection-list li.is-more {
+  display: block;
+  color: #8a92a6;
+}
+
+/* 📚 전체 세트 도감 (던전 장비창) */
+.taerin-set-book {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(140, 160, 205, 0.3);
+  padding: 7px 10px;
+}
+
+.taerin-set-book summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2a3350;
+}
+
+.taerin-set-book-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-set-book-list li {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(246, 248, 255, 0.85);
+  border: 1px solid rgba(150, 170, 210, 0.28);
+}
+
+.taerin-set-book-list li.is-worn {
+  border-color: rgba(240, 180, 90, 0.6);
+  background: rgba(255, 250, 240, 0.95);
+}
+
+.taerin-set-book-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.taerin-set-book-head em {
+  font-style: normal;
+  color: #6c7488;
+  font-variant-numeric: tabular-nums;
+}
+
+.taerin-set-book-list li p {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.45;
+  color: #5c6478;
+}
+
+/* 좁은 화면(390px) — 유물 카드는 한 줄에 하나, 소굴 버튼은 조금 작게 */
+@media (max-width: 460px) {
+  .taerin-relic-list {
+    grid-template-columns: 1fr;
+  }
+
+  .taerin-world-lair-card {
+    width: min(196px, 58vw);
+  }
+}

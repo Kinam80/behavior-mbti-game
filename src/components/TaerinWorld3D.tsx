@@ -39,7 +39,9 @@ import {
   COMBAT,
   combatProfile,
   damageText,
+  lairBossServerHp,
   reduceDamage,
+  regenPerSecond,
 } from "../lib/taerinCombat";
 import { TaerinDamagePops, TaerinFaint, type DamagePop } from "./TaerinCombatHud";
 import {
@@ -60,6 +62,9 @@ import { TaerinAvatarArt } from "./TaerinAvatarArt";
 import { TaerinAvatar3DView } from "./TaerinAvatar3DView";
 import { TaerinGearSummary } from "./TaerinDungeonHud";
 import { readInventory } from "../lib/taerinDungeon";
+/* ⚔️ v3.17.0 — 소굴 토벌도 사냥터·던전 장비(9부위·세트·유물·보유 효과)로 싸웁니다. */
+import { readRelics } from "../lib/taerinRelic";
+import { critChanceOf, loadoutBonus } from "../lib/taerinLoadout";
 import { TaerinMapBoard } from "./TaerinWorldMap";
 import { COSTUME_LINES, type MulboraCostume } from "./TaerinTown";
 import { useTaerinTown } from "../lib/useTaerinTown";
@@ -174,6 +179,7 @@ import {
 import { useWallet } from "../lib/useWallet";
 import { shareWorld } from "../lib/taerinShare";
 import {
+  RUN_SPEED,
   WALK_SPEED_STEPS,
   nextWalkStep,
   readWalkStep,
@@ -243,6 +249,14 @@ import {
 } from "../lib/taerinWorldPlaces";
 
 const POS_KEY = "taerin:world:pos";
+
+/* ⚔️ v3.17.0 — 소굴 토벌 상수 (한 곳) —
+ *  · 안전장치 90초: 그 안에 못 잡으면 정리(멈춤 방지). 예전 18초는 "기다리기만" 했습니다.
+ *  · 칼 닿는 거리 7m: 우두머리는 걸어 오므로, 조금 멀어도 내려베기가 닿게(방향 무관).
+ *  · 총공격 6초 대기. */
+const LAIR_LIMIT_MS = 90_000;
+const LAIR_REACH = 7;
+const LAIR_BLAST_COOLDOWN = 6;
 
 interface SavedPosition {
   x: number;
@@ -489,6 +503,16 @@ export function TaerinWorld3D({
   const waveZoomRef = useRef<number | null>(null);
   /** 🕳️ 소굴 전투가 진행 중인지(일반 웨이브와 구분) */
   const lairBattleRef = useRef<{ mode: "party" | "solo" } | null>(null);
+  /** ⚔️ v3.17.0 — 소굴 토벌 HUD(우두머리 HP·남은 시간·내 한 방) */
+  const [lairHud, setLairHud] = useState<{ name: string; hp: number; maxHp: number; left: number; attack: number } | null>(
+    null,
+  );
+  /** 토벌 중 내 한 방·치명타 — 시작할 때 한 번 계산해 둠 */
+  const lairPowerRef = useRef<{ attack: number; crit: number }>({ attack: 4, crit: COMBAT.critChance });
+  /** 💥 총공격 재사용 대기(초) */
+  const [lairBlast, setLairBlast] = useState(0);
+  /** 토벌이 끝나야 하는 시각(안전장치) */
+  const lairEndsAtRef = useRef(0);
   const defenseBadgeRef = useRef<HTMLButtonElement | null>(null);
   const transformPillRef = useRef<HTMLSpanElement | null>(null);
   const postWaveRef = useRef<(waveNumber: number, kills: number) => void>(() => undefined);
@@ -528,6 +552,8 @@ export function TaerinWorld3D({
 
   /* 걷기 속도 1~5단계 — 고른 단계는 기기에 남겨 다시 와도 그대로 */
   const [walkStep, setWalkStep] = useState<WalkSpeedStep>(() => readWalkStep());
+  /** 🏃 v3.17.0 — 자동 달리기(0 걷기 ~ 1 달리기) — 속도 버튼이 "달리기"로 바뀍니다 */
+  const [runNow, setRunNow] = useState(0);
   const walkOption = walkSpeedOption(walkStep);
 
   /* 한마디(채팅) — 하단 독 바로 위에 늘 떠 있는 입력창. chatOpen 은 '동작 칩 펼침' */
@@ -1001,6 +1027,7 @@ export function TaerinWorld3D({
     const battle = lairBattleRef.current;
     if (!battle) return;
     lairBattleRef.current = null;
+    setLairHud(null);
     setWaveRunning(false);
     worldRef.current?.defense.stopWave();
     const identity = myIdentity();
@@ -1014,7 +1041,7 @@ export function TaerinWorld3D({
     }
   }, [refreshDefense, showToast]);
 
-  /** 🕳️ 소굴 토벌 — 우두머리가 3D로 나타나고 경찰 AI가 함께 쏩니다. */
+  /** 🕳️ 소굴 토벌 — 우두머리가 3D로 나타나고, **내가 직접 내려벤다**(v3.17.0). */
   const startLairBattle = useCallback(
     (mode: "party" | "solo") => {
       const world = worldRef.current;
@@ -1026,6 +1053,11 @@ export function TaerinWorld3D({
       setDefenseOpen(false);
       setHintVisible(false);
       lairBattleRef.current = { mode };
+      /* ⚔️ v3.17.0 — 사냥터·던전 장비(9부위·세트·유물·보유 효과)가 토벌에도 그대로 실립니다. */
+      const loadout = loadoutBonus(readInventory(), readRelics());
+      const attack = Math.max(1, Math.round(combatProfile(null).attack + loadout.attack));
+      const crit = critChanceOf(loadout);
+      lairPowerRef.current = { attack, crit };
       const pose = world.playerPose();
       if (Math.hypot(pose.x, pose.z + 7) > 9) world.teleport(0, -7);
       if (waveZoomRef.current === null) {
@@ -1040,25 +1072,113 @@ export function TaerinWorld3D({
             name: "소굴 우두머리",
             emoji: "👹",
             look: "guardian",
-            hp: 16,
-            speed: 0.9,
+            /* 내 한 방의 약 12배 — 내려베기 12번이면 쓰러집니다. */
+            hp: lairBossServerHp(attack),
+            speed: 2.6,
             dark: 0,
             boss: true,
           },
         ],
         -1,
         2,
+        /* 🆕 v3.17.0 — 소굴 우두머리는 **플레이어 앞 9m** 에 나타납니다(바로 내려벨 수 있게). */
+        { x: 0, z: -16 },
       );
       setWaveRunning(true);
-      showToast("🕳️ 소굴 우두머리가 나타났어요! 경찰 AI와 함께 잡아요");
-      showNews("danger", "소굴 우두머리 등장! 경찰 AI와 함께 잡아요");
-      // 잡지 못해도 18초 뒤에는 소굴을 정리한 것으로 마무리합니다(멈춤 방지).
+      setLairBlast(0);
+      lairEndsAtRef.current = performance.now() + LAIR_LIMIT_MS;
+      setLairHud({ name: "소굴 우두머리", hp: 1, maxHp: 1, left: Math.round(LAIR_LIMIT_MS / 1000), attack });
+      showToast(`🕳️ 소굴 우두머리 등장! 내려베기로 직접 잡아요 (내 한 방 ${attack})`);
+      showNews("danger", "소굴 우두머리 등장! 내려베기로 직접 잡아요");
+      /* 잡지 못해도 안전장치로 정리합니다(멈춤 방지). */
       window.setTimeout(() => {
         if (lairBattleRef.current) void finishLairBattle();
-      }, 18000);
+      }, LAIR_LIMIT_MS);
     },
     [finishLairBattle, showToast],
   );
+
+  /** ⚔️ v3.17.0 — 소굴 토벌: 내려베기 한 번(타격은 3D 가 알려 주는 순간에 들어갑니다). */
+  const lairStrikeNow = useCallback(() => {
+    const world = worldRef.current;
+    if (!world || !lairBattleRef.current) return;
+    world.lairStrike();
+  }, []);
+
+  /** 🎯 v3.17.0 — 내려베기가 **닿는 순간**: 가장 가까운 우두머리를 벱니다(방향 무관·7m). */
+  const lairHitRef = useRef<(info: { x: number; z: number; heading: number }) => void>(() => undefined);
+  lairHitRef.current = (info) => {
+    const world = worldRef.current;
+    const battle = lairBattleRef.current;
+    if (!world || !battle) return;
+    const { attack, crit } = lairPowerRef.current;
+    const isCrit = Math.random() < crit;
+    const damage = Math.max(1, Math.round(attack * (0.9 + Math.random() * 0.2) * (isCrit ? COMBAT.critMul : 1)));
+    const hit = world.defense.strikeNearest(info.x, info.z, LAIR_REACH, damage, isCrit);
+    if (!hit) {
+      /* 사거리 밖이면 헛바람 — "칼이 닿지 않았어요"를 너무 자주 띄우지 않게 한 번만 */
+      if (performance.now() - lairMissAtRef.current > 2500) {
+        lairMissAtRef.current = performance.now();
+        showToast(`⚔️ 칼이 닿지 않았어요 — 우두머리에게 조금 더 가까이!`);
+      }
+      return;
+    }
+  };
+  const lairMissAtRef = useRef(0);
+  /** 검사·E2E 훅이 최신 HUD 를 읽도록(월드 생성 effect 는 한 번만 돌아 stale 이 됩니다) */
+  const lairHudRef = useRef<{ name: string; hp: number; maxHp: number; left: number; attack: number } | null>(null);
+  lairHudRef.current = lairHud;
+
+  /** 💥 총공격 — 히어로·방어타워가 우두머리에게 한꺼번에 쏩니다(6초 대기). */
+  const lairAllOut = useCallback(() => {
+    const world = worldRef.current;
+    if (!world || !lairBattleRef.current || lairBlast > 0) return;
+    const spots = world.defense.spots();
+    if (!spots.length) return;
+    const boss = spots.find((spot) => spot.boss) ?? spots[0]!;
+    const damage = Math.max(30, Math.round(lairPowerRef.current.attack * 4.5));
+    const killed = world.defense.strikeArea(boss.x, boss.z, 9, damage, "player");
+    setLairBlast(LAIR_BLAST_COOLDOWN);
+    showNews("hero", `💥 총공격! 히어로·방어타워가 우두머리를 함께 때렸어요${killed ? " — 처치!" : ""}`);
+  }, [lairBlast]);
+
+  /* ⚔️ v3.17.0 — 소굴 토벌 HUD: 우두머리 HP·남은 시간을 0.25초마다 갱신(4fps). */
+  useEffect(() => {
+    if (!waveRunning) return;
+    const timer = window.setInterval(() => {
+      if (!lairBattleRef.current) return;
+      const world = worldRef.current;
+      if (!world) return;
+      const spots = world.defense.spots();
+      const boss = spots.find((spot) => spot.boss) ?? spots[0];
+      const left = Math.max(0, Math.round((lairEndsAtRef.current - performance.now()) / 1000));
+      if (boss) {
+        setLairHud({
+          name: boss.name,
+          hp: boss.hp,
+          maxHp: boss.maxHp,
+          left,
+          attack: lairPowerRef.current.attack,
+        });
+      }
+      setLairBlast((value) => (value > 0 ? Math.max(0, Math.round((value - 0.25) * 100) / 100) : 0));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [waveRunning]);
+
+  /* ⚔️ v3.17.0 — 누르고 있으면 계속 내려베기(0.26초 간격, 3D 가 0.4초 동작으로 이어서 칩니다). */
+  const lairHoldRef = useRef<number | null>(null);
+  const startLairHold = useCallback(() => {
+    lairStrikeNow();
+    if (lairHoldRef.current !== null) return;
+    lairHoldRef.current = window.setInterval(() => lairStrikeNow(), 260);
+  }, [lairStrikeNow]);
+  const stopLairHold = useCallback(() => {
+    if (lairHoldRef.current === null) return;
+    window.clearInterval(lairHoldRef.current);
+    lairHoldRef.current = null;
+  }, []);
+  useEffect(() => () => stopLairHold(), [stopLairHold]);
 
   const sayTimer = useRef<number | null>(null);
   const showSay = useCallback((text: string) => {
@@ -1100,6 +1220,9 @@ export function TaerinWorld3D({
         rain: weather?.rain ?? 0,
         wind: weather?.wind ?? 0,
       });
+      /* 🏃 달리기 상태를 같은 박자로 읽어 상단 속도 표시에 반영(0.22초) */
+      const run = world.runState().run;
+      setRunNow((previous) => (Math.abs(previous - run) > 0.02 ? run : previous));
     }, 220);
     return () => {
       window.clearInterval(timer);
@@ -2123,13 +2246,16 @@ export function TaerinWorld3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combatNow.maxHp]);
 
-  /* 마지막 피격 뒤 5초가 지나면 HP가 저절로 참니다 */
+  /* 마지막 피격 뒤 5초가 지나면 HP가 저절로 참니다 — 💚 v3.17.0 최대 HP 비례(11.7%/초) */
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (battleFaintRef.current) return;
       if (performance.now() - hurtAtRef.current < COMBAT.regenDelay * 1000) return;
       if (battleHpRef.current >= combatRef.current.maxHp) return;
-      battleHpRef.current = Math.min(combatRef.current.maxHp, battleHpRef.current + COMBAT.regenPerSec);
+      battleHpRef.current = Math.min(
+        combatRef.current.maxHp,
+        battleHpRef.current + regenPerSecond(combatRef.current.maxHp),
+      );
       setBattleHp(battleHpRef.current);
     }, 1000);
     return () => window.clearInterval(timer);
@@ -2233,6 +2359,8 @@ export function TaerinWorld3D({
             }
           }
         },
+        /* ⚔️ v3.17.0 — 소굴 토벌 내려베기가 **닿는 순간** 화면이 실제 피해를 넣습니다. */
+        onLairStrikeHit: (info) => lairHitRef.current(info),
         onContextLost: () => handlers.current.onFail(),
       });
     } catch {
@@ -2250,6 +2378,16 @@ export function TaerinWorld3D({
      * 실제 크롬에서 "아바타가 걸어갔는지 · 몬스터가 몇 마리 남았는지"를 재기 위해 둡니다.
      */
     (window as unknown as { __taerinPose?: () => unknown }).__taerinPose = () => world.playerPose();
+    /* 🏃 v3.17.0 — 검사용: 자동 달리기 상태(0 걷기~1 달리기 · 실제 속도) */
+    (window as unknown as { __taerinRun?: () => unknown }).__taerinRun = () => world.runState();
+    /* 🕳️ v3.17.0 — 검사용: 소굴 토벌 HUD 상태(우두머리 HP·내 한 방·버튼) */
+    (window as unknown as { __taerinLair?: () => unknown }).__taerinLair = () => ({
+      active: Boolean(lairBattleRef.current),
+      hud: lairHudRef.current,
+      blast: lairBlast,
+      swinging: Boolean(worldRef.current?.lairSwinging()),
+      slash: worldRef.current?.slashArcState() ?? null,
+    });
     /* 🎥 v3.9.5 — 검사(E2E)용: 플레이어를 특정 자리로 옮겨 카메라 가림 보정을 재기 위해 둡니다. */
     (window as unknown as { __taerinTeleport?: (x: number, z: number) => void }).__taerinTeleport = (x, z) => {
       world.teleport(x, z);
@@ -3606,20 +3744,25 @@ export function TaerinWorld3D({
           {/* 🚶 걷기 속도 — 누를 때마다 1 → 2 → 3 → 4 → 5단계 */}
           <button
             type="button"
-            className={`taerin-world-speed is-step-${walkStep}`}
+            className={`taerin-world-speed is-step-${walkStep}${runNow > 0.5 ? " is-run" : ""}`}
             data-edit-id="world-speed"
+            data-run={runNow > 0.5 ? 1 : 0}
             onClick={() => {
               const next = nextWalkStep(walkStep);
               setWalkStep(next);
               const option = walkSpeedOption(next);
               hideHint();
-              showToast(`🚶 걷기 속도 ${option.label} · ${option.name}`);
+              showToast(`🚶 걷기 속도 ${option.label} · ${option.name} — 계속 걸으면 자동으로 달려요`);
             }}
-            aria-label={`걷기 속도 ${walkOption.label}(${walkOption.name}) — 누르면 ${walkSpeedOption(nextWalkStep(walkStep)).label}로 바뀝니다`}
-            title={`걷기 속도 ${walkOption.label} · ${walkOption.name}`}
+            aria-label={
+              runNow > 0.5
+                ? `지금 달리기 중(자동) — 계속 누르고 있으면 최고 ${RUN_SPEED}m/s`
+                : `걷기 속도 ${walkOption.label}(${walkOption.name}) — 누르면 ${walkSpeedOption(nextWalkStep(walkStep)).label}로 바뀝니다. 계속 걸으면 자동 달리기`
+            }
+            title={runNow > 0.5 ? "달리기 중(자동)" : `걷기 속도 ${walkOption.label} · 자동 달리기`}
           >
-            <span aria-hidden="true">🚶</span>
-            <b>{walkOption.label}</b>
+            <span aria-hidden="true">{runNow > 0.5 ? "🏃" : "🚶"}</span>
+            <b>{runNow > 0.5 ? "달리기" : walkOption.label}</b>
             <span className="taerin-world-speed-dots" aria-hidden="true">
               {WALK_SPEED_STEPS.map((dot) => (
                 <i key={dot.step} className={dot.step <= walkStep ? "is-on" : ""} />
@@ -3969,6 +4112,51 @@ export function TaerinWorld3D({
           <em>
             타워가 막은 {raidHud.kills} · {raidHud.left}초
           </em>
+        </div>
+      ) : null}
+
+      {/* ⚔️ v3.17.0 — **소굴 토벌 전용 HUD** — 우두머리 HP·남은 시간과 [내려베기]·[총공격].
+          평화로운 마을에서는 이 패널이 아예 없습니다(사용자 확정 HUD 원칙 그대로). */}
+      {lairHud ? (
+        <div className="taerin-world-lair" role="status" aria-label="소굴 토벌" data-lair-hp={Math.round(lairHud.hp)}>
+          <div className="taerin-world-lair-card">
+            <b>🕳️ {lairHud.name}</b>
+            <span className="taerin-world-lair-bar" aria-hidden="true">
+              <i style={{ width: `${Math.max(0, Math.min(100, Math.round((lairHud.hp / Math.max(1, lairHud.maxHp)) * 100)))}%` }} />
+            </span>
+            <em>
+              HP {Math.max(0, Math.ceil(lairHud.hp))}/{lairHud.maxHp} · {lairHud.left}초 · 내 한 방 ⚔️{lairHud.attack}
+            </em>
+          </div>
+          <div className="taerin-world-lair-actions">
+            <button
+              type="button"
+              className="taerin-world-lair-blast"
+              onClick={lairAllOut}
+              disabled={lairBlast > 0}
+              aria-label="총공격 — 히어로와 방어타워가 함께 때립니다"
+            >
+              💥 총공격
+              <em>{lairBlast > 0 ? `${Math.ceil(lairBlast)}초` : "준비"}</em>
+            </button>
+            <button
+              type="button"
+              className="taerin-world-lair-hit"
+              onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+                startLairHold();
+              }}
+              onPointerUp={stopLairHold}
+              onPointerLeave={stopLairHold}
+              onPointerCancel={stopLairHold}
+              onLostPointerCapture={stopLairHold}
+              onContextMenu={(event) => event.preventDefault()}
+              aria-label="내려베기 — 누르고 있으면 계속 칩니다"
+            >
+              <span aria-hidden="true">⚔️</span>
+              내려베기
+            </button>
+          </div>
         </div>
       ) : null}
 

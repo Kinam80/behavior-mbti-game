@@ -111,7 +111,7 @@ function hairPoints(host: VrmLookHost): THREE.Vector3[] {
 
 describe("✨ v3.15.1 — 버전", () => {
   it("화면 버전이 v3.15.1 이고 설명에 헤어·9부위 장비가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.2");
+    expect(TAERIN_VERSION).toBe("v3.17.0");
     expect(TAERIN_VERSION_NOTE).toContain("얼굴 가림 0");
     expect(TAERIN_VERSION_NOTE).toContain("9부위");
   });

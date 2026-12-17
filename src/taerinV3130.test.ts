@@ -46,7 +46,7 @@ const serverStore = repoFile("../../office-server-v2/taerin_party_store.py");
 
 describe("🏷️ v3.13.0 — 버전", () => {
   it("화면 버전이 v3.13.0 이고 설명에 장비 외형·강화 스탯·밸런스·파티가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.2");
+    expect(TAERIN_VERSION).toBe("v3.17.0");
     for (const word of ["장비", "강화", "밸런스", "파티", "관리자만", "3D VRM"]) {
       expect(TAERIN_VERSION_NOTE, word).toContain(word);
     }
@@ -141,8 +141,10 @@ describe("⚔️① 장비 외형 — 무기 모양은 등급마다 다르고, �
 describe("⚔️② 던전 장비·강화 스탯이 사냥터 방에서도 유지된다", () => {
   it("전투 방(사냥터·던전)이면 던전 장비 스탯이 profile 에 더해진다", () => {
     expect(fieldSource).toContain("if (!combatRoom) return { ...base, attackMul: 1, worn: 0, mythicFull: false };");
-    expect(fieldSource).toContain("(base.attack + dungeonPowerNow.attack)");
-    expect(fieldSource).toContain("maxHp: base.maxHp + dungeonPowerNow.hpBonus");
+    /* ⚔️ v3.17.0 — 9부위 + 세트 + **유물 + 보유 효과**를 한 줄기(`bonus`)로 더합니다 */
+    expect(fieldSource).toContain("const bonus = useMemo(() => loadoutBonus(dungeonInv, relics), [dungeonInv, relics]);");
+    expect(fieldSource).toContain("(base.attack + bonus.attack)");
+    expect(fieldSource).toContain("maxHp: base.maxHp + bonus.hp");
     expect(fieldSource).not.toContain("if (!isDungeon) return base;");
   });
 

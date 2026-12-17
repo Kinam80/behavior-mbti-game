@@ -44,7 +44,7 @@ const lookOf = (baseId: string, level = 0): GearLook => ({
 
 describe("🏷️ v3.16.1 — 버전", () => {
   it("화면 버전이 v3.16.1 이고 설명에 뼈 붙임·내려베기·걷기가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.2");
+    expect(TAERIN_VERSION).toBe("v3.17.0");
     expect(TAERIN_VERSION_NOTE).toContain("v3.16.1");
     expect(TAERIN_VERSION_NOTE).toContain("뼈에");
     expect(TAERIN_VERSION_NOTE).toContain("내려베기");
@@ -219,7 +219,8 @@ describe("🚶 걷기 — 로봇이 아니라 사람", () => {
   });
 
   it("VRM 이 보행 곡선을 쓰고, 화면이 위상·세기를 넘긴다", () => {
-    expect(vrmSource).toContain("gaitPose(phase, walkBlend)");
+    /* 🏃 v3.17.0 — 걷기/달리기를 섞는 세 번째 인자(`run`)가 더해졌습니다. */
+    expect(vrmSource).toContain("gaitPose(phase, walkBlend, runNow)");
     /* v3.16.2 — 뼈에 넣는 값은 `gaitBones()` 를 거친 **부호 보정된** 각도입니다 */
     expect(vrmSource).toContain("gaitBones(gait)");
     expect(vrmSource).toContain('set("leftLowerLeg", bones3.lowerLegL, 0, 0)');

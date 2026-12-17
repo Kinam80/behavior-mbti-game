@@ -107,6 +107,9 @@ import type { SkyLook } from "./taerinSky";
 import type { AvatarParts } from "./taerinAvatar";
 import { createGuide, type Guide3D } from "./taerinGuide3D";
 import { createQualityWatch, isMobileLike, scenePixelRatio } from "./taerinPerf";
+import { RUN_SPEED, runBlend, speedWithRun } from "./taerinWalkSpeed";
+import { SWING_SECONDS, swingArmRadians, swingBodyRadians, swingPose } from "./taerinSwing";
+import { createSlashArc } from "./taerinSlash3D";
 
 export type WorldHitData =
   | { kind: "place"; place: WorldPlace }
@@ -263,11 +266,22 @@ export interface TaerinWorld {
   trafficNear: () => number;
   /** 지금 걷는 속도(초당 거리) — 발자국 소리 빠르기에 씁니다 */
   speedNow: () => number;
+  /** 🏃 v3.17.0 — 자동 달리기 상태(0 걷기~1 달리기 · 계속 이동한 시간 · 실제 속도) */
+  runState: () => { run: number; hold: number; speed: number; base: number; moving: boolean };
   syncLabels: (width: number, height: number, emit: (beat: WorldBeat) => void) => void;
   /** 3D 자리 → 화면 px — 맞은 자리에 데미지 숫자를 띄울 때 씁니다 */
   screenOf: (x: number, y: number, z: number) => { x: number; y: number; visible: boolean };
   /** 🧭 목표 핀 + 바닥 화살표 — 아이템 [획득 경로] 의 길 안내 */
   setGuide: (target: { x: number; z: number } | null) => void;
+  /**
+   * ⚔️ v3.17.0 — **소굴 토벌 전용 내려베기**(전신 칼질). 이미 휘두르는 중이면 무시.
+   * 타격 순간은 `WorldOptions.onLairStrikeHit` 으로 알립니다.
+   */
+  lairStrike: () => boolean;
+  /** 지금 토벌 칼질이 재생 중인가 */
+  lairSwinging: () => boolean;
+  /** 검기(반달 호) 상태 — 검사용 */
+  slashArcState: () => { count: number; visible: boolean; life: number; at: { x: number; y: number; z: number } };
   /** 목표까지 남은 거리(없으면 Infinity) */
   guideDistance: () => number;
   /** ⚡ v3.9.0 — 지금 화질(pixelRatio)·초당 프레임·폰 여부 (검사·안내용) */
@@ -323,7 +337,12 @@ export interface TaerinWorld {
   /** 🛡️ 10분 웨이브 방어 — 방어선·몬스터·발사·드롭 */
   defense: {
     setLevels: (levels: DefenseLevels) => void;
-    startWave: (monsters: WaveMonster[], waveNumber: number, allyPoliceLevel?: number) => void;
+    startWave: (
+      monsters: WaveMonster[],
+      waveNumber: number,
+      allyPoliceLevel?: number,
+      spawn?: { x?: number; z?: number },
+    ) => void;
     stopWave: () => void;
     active: () => boolean;
     kills: () => number;
@@ -331,6 +350,19 @@ export interface TaerinWorld {
     total: () => number;
     /** 아바타가 검을 휘두른다 — 앞쪽 3.6m 안의 몬스터를 벱니다 */
     attack: () => void;
+    /**
+     * ⚔️ v3.17.0 — **소굴 토벌 타격**: `reach` 안 가장 가까운 몬스터 한 마리를 벱니다(방향 무관).
+     * 처치는 `player` 로 세어 보상에 들어갑니다.
+     */
+    strikeNearest: (
+      x: number,
+      z: number,
+      reach: number,
+      amount: number,
+      crit?: boolean,
+    ) => { hit: boolean; killed: boolean; name: string; x: number; z: number; hp: number; maxHp: number; boss: boolean } | null;
+    /** 🦸 히어로·타워 **총공격** — 반경 안 몬스터를 한 번에 때립니다 */
+    strikeArea: (x: number, z: number, radius: number, amount: number, by?: "hero" | "player") => number;
     /** 지금 살아 있는 몬스터 자리(검사·미니맵) */
     spots: () => { x: number; z: number; hp: number; maxHp: number; boss: boolean; name: string }[];
     /** 💔 기절·무적 중에는 몬스터가 때리지 않습니다 */
@@ -422,6 +454,11 @@ export interface WorldOptions {
   /** 🏰 v3.15.0 — 방어 타워 단계(1~5)와 타워 연출(발사·피해·처치·습격 종료) */
   towerLevel?: number;
   onTowerEvent?: (event: TowerEvent) => void;
+  /**
+   * ⚔️ v3.17.0 — **소굴 토벌 전용 내려베기**의 타격 순간.
+   * 화면이 이 순간에 실제 피해(`defense.strikeNearest`)를 넣어, 기다리지 않고 우두머리를 직접 잡습니다.
+   */
+  onLairStrikeHit?: (info: { x: number; z: number; heading: number }) => void;
   onContextLost?: () => void;
 }
 
@@ -495,6 +532,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   const fovFor = (aspect: number) => (aspect < 0.75 ? ORBIT_FOV_PORTRAIT : 62);
   const startAspect = aspectOf(canvas.clientWidth || 390, canvas.clientHeight || 844);
   const camera = new THREE.PerspectiveCamera(fovFor(startAspect), startAspect, 0.1, 320);
+  /* 🌙 v3.17.0 — 소굴 토벌 칼질의 **반달 검기** (평화로운 마을에서는 보이지 않습니다) */
+  const slashArc3d = createSlashArc(scene, camera, { color: "#ffe9b0" });
 
   /* ---------------- 시점(360도 회전 · 핀치 줌) ---------------- */
   const orbit: OrbitGoal = { yaw: 0, pitch: ORBIT_DEFAULT_PITCH };
@@ -801,6 +840,44 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   /** ⚔️ 마을 휘두르기 제거 — 화면 호환용 빈 함수(사냥터 방은 자기 동작을 따로 씁니다) */
   function swingNow(): void {}
 
+  /* ------------------------------------------------------------------ *\
+   * ⚔️ v3.17.0 — **소굴 토벌 전용 내려베기**
+   *
+   * 2026-12-18 제보(`#21338`): "소굴 토벌을 시작하면 무기가 없어서 **경찰이 잡을 때까지 기다리기만** 한다."
+   * 마을은 평화로운 HUD 를 유지해야 하므로(사용자 확정), **토벌 중일 때만** 이 동작을 씁니다.
+   *  - 전신 칼질 곡선(`swingPose`)을 그대로 써서 상체·무릎·골반까지 실린 내려베기를 하고,
+   *  - 내려치는 순간(`hit`)에 검기를 띄우고 화면에 타격 시각을 알립니다(`onLairStrikeHit`).
+   * ------------------------------------------------------------------ */
+  const lair = {
+    /** 지금 휘두르는 중인가 */
+    active: false,
+    t: 0,
+    dur: SWING_SECONDS.attack,
+    /** 이번 휘두르기의 타격을 이미 알렸는가 */
+    hitDone: true,
+    /** 재생이 끝났는가 */
+    done: true,
+  };
+
+  /**
+   * 한 번 내려베기 — 이미 휘두르는 중이면 무시합니다(연타로 팔이 끊기지 않게).
+   * @returns 이번 휘두르기를 시작했는가
+   */
+  function lairStrike(): boolean {
+    if (lair.active) return false;
+    lair.active = true;
+    lair.t = 0;
+    lair.dur = SWING_SECONDS.attack;
+    lair.hitDone = false;
+    lair.done = false;
+    return true;
+  }
+
+  /** 토벌 중인가 — 화면이 버튼·HUD 표시를 정합니다 */
+  function lairSwinging(): boolean {
+    return lair.active;
+  }
+
   if (options.equipment) applyEquipment(options.equipment);
   if (options.transform) applyTransform(options.transform);
 
@@ -823,6 +900,15 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   let walkSpeed = options.speed && options.speed > 0 ? options.speed : walkSpeedOf(DEFAULT_WALK_STEP);
   let stride = strideForSpeed(walkSpeed);
   let swingAmp = legSwingForSpeed(walkSpeed);
+  /*
+   * 🏃 v3.17.0 — **자동 달리기** (제보 `#21402`·`#21425`)
+   *  · 같은 방향으로 1.1초( AUTO_RUN_AFTER_SEC ) 이상 계속 움직이면 달리기로 가속
+   *  · 최고 속도 RUN_SPEED(9.6 m/s) — 5단계(6.5)의 약 1.48배(사용자가 말한 "7단계쯤")
+   *  · 멈추거나 방향을 바꾸면 즉시 걷기로 부드럽게 복귀
+   */
+  let runHold = 0;
+  let runWeight = 0;
+  let movingSpeed = walkSpeed;
 
   /** 건물·아치문 기둥 + 큰 나무만 피해 갑니다 (잔디·건물 사이·골목은 그대로 걸을 수 있습니다) */
   const treeBlockers: CircleBlocker[] = TREE_SPOTS.filter(
@@ -1179,6 +1265,13 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     let wantX = 0;
     let wantZ = 0;
 
+    /* 🏃 달리기 — 계속 같은 방향으로 움직이는 시간을 세어 1.1초를 넘으면 가속. */
+    const wantsMove = Boolean(player.target) || player.intent.lengthSq() > 0.004;
+    runHold = wantsMove ? runHold + dt : 0;
+    runWeight = runBlend(runWeight, runHold, dt);
+    movingSpeed = speedWithRun(walkSpeed, runWeight);
+    stride = strideForSpeed(movingSpeed);
+
     if (player.target) {
       const dx = player.target.x - player.x;
       const dz = player.target.z - player.z;
@@ -1188,8 +1281,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       } else {
         // 목표에 거의 닿으면 살짝 줄여 부드럽게 섭니다.
         const ease = Math.min(1, distance / 0.9);
-        wantX = (dx / distance) * walkSpeed * ease;
-        wantZ = (dz / distance) * walkSpeed * ease;
+        wantX = (dx / distance) * movingSpeed * ease;
+        wantZ = (dz / distance) * movingSpeed * ease;
       }
     } else if (player.intent.lengthSq() > 0.004) {
       // 조이스틱·키보드 — **지금 카메라가 보는 방향**을 기준으로 걸어갑니다.
@@ -1200,8 +1293,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       const right = player.intent.x / Math.max(0.0001, player.intent.length());
       const forward = player.intent.y / Math.max(0.0001, player.intent.length());
       // 오른쪽 = (cos, -sin), 앞 = (-sin, -cos)
-      wantX = (right * cos - forward * sin) * walkSpeed * magnitude;
-      wantZ = (-right * sin - forward * cos) * walkSpeed * magnitude;
+      wantX = (right * cos - forward * sin) * movingSpeed * magnitude;
+      wantZ = (-right * sin - forward * cos) * movingSpeed * magnitude;
     }
 
     /* 2) 속도는 천천히 붙었다 빠집니다 — 급가속 없이 일정한 산책 */
@@ -1236,7 +1329,7 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     }
 
     /* 3) 다리는 **걸은 거리**에 맞춰 흔듭니다 — 빠를 때만 빨라지고, 서면 멈춤 */
-    const targetSwing = reducedMotion ? 0 : Math.min(1, speed / walkSpeed + 0.08);
+    const targetSwing = reducedMotion ? 0 : Math.min(1, speed / Math.max(0.6, movingSpeed) + 0.08);
     player.swing += (targetSwing - player.swing) * Math.min(1, dt * 7);
     player.phase += moved * (Math.PI / stride);
 
@@ -1292,7 +1385,61 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       figure.body.position.z = 0;
     }
 
-    /* 🧍 VRM — 같은 걷기·자세 값을 뼈에 겁니다. (휘두르기는 v3.15.0 에서 마을에서 없앴습니다) */
+    /* ⚔️ v3.17.0 — 소굴 토벌의 **전신 내려베기** (마을 평화 때는 이 블록이 돌지 않습니다). */
+    let lairAction: {
+      armX: number;
+      armZ: number;
+      elbow: number;
+      shoulder: number;
+      wrist: number;
+      leftArm: number;
+      bodyPitch: number;
+      bodyYaw: number;
+      knee: number;
+      crouch: number;
+      lunge: number;
+    } | null = null;
+    if (lair.active) {
+      lair.t += dt;
+      const pose = swingPose(lair.t, lair.dur);
+      const arm = swingArmRadians(pose);
+      const body = swingBodyRadians(pose);
+      /* 인형 팔은 회전 부호가 반대(−가 앞으로 들기) — 사냥터와 같은 규칙. */
+      figure.arms[1].rotation.x = -arm.armX;
+      figure.arms[1].rotation.z = arm.armZ;
+      figure.arms[0].rotation.x += body.leftArm * 0.5;
+      figure.body.rotation.y = body.chestYaw * 0.8;
+      figure.body.rotation.x = body.spine;
+      figure.body.position.z = body.lunge * 0.55;
+      figure.body.position.y -= body.crouch * 0.6;
+      lairAction = {
+        armX: arm.armX,
+        armZ: arm.armZ,
+        elbow: arm.elbow,
+        shoulder: arm.shoulder,
+        wrist: arm.wrist,
+        leftArm: body.leftArm,
+        bodyPitch: body.spine,
+        bodyYaw: body.chestYaw,
+        knee: body.knee,
+        crouch: body.crouch,
+        lunge: body.lunge,
+      };
+      if (pose.hit && !lair.hitDone) {
+        lair.hitDone = true;
+        /* 🌙 검기 — 3D 반달 호를 짧고 선명하게 */
+        if (!reducedMotion) {
+          slashArc3d.play({ x: player.x, z: player.z, heading: player.heading, y: 1.12, scale: 1.05 });
+        }
+        options.onLairStrikeHit?.({ x: player.x, z: player.z, heading: player.heading });
+      }
+      if (pose.done) {
+        lair.active = false;
+        lair.done = true;
+      }
+    }
+
+    /* 🧍 VRM — 같은 걷기·자세 값을 뼈에 겁니다. 토벌 중에는 전신 칼질 동작도 함께. */
     if (vrm) {
       vrm.update({
         swing,
@@ -1300,9 +1447,12 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         /* 🚶 v3.16.1 — 마을도 같은 보행 곡선(위상·세기)을 씁니다. */
         walkPhase: player.phase,
         walkWeight: Math.min(1, speed / 1.4 + 0.12),
+        /* 🏃 v3.17.0 — 달리기 혼합: 상체 숙임·팔꿈치 굽힘·앞무릎 달리기 자세 */
+        run: runWeight,
         idle: elapsed,
         pose: poseWeight > 0 ? poseValues : REST_VALUES,
         poseWeight,
+        action: lairAction ?? undefined,
       });
     }
   }
@@ -1595,6 +1745,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
 
     updateGround(step);
     updatePlayer(step);
+    /* 🌙 v3.17.0 — 소굴 토벌 검기 수명 관리 */
+    slashArc3d.update(step);
     if (selectRing.visible) {
       const pulse = 1 + Math.sin(elapsed * 4) * 0.05;
       const base = selectRing.userData.baseScale as number | undefined;
@@ -1914,7 +2066,8 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   /* ---------------- 걷기 속도 · 문 앞 · 감정표현 · 현판 ---------------- */
   function setSpeed(next: number): void {
     if (!Number.isFinite(next) || next <= 0) return;
-    walkSpeed = THREE.MathUtils.clamp(next, 0.8, 4.5);
+    /* 🏃 v3.17.0 — 상한을 달리기 최고 속도까지 올렸습니다(예전 4.5 는 5단계 6.5 를 깎아 먹었습니다). */
+    walkSpeed = THREE.MathUtils.clamp(next, 0.8, RUN_SPEED);
     stride = strideForSpeed(walkSpeed);
     swingAmp = legSwingForSpeed(walkSpeed);
   }
@@ -1997,6 +2150,11 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   return {
     anchors,
     frame,
+    /** ⚔️ v3.17.0 — 소굴 토벌 전용 내려베기(평화로운 마을에서는 화면이 부르지 않음) */
+    lairStrike,
+    lairSwinging,
+    /** 검사용 — 검기가 실제로 띈는지 */
+    slashArcState: () => slashArc3d.state(),
     perf: () => ({ pixelRatio: quality, fps: watch.fps, mobile, cap: ratio }),
     vrmFoot: () => {
       if (!vrm || !vrm.ready()) {
@@ -2120,6 +2278,14 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     setWeather,
     trafficNear,
     speedNow: () => Math.hypot(player.vx, player.vz),
+    /** 🏃 v3.17.0 — 자동 달리기 상태(검사·속도 표시) */
+    runState: () => ({
+      run: Number(runWeight.toFixed(3)),
+      hold: Number(runHold.toFixed(2)),
+      speed: Number(movingSpeed.toFixed(2)),
+      base: Number(walkSpeed.toFixed(2)),
+      moving: runHold > 0,
+    }),
     setGuide(target) {
       guide.set(target ? { x: target.x, z: target.z } : null);
     },
@@ -2133,14 +2299,16 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     },
     defense: {
       setLevels: (levels: DefenseLevels) => defenseLayer.setLevels(levels),
-      startWave: (monsters: WaveMonster[], waveNumber: number, allyPoliceLevel?: number) =>
-        defenseLayer.startWave(monsters, waveNumber, allyPoliceLevel),
+      startWave: (monsters: WaveMonster[], waveNumber: number, allyPoliceLevel?: number, spawn?: { x?: number; z?: number }) =>
+        defenseLayer.startWave(monsters, waveNumber, allyPoliceLevel, spawn),
       stopWave: () => defenseLayer.stopWave(),
       active: () => defenseLayer.active(),
       kills: () => defenseLayer.kills(),
       alive: () => defenseLayer.alive(),
       total: () => defenseLayer.total(),
       attack: swingNow,
+      strikeNearest: (x, z, reach, amount, crit = false) => defenseLayer.strikeNearest(x, z, reach, amount, crit),
+      strikeArea: (x, z, radius, amount, by = "hero") => defenseLayer.strikeArea(x, z, radius, amount, by),
       spots: () => defenseLayer.spots(),
       setVulnerable: (on: boolean) => defenseLayer.setVulnerable(on),
       profile: () => combat,

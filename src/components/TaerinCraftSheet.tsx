@@ -22,6 +22,7 @@ import {
 } from "../lib/taerinCraft";
 import { TaerinItemDetail } from "./TaerinItemDetail";
 import { TaerinForgeSheet } from "./TaerinForgeSheet";
+import { TaerinRelicPanel } from "./TaerinRelicPanel";
 
 export type CraftTab =
   | "process"
@@ -31,7 +32,9 @@ export type CraftTab =
   | "forge"
   | "snack"
   | "bag"
-  | "book";
+  | "book"
+  /** 🆕 v3.17.0 — 유물 도감 · 보유 효과 · 전투 보너스 */
+  | "relic";
 
 export interface TaerinCraftSheetProps {
   open: boolean;
@@ -59,6 +62,8 @@ const TABS: { id: CraftTab; label: string; emoji: string }[] = [
   { id: "snack", label: "간식", emoji: "🍬" },
   { id: "bag", label: "가방", emoji: "🎒" },
   { id: "book", label: "도감", emoji: "📖" },
+  /* 🆕 v3.17.0 — 사냥터·던전 유물과 보유 효과 합계를 가방 창에서 한눈에 */
+  { id: "relic", label: "유물", emoji: "🪬" },
 ];
 
 function CostChips({
@@ -323,6 +328,8 @@ export function TaerinCraftSheet({
               {tab === "forge" ? (
                 <TaerinForgeSheet identity={identity} embedded onToast={onToast} />
               ) : null}
+
+              {tab === "relic" ? <TaerinRelicPanel rev={bag.length} /> : null}
 
               {tab === "snack" ? (
                 <>
