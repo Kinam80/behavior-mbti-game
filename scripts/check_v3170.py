@@ -254,6 +254,51 @@ def main() -> int:
         report["checks"]["setBook"] = set_rows
         shot("12-dungeon-set-book")
 
+        # ⑧ 유물이 **일반 몹 처치로 실제 드롭**되는지 — 존 1 몹을 잡아 봅니다.
+        #    칼질은 **정면 ±60°** 만 맞으므로 몹 **남쪽 1.2m** 로 옮긴 뒤 w 로 몹을 바라보게 합니다.
+        page.goto(base + "#/taerin-hunt", wait_until="domcontentloaded")
+        page.wait_for_function("() => Boolean(window.__taerinField)", timeout=45000)
+        page.wait_for_timeout(1600)
+        start_state = page.evaluate("() => JSON.parse(localStorage.getItem('taerin:relic:v1') || '{}')")
+        kills = 0
+        attempts = 0
+        hits = []
+        while attempts < 26 and kills < 14:
+            attempts += 1
+            info = page.evaluate("() => window.__taerinField()")
+            target = next((m for m in info["monsters"] if not m["boss"] and m["hp"] > 0), None)
+            if not target:
+                page.wait_for_timeout(900)
+                continue
+            page.evaluate(f"() => window.__taerinFieldTeleport({target['x']}, {target['z'] + 1.2})")
+            page.keyboard.down("w")
+            page.wait_for_timeout(70)
+            page.keyboard.up("w")
+            page.wait_for_timeout(120)
+            before = page.evaluate(f"() => (window.__taerinField().monsters.find(m => m.id === {json.dumps(target['id'])}) || {{}}).hp")
+            # 실제 유저처럼 **꾹 눌러** 연속 칼질(한 번 클릭은 빗나가는 경우가 있습니다).
+            page.evaluate("() => document.querySelector('.taerin-field-action').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, isPrimary: true }))")
+            page.wait_for_timeout(480)
+            page.evaluate("() => document.querySelector('.taerin-field-action').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, isPrimary: true }))")
+            page.wait_for_timeout(320)
+            after = page.evaluate(f"() => (window.__taerinField().monsters.find(m => m.id === {json.dumps(target['id'])}) || {{}}).hp")
+            hits.append([before, after])
+            if after is not None and before is not None and after < before:
+                kills += 1
+            page.wait_for_timeout(220)
+        end_state = page.evaluate("() => JSON.parse(localStorage.getItem('taerin:relic:v1') || '{}')")
+        report["checks"]["relicDrop"] = {
+            "attempts": attempts,
+            "kills": kills,
+            "hpTrace": hits[-6:],
+            "totalBefore": start_state.get("total"),
+            "totalAfter": end_state.get("total"),
+            "dryBefore": start_state.get("dry"),
+            "dryAfter": end_state.get("dry"),
+            "kindsAfter": len(end_state.get("owned") or {}),
+        }
+        shot("13-relic-drop")
+
         report["checks"]["consoleErrors"] = errors[:8]
         report["checks"]["errorCount"] = len(errors)
         browser.close()
