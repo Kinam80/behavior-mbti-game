@@ -170,14 +170,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
   const [atGate, setAtGate] = useState(false);
   /** 드롭이 몸에 빨려 들어올 때마다 +1 — 가방 아이콘이 반짝입니다 */
   const [lootPoke, setLootPoke] = useState(0);
-  /** ⚔️ v3.9.7 — 칼 궤적: 휘두를 때마다 숫자가 오르고, 그 좌표(0~100%)에 호를 그립니다. */
-  const [slash, setSlash] = useState<{ seq: number; x: number; y: number } | null>(null);
-  const slashSeqRef = useRef(0);
-  /** 검사·튜닝용 — `localStorage['taerin:debug:slash'] = 'slow'` 이면 궤적을 천천히 남깁니다(스크린샷 확인용) */
-  const slowSlash = useMemo(
-    () => typeof localStorage !== "undefined" && localStorage.getItem("taerin:debug:slash") === "slow",
-    [],
-  );
+  /* ⚔️ v3.17.1 — 칼 궤적(화면 DOM 호)은 지웠습니다. 검기는 3D 반달 하나만 남깁니다. */
 
   /* ---------------- 🏞️ v3.11.0 — 방 HUD(존 · 보스 리젠) ---------------- */
   /** 지금 서 있는 존(사냥터 방) — 걸어 들어가면 배지가 바뀝니다 */
@@ -1025,6 +1018,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     (window as unknown as { __taerinFieldArmorOnly?: (v: boolean) => unknown }).__taerinFieldArmorOnly = (v: boolean) =>
       world.armorOnly(v);
     (window as unknown as { __taerinFieldNames?: () => string[] }).__taerinFieldNames = () => world.avatarNames();
+    (window as unknown as { __taerinFieldProps?: () => unknown }).__taerinFieldProps = () => world.debugProps();
     /* 🏞️ v3.11.0 — 검사용: 방 HUD(존·보스 리젠·낚시·기록)를 실제 크롬에서 읽습니다. */
     (window as unknown as { __taerinRoom?: () => unknown }).__taerinRoom = () => ({
       room: roomSpec?.id ?? null,
@@ -1208,12 +1202,6 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         return found;
       });
       setAtGate(world.atGate());
-      /* ⚔️ v3.9.7 — 휘두른 순간이면 궤적을 한 번 그립니다(좌표는 씬이 계산). */
-      const slashNow = world.slashState();
-      if (slashNow.count !== slashSeqRef.current) {
-        slashSeqRef.current = slashNow.count;
-        setSlash({ seq: slashNow.count, x: slashNow.at.x, y: slashNow.at.y });
-      }
       /* 🏞️ 존 배지 — 존이 바뀔 때만 다시 그립니다. */
       const bandNow = world.bandInfo();
       setBand((previous) => (previous?.id === bandNow?.id ? previous : bandNow));
@@ -2093,40 +2081,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
           </div>
         ) : null}
 
-        {/* ⚔️ v3.9.7 — 칼이 지나간 호: 내려치는 순간 아바타 위에 한 번 그립니다. */}
-        {slash ? (
-          <div
-            key={`slash-${slash.seq}`}
-            className={`taerin-field-slash${slowSlash ? " is-slow" : ""}`}
-            style={{ left: `${slash.x}%`, top: `${slash.y}%` }}
-            aria-hidden="true"
-            data-slash={slash.seq}
-          >
-            <svg viewBox="0 0 200 120" focusable="false">
-              <defs>
-                <linearGradient id="taerinSlashGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="rgba(255,255,255,0)" />
-                  <stop offset="45%" stopColor="rgba(255,250,225,0.95)" />
-                  <stop offset="100%" stopColor="rgba(255,214,120,0)" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M18 108 C 40 24, 120 6, 190 34"
-                fill="none"
-                stroke="url(#taerinSlashGrad)"
-                strokeWidth="16"
-                strokeLinecap="round"
-              />
-              <path
-                d="M18 108 C 40 24, 120 6, 190 34"
-                fill="none"
-                stroke="rgba(255,255,255,0.9)"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-        ) : null}
+        {/* 🌙 v3.17.1 — 칼질 검기는 3D 반달 하나만 (`taerinSlash3D`) — 화면(DOM) 호는 제보대로 제거했습니다. */}
 
         {guide ? (
           <div className="taerin-field-guide" role="status">

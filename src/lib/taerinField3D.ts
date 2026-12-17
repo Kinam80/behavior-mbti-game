@@ -168,8 +168,6 @@ export interface TaerinField {
   assistTarget: () => AimPick | null;
   /** 🎯 v3.9.5 — 타격 연출 상태(검사용): 히트 스톱·카메라 흔들림·보정 횟수 */
   fxState: () => { hitStop: number; lastHitStop: number; shake: number; sparks: number; assists: number };
-  /** ⚔️ v3.9.7 — 칼 궤적 상태(화면이 궤적을 그립니다) */
-  slashState: () => { count: number; visible: boolean; at: { x: number; y: number } };
   /** 🌙 v3.17.0 — 3D 반달 검기 상태(검사용) */
   slashArcState: () => SlashArcState;
   setCooldowns: (map: Record<string, number>) => void;
@@ -262,6 +260,8 @@ export interface TaerinField {
   roomSigns: () => string[];
   /** 🏞️ v3.12.0 — 바닥에 겹쳐 그린 메쉬 수(0 이어야 반짝임이 없습니다) */
   floorPatches: () => number;
+  /** 🧪 v3.17.1 QA 임시 — 장식물 자리 덤프 */
+  debugProps: () => { kind: string; x: number; z: number; h: number }[];
   /** 몬스터 한 마리의 지금 HP (x·z 는 어슬렁거리는 **실제** 자리) */
   monsterState: (id: string) => { hp: number; maxHp: number; boss: boolean; x: number; z: number } | null;
   /** 🎯 v3.9.5 — 채집 노드의 남은 쿨타임(초) — 검사용 */
@@ -447,7 +447,11 @@ function makeEmojiSprite(text: string, size = 0.72): THREE.Sprite {
 /**
  * 🏞️ v3.11.0 — 존 경계 팻말용 글자 스프라이트(`존 2 · 중급 구역`).
  * 3D 안에서 글자를 읽을 수 있게 둥근 판을 깔고 이모지·글자를 함께 그립니다.
+ * 🪧 v3.17.1 — 만든 팻말은 `SIGN_SPRITES` 에 적어 두어, 카메라에서 가까워지면
+ * 화면을 가리지 않게 자동으로 작아집니다(`updateDecor` 의 팻말 거리 제한).
  */
+const SIGN_SPRITES = new WeakSet<THREE.Sprite>();
+
 function makeSignSprite(text: string, accent = "#ffffff"): THREE.Sprite {
   const width = 512;
   const height = 160;
@@ -486,6 +490,7 @@ function makeSignSprite(text: string, accent = "#ffffff"): THREE.Sprite {
   const sprite = new THREE.Sprite(material);
   /* 🪧 실제 팻말 크기(약 2.8m) — 8m 앞에서도 화면을 가리지 않습니다. */
   sprite.scale.set(2.8, 0.9, 1);
+  SIGN_SPRITES.add(sprite);
   return sprite;
 }
 
@@ -999,11 +1004,13 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         ring.position.set(boss.x, 0.04, boss.z);
         decor.add(ring);
         /* 방 번호 팻말은 **방 앞 복도**에 — 걸어가며 1→10번이 차례로 읽힙니다. */
-        /* 방 번호 팻말은 **길가**(±3.6m)에 — 세로 화면에서 잘리지 않습니다. */
+        /* 방 번호 팻말은 **길가**(±3.6m)에 — 세로 화면에서 잘리지 않습니다.
+           🪧 v3.17.1 — 보스 앞에 서면 팻말이 화면을 가득 메워 전투를 가렸습니다(제보 사진 `6956`).
+           크기를 라벨 수준(1.5m)으로 줄이고, 가까이서 더 커지지 않게 거리 제한을 둡니다. */
         const signX = boss.x > 0 ? 3.6 : -3.6;
         const sign = makeSignSprite(`${boss.no}번 방 · ${boss.emoji}`, boss.aura);
-        sign.position.set(signX, 3.1, boss.z + 4.4);
-        sign.scale.set(2.9, 0.94, 1);
+        sign.position.set(signX, 2.8, boss.z + 4.4);
+        sign.scale.set(1.5, 0.47, 1);
         decor.add(sign);
         roomSignLabels.push(`${boss.no}번 방`);
         const post = mergeParts([cyl(0.12, 0.16, 2.6, "#544a6e", { y: 1.3 }, 7)], { flat: true });
@@ -1011,8 +1018,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         decor.add(post);
       }
       const entrance = makeSignSprite("🏰 파티 던전 · 1번 방부터", "#b388ff");
-      entrance.position.set(-8.0, 3.0, 12.0);
-      entrance.scale.set(3.6, 1.15, 1);
+      entrance.position.set(-8.0, 2.9, 12.0);
+      entrance.scale.set(2.2, 0.69, 1);
       decor.add(entrance);
       roomSignLabels.push("🏰 파티 던전 · 1번 방부터");
       const stairs = new THREE.Mesh(
@@ -1753,6 +1760,19 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     scene.add(roomSign);
   }
 
+  /* 🪧 v3.17.1 — 팻말 거리 제한: 가까이서 다가가도 팻말이 화면을 가득 메우지 않게
+     (2026-12-18 제보 사진 `6956` — 던전 14번 방 팻말이 보스 전투를 가렸습니다).
+     바닥에 세운 팻말 스프라이트를 모아, 매 프레임 카메라 거리에 따라
+     **화면에서 차지하는 세로 각도(0.16rad ≈ 화면 높이의 13%)를 넘지 않게** 줄입니다. */
+  const signScales: { sprite: THREE.Sprite; height: number }[] = [];
+  for (const root of [decor, scene]) {
+    root.traverse((node) => {
+      if (node instanceof THREE.Sprite && SIGN_SPRITES.has(node)) {
+        signScales.push({ sprite: node, height: node.scale.y });
+      }
+    });
+  }
+
   /* ---------------- 노드·몬스터 ---------------- */
   interface NodeEntry {
     node: FieldNode;
@@ -1825,6 +1845,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     beaten: boolean;
     /** 👑 v3.11.0 — 보스가 다시 나오는 시각(초). 0 이면 서버 리스폰을 따릅니다. */
     respawnAt: number;
+    /** 🌳 v3.17.1 — 제자리 배회 반경(m). 보스는 둥지를 크게 벗어나지 않습니다(통로 겹침 방지). */
+    roam: number;
   }
   const monsterEntries: MonsterEntry[] = [];
   /* 👑 보스 — `boss: true` 로 표시된 몬스터(던전 10마리), 없으면 가장 단단한 한 마리(사냥터). */
@@ -1916,6 +1938,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         hitCool: 1.5 + Math.random(),
         beaten: false,
         respawnAt: 0,
+        /* 🌳 v3.17.1 — 보스는 둥지 안에서만 어슬렁거립니다. 예전 1.6m 는 커서
+           던전 보스가 복도 가운데(길)까지 나와 캐릭터·팻말과 겹쳐 보였습니다(제보 사진 `6955`). */
+        roam: isBoss ? 0.7 : 1.6,
       };
       monsterEntries.push(entry);
       if (isBoss) bossEntry = entry;
@@ -2222,35 +2247,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     playing: false,
   };
 
-  /* ---------------- ⚔️ v3.9.7 — 칼 궤적(휘무른 호) 표시 ----------------
-     사용자 제보: "이펙트만 살짝 튀고 칼이 시원하게 휘둘러지지 않는다".
-     칼이 실제로 **내려치는 순간**(`strike()`)에 맞춰 궤적을 0.24초 남깁니다.
-     궤적 그림은 화면(React DOM)이 `slashSeq` 를 보고 그립니다 — 3D 반투명 메시는
-     밝은 하늘·라벤더 배경에서 묻혀 보이지 않았습니다(실기·스크린샷 확인). */
-  /** 지금까지 휘두른 횟수 — 오를 때마다 화면이 궤적을 한 번 그립니다 */
-  let slashCount = 0;
-  let lastSlashAt = -10;
-  /** 궤적이 화면에 남아 있는 시간(초) */
-  let slashLife = 0;
-  const SLASH_SHOW = 0.24;
-
-  /** 칼이 지나간 자리 — 화면이 이 좌표(0~1)에 궤적을 그립니다. */
-  function slashScreenPoint(): { x: number; y: number } {
-    const at = new THREE.Vector3(player.x, 1.12, player.z);
-    at.project(camera);
-    return {
-      x: Number((((at.x + 1) / 2) * 100).toFixed(1)),
-      y: Number((((1 - at.y) / 2) * 100).toFixed(1)),
-    };
-  }
-
-  /** 내려치는 순간 — 궤적 표시를 켭니다. */
-  function slashArc(): void {
-    if (reducedMotion) return;
-    slashCount += 1;
-    lastSlashAt = elapsed;
-    slashLife = SLASH_SHOW;
-  }
+  /* ---------------- ⚔️ 칼 궤적 — v3.17.1 부터 3D 반달 검기 하나만 ----------------
+     예전에는 화면(DOM)에 얇은 호를 **추가로** 그려 검기가 두 겹으로 겹쳤고(제보 영상 `6957`),
+     빌보드라 칼이 내려베는 방향과 어긋났습니다. 이제 `taerinSlash3D` 의 반달 검기 하나만 남기고
+     화면(DOM) 궤적·좌표 계산은 지웠습니다. */
   /** ⚔️ v3.9.3 — 검사용 팔 각도 기록(프레임마다). resetArmPeak() 로 켜고 초기화합니다. */
   let armPeak: { min: number; max: number } | null = null;
 
@@ -3097,19 +3097,16 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       shake = Math.max(shake, 0.07);
     }
     flashRing(at, kind === "water" ? "#bfe7ff" : kind === "leaf" ? "#a8d47a" : kind === "dust" ? "#e2d6bd" : "#fff0b8");
-    /* ⚔️ v3.9.7 — 칼을 휘두른 순간, 화면에 **칼이 지나간 호**를 남깁니다(팔이 아니라 칼끝 시각). */
-    if (swipe.id === "attack" || swipe.id === "swing" || swipe.id === "chop" || swipe.id === "mine") {
-      slashArc();
-    }
-    /* 🌙 v3.17.0 — 칼질이면 **3D 반달 검기**도 함께(짧고 선명하게, 어떤 시점에서도 보임). */
+    /* 🌙 v3.17.1 — 칼질 검기는 **3D 반달 검기 하나만** — 화면(DOM) 호는 겹침·방향 어긋님 때문에 지웠습니다.
+       검기는 칼이 실제로 지나가는 위→아래 대각선 앞궤적에 맞춰 뜹니다(`taerinSlash3D`). */
     if (swipe.id === "attack" || swipe.id === "swing") {
       slashArc3d.play({
         x: player.x,
         z: player.z,
         heading: player.heading,
-        y: 1.12,
+        y: 1.0,
         color: "#fff2c4",
-        scale: 1.02,
+        scale: 1.05,
       });
     }
     if (swipe.target) shakeTarget(swipe.target);
@@ -3390,6 +3387,12 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   }
 
   function updateDecor(dt: number): void {
+    /* 🪧 v3.17.1 — 가까운 팻말은 화면을 가리지 않게(거리 × 0.16m 이상으로 커지지 않음) */
+    for (const sign of signScales) {
+      const dist = camera.position.distanceTo(sign.sprite.position);
+      const height = Math.min(sign.height, Math.max(0.25, dist * 0.16));
+      sign.sprite.scale.set(height * 3.2, height, 1);
+    }
     for (const entry of nodeEntries) {
       const ring = entry.group.userData.ring as THREE.Mesh | undefined;
       const sparkle = entry.group.userData.sparkle as THREE.Mesh | undefined;
@@ -3511,8 +3514,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       /* 🎯 가까이 오면 **나를 향해 다가옵니다**(맞으면 반격) — 제자리 배회만 하지 않습니다. */
       const gapNow = Math.hypot(entry.group.position.x - player.x, entry.group.position.z - player.z);
       const aggro = !entry.beaten && gapNow < AGGRO_RADIUS;
-      let x = entry.home.x + Math.cos(entry.phase) * 1.6;
-      let z = entry.home.z + Math.sin(entry.phase * 0.8) * 1.6;
+      let x = entry.home.x + Math.cos(entry.phase) * entry.roam;
+      let z = entry.home.z + Math.sin(entry.phase * 0.8) * entry.roam;
       if (aggro) {
         // 집(제자리)에서 LEASH_MONSTER 안까지만 따라옵니다.
         const dx = player.x - entry.home.x;
@@ -3688,13 +3691,6 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         gait: vrm?.gait() ?? null,
         armPeak: armPeak ? { min: Number(armPeak.min.toFixed(1)), max: Number(armPeak.max.toFixed(1)) } : null,
         actionSent: { armX: Number(actionPose.armX.toFixed(3)), playing: actionPose.playing },
-        /* ⚔️ v3.9.7 — 궤적: 몇 번째인지 · 지금 떠 있는지 · 그릴 좌표(0~100 %) */
-        slash: {
-          count: slashCount,
-          lastAt: Number(lastSlashAt.toFixed(3)),
-          visible: slashLife > 0,
-          at: slashScreenPoint(),
-        },
       };
     },
     resetArmPeak() {
@@ -3762,10 +3758,6 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         aimVrmTool();
       }
       return { frozen: Number(clamped.toFixed(3)), armRaise: vrm?.armRaise() ?? null, sent: { armX: Number(actionPose.armX.toFixed(3)) } };
-    },
-    /** ⚔️ v3.9.7 — 칼 궤적 상태(화면이 궤적을 그리는 데 씁니다) */
-    slashState() {
-      return { count: slashCount, visible: slashLife > 0, at: slashScreenPoint() };
     },
     /** 🌙 v3.17.0 — 3D 반달 검기 상태(검사용: 실제로 떴는지) */
     slashArcState() {
@@ -3841,7 +3833,6 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       updateCamera(dt, step);
       updateDecor(step);
       updateParticles(step);
-      if (slashLife > 0) slashLife = Math.max(0, slashLife - step);
       updateLoot(step);
       // 갈아 낀 도구가 작게 튀어나오며 나타납니다
       const equippedTool = toolMeshes.get(equipped);
@@ -4112,6 +4103,21 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     },
     roomSigns: () => [...roomSignLabels],
     floorPatches: () => groundPatchCount,
+    debugProps() {
+      const out: { kind: string; x: number; z: number; h: number }[] = [];
+      for (const child of decor.children) {
+        const box = new THREE.Box3().setFromObject(child);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        out.push({
+          kind: `${child.type}:${(child.children[0] as THREE.Mesh | undefined)?.geometry?.type ?? ""}`,
+          x: Math.round((box.min.x + box.max.x) / 2),
+          z: Math.round((box.min.z + box.max.z) / 2),
+          h: Math.round(size.y),
+        });
+      }
+      return out;
+    },
     orbit(dx, dy) {
       addOrbit(orbitGoal, dx, dy, {
         yawSpeed: 0.006,

@@ -132,7 +132,7 @@ const posesAt = (weight: number): GaitPose[] => PHASES.map((p) => gaitPose(p, we
 
 describe("🏷️ v3.16.2 — 버전", () => {
   it("화면 버전이 v3.16.2 이고 설명에 무릎·상체·실측이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.17.0");
+    expect(TAERIN_VERSION).toBe("v3.17.1");
     expect(TAERIN_VERSION_NOTE).toContain("v3.16.2");
     expect(TAERIN_VERSION_NOTE).toContain("무릎");
     expect(TAERIN_VERSION_NOTE).toContain("앞으로");

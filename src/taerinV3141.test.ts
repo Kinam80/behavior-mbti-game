@@ -42,7 +42,7 @@ function installStorage() {
 
 describe("🏷️ v3.14.1 — 버전", () => {
   it("화면 버전이 최신(v3.14.2)이고 설명에 아바타 생성·채널·HUD 수정이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.17.0");
+    expect(TAERIN_VERSION).toBe("v3.17.1");
     expect(TAERIN_VERSION_NOTE).toContain("아바타 생성 일원화");
     expect(TAERIN_VERSION_NOTE).toContain("1채널");
     expect(TAERIN_VERSION_NOTE).toContain("서버에 등록");

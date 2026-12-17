@@ -46,7 +46,7 @@ const serverStore = repoFile("../../office-server-v2/taerin_party_store.py");
 
 describe("🏷️ v3.13.0 — 버전", () => {
   it("화면 버전이 v3.13.0 이고 설명에 장비 외형·강화 스탯·밸런스·파티가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.17.0");
+    expect(TAERIN_VERSION).toBe("v3.17.1");
     for (const word of ["장비", "강화", "밸런스", "파티", "관리자만", "3D VRM"]) {
       expect(TAERIN_VERSION_NOTE, word).toContain(word);
     }
@@ -298,7 +298,8 @@ describe("⚒️③ 강화 스탯이 목록·배지·전투에서 같은 식을 
     expect(hud).not.toContain("Math.floor(level / 2)");
     expect(hud).not.toContain("Math.floor(row.level / 2)");
     /* 강화 단계가 목록·합성 패널에 그대로 보입니다(+17 …) */
-    expect(hud).toContain("selected.level} / {DUNGEON_MAX_LEVEL}");
+    /* v3.17.1 — 합성 패널을 목록의 [⬆️ 강화] 로 바꿨습니다(최고 단계는 버튼이 사라집니다) */
+    expect(hud).toContain("DUNGEON_MAX_LEVEL");
   });
 
   it("장비마다 3D 로 그릴 색·광채가 있다", () => {

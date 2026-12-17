@@ -22,7 +22,6 @@ import {
   itemById,
   itemSlot,
   mergeItem,
-  mergeMaterial,
   mergeOdds,
   oddsText,
   setProgress,
@@ -34,6 +33,7 @@ import {
   type DungeonItem,
   type GearSlot,
   type MergeOutcome,
+  type StackRow,
   type MergeResult,
 } from "../lib/taerinDungeon";
 import { TaerinRelicPanel } from "./TaerinRelicPanel";
@@ -398,6 +398,19 @@ function SlotChip({
   );
 }
 
+/**
+ * 🎒 v3.17.1 — 던전 장비창 **탭 재정비**(2026-12-18 제보 사진 `6953`·`6954` + 사용자 확정).
+ *
+ * 예전에는 세트 4장이 창 절반을 차지하고 `전체 세트 보기` 를 펼치면 아래가 잘렸습니다.
+ * 이제 상단 탭 3장으로 나눠 **한 번에 한 화면**만 보여 줍니다:
+ *  - `🎒 9부위 장비`(기본) : 부위 칸 → 그 부위 보유 목록 → **그 자리에서** [장착]·[⬆️ 강화]
+ *  - `🎯 세트 효과`        : 활성 세트 + 전체 세트 도감(7종)
+ *  - `🪬 유물 · 보유 효과`  : 유물 도감과 네 출처 보너스 합계
+ *
+ * 강화(합성)는 같은 장비가 2개 이상이면 목록에서 바로 누릅니다 — 합성 창을 따로 찾아다니지 않습니다.
+ * 이미 위 등급을 가지고 있으면 아래 등급은 접어 두어(보유 효과로만 적용) 착용 목록을 깔끔하게 유지합니다.
+ */
+
 export function TaerinDungeonBag({
   open,
   inventory,
@@ -414,18 +427,13 @@ export function TaerinDungeonBag({
   /** 합성 결과를 마을 기록(`taerinRoomLog`)에도 남기게 합니다. */
   onMergeResult?: (result: MergeResult) => void;
 }) {
-  const [tab, setTab] = useState<"bag" | "merge" | "relic">("bag");
+  const [tab, setTab] = useState<"gear" | "sets" | "relic">("gear");
   const [slot, setSlot] = useState<GearSlot>("weapon");
-  const [picked, setPicked] = useState<string | null>(null);
   const [last, setLast] = useState<MergeResult | null>(null);
-  const stacks = useMemo(() => stacksOf(inventory, tab === "merge" ? undefined : slot), [inventory, slot, tab]);
-  const allStacks = useMemo(() => stacksOf(inventory), [inventory]);
+  const stacks = useMemo(() => stacksOf(inventory, slot), [inventory, slot]);
+  const power = useMemo(() => dungeonPower(inventory), [inventory]);
   const sets = useMemo(() => setProgress(inventory), [inventory]);
   const everySet = useMemo(() => allSets(inventory), [inventory]);
-  const selected = picked ? itemById(inventory, picked) : null;
-  const selectedGear = selected ? gearById(selected.baseId) ?? null : null;
-  const material = selected ? mergeMaterial(inventory, selected.uid) : null;
-  const odds = selected ? mergeOdds(selected.level) : mergeOdds(0);
   const worn = GEAR_SLOTS.filter((entry) => inventory.equipped?.[entry]).length;
 
   if (!open) return null;
@@ -436,19 +444,74 @@ export function TaerinDungeonBag({
     onToast(`🧷 ${SLOT_META[target].label} — ${gearTitle(item.baseId, item.level)} 장착`);
   };
 
-  const runMerge = () => {
-    if (!selected) {
-      onToast("먼저 강화할 장비를 골라 주세요");
-      return;
-    }
-    const result = mergeItem(inventory, selected.uid);
+  /** ⬆️ 그 자리에서 강화(합성) — 장착 중인 하나를 대상으로 삼아 착용 장비가 직접 강화됩니다. */
+  const runMerge = (row: StackRow) => {
+    const equippedUid = inventory.equipped?.[row.slot] ?? null;
+    const target = row.items.find((item) => item.uid === equippedUid) ?? row.items[0];
+    if (!target) return;
+    const result = mergeItem(inventory, target.uid);
     setLast(result);
     onMergeResult?.(result);
     if (result.outcome !== "no-material" && result.outcome !== "maxed") {
       onChange(result.inventory);
-      if (result.outcome === "destroy") setPicked(null);
     }
     onToast(result.message);
+  };
+
+  /** 착용 중인 것을 맨 위로 — 나머지는 등급·강화 순(`stacksOf` 정렬) 그대로 */
+  const equippedUid = inventory.equipped?.[slot] ?? null;
+  const ordered = [...stacks].sort((a, b) => {
+    const ae = a.items.some((item) => item.uid === equippedUid) ? 0 : 1;
+    const be = b.items.some((item) => item.uid === equippedUid) ? 0 : 1;
+    return ae - be;
+  });
+  /* 🧹 v3.17.1 — 이 부위에서 가장 높은 등급이 있으면 그 아래 등급은 접어 둡니다(보유 효과로만 적용).
+     단, **지금 착용 중인 것**은 세트를 위해 일부러 낮은 등급을 낀 경우일 수 있으므로 늘 펼칩니다. */
+  const bestTier = ordered.reduce((top, row) => Math.max(top, row.gear?.tier ?? 0), 0);
+  const topRows = ordered.filter((row) => (row.gear?.tier ?? 0) >= bestTier || row.items.some((item) => item.uid === equippedUid));
+  const lowRows = ordered.filter((row) => !topRows.includes(row));
+
+  const renderRow = (row: StackRow) => {
+    const item = row.items[0];
+    const on = inventory.equipped?.[row.slot] === item.uid;
+    const canMerge = row.count >= 2 && row.level < DUNGEON_MAX_LEVEL;
+    const odds = mergeOdds(row.level);
+    return (
+      <li key={`${row.baseId}:${row.level}`} data-gear={row.baseId} data-level={row.level}>
+        <span className="taerin-gear-emoji" style={{ color: row.gear?.color }} aria-hidden="true">
+          {row.gear?.emoji ?? "❔"}
+        </span>
+        <span className="taerin-gear-text">
+          <b>{gearTitle(row.baseId, row.level)}</b>
+          <em>
+            {statText(item)} · {row.gear?.grade}
+            {row.gear?.setName ? ` · ${row.gear.setName}` : ""}
+          </em>
+        </span>
+        {row.count > 1 ? <span className="taerin-gear-count is-many">×{row.count}</span> : null}
+        <span className="taerin-gear-actions">
+          {canMerge ? (
+            <button
+              type="button"
+              className="taerin-gear-merge"
+              onClick={() => runMerge(row)}
+              aria-label={`${gearTitle(row.baseId, row.level)} 강화(합성) — 성공 ${oddsText(odds.success)} · 실패 ${oddsText(odds.fail)} · 파괴 ${oddsText(odds.destroy)}`}
+              title={`같은 장비 ×${row.count} — 성공 ${oddsText(odds.success)} · 실패 ${oddsText(odds.fail)} · 파괴 ${oddsText(odds.destroy)}`}
+            >
+              ⬆️
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={`taerin-gear-equip${on ? " is-on" : ""}`}
+            onClick={() => equip(item)}
+            disabled={on}
+          >
+            {on ? "장착 중" : "장착"}
+          </button>
+        </span>
+      </li>
+    );
   };
 
   return (
@@ -459,6 +522,7 @@ export function TaerinDungeonBag({
         aria-modal="true"
         aria-label="던전 보관함"
         data-worn={worn}
+        data-bag-tab={tab}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="taerin-dungeon-head">
@@ -468,103 +532,25 @@ export function TaerinDungeonBag({
           </button>
         </div>
 
-        {/* 👑 세트 진행 — 2/9 · 5/9 · 9/9 (착용한 세트가 있을 때) */}
-        {sets.length > 0 ? (
-          <div className="taerin-set-strip" data-set-count={sets[0]?.worn ?? 0}>
-            {sets.map((row) => (
-              <div
-                key={row.id}
-                className={`taerin-set-row${row.id === "mythic_warlord" && row.worn >= row.total ? " is-full" : ""}`}
-                data-set={row.id}
-                data-worn={row.worn}
-              >
-                <div className="taerin-set-head">
-                  <b style={{ color: row.color }}>
-                    {row.emoji} {row.name}
-                  </b>
-                  <em>
-                    {row.worn}/{row.total}
-                  </em>
-                </div>
-                <div className="taerin-set-bar">
-                  <i style={{ width: `${(row.worn / row.total) * 100}%`, background: row.color }} />
-                </div>
-                <p className="taerin-set-stages">
-                  {row.active.map((stage) => (
-                    <span key={stage.need} className="is-on">
-                      {stage.text}
-                    </span>
-                  ))}
-                  {row.next ? <span className="is-next">{row.next.need}부위에 {row.next.text.split("—")[1]?.trim() ?? "효과"}</span> : null}
-                </p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="taerin-dungeon-note">
-            9부위를 모으면 <b>세트 효과</b>가 켜져요. 최상위 <b>[신화 전장 세트]</b> 9/9 는 파티원 전원 공격력 ×2!
-          </p>
-        )}
-
-        {/* 🆕 v3.17.0 — **전체 세트 도감** — 수호자·심연·심연 파편·균열·성운·종말·신화의 구성과 효과 */}
-        <details className="taerin-set-book" data-set-book={everySet.length}>
-          <summary>📚 전체 세트 보기 — {everySet.length}종</summary>
-          <ul className="taerin-set-book-list">
-            {everySet.map((row) => (
-              <li key={row.id} data-set={row.id} className={row.worn > 0 ? "is-worn" : ""}>
-                <div className="taerin-set-book-head">
-                  <b style={{ color: row.color }}>
-                    {row.emoji} {row.name}
-                  </b>
-                  <em>
-                    {row.worn}/{row.total}
-                  </em>
-                </div>
-                <p>{setStageLines(row.id).join(" · ")}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="taerin-bonus-note">
-            상위 등급(11~14등급 방어구·장신구, 12~20등급 무기)에는 각자의 세트가 있습니다 — 무기를 무엇으로 들어도
-            그 등급 세트가 이어집니다. 세트 효과는 <b>착용</b>한 부위만 세요.
-          </p>
-        </details>
-
-        {/* 9부위 장착 칸 */}
-        <div className="taerin-slot-grid" role="group" aria-label="9부위 장착">
-          {GEAR_SLOTS.map((entry) => (
-            <SlotChip
-              key={entry}
-              slot={entry}
-              inventory={inventory}
-              active={slot === entry}
-              onClick={() => {
-                setSlot(entry);
-                setTab("bag");
-                setPicked(null);
-              }}
-            />
-          ))}
-        </div>
-
-        <div className="taerin-dungeon-tabs" role="tablist">
+        {/* 🆕 v3.17.1 — 상단 탭 3장: 한 번에 한 화면(세트·유물은 각자 탭에서) */}
+        <div className="taerin-dungeon-tabs" role="tablist" aria-label="던전 장비창 탭">
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "bag"}
-            className={tab === "bag" ? "is-on" : ""}
-            onClick={() => setTab("bag")}
+            aria-selected={tab === "gear"}
+            className={tab === "gear" ? "is-on" : ""}
+            onClick={() => setTab("gear")}
           >
-            🎒 {SLOT_META[slot].label} {inventory.items.filter((item) => itemSlot(item) === slot).length}
+            🎒 9부위 장비
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "merge"}
-            className={tab === "merge" ? "is-on" : ""}
-            onClick={() => setTab("merge")}
+            aria-selected={tab === "sets"}
+            className={tab === "sets" ? "is-on" : ""}
+            onClick={() => setTab("sets")}
           >
-            ⚒️ 중복 합성
+            🎯 세트 효과
           </button>
           <button
             type="button"
@@ -578,150 +564,48 @@ export function TaerinDungeonBag({
         </div>
 
         <div className="taerin-dungeon-body">
-          {tab === "relic" ? null : tab === "bag" ? (
+          {tab === "gear" ? (
             <>
-              <p className="taerin-dungeon-note">
-                <b>{SLOT_META[slot].label}</b> 칸이에요. 장착한 9부위의 <b>기본 스탯 + 강화</b>가 사냥터·던전 HUD와 실제
-                피해에 그대로 더해집니다. 처음 얻은 장비는 그 부위가 비어 있으면 자동으로 착용돼요.
+              <p className="taerin-dungeon-note" data-power-line>
+                착용 <b>{power.worn}/9</b> · 공격 +{power.attack} · 방어 +{power.guard}
+                {power.hpBonus > 0 ? ` · HP +${power.hpBonus}` : ""}
+                {power.setAttack || power.setGuard ? " (세트 포함)" : ""}
               </p>
-              {stacks.length === 0 ? (
+
+              {/* 9부위 장착 칸 — 누르면 그 부위 보유 목록이 바로 아래에 */}
+              <div className="taerin-slot-grid" role="group" aria-label="9부위 장착">
+                {GEAR_SLOTS.map((entry) => (
+                  <SlotChip
+                    key={entry}
+                    slot={entry}
+                    inventory={inventory}
+                    active={slot === entry}
+                    onClick={() => setSlot(entry)}
+                  />
+                ))}
+              </div>
+
+              <p className="taerin-dungeon-note">
+                <b>{SLOT_META[slot].label}</b> 보유 목록이에요. 같은 장비가 2개 이상이면 <b>⚒️ 중복 합성</b>으로
+                다음 등급(+{DUNGEON_MAX_LEVEL}까지) — <b>[⬆️]</b> 를 눌러 그 자리에서 바로 강화됩니다
+                (성공·실패·파괴 확률은 버튼을 길게 눌러 확인).
+              </p>
+
+              {ordered.length === 0 ? (
                 <p className="taerin-dungeon-empty">
                   {SLOT_META[slot].label} 장비가 없어요 — 보스를 잡아 보세요!
                 </p>
               ) : (
-                <ul className="taerin-dungeon-items">
-                  {stacks.map((row) => {
-                    const item = row.items[0];
-                    const itemSlotName = itemSlot(item);
-                    const on = inventory.equipped?.[itemSlotName] === item.uid && Boolean(item.uid);
-                    const gear = row.gear;
-                    return (
-                      <li key={`${row.baseId}:${row.level}`} data-gear={row.baseId} data-level={row.level}>
-                        <span className="taerin-gear-emoji" style={{ color: gear?.color }} aria-hidden="true">
-                          {gear?.emoji ?? "❔"}
-                        </span>
-                        <span className="taerin-gear-text">
-                          <b>{gearTitle(row.baseId, row.level)}</b>
-                          <em>
-                            {statText(item)} · {gear?.grade}
-                            {gear?.setName ? ` · ${gear.setName}` : ""}
-                          </em>
-                        </span>
-                        {row.count > 1 ? <span className="taerin-gear-count is-many">×{row.count}</span> : null}
-                        <span className="taerin-gear-actions">
-                          <button
-                            type="button"
-                            className="taerin-gear-merge"
-                            onClick={() => {
-                              setTab("merge");
-                              setPicked(item.uid);
-                              setLast(null);
-                            }}
-                            aria-label="합성"
-                          >
-                            ⚒️
-                          </button>
-                          <button
-                            type="button"
-                            className={`taerin-gear-equip${on ? " is-on" : ""}`}
-                            onClick={() => equip(item)}
-                            disabled={on}
-                          >
-                            {on ? "장착 중" : "장착"}
-                          </button>
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="taerin-dungeon-note">
-                같은 장비·같은 단계 1개를 재료로 <b>+{DUNGEON_MAX_LEVEL}</b>까지 올립니다. 단계가 높을수록 성공은 줄고,
-                <b> 실패(유지·하락)</b>·<b>파괴(소실)</b>는 커져요.
-              </p>
-              {allStacks.length === 0 ? (
-                <p className="taerin-dungeon-empty">아직 던전 장비가 없어요 — 보스를 잡아 보세요!</p>
-              ) : (
-                <ul className="taerin-dungeon-stacks">
-                  {allStacks.map((row) => (
-                    <li key={`${row.baseId}:${row.level}`}>
-                      <button
-                        type="button"
-                        className={`taerin-gear-row${
-                          selected?.baseId === row.baseId && selected?.level === row.level ? " is-on" : ""
-                        }`}
-                        onClick={() => {
-                          setPicked(row.items[0].uid);
-                          setLast(null);
-                        }}
-                        data-gear={row.baseId}
-                        data-level={row.level}
-                      >
-                        <span className="taerin-gear-emoji" style={{ color: row.gear?.color }} aria-hidden="true">
-                          {row.gear?.emoji ?? "❔"}
-                        </span>
-                        <span className="taerin-gear-text">
-                          <b>{gearTitle(row.baseId, row.level)}</b>
-                          <em>
-                            {SLOT_META[row.slot].label} · {statText(row.items[0])} · {row.gear?.grade}
-                          </em>
-                        </span>
-                        <span className={`taerin-gear-count${row.count > 1 ? " is-many" : ""}`}>×{row.count}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {selected && selectedGear ? (
-                <div className="taerin-merge-panel" data-target={selected.baseId} data-level={selected.level}>
-                  <div className="taerin-merge-target">
-                    <span style={{ color: selectedGear.color }} aria-hidden="true">
-                      {selectedGear.emoji}
-                    </span>
-                    <b>{gearTitle(selected.baseId, selected.level)}</b>
-                    <em>
-                      {selected.level} / {DUNGEON_MAX_LEVEL}
-                    </em>
-                    <small className="taerin-merge-stats">
-                      {SLOT_META[selectedGear.slot].label} · {statText(selected)}
-                    </small>
-                  </div>
-                  <div className="taerin-merge-bar is-level">
-                    <i style={{ width: `${Math.round((selected.level / DUNGEON_MAX_LEVEL) * 100)}%` }} />
-                  </div>
-                  <div className="taerin-merge-odds">
-                    <div className="is-success">
-                      <span>성공</span>
-                      <i style={{ width: `${odds.success * 100}%` }} />
-                      <em>{oddsText(odds.success)}</em>
-                    </div>
-                    <div className="is-fail">
-                      <span>실패</span>
-                      <i style={{ width: `${odds.fail * 100}%` }} />
-                      <em>{oddsText(odds.fail)}</em>
-                    </div>
-                    <div className="is-destroy">
-                      <span>파괴</span>
-                      <i style={{ width: `${odds.destroy * 100}%` }} />
-                      <em>{oddsText(odds.destroy)}</em>
-                    </div>
-                  </div>
-                  <p className="taerin-merge-material">
-                    재료 — 같은 {selectedGear.name} {selected.level > 0 ? `+${selected.level} ` : ""}
-                    <b>{material?.count ?? 0}개</b> 보유
-                  </p>
-                  <button
-                    type="button"
-                    className="taerin-merge-run"
-                    onClick={runMerge}
-                    disabled={!material || material.count < 1 || selected.level >= DUNGEON_MAX_LEVEL}
-                  >
-                    {selected.level >= DUNGEON_MAX_LEVEL ? "최고 단계" : "⚒️ 합성하기"}
-                  </button>
+                <>
+                  <ul className="taerin-dungeon-items">{topRows.map(renderRow)}</ul>
+                  {lowRows.length > 0 ? (
+                    <details className="taerin-gear-low" data-low={lowRows.length}>
+                      <summary>
+                        ⬇️ 낮은 등급 {lowRows.length}종 — 보유 효과로만 적용(정리됨)
+                      </summary>
+                      <ul className="taerin-dungeon-items">{lowRows.map(renderRow)}</ul>
+                    </details>
+                  ) : null}
                   {last ? (
                     <p className={`taerin-merge-result is-${last.outcome}`} role="status">
                       {last.message}
@@ -730,15 +614,84 @@ export function TaerinDungeonBag({
                       ) : null}
                     </p>
                   ) : null}
-                </div>
-              ) : (
-                <p className="taerin-dungeon-empty">목록에서 강화할 장비를 골라 주세요.</p>
+                </>
               )}
             </>
-          )}
-          {tab === "relic" ? (
+          ) : tab === "sets" ? (
+            <>
+              {/* 👑 세트 진행 — 활성 세트만 카드로(예전 절반을 차지하던 자리 → 탭 안으로) */}
+              {sets.length > 0 ? (
+                <div className="taerin-set-strip" data-set-count={sets[0]?.worn ?? 0}>
+                  {sets.map((row) => (
+                    <div
+                      key={row.id}
+                      className={`taerin-set-row${row.id === "mythic_warlord" && row.worn >= row.total ? " is-full" : ""}`}
+                      data-set={row.id}
+                      data-worn={row.worn}
+                    >
+                      <div className="taerin-set-head">
+                        <b style={{ color: row.color }}>
+                          {row.emoji} {row.name}
+                        </b>
+                        <em>
+                          {row.worn}/{row.total}
+                        </em>
+                      </div>
+                      <div className="taerin-set-bar">
+                        <i style={{ width: `${(row.worn / row.total) * 100}%`, background: row.color }} />
+                      </div>
+                      <p className="taerin-set-stages">
+                        {row.active.map((stage) => (
+                          <span key={stage.need} className="is-on">
+                            {stage.text}
+                          </span>
+                        ))}
+                        {row.next ? (
+                          <span className="is-next">
+                            {row.next.need}부위에 {row.next.text.split("—")[1]?.trim() ?? "효과"}
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="taerin-dungeon-note">
+                  아직 착용한 세트가 없어요. 9부위를 같은 세트로 모으면 효과가 켜집니다 — 아래 도감에서 구성을
+                  확인하세요.
+                </p>
+              )}
+
+              {/* 🆕 v3.17.0 — **전체 세트 도감** — 수호자·심연·심연 파편·균열·성운·종말·신화 */}
+              <details className="taerin-set-book" data-set-book={everySet.length}>
+                <summary>📚 전체 세트 보기 — {everySet.length}종</summary>
+                <ul className="taerin-set-book-list">
+                  {everySet.map((row) => (
+                    <li key={row.id} data-set={row.id} className={row.worn > 0 ? "is-worn" : ""}>
+                      <div className="taerin-set-book-head">
+                        <b style={{ color: row.color }}>
+                          {row.emoji} {row.name}
+                        </b>
+                        <em>
+                          {row.worn}/{row.total}
+                        </em>
+                      </div>
+                      <p>{setStageLines(row.id).join(" · ")}</p>
+                    </li>
+                  ))}
+                </ul>
+                <p className="taerin-bonus-note">
+                  상위 등급(11~14등급 방어구·장신구, 12~20등급 무기)에는 각자의 세트가 있습니다 — 무기를 무엇으로
+                  들어도 그 등급 세트가 이어집니다. 세트 효과는 <b>착용</b>한 부위만 세요.
+                </p>
+              </details>
+              <p className="taerin-dungeon-note" style={{ marginTop: 8 }}>
+                최상위 <b>[신화 전장 세트]</b> 9/9 는 파티원 전원 공격력 ×2!
+              </p>
+            </>
+          ) : (
             <TaerinRelicPanel inventory={inventory} rev={inventory.items.length + inventory.items.reduce((sum, item) => sum + item.level, 0)} />
-          ) : null}
+          )}
         </div>
         <button type="button" className="taerin-sheet-close" onClick={onClose}>
           닫기

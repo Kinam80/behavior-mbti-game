@@ -18978,7 +18978,9 @@ body.is-taerin-world {
   position: absolute;
   z-index: 17;
   display: grid;
-  grid-template-columns: auto minmax(56px, 1fr) auto;
+  /* 🩸 v3.17.1 — HP 숫자가 4~5자리(1553/1595)까지 늘어나도 상자 안에 들어가게:
+     바(가운데) 칸은 최소 40px 까지 줄고, 숫자 칸은 자기 크기를 유지합니다. */
+  grid-template-columns: auto minmax(40px, 1fr) auto;
   grid-template-areas:
     "heart bar hp"
     "gear gear gear";
@@ -19002,7 +19004,9 @@ body.is-taerin-world {
 .taerin-vitals b {
   grid-area: hp;
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  /* 🩸 v3.17.1 — 5자리+5자리 숫자도 상자 안에(폰트 한 단계 축소) */
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .taerin-vitals b em {
@@ -19083,13 +19087,14 @@ body.is-taerin-world {
   bottom: calc(var(--tw-stick-bottom) + 6px);
 }
 
-/* 필드 — 같은 규칙(가로 정중앙 · 조이스틱과 액션 버튼 사이 · 아래 HUD 바로 위) */
+/* 필드 — 같은 규칙(가로 정중앙 · 조이스틱과 액션 버튼 사이 · 아래 HUD 바로 위)
+   🩸 v3.17.1 — 남는 폭을 208px 까지 쓰게 올려 5자리 HP 도 삐져나오지 않게 했습니다. */
 .taerin-vitals.is-field {
   left: 0;
   right: 0;
   width: max-content;
   margin: 0 auto;
-  max-width: min(214px, calc(100% - 232px));
+  max-width: min(206px, calc(100% - 208px));
   bottom: calc(12px + env(safe-area-inset-bottom) + 10px);
   z-index: 12;
 }
@@ -19103,7 +19108,7 @@ body.is-taerin-world {
   }
 
   .taerin-vitals b {
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .taerin-vitals-gear {
@@ -23055,43 +23060,7 @@ body.is-taerin-world {
 }
 
 /* ⚔️ v3.9.7 — 칼이 지나간 호 (사냥터·유적). 밝은 배경에서도 또렷하게 보이는 화면 효과. */
-.taerin-field-slash {
-  position: absolute;
-  z-index: 6;
-  width: 190px;
-  height: 114px;
-  margin-left: -95px;
-  margin-top: -57px;
-  pointer-events: none;
-  transform-origin: 50% 60%;
-  animation: taerinSlashSweep 0.26s ease-out forwards;
-}
-
-.taerin-field-slash svg {
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 0 6px rgba(255, 226, 150, 0.85));
-}
-
-@keyframes taerinSlashSweep {
-  0% {
-    opacity: 0;
-    transform: rotate(-10deg) scale(0.72);
-  }
-  35% {
-    opacity: 1;
-    transform: rotate(-2deg) scale(1.02);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(8deg) scale(1.12);
-  }
-}
-
-/* 검사·튜닝 전용 — `localStorage['taerin:debug:slash'] = 'slow'` 일 때만 붙는 클래스 */
-.taerin-field-slash.is-slow {
-  animation-duration: 1.6s;
-}
+/* 🌙 v3.17.1 — 칼질 검기는 3D 반달(`taerinSlash3D`) 하나만 — 화면(DOM) 호 스타일은 제거했습니다. */
 
 /* ========================================================================
    🌐 v3.9.9 — 공용 채널 표시(1채널 (3/10명)) · 채널 고르기 · 귓속말 알림
@@ -25670,6 +25639,26 @@ body.is-taerin-world {
 .taerin-collection-list li.is-more {
   display: block;
   color: #8a92a6;
+}
+
+/* 🆕 v3.17.1 — 낮은 등급 접기 — 위 등급을 이미 가지고 있으면 보유 효과로만 남깁니다 */
+.taerin-gear-low {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px dashed rgba(90, 70, 140, 0.24);
+}
+
+.taerin-gear-low summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+  color: #857aa0;
+}
+
+.taerin-gear-low .taerin-dungeon-items {
+  margin: 8px 0 0;
 }
 
 /* 📚 전체 세트 도감 (던전 장비창) */
