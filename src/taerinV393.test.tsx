@@ -186,7 +186,9 @@ describe("⚔️ v3.9.3 — 휘두르기", () => {
     expect(fieldRaw).toContain("swingPose(swipe.t, swipe.dur, heavy)");
     expect(fieldRaw).toContain("swipe.queued = { id, target: aim };");
     expect(fieldRaw).toContain("const next = swipe.queued;");
-    expect(SWING_SECONDS.attack).toBeGreaterThanOrEqual(0.48);
+    /* ⚔️ v3.16.1 — 한 주기를 0.5 → 0.4초로 올렸습니다(연타 tempo 한 단계 상향). */
+    expect(SWING_SECONDS.attack).toBeLessThanOrEqual(0.4);
+    expect(SWING_SECONDS.attack).toBeGreaterThanOrEqual(0.3);
   });
 
   it("VRM 은 어깨·상박·하박을 함께 씁니다", () => {

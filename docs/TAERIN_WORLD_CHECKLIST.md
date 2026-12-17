@@ -1248,3 +1248,44 @@ python3 downloads/taerin-v3152/shots.py both   # 남/여 × 14종 × 정면·측
 python3 downloads/taerin-v3152/live.py         # 라이브 v3.15.2 확인
 ```
 스크린샷은 `downloads/taerin-v3152/` 에 쌓입니다. `/api/taerin/**` 는 모두 503 — 실서버에 테스트 아바타를 만들지 않습니다.
+
+## ⚔️ v3.16.1 — 장비가 뼈에 붙다 · 위에서 아래로 내려베기 · 자연스러운 걷기 (2026-12-17)
+
+사용자 실기 영상(`attachments/2026-12-17/6907-*.mp4`)과 제보 두 건:
+*"착용 장비(방어구·신발·하의·상의·망토)와 VRM 발/팔/다리가 따로 놀며 발이 삐져나온다"*,
+*"지금 갑옷도 그냥 박스 씌워 놓은 것 같잖아. 딱 달라붙는 게 아니고"*,
+*"칼질이 아래에서 위로 찌르는 형태 — 위에서 아래로 시원하게"*, *"뚱, 뚱, 뚱 너무 느리다"*,
+*"걸을 때 꼭 로보트가 걷는 느낌인데 뼈대를 좀 더 자연스럽게"*.
+
+### 다시 깨지면 안 되는 규칙
+- [ ] **방어구는 뼈에 붙인다** — 흉갑·망토 `chest`, 견갑 좌우 `upperArm`, 골반 띠 `hips`,
+      허벅지 각반 `upperLeg`, 정강이·무릎 `lowerLeg`, 부츠 `foot`, 장갑 `hand`.
+      붙일 때의 뼈 행렬을 `bindGearToBones`, 매 프레임 `syncGearBones` 로 다시 놓는다 —
+      **몸 좌표에 고정하면 걷는 순간 다리·발이 갑옷 밖으로 나온다**(v3.14.0 의 결함).
+- [ ] `syncBodyGear()` 는 **VRM `update()` 뒤**에 부른다(뼈 행렬이 갱신된 뒤).
+      파티원 갑옷도 같은 규칙(`bindGearToBones(... entry.figure.root)`).
+- [ ] 파츠는 **각진 상자가 아니라 테이퍼 원기둥·캡슐**로 그린다. 반지름은 `measureLimbRadii`
+      (스킨 정점, 75% 지점)를 **사람 비율 창**(`fitRadiiTo`) 안으로 다듬어 쓴다 —
+      옷(교복 소매·치마)이 섞여 허벅지가 14cm 로 잡히면 통처럼 부푼다.
+- [ ] 흉갑·골반 띠는 **입고 있는 3D 의상 바깥**을 덮는다 — `measureClothFit` 이 `garment:*` 조각의
+      경계를 재어 `cloth` 로 넘긴다. 안쪽이면 옷이 갑옷을 가려 **갑옷이 안 보인다**.
+- [ ] 칼질은 **머리 위(+158°) → 몸 앞·아래(+24°)** 한 방향. 내려치는 자리가 **몸 뒤(-)** 로 넘어가면
+      "아래에서 위로 치켜드는" 동작이 된다. 칼끝(`weaponAim`)도 `chop` 에 따라 위 → 앞·아래.
+- [ ] 한 주기는 **0.4초**(들기 24% · 베기 28% · 복귀 48%). `PLAYER_SWING`(밸런스 시뮬)은
+      v3.13.0 난이도 곡선을 재기 위해 **0.5초 기준을 유지**한다(실제 화면이 더 빠름).
+- [ ] 걷기는 `taerinGait.gaitPose()` 한 곡선 — **무릎·발목·팔꿈치**가 굽고, 골반이 위아래·좌우로,
+      어깨는 골반과 **반대로** 비튼다. 화면은 `walkPhase`·`walkWeight` 를 넘기고,
+      리그가 감쇠(`walkBlend`)로 이어 받아 **멈출 때 뚝 끊기지 않는다**.
+- [ ] 하단 3초 미리보기 바는 `🏠 장소 ▾` 토글이 떠 있으면 `.is-docked` 로 **토글 위**에 놓는다
+      (겹치면 글자 앞이 가려진다 — v3.16.0 사진 `09-B-sees-A-bubble.png`).
+
+### 검증 (390×844)
+```bash
+npx tsc --noEmit && npm test && npm run build && npm run deploy:gh-pages
+python3 scratch-v3161/final-field.py    # 사냥터·던전: 정면/측면/보행 6컷/칼질 8컷/갑옷만
+python3 scratch-v3161/final-world.py    # 마을: 보행·두 사람
+python3 scratch-v3161/final-peek.py     # 미리보기 바 ↔ 장소 버튼 겹침(수치)
+```
+스크린샷은 `downloads/taerin-v3161/` 에 쌓입니다. 검사용 손잡이 —
+`__taerinFieldFreezeSwing(p)`(칼질을 진행률 p 에 멈춤) · `__taerinFieldArmorOnly(true)`(갑옷만) ·
+`__taerinFieldNames()`(아바타 메쉬 이름) · `gearState().parts[].bones`(붙은 뼈) · `vrm.gait`(보행 각도).

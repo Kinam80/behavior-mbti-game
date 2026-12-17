@@ -1098,6 +1098,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         entry.vrm.update({
           swing,
           walking: entry.walking || entry.swing > 0.08,
+          /* 🚶 v3.16.1 — 다른 사람도 같은 보행 곡선으로 걷습니다. */
+          walkPhase: entry.phase,
+          walkWeight: entry.walking ? 1 : Math.min(1, entry.swing * 1.4),
           idle: elapsed + entry.phase,
           pose: REST_VALUES,
           poseWeight: 0,
@@ -1291,6 +1294,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       vrm.update({
         swing,
         walking: speed > 0.06,
+        /* 🚶 v3.16.1 — 마을도 같은 보행 곡선(위상·세기)을 씁니다. */
+        walkPhase: player.phase,
+        walkWeight: Math.min(1, speed / 1.4 + 0.12),
         idle: elapsed,
         pose: poseWeight > 0 ? poseValues : REST_VALUES,
         poseWeight,

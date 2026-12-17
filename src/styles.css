@@ -25252,6 +25252,12 @@ body.is-taerin-world {
   background: rgba(246, 243, 255, 0.96);
 }
 
+/* 🐞 v3.16.1 — `🏠 장소 ▾` 토글이 미리보기 바 **왼쪽 끝**을 가려 글자 앞이 잘리던 문제.
+   토글이 떠 있는 동안(채팅창을 접었을 때)은 미리보기 바를 토글 **위로** 올립니다. */
+.taerin-chat-peek.is-docked {
+  bottom: calc(100% + var(--tw-dock-toggle-h, 26px) + 14px);
+}
+
 @keyframes taerinPeek {
   from { transform: translateY(6px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }

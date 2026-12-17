@@ -21,7 +21,12 @@
 
 import { COMBAT, reduceDamage } from "./taerinCombat";
 
-/** 한 번 휘두르는 데 걸리는 시간(초) — `SWING_SECONDS.attack` 과 같은 값 */
+/** 한 번 휘두르는 데 걸리는 시간(초) — 난이도 계산의 기준 박자
+ *
+ * ⚔️ v3.16.1 — 화면의 칼질은 0.4초(`taerinSwing.SWING_SECONDS.attack`)로 빨라졌지만,
+ * 이 시뮬레이션은 **v3.13.0~v3.14.0 에 확정한 난이도 곡선**(기본 장비로 3번부터 불가 등)을
+ * 그대로 재기 위해 **0.5초 기준(보수적)** 을 유지합니다. 실제 화면은 이 계산보다 조금 더 빠릅니다.
+ */
 export const PLAYER_SWING = 0.5;
 /** 치명타를 기대값으로 반영한 배율 — 20% 확률 ×2 */
 export const CRIT_EXPECT = 1 + COMBAT.critChance * (COMBAT.critMul - 1);

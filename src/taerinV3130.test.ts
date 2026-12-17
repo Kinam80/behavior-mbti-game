@@ -46,7 +46,7 @@ const serverStore = repoFile("../../office-server-v2/taerin_party_store.py");
 
 describe("🏷️ v3.13.0 — 버전", () => {
   it("화면 버전이 v3.13.0 이고 설명에 장비 외형·강화 스탯·밸런스·파티가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.0");
+    expect(TAERIN_VERSION).toBe("v3.16.1");
     for (const word of ["장비", "강화", "밸런스", "파티", "관리자만", "3D VRM"]) {
       expect(TAERIN_VERSION_NOTE, word).toContain(word);
     }
@@ -92,7 +92,9 @@ describe("⚔️① 장비 외형 — 무기 모양은 등급마다 다르고, �
   it("방어구 3D 는 흉갑·견갑·보호대·(판금이면) 망토를 함께 단다", () => {
     const plate = buildDungeonArmor(lookOf("dun-armor-10", 12));
     expect(plate.userData.shape).toBe("plate");
-    expect(plate.children.length).toBeGreaterThanOrEqual(8);
+    /* ⚔️ v3.16.1 — 각진 메쉬 여러 개 대신 **흉갑·견갑 2·망토** 묶음으로 다시 그렸습니다(몸에 밀착). */
+    expect(plate.children.length).toBeGreaterThanOrEqual(4);
+    expect(plate.children.filter((child) => child.name === "top-pauldron")).toHaveLength(2);
     const cape = plate.children.find((child) => child.name === "dungeon-cape");
     expect(cape, "판금·망토 등급에는 망토 메쉬가 있어야 합니다").toBeTruthy();
     const leather = buildDungeonArmor(lookOf("dun-armor-1"));

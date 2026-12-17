@@ -84,7 +84,7 @@ const MYTHIC_BUILD = nineSlotInventory(MYTHIC_GEAR_IDS);
 
 describe("🏷️ v3.14.0 — 버전", () => {
   it("화면 버전이 v3.14.0 이고 설명에 9부위·신화 세트·보스 20·존 4가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.0");
+    expect(TAERIN_VERSION).toBe("v3.16.1");
     for (const word of ["9부위", "신화 전장 세트", "보스 20", "존 4", "파티"]) {
       expect(TAERIN_VERSION_NOTE, word).toContain(word);
     }
@@ -316,7 +316,8 @@ describe("🧍 파츠 정렬 — 몸을 재서 붙인다", () => {
     /* 왼손이면 반대쪽으로 */
     const mirror = weaponAim(yaw, -1, 0);
     expect(mirror.x * outward.x + mirror.z * outward.z).toBeLessThan(0);
-    expect(field3dSource).toContain("const aim = weaponAim(yaw, rightHandSide(), raised);");
+    /* ⚔️ v3.16.1 — 칼끝은 휘두르는 정도(`chop`)에 따라 위 → 앞·아래로 돕니다 */
+    expect(field3dSource).toContain("const aim = weaponAim(yaw, rightHandSide(), chop);");
   });
 
   it("VRM 이 도착하면 몸을 다시 재어 파츠를 옮긴다", () => {

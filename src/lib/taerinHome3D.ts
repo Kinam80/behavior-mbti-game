@@ -1688,6 +1688,8 @@ export function createTaerinHome(options: Home3DOptions): Home3D {
       vrm.update({
         swing: player.walking ? Math.sin(player.phase) * 0.5 : 0,
         walking: player.walking,
+        walkPhase: player.phase,
+        walkWeight: player.walking ? 1 : 0,
         idle: elapsed,
         pose: blendPose(REST_VALUES, (poseById(poseId) ?? poseById("stand")!).values, poseWeight),
         poseWeight,

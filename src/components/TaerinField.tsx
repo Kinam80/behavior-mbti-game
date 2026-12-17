@@ -953,6 +953,13 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
       world.orbit(dx, dy);
     (window as unknown as { __taerinFieldArmProbe?: (rad: number) => unknown }).__taerinFieldArmProbe = (rad: number) =>
       world.probeArm(rad);
+    /* 🧪 v3.16.1 — 검사용: 칼질을 진행률(0~1)에 멈춰 중간 프레임을 캡처합니다. */
+    (window as unknown as { __taerinFieldFreezeSwing?: (p: number | null) => unknown }).__taerinFieldFreezeSwing = (
+      p: number | null,
+    ) => world.freezeSwing(p);
+    (window as unknown as { __taerinFieldArmorOnly?: (v: boolean) => unknown }).__taerinFieldArmorOnly = (v: boolean) =>
+      world.armorOnly(v);
+    (window as unknown as { __taerinFieldNames?: () => string[] }).__taerinFieldNames = () => world.avatarNames();
     /* 🏞️ v3.11.0 — 검사용: 방 HUD(존·보스 리젠·낚시·기록)를 실제 크롬에서 읽습니다. */
     (window as unknown as { __taerinRoom?: () => unknown }).__taerinRoom = () => ({
       room: roomSpec?.id ?? null,

@@ -46,7 +46,7 @@ const TITLE = "행동 MBTI 테스트 — 설문 없이 상황 선택으로 보�
 
 describe("🏷️ v3.14.2 — 버전", () => {
   it("화면 버전이 v3.14.2 이고 설명에 검색·썸네일·파비콘이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.16.0");
+    expect(TAERIN_VERSION).toBe("v3.16.1");
     expect(TAERIN_VERSION_NOTE).toContain("검색에 잡히는 이름표");
     expect(TAERIN_VERSION_NOTE).toContain("og:image");
     expect(TAERIN_VERSION_NOTE).toContain("favicon.ico");

@@ -22,32 +22,45 @@
 /** 동작의 종류 — 화면 버튼(`taerinFieldAction.ts`)과 같은 이름을 씁니다. */
 export type SwingKind = "attack" | "mine" | "chop" | "fish" | "gather" | "swing";
 
-/** 한 주기 길이(초) — 0.48~0.55초 */
+/** 한 주기 길이(초)
+ *
+ * ⚔️ v3.16.1 — 2026-12-17 제보(`#20869`): "칼질이 뚱, 뚱, 뚱 하고 너무 느리다".
+ * 한 주기를 0.5 → 0.4초로 줄이고(들기·베기·복귀 모두 짧게), 연타하면 이 박자로 이어집니다.
+ */
 export const SWING_SECONDS: Record<SwingKind, number> = {
-  attack: 0.5,
-  mine: 0.52,
-  chop: 0.5,
+  attack: 0.4,
+  mine: 0.44,
+  chop: 0.42,
   fish: 0.55,
-  gather: 0.48,
-  swing: 0.48,
+  gather: 0.36,
+  swing: 0.38,
 };
 
-/** 오른팔 각도(도) — 들어 올림 / 베어 내림 / 복귀
+/**
+ * 오른팔 각도(도) — **머리 위로 치켜들었다가 앞·아래로 내려베기**.
  *
- * ⚔️ v3.9.7 — 2026-12-15 사용자 제보: "이펙트만 살짝 튀고 칼/팔이 시원하게 휘둘러지지 않는다".
- * 그래서 호를 **176°** 로 크게 넓혔습니다(예전 100°). 머리 위(+118°)에서 시작해
- * 앞·아래(-58°)까지 한 번에 베어 내립니다 — 카메라에서도 궤적이 확실히 보입니다.
+ * ⚔️ v3.16.1 — 2026-12-17 제보(`#20869`): "지금은 팔/칼을 아래에서 위로 찌르거나 치켜드는 형태인데,
+ * 위에서 아래로 시원하게 내려찍고 베는 모션으로".
+ *
+ * 각도는 `armRaiseDegrees()` 와 같은 규칙입니다 — **0° = 팔을 아래로 내린 자세**,
+ * + 는 몸 앞으로 들기, - 는 뒤로. 그래서
+ *  - `up` 158° = 머리 위(거의 수직, 살짝 앞)  ← 시작
+ *  - `down` 24° = 몸 앞·아래(허리 높이)        ← 내려찍는 순간
+ *  - 복귀하면 0°(자연스러운 팔 내린 자세)
+ *
+ * 예전에는 118° → **-58°**(몸 뒤)로 지나가, 칼이 몸 앞을 스쳐 **뒤로 빠지며** 끝났습니다.
+ * 그 궤적이 "아래에서 위로 치켜드는" 것처럼 보였습니다.
  */
 export const SWING_DEG = {
-  up: 118,
-  down: -58,
+  up: 158,
+  down: 24,
   rest: 0,
 } as const;
 
-/** 구간 경계(0~1 비율) — 들기 30% · 베기 34% · 복귀 36% */
+/** 구간 경계(0~1 비율) — 들기 24% · 베기 28% · 복귀 48% (베기가 가장 빠름) */
 export const SWING_TIMING = {
-  raise: 0.3,
-  strike: 0.64,
+  raise: 0.24,
+  strike: 0.52,
 } as const;
 
 /** 내려치는 순간(0~1 비율) — 베기 구간이 끝나는 자리 */
@@ -116,18 +129,20 @@ export function swingPose(elapsed: number, duration: number, heavy = false): Swi
     elbow = 0.05 + 0.05 * k;
   }
   const arc = Math.sin(Math.min(1, phase) * Math.PI);
-  /* 어깨 벌림 — 들 때 크게 벌리고(위-바깥), 베는 동안 몸 앞으로 **가로지릅니다**(안쪽).
-     이 가로 이동이 있어야 위에서 아래로만 찍는 납작한 동작이 아니라 "시원한 호"가 됩니다. */
-  const spread = heavy ? 0.5 : 0.6;
-  const across = heavy ? 0.18 : 0.2;
+  /* 어깨 벌림 — 머리 위로 **곧게** 치켜들고(벌림 작게 = 정면 내려베기),
+     베는 동안 어깨가 앞으로 조금 따라갑니다. 예전처럼 크게 벌리면 옆으로 휘두르는 궤적이 됐습니다. */
+  const spread = heavy ? 0.26 : 0.3;
+  const across = heavy ? 0.1 : 0.13;
   return {
     deg,
     abduct: spread * lift - across * slash,
     elbow,
-    shoulder: (heavy ? 0.2 : 0.26) * arc,
-    yaw: (heavy ? 0.34 : 0.5) * arc + 0.22 * slash,
-    pitch: (heavy ? 0.12 : 0.16) * arc,
-    wrist: slash * (heavy ? 0.35 : 0.5) - (phase >= strike ? 0.2 * easeInOut((phase - strike) / (1 - strike)) : 0),
+    /* 어깨를 함께 들어 올려(으쓱) 머리 위까지 손이 올라가게 — 견갑이 처지지 않습니다. */
+    shoulder: (heavy ? 0.26 : 0.34) * lift,
+    yaw: (heavy ? 0.18 : 0.16) * arc + 0.18 * slash,
+    /* 내려찍는 순간 상체가 앞으로 숙여 **무게가 실린** 내려베기가 됩니다. */
+    pitch: (heavy ? 0.16 : 0.12) * arc + (heavy ? 0.12 : 0.2) * slash,
+    wrist: slash * (heavy ? 0.3 : 0.35) - (phase >= strike ? 0.24 * easeInOut((phase - strike) / (1 - strike)) : 0),
     phase,
     hit: phase >= strike,
     done: phase >= 1,

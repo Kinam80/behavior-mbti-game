@@ -656,6 +656,8 @@ export function createInterior(options: InteriorOptions): Interior3D {
       vrm.update({
         swing: player.walking ? swing : 0,
         walking: player.walking,
+        walkPhase: player.phase,
+        walkWeight: player.walking ? 1 : 0,
         idle: elapsed,
         pose: blendPose(REST_VALUES, (poseById(poseId) ?? poseById("stand")!).values, poseWeight),
         poseWeight,

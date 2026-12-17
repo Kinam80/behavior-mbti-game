@@ -4224,7 +4224,9 @@ export function TaerinWorld3D({
         {chatPeek ? (
           <div
             key={chatPeek.key}
-            className={`taerin-chat-peek${chatPeek.mine ? " is-mine" : ""}`}
+            className={`taerin-chat-peek${chatPeek.mine ? " is-mine" : ""}${
+              !chatOpen && !typing ? " is-docked" : ""
+            }`}
             role="status"
             aria-live="polite"
           >

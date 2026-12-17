@@ -28,6 +28,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { REST_VALUES, type PoseValues } from "./taerinPoses";
 import type { AvatarParts } from "./taerinAvatar";
 import { armRaiseDegrees } from "./taerinSwing";
+import { gaitPose, idlePose, type GaitPose } from "./taerinGait";
 import {
   applyVrmLook,
   onVrmLookChange,
@@ -84,6 +85,8 @@ export interface VrmAvatar {
   dispose: () => void;
   /** 매 프레임 — 걷기·자세 */
   update: (input: VrmAnimInput) => void;
+  /** 🚶 v3.16.1 — 지금 걷기 자세(무릎·팔꿈치 굽힘·골반) — 실기 검사에서 숫자로 확인합니다 */
+  gait: () => GaitPose & { weight: number; phase: number };
 }
 
 export interface VrmAnimInput {
@@ -91,6 +94,13 @@ export interface VrmAnimInput {
   swing: number;
   /** 걷는 중인지 */
   walking: boolean;
+  /**
+   * 🚶 v3.16.1 — 다리 위상(라디안). 화면이 **이동 거리로 쌓은** 값을 넘깁니다.
+   * 넘기지 않으면 리그가 스스로 조금씩 쌓아(다른 화면 호환) 걷습니다.
+   */
+  walkPhase?: number;
+  /** 🚶 v3.16.1 — 걷기 세기 0~1 (화면이 이미 부드럽게 만든 값). 없으면 1 */
+  walkWeight?: number;
   /** 서 있는 시간(초) */
   idle: number;
   /** 자세 값(서기 = 0) */
@@ -547,26 +557,59 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
     if (localZ) bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z_AXIS, localZ));
   }
 
+  /* 🚶 v3.16.1 — 걷기 섞기 상태. 화면이 넘긴 세기를 한 번 더 부드럽게 만들고,
+     위상이 없으면 스스로 조금씩 쌓습니다(마을·집·낚시터처럼 값을 안 넘기는 화면도 걷게). */
+  let walkBlend = 0;
+  let fallbackPhase = 0;
+  let lastGait: GaitPose = gaitPose(0, 0);
+  let lastPhase = 0;
+
   function update(input: VrmAnimInput): void {
-    const { swing, walking, idle, pose, poseWeight } = input;
+    const { walking, idle, pose, poseWeight } = input;
     const breathe = Math.sin(idle * 1.5) * 0.012;
     const w = Math.min(1, poseWeight);
     const side = lateral();
 
-    // 서기·걷기 — 다리는 지금까지처럼 뼈 로컬 축(잘 걷고 있었습니다).
-    const legSwing = walking ? swing * 0.62 : 0;
-    set("leftUpperLeg", legSwing, 0, 0);
-    set("rightUpperLeg", -legSwing, 0, 0);
-    set("leftLowerLeg", walking ? Math.max(0, -legSwing) * 0.9 : 0, 0, 0);
-    set("rightLowerLeg", walking ? Math.max(0, legSwing) * 0.9 : 0, 0, 0);
+    /* 🚶 v3.16.1 — **한 곡선 보행**(`taerinGait`). 무릎·발목·팔꿈치·골반·어깨 교차 회전을 함께 그립니다. */
+    const targetWeight = walking ? Math.min(1, Math.max(0, input.walkWeight ?? 1)) : 0;
+    walkBlend += (targetWeight - walkBlend) * 0.22;
+    if (walkBlend < 0.003) walkBlend = 0;
+    const phase = input.walkPhase ?? (fallbackPhase += walking ? 0.16 : 0);
+    lastPhase = phase;
+    const gait = gaitPose(phase, walkBlend);
+    lastGait = gait;
+    const calm = idlePose(idle, 1 - walkBlend);
+
+    /* 다리 — 넓적다리(앞뒤) + **무릎 굽힘** + 발목. 뼈 로컬 X축(잘 걷던 축 그대로). */
+    set("leftUpperLeg", gait.thighL, 0, 0);
+    set("rightUpperLeg", gait.thighR, 0, 0);
+    set("leftLowerLeg", gait.kneeL, 0, 0);
+    set("rightLowerLeg", gait.kneeR, 0, 0);
+    set("leftFoot", gait.ankleL, 0, 0);
+    set("rightFoot", gait.ankleR, 0, 0);
     /* 팔 — 몸의 좌우축 기준 앞뒤 스윙. 왼다리가 나가면 오른팔이 나갑니다. */
-    const arms = armSwingAngles(walking ? swing : 0);
-    spinWorld("leftUpperArm", side, arms.left, -0.04);
-    spinWorld("rightUpperArm", side, arms.right, 0.04);
-    spinWorld("leftLowerArm", side, walking ? 0.14 : 0.03);
-    spinWorld("rightLowerArm", side, walking ? 0.14 : 0.03);
-    set("spine", walking ? 0.03 : 0, 0, 0);
-    set("chest", breathe, 0, 0);
+    spinWorld("leftUpperArm", side, gait.armL, -0.04);
+    spinWorld("rightUpperArm", side, gait.armR, 0.04);
+    /* 팔꿈치는 걷기 내내 **조금 굽힌 채** 앞뒤로 따라갑니다(일자 팔 = 로봇). */
+    spinWorld("leftLowerArm", side, gait.elbowL + 0.03 * (1 - walkBlend));
+    spinWorld("rightLowerArm", side, gait.elbowR + 0.03 * (1 - walkBlend));
+    if (gait.shoulderLift) {
+      spinWorld("leftShoulder", side, gait.shoulderLift * 0.5);
+      spinWorld("rightShoulder", side, -gait.shoulderLift * 0.5);
+    }
+    /* 골반 — 위아래 바운스·좌우 기울기·비틀기, 어깨는 반대로 비틉니다. */
+    const hipsBone = bones.hips;
+    const hipsOrigin = hipsBone ? basePos.get(hipsBone) : undefined;
+    if (hipsBone && hipsOrigin && w < 0.001) {
+      hipsBone.position.set(
+        hipsOrigin.x,
+        hipsOrigin.y + (gait.hipsY + calm.hipsY) * unit,
+        hipsOrigin.z,
+      );
+      set("hips", calm.chestPitch * 0.6, gait.hipsYaw, gait.hipsRoll + calm.hipsRoll);
+    }
+    set("spine", gait.spinePitch, gait.chestYaw * 0.45, 0);
+    set("chest", breathe + calm.chestPitch, gait.chestYaw * 0.55, 0);
 
     /* 🎣 낚싯대 — 오른팔을 앞으로 들고, 왼팔은 살짝 받칩니다(낚시터·도구 든 자세). */
     if (input.rod) {
@@ -712,6 +755,12 @@ function buildAvatar(template: VrmTemplate, targetHeight: number): VrmAvatar {
       if (!face) return null;
       return { x: Number(face.x.toFixed(3)), z: Number(face.z.toFixed(3)) };
     },
+    /* 🚶 v3.16.1 — 지금 걷기 자세(무릎·팔꿈치 굽힘·골반) — 실기에서 숫자로 확인합니다. */
+    gait: () => ({
+      ...lastGait,
+      weight: Number(walkBlend.toFixed(3)),
+      phase: Number(lastPhase.toFixed(3)),
+    }),
     update,
     dispose(): void {
       /* 🐞 v3.9.0 — 기하·텍스처는 템플릿과 함께 사는 공용 자원이라 지우지 않습니다.
@@ -847,6 +896,8 @@ export interface VrmRig {
   armRaise: () => { left: number; right: number } | null;
   /** 🐞 v3.9.0 — 발 경계(발이 바닥에 닿는지 검사) */
   foot: () => { minY: number; leftFootY: number | null; rightFootY: number | null; height: number } | null;
+  /** 🚶 v3.16.1 — 지금 걷기 자세(무릎·팔꿈치·골반) — 실기 검사용 */
+  gait: () => (GaitPose & { weight: number; phase: number }) | null;
   /** 🎨 v3.9.1 — 이 자리에 서 있는 VRM 에 파츠(머리색·옷·소품)를 바로 입힙니다(미리보기용). */
   applyLook: (parts: AvatarParts) => void;
   /** 🎨 v3.9.1 — 지금 입힌 꾸미기 상태(검사용) */
@@ -947,6 +998,7 @@ export function mountVrmAvatar(options: {
     facing: () => avatar?.facing() ?? null,
     armRaise: () => avatar?.armRaise() ?? null,
     foot: () => avatar?.foot() ?? null,
+    gait: () => avatar?.gait() ?? null,
     hands: () => avatar?.hands() ?? null,
     applyLook: (parts: AvatarParts) => {
       avatar?.applyLook(parts);

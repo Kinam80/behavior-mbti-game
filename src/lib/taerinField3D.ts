@@ -19,11 +19,16 @@ import { bandAt, isFishingSlotId } from "./taerinRoomData";
 import { DUNGEON_BOSSES, type GearLook, type GearSlot } from "./taerinDungeon";
 import {
   DOLL_FIT,
+  bindGearToBones,
+  boundBoneNames,
   buildBodyParts,
   buildDungeonWeapon,
   buildGloveHand,
   buildGlovesArmor,
   measureBodyFit,
+  measureClothFit,
+  measureLimbRadii,
+  syncGearBones,
   weaponAim,
   type BodyFit,
   type FitAnchors,
@@ -268,6 +273,12 @@ export interface TaerinField {
   /** ⚔️ v3.9.3 — 검사용: 다음 프레임부터 팔 각도 최소·최대를 다시 잽니다 */
   resetArmPeak: () => void;
   probeArm: (rad: number) => unknown;
+  /** 🧪 v3.16.1 — 검사용: 칼질을 진행률(0~1)에 멈춰 중간 프레임을 캡처합니다(null = 해제). */
+  freezeSwing: (progress: number | null) => unknown;
+  /** 🧪 v3.16.1 — 검사용: 아바타 몸을 가려 갑옷만 봅니다. */
+  armorOnly: (hidden: boolean) => unknown;
+  /** 🧪 v3.16.1 — 검사용: 아바타 안 메쉬 이름 목록 */
+  avatarNames: () => string[];
   vrmState: () => {
     ready: boolean;
     facing: { x: number; z: number } | null;
@@ -337,6 +348,35 @@ export interface FieldOptions {
   /** 🎣 v3.12.0 — 낚시 자리로 걸어가 **도착한 순간** 화면에 알립니다(그때 찌를 던집니다). */
   onFishingArrive?: (slotId: string) => void;
 }
+
+/**
+ * 🧍 v3.16.1 — 방어구를 붙일 뼈 이름(몸 좌표를 재고 파츠를 매다는 데 함께 씁니다).
+ * VRM 사람 뼈 이름(`taerinVrm` 의 `BONE_ALIASES`)과 같은 이름입니다.
+ */
+const RIG_BONE_NAMES = [
+  "hips",
+  "spine",
+  "chest",
+  "upperChest",
+  "neck",
+  "head",
+  "leftShoulder",
+  "rightShoulder",
+  "leftUpperArm",
+  "rightUpperArm",
+  "leftLowerArm",
+  "rightLowerArm",
+  "leftHand",
+  "rightHand",
+  "leftUpperLeg",
+  "rightUpperLeg",
+  "leftLowerLeg",
+  "rightLowerLeg",
+  "leftFoot",
+  "rightFoot",
+  "leftToes",
+  "rightToes",
+] as const;
 
 const ORBIT_DEFAULT_PITCH = 0.37;
 /**
@@ -2029,6 +2069,17 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       leftLeg && rightLeg ? Math.max(0.05, Math.abs(rightLeg.x - leftLeg.x) / 2) : undefined;
     /* 키 — 머리뼈 위로 머리 반지름만큼 더합니다(측정 박스보다 가볍고 흔들리지 않음) */
     const height = head ? head.y + Math.max(0.1, (head.y - (shoulderY ?? head.y)) * 0.9) : undefined;
+    /* 🧍 v3.16.1 — 파츠를 **뼈에 붙이기 위해** 뼈 위치를 모두 모으고,
+       VRM 스킨 정점에서 팔다리 두께를 실측합니다(각진 상자 → 몸에 붙는 곡면). */
+    const pos: Record<string, { x: number; y: number; z: number }> = {};
+    for (const name of RIG_BONE_NAMES) {
+      const at = bone(name);
+      if (at) pos[name] = { x: at.x, y: at.y, z: at.z };
+    }
+    const avatarRoot = rig.root?.() ?? null;
+    const radius = measureLimbRadii(avatarRoot, (name) => allBones[name] ?? null, root);
+    /* 입고 있는 옷(3D 의상)의 바깥 크기 — 흉갑·골반 띠가 옷 밖을 덮게 합니다. */
+    const cloth = measureClothFit(avatarRoot, root);
     const anchors: FitAnchors = {
       height,
       shoulderY,
@@ -2039,8 +2090,33 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       ankleY: leftFoot ? leftFoot.y : undefined,
       handL: leftHand ? { x: leftHand.x, y: leftHand.y, z: leftHand.z } : null,
       handR: rightHand ? { x: rightHand.x, y: rightHand.y, z: rightHand.z } : null,
+      rig: { pos, radius, cloth: { ...radius, ...cloth } },
     };
     return measureBodyFit(anchors);
+  }
+
+  /**
+   * 🧍 v3.16.1 — 파츠를 붙일 **뼈를 찾습니다**.
+   * VRM 이면 사람 뼈(`chest`·`upperLeg`·`foot` …), 아직/실패면 로폴리 인형의 팔·다리 묶음입니다.
+   * (인형도 같은 규칙으로 묶어 두면, VRM 이 도착했을 때 그대로 옮겨 달기만 하면 됩니다.)
+   */
+  const gearBoneOf = (name: string): THREE.Object3D | null => {
+    if (vrm?.ready()) {
+      const bone = vrm.bones()[name];
+      if (bone) return bone;
+    }
+    if (name === "hips" || name === "spine" || name === "chest" || name === "upperChest" || name === "neck") {
+      return figure.body;
+    }
+    const left = name.startsWith("left");
+    if (/Leg|Foot|Toes/.test(name)) return left ? figure.legs[0] : figure.legs[1];
+    if (/Arm|Hand|Shoulder/.test(name)) return left ? figure.arms[0] : figure.arms[1];
+    return null;
+  };
+
+  /** ⚔️ v3.16.1 — 붙인 방어구를 **지금 뼈 자세**에 맞춰 다시 놓습니다(매 프레임, VRM update 뒤). */
+  function syncBodyGear(): void {
+    for (const mesh of bodyMeshes.values()) syncGearBones(mesh, figure.root);
   }
 
   /** 붙어 있는 방어구 파츠를 모두 떼고 반납합니다 */
@@ -2074,6 +2150,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       mesh.position.set(0, 0, 0);
       mesh.scale.setScalar(1);
       figure.root.add(mesh);
+      /* ⚔️ v3.16.1 — 파츠를 **뼈에 붙입니다**(흉갑→chest, 각반→upperLeg/lowerLeg, 부츠→foot). */
+      bindGearToBones(mesh, gearBoneOf, figure.root);
       bodyMeshes.set(slot, mesh);
     }
     const gloves = bodyGear.gloves ?? null;
@@ -2182,9 +2260,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     const hand = vrm.rightHand();
     if (!hand) return;
     const yaw = figure.root.rotation.y;
-    // 동작 중이면 팔을 든 만큼 날이 뒤→앞→아래로 돌아갑니다.
-    const raised = actionPose.playing ? Math.min(1, Math.max(0, (actionPose.armX + 0.4) / 1.4)) : 0;
-    const aim = weaponAim(yaw, rightHandSide(), raised);
+    /* ⚔️ v3.16.1 — 내려친 정도(0 = 머리 위로 치켜든 순간, 1 = 내려찍은 순간).
+       이 값으로 칼끝이 **위 → 앞·아래**로 따라 돌아, 내려베는 궤적이 칼날과 함께 보입니다. */
+    const chop = actionPose.playing ? Math.min(1, Math.max(0, (2.2 - actionPose.armX) / 1.8)) : 0;
+    const aim = weaponAim(yaw, rightHandSide(), chop);
     aimInHand(vrmTool, hand, new THREE.Vector3(aim.x, aim.y, aim.z));
   }
 
@@ -2249,7 +2328,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     gloves: THREE.Object3D[];
   }
   const mateEntries = new Map<string, MateEntry>();
-  const MATE_SWING_SEC = 0.5;
+  const MATE_SWING_SEC = ACTION_SECONDS.attack;
 
   /** 파츠·장비가 같으면 인형을 새로 만들지 않습니다(매 폴링마다 만드는 비용 방지). */
   function mateKeyOf(view: PartyMateView): string {
@@ -2371,6 +2450,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           piece.scale.setScalar(1);
           group.add(piece);
         }
+        /* ⚔️ v3.16.1 — 파티원 갑옷도 **그 사람 뼈**에 붙입니다(나와 같은 규칙). */
+        const mateBones = rig.bones();
+        bindGearToBones(group, (name) => mateBones[name] ?? null, entry.figure.root);
         const gloves = body.gloves ?? null;
         if (gloves) {
           for (const [side, hand] of [
@@ -2429,6 +2511,20 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       }
       if (group.children.length) {
         entry.figure.body.add(group);
+        const dollBones: Record<string, THREE.Object3D> = {
+          hips: entry.figure.body,
+          chest: entry.figure.body,
+          spine: entry.figure.body,
+          leftUpperLeg: entry.figure.legs[0],
+          rightUpperLeg: entry.figure.legs[1],
+          leftLowerLeg: entry.figure.legs[0],
+          rightLowerLeg: entry.figure.legs[1],
+          leftFoot: entry.figure.legs[0],
+          rightFoot: entry.figure.legs[1],
+          leftUpperArm: entry.figure.arms[0],
+          rightUpperArm: entry.figure.arms[1],
+        };
+        bindGearToBones(group, (name) => dollBones[name] ?? null, entry.figure.root);
         entry.armor = group;
         entry.body = group;
       }
@@ -2508,6 +2604,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         entry.vrm.update({
           swing: walkSwing,
           walking: moving,
+          walkPhase: entry.phase,
+          walkWeight: moving ? Math.min(1, Math.max(0, walkSwing / 0.38 + 0.15)) : 0,
           idle: elapsed + entry.phase,
           pose: REST_VALUES,
           poseWeight: 0,
@@ -2521,6 +2619,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
               }
             : undefined,
         });
+        /* ⚔️ v3.16.1 — 파티원 갑옷도 그 사람 뼈 자세에 맞춰 다시 놓습니다. */
+        if (entry.body) syncGearBones(entry.body, entry.figure.root);
       }
     }
   }
@@ -3001,6 +3101,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
    * **한 곡선**(위 +65° → 아래 -35° → 복귀 · easeInOut)을 인형과 VRM 이 함께 그립니다.
    * 연타는 `swipe.queued` 에 예약해 두었다가 끝난 순간 이어서 시작합니다(0 에서 뚝 끊기지 않음).
    */
+  /** 🧪 v3.16.1 — 실기 검사용: 칼질을 특정 진행률에 **멈춰** 그립니다(중간 프레임 캡처). null 이면 해제. */
+  let poseFreeze: number | null = null;
+
   function updateAction(dt: number): void {
     const rest = Math.min(1, dt * 12);
     const tool = toolMeshes.get(equipped);
@@ -3039,6 +3142,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       return;
     }
     swipe.t += dt;
+    if (poseFreeze !== null) swipe.t = poseFreeze;
     const heavy = !(swipe.id === "attack" || swipe.id === "swing");
     const pose = swingPose(swipe.t, swipe.dur, heavy);
     const p = pose.phase;
@@ -3531,6 +3635,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         bodyVisible: figure.body.visible,
         look: vrm?.look() ?? null,
         armRaise: vrm?.armRaise() ?? null,
+        /* 🚶 v3.16.1 — 걷기 자세(무릎·팔꿈치 굽힘·골반 이동) — 실기 검사용 */
+        gait: vrm?.gait() ?? null,
         armPeak: armPeak ? { min: Number(armPeak.min.toFixed(1)), max: Number(armPeak.max.toFixed(1)) } : null,
         actionSent: { armX: Number(actionPose.armX.toFixed(3)), playing: actionPose.playing },
         /* ⚔️ v3.9.7 — 궤적: 몇 번째인지 · 지금 떠 있는지 · 그릴 좌표(0~100 %) */
@@ -3544,6 +3650,66 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     },
     resetArmPeak() {
       armPeak = { min: 999, max: -999 };
+    },
+    /* 🧪 v3.16.1 — 칼질을 진행률(0~1)에 멈춰 세웁니다. 실기 캡처가 **애니메이션 중간 프레임**을
+       정확히 찍기 위한 검사용 손잡이입니다(화면 동작에는 영향 없음). */
+    /* 🧪 v3.16.1 — 검사용: 아바타 안의 메쉬 이름(장비·의상 정렬을 실기에서 확인) */
+    avatarNames() {
+      const out: string[] = [];
+      vrm?.root?.()?.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.isMesh && node.name) out.push(node.name);
+      });
+      return out.slice(0, 80);
+    },
+    /* 🧪 v3.16.1 — 검사용: 아바타 몸을 잠시 가려 **갑옷만** 보이게 합니다(밀착 확인). */
+    armorOnly(hidden: boolean) {
+      const avatar = vrm?.root?.() ?? null;
+      if (avatar) avatar.visible = !hidden;
+      return { hidden, avatar: Boolean(avatar) };
+    },
+    freezeSwing(progress: number | null) {
+      if (progress === null) {
+        poseFreeze = null;
+        swipe.id = null;
+        swipe.queued = null;
+        swipe.target = null;
+        actionPose.playing = false;
+        return { frozen: null, armRaise: vrm?.armRaise() ?? null };
+      }
+      const dur = ACTION_SECONDS.attack;
+      const clamped = Math.min(0.995, Math.max(0, progress));
+      poseFreeze = clamped * dur;
+      swipe.id = "attack";
+      swipe.dur = dur;
+      swipe.target = null;
+      swipe.hitAt = dur * SWING_HIT_AT;
+      swipe.hitDone = true;
+      swipe.queued = null;
+      swipe.t = poseFreeze;
+      figure.root.rotation.y = player.heading;
+      updateAction(0);
+      if (vrm?.ready()) {
+        vrm.update({
+          swing: 0,
+          walking: false,
+          idle: elapsed,
+          pose: REST_VALUES,
+          poseWeight: 0,
+          action: {
+            armX: actionPose.armX,
+            armZ: actionPose.armZ,
+            elbow: actionPose.elbow,
+            shoulder: actionPose.shoulder,
+            wrist: actionPose.wrist,
+            leftArm: -actionPose.armX * 0.22,
+            bodyPitch: actionPose.pitch,
+            bodyYaw: actionPose.yaw,
+          },
+        });
+        aimVrmTool();
+      }
+      return { frozen: Number(clamped.toFixed(3)), armRaise: vrm?.armRaise() ?? null, sent: { armX: Number(actionPose.armX.toFixed(3)) } };
     },
     /** ⚔️ v3.9.7 — 칼 궤적 상태(화면이 궤적을 그리는 데 씁니다) */
     slashState() {
@@ -3581,6 +3747,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         vrm.update({
           swing: Math.sin(player.phase) * 0.62 * player.swing,
           walking: player.swing > 0.12,
+          /* 🚶 v3.16.1 — 이동 거리로 쌓은 다리 위상과 걷기 세기를 그대로 넘깁니다(자연스러운 보행). */
+          walkPhase: player.phase,
+          walkWeight: player.swing,
           idle: elapsed,
           pose: REST_VALUES,
           poseWeight: 0,
@@ -3606,6 +3775,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
           }
         }
       }
+      /* ⚔️ v3.16.1 — 뼈가 다 움직인 **뒤에** 갑옷을 뼈 자세에 맞춰 다시 놓습니다(한 프레임도 안 어긋나게). */
+      syncBodyGear();
       updateCamera(dt, step);
       updateDecor(step);
       updateParticles(step);
@@ -3706,6 +3877,20 @@ export function createTaerinField(options: FieldOptions): TaerinField {
             pieces: meshes.reduce((sum, mesh) => sum + mesh.children.length, 0),
             anchor,
             extra: meshes[0].userData.cape ?? null,
+            /* ⚔️ v3.16.1 — 이 파츠가 **어떤 뼈에 붙었는지**(실기 검사용). */
+            bones: boundBoneNames(meshes[0]),
+            /* 실기 검사용 — 몸 좌표에서 갑옷이 차지하는 범위(몸보다 바깥인지 확인) */
+            box: (() => {
+              const world = new THREE.Box3().setFromObject(meshes[0]);
+              const min = figure.root.worldToLocal(world.min.clone());
+              const max = figure.root.worldToLocal(world.max.clone());
+              const round = (v: number) => Number(v.toFixed(3));
+              return {
+                x: [round(Math.min(min.x, max.x)), round(Math.max(min.x, max.x))],
+                y: [round(Math.min(min.y, max.y)), round(Math.max(min.y, max.y))],
+                z: [round(Math.min(min.z, max.z)), round(Math.max(min.z, max.z))],
+              };
+            })(),
           };
         })
         .filter(Boolean) as { slot: string; baseId: string; pieces: number; anchor: { minY: number; maxY: number; centerY: number } }[];
@@ -3732,6 +3917,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
             : null,
         parts,
         fit,
+        /* 🧍 v3.16.1 — 입고 있는 옷(3D 의상) 바깥 크기 실측값(검사용) */
+        cloth: fit.rig?.cloth ?? {},
       };
     },
     setPartyMates,

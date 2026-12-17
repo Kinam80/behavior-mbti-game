@@ -126,8 +126,9 @@ describe("🞞 v3.9.1 — 걷기 팔 스윙은 몸의 좌우축 기준", () => {
   });
 
   it("걷기 코드가 두 어깨를 반대 각도로 돌린다", () => {
-    const left = vrmRaw.indexOf('spinWorld("leftUpperArm", side, arms.left');
-    const right = vrmRaw.indexOf('spinWorld("rightUpperArm", side, arms.right');
+    /* 🚶 v3.16.1 — 걷기 각도는 `taerinGait.gaitPose()` 가 만들고, 두 어깨는 **반대 각도**로 돌립니다. */
+    const left = vrmRaw.indexOf('spinWorld("leftUpperArm", side, gait.armL');
+    const right = vrmRaw.indexOf('spinWorld("rightUpperArm", side, gait.armR');
     expect(left).toBeGreaterThan(-1);
     expect(right).toBeGreaterThan(-1);
     expect(vrmRaw).toContain("function spinWorld(");
