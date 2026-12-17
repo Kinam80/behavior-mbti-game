@@ -185,6 +185,6 @@ describe("👟 v3.10.2 — 발 실측은 공유 버퍼의 발 정점까지 읽�
 
 describe("👟 v3.10.2 — 버전", () => {
   it("화면 버전이 v3.10.2 다", () => {
-    expect(TAERIN_VERSION).toBe("v3.17.1");
+    expect(TAERIN_VERSION).toBe("v3.17.2");
   });
 });

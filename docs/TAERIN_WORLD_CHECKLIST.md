@@ -1357,3 +1357,35 @@ python3 downloads/taerin-v3162/live-side.py                # 라이브 측면 �
       `setSpeed` 상한은 `RUN_SPEED`(예전 4.5 는 5단계를 깎아 먹었다). 상단 속도 버튼은 달리는 동안 `🏃 달리기`.
 - [ ] **달리기 자세 검증은 측면 연속 컷**으로 — 상체 12~16° · 팔꿈치 80~95° · 앞무릎 들기/뒤꿈치 차기.
       `gaitPose(phase, weight, run)` 의 `run=0` 은 **예전 걷기와 완전히 같아야** 한다(테스트).
+
+## 🌙 v3.17.2 — 칼질 검기 방향(180° 뒤집힘) 수정 (2026-12-18)
+
+### 원인 (v3.17.1 의 결함)
+- `play()` 에서 정면 각도를 `rotateZ(atan2(my, mx))` 로 맞췄지만, **바로 다음 프레임의 `update()` 가**
+  `group.quaternion.copy(baseQuat); group.rotateZ(spin)` 로 **그 각도를 덮어썼다**
+  (`spin` 은 0 → −0.45 되는 팔로스루 각도뿐).
+- 그래서 반달의 **볼록한 바깥날(local +x)** 이 늘 평면의 오른쪽 축(`planeRight` = 카메라 기준 등 뒤)을 향해,
+  캐릭터가 몬스터를 보고 내려쳐도 `)` 모양으로 반대로 그려졌다(제보 프레임 `f18`).
+- v3.17.1 의 평면 법선은 카메라 쪽으로 45% 기울여(`toCamera`), 시점에 따라 방향이 달라질 여지도 있었다.
+
+### 다시 깨지면 안 되는 규칙
+- [ ] **바깥날 방향은 `heading` 만으로 정한다** — `slashBulge(heading)` (카메라 인자 없음).
+  `bulge = 정면 × cos(SLASH_RISE=0.2rad≈11.5°) + 위 × sin(0.2)` → 볼록한 바깥날은 **언제나 정면(+살짝 위)**.
+  카메라는 `slashFrame()` 에서 **바깥날 축 둘레의 기울기(roll)만** 정한다 → 시점이 어디든 뒤집힘 0.
+  (`src/taerinV3172.test.ts` 가 6개 heading × 4개 카메라에서 `bulge · forward > 0.95` 를 검사)
+- [ ] **`update()` 는 `baseQuat` 을 덮어쓰지 않는다** — `group.quaternion.copy(baseQuat); group.rotateZ(spin);`
+  순서를 지킨다. `play()` 안에서 각도를 따로 더하는 `atan2(my, mx)` 방식으로 돌아가지 않는다.
+- [ ] **검기 중심은 캐릭터 몸(앞 0.12m, `SLASH_AHEAD`)** — v3.17.1 의 `0.85m 앞`은 뒤집힌 방향 때문에
+  반달이 캐릭터를 감싸 보이던 위치다. 중심이 몸에서 멀어지면 오목한 안쪽이 캐릭터를 감싸지 않는다.
+- [ ] **기울기 각도(11.5°)를 키우지 않는다** — 33° 이상이면 캐릭터가 카메라 쪽을 볼 때 바깥날이 카메라를
+  정면으로 가리켜 반달이 선으로 찌그러진다.
+- [ ] **검증은 4방향(왼쪽-아래·오른쪽·카메라 정면·카메라 등짐) 스크린샷**으로 — 왼쪽-아래는 제보 `f18` 구도.
+  `localStorage['taerin:debug:slash']='slow'`(6배 수명) + `__taerinFieldFreezeSwing(0.5)`(내려친 자세 고정) +
+  `__taerinSlash3d()`(count·visible·life) 로 찍는다. 4방향 모두 **볼록한 바깥날이 캐릭터 앞쪽(칼날 궤적 쪽)**.
+
+### 검증 (390×844)
+```bash
+npx tsc --noEmit && npm test && npm run build && npm run deploy:gh-pages
+```
+결과물은 `downloads/taerin-v3172/`. 검사용 손잡이 — `__taerinSlash3d()` · `__taerinFieldFreezeSwing(p)` ·
+`__taerinFieldZoom(f)` · `taerin:debug:slash=slow`.

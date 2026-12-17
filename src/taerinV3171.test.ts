@@ -90,10 +90,13 @@ describe("⚔️ 칼질 검기 — 3D 반달 하나, 칼 궤적에 맞춘다", (
   });
 
   it("검기 평면은 칼이 휘둘러지는 수직 궤적(빌보드 아님)", () => {
-    expect(slash3dSource).toContain("planeRight");
+    /* 🌙 v3.17.2 — 자세는 캐릭터 heading 만으로(slashFrame) 만들고, 평면 축은 bulge·up·normal 이다 */
+    expect(slash3dSource).toContain("export function slashFrame(");
+    expect(slash3dSource).toContain("export function slashBulge(heading: number)");
     expect(slash3dSource).not.toContain("camera.getWorldQuaternion");
-    /* 칼이 닿는 앞쪽 0.85m 에 뜬다 */
-    expect(slash3dSource).toContain("const ahead = 0.85;");
+    /* 검기 중심은 캐릭터 몸(앞 0.12m) — v3.17.2 에서 0.85m 앞 → 몸으로 옮겼다 */
+    expect(slash3dSource).toContain("export const SLASH_AHEAD = 0.12;");
+    expect(slash3dSource).not.toContain("const ahead = 0.85;");
   });
 
   it("반달 지오메트리·수명 규칙은 그대로(끝은 뾰족, 0.2초 남짓)", () => {
@@ -117,6 +120,6 @@ describe("⚔️ 칼질 검기 — 3D 반달 하나, 칼 궤적에 맞춘다", (
 
 describe("🏷️ 버전", () => {
   it("v3.17.1 배지", () => {
-    expect(TAERIN_VERSION).toBe("v3.17.1");
+    expect(TAERIN_VERSION).toBe("v3.17.2");
   });
 });
