@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <script>location.replace("../#/taerin-color");</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d15" />
+    <meta name="color-scheme" content="dark" />
+
+    <!-- 🔄 새로고침이 바로 반영되게 — GitHub Pages 가 index.html 을 10분 캐시하기도 해서,
+         브라우저에 '늘 새로 확인'을 부탁합니다. (화면 구석의 버전 배지로 실제 반영 여부를 확인)
+         * 자바스크립트·CSS 는 Vite 가 내용 해시를 붙여 내보내므로 파일이 바뀌면 주소가 바뀝니다. -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+
+    <!-- 네이버 서치어드바이저 사이트 소유 확인 -->
+    <meta name="naver-site-verification" content="f2bff8249f97b88ac14ac567fc2dbaad55df8c91" />
+
+    <!-- Google AdSense: 사이트 소유권 확인 + 심사용 로더.
+         승인 전이므로 VITE_AD_MODE 는 끈 상태(mock)로 두고, ins.adsbygoogle 광고 슬롯은 그리지 않습니다. -->
+    <meta name="google-adsense-account" content="ca-pub-6398827381664797" />
+    <script
+      async
+      src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6398827381664797"
+      crossorigin="anonymous"
+    ></script>
+
+    <!-- 🖼️ 파비콘 — 검색 결과의 회색 지구본 대신 브랜드 아이콘(보라 지도 핀)이 뜨도록 실제 파일로 연결합니다.
+         ⚠ 하위 정적 페이지(/kids/ 등)에서도 같은 주소를 쓰도록 절대 URL 로 적었습니다. -->
+    <link rel="icon" href="https://mbti.hancum.com/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="https://mbti.hancum.com/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="https://mbti.hancum.com/favicon-64.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="https://mbti.hancum.com/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="https://mbti.hancum.com/icon-512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="https://mbti.hancum.com/apple-touch-icon.png" />
+    <link rel="manifest" href="https://mbti.hancum.com/site.webmanifest" />
+
+    <link rel="canonical" href="https://mbti.hancum.com/taerin-color/" />
+
+    <title>🎨 색깔 MBTI · 태린이 지도 | Behavior Code</title>
+    <meta
+      name="description"
+      content="좋아하는 색을 네 번 고르면 네 글자 MBTI가 나오는 색깔 MBTI. 진한 밤색·수채색·청록·로열 블루 중 끌리는 색을 고르는 재미로 보는 색깔 놀이예요. 무료, 회원가입 없음."
+    />
+    <meta
+      name="keywords"
+      content="행동 MBTI 테스트, 행동 MBTI, 상황 선택 성격 검사, 무료 MBTI 테스트, 16유형 성격 검사, 성격 테스트, 심리 테스트, 어린이 MBTI, 동물 MBTI, MZ 테스트, 서바이벌 MBTI, 태린이 지도, 태린이의 비밀 놀이터, 색깔 MBTI, Behavior Code"
+    />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta name="author" content="한컴 HANCUM" />
+    <meta name="application-name" content="행동 MBTI 테스트" />
+
+    <!-- Open Graph / 공유 카드 -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="행동 MBTI 테스트 · 태린이 마을" />
+    <meta property="og:url" content="https://mbti.hancum.com/taerin-color/" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:title" content="🎨 색깔 MBTI · 태린이 지도 | Behavior Code" />
+    <meta
+      property="og:description"
+      content="좋아하는 색을 네 번 고르면 네 글자 MBTI가 나오는 색깔 MBTI. 진한 밤색·수채색·청록·로열 블루 중 끌리는 색을 고르는 재미로 보는 색깔 놀이예요. 무료, 회원가입 없음."
+    />
+    <meta property="og:image" content="https://mbti.hancum.com/og-image.png" />
+    <meta property="og:image:secure_url" content="https://mbti.hancum.com/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="행동 MBTI 테스트 — 3D 마을을 걸으며 상황 선택으로 보는 무료 16유형 성격 검사"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="🎨 색깔 MBTI · 태린이 지도 | Behavior Code" />
+    <meta
+      name="twitter:description"
+      content="좋아하는 색을 네 번 고르면 네 글자 MBTI가 나오는 색깔 MBTI. 진한 밤색·수채색·청록·로열 블루 중 끌리는 색을 고르는 재미로 보는 색깔 놀이예요. 무료, 회원가입 없음."
+    />
+    <meta name="twitter:image" content="https://mbti.hancum.com/og-image.png" />
+    <meta name="twitter:image:alt" content="행동 MBTI 테스트 — 3D 마을 속 상황 선택 성격 검사" />
+
+    <!-- 구조화 데이터: 검색엔진이 '행동 MBTI 테스트'를 게임/웹앱으로 알아보게 -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://mbti.hancum.com/#website",
+            "url": "https://mbti.hancum.com/",
+            "name": "행동 MBTI 테스트 · 태린이 마을",
+            "alternateName": ["행동 MBTI", "태린이 지도", "태린이의 비밀 놀이터", "Behavior Code"],
+            "description": "설문 대신 3D 마을 속 상황 선택으로 MBTI 16유형을 알아보는 무료 행동 MBTI 테스트. 행동·심층·어린이·MZ·AI 서바이벌 모드를 회원가입 없이 바로 체험합니다.",
+            "inLanguage": "ko-KR",
+            "publisher": {
+              "@type": "Organization",
+              "name": "한컴 HANCUM",
+              "url": "https://hancum.com/",
+              "logo": {
+                "@type": "ImageObject",
+                "url": "https://mbti.hancum.com/icon-512.png",
+                "width": 512,
+                "height": 512
+              }
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://mbti.hancum.com/#app",
+            "name": "행동 MBTI 테스트 — 상황 선택으로 보는 16유형 성격 검사",
+            "url": "https://mbti.hancum.com/",
+            "description": "정답이 없는 상황 속 선택으로 MBTI 16유형과 4축 심층 성향을 읽는 무료 행동 MBTI 테스트. 3D 마을을 걸으며 행동·심층·어린이·MZ·AI 서바이벌 테스트를 골라 즐깁니다.",
+            "image": "https://mbti.hancum.com/og-image.png",
+            "screenshot": "https://mbti.hancum.com/og-image.png",
+            "applicationCategory": "GameApplication",
+            "applicationSubCategory": "성격 검사 · MBTI 테스트",
+            "operatingSystem": "Android, iOS, Windows, macOS, Linux",
+            "browserRequirements": "HTML5·WebGL 을 지원하는 최신 브라우저",
+            "isAccessibleForFree": true,
+            "inLanguage": "ko-KR",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
+            "featureList": [
+              "상황 선택으로 보는 행동 MBTI 16유형 검사",
+              "4축 심층 성향 코드와 행동 근거 리포트",
+              "어린이 동물 MBTI · MZ 센스 테스트",
+              "AI 가 서술형 답변을 읽는 서바이벌 MBTI",
+              "3D 마을 태린이 지도에서 걷고 꾸미는 놀이",
+              "회원가입·설치 없이 무료"
+            ]
+          }
+        ]
+      }
+    </script>
+    <script type="module" crossorigin src="../assets/index-CW6zJJL-.js"></script>
+    <link rel="stylesheet" crossorigin href="../assets/index-LgE7igiQ.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript><p style="padding:24px;font-family:sans-serif;color:#e7ebf5;background:#0b0d15">이 화면은 자바스크립트가 필요합니다. <a href="../#/taerin-color" style="color:#8b7cff">여기</a>를 눌러 이동해 주세요.</p></noscript>
+  </body>
+</html>
