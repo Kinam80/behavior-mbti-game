@@ -326,3 +326,41 @@ export function partyHpRatio(dungeon: PartyDungeon | null | undefined): number {
   if (!dungeon || dungeon.max_hp <= 0) return 0;
   return Math.max(0, Math.min(1, dungeon.hp / dungeon.max_hp));
 }
+
+/* ------------------------------------------------------------------ *\
+ * 🧑‍🤝‍🧑 v3.16.0 — 마지막 파티 코드 기억
+ *
+ * 마을에서 상대를 눌러 파티를 맺고 나면, 사람들은 그길로 **던전으로 걸어갑니다**.
+ * 그때 파티 코드를 다시 적게 하지 않도록 기기에 남겨 두고, 던전 입구가 읽어 바로 들어갑니다.
+\* ------------------------------------------------------------------ */
+
+const PARTY_CODE_KEY = "taerin:party:code";
+
+/** 파티 코드를 기기에 남깁니다(마을에서 맺은 파티를 던전까지 이어 주기) */
+export function rememberPartyCode(code: string): void {
+  const next = normalizePartyCode(code);
+  if (!next) return;
+  try {
+    window.localStorage.setItem(PARTY_CODE_KEY, next);
+  } catch {
+    /* 저장 못 해도 이번 화면은 그대로 */
+  }
+}
+
+/** 기억해 둔 파티 코드(없으면 "") */
+export function readPartyCode(): string {
+  try {
+    return normalizePartyCode(window.localStorage.getItem(PARTY_CODE_KEY) ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/** 더 이상 쓸 수 없는 파티 코드(서버가 모르는 코드)를 지움 */
+export function forgetPartyCode(): void {
+  try {
+    window.localStorage.removeItem(PARTY_CODE_KEY);
+  } catch {
+    /* 무시 */
+  }
+}

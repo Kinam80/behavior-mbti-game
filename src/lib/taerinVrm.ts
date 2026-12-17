@@ -824,6 +824,8 @@ export function saveVrmEnabled(_on: boolean): void {
  */
 export interface VrmRig {
   ready: () => boolean;
+  /** 🧑‍🤝‍🧑 v3.16.0 — 이 리그가 붙인 VRM 그룹(씬에서 치울 때 소품 정리용) */
+  root: () => THREE.Object3D | null;
   scale: () => number;
   setScale: (mult: number) => void;
   update: (input: VrmAnimInput) => void;
@@ -858,6 +860,14 @@ export const VRM_FAIL_MS = 15000;
 export function mountVrmAvatar(options: {
   /** 캐릭터의 root(걷기·자세를 따라 움직이는 그룹) — VRM 을 여기에 붙입니다. */
   parent: THREE.Object3D;
+  /**
+   * 🧑‍🤝‍🧑 v3.16.0 — **다른 사람의 아바타**면 `false`.
+   *
+   * 기본(`true`)은 "내 옷장이 바뀌면 이 VRM 도 갈아입는다"입니다. 그런데 친구 아바타에
+   * 이 규칙을 그대로 두면 내가 옷을 바꿀 때 **친구들도 내 옷으로 갈아입는** 사고가 납니다
+   * (2026-12-17 v3.16.0 — 마을 친구·던전 파티원 VRM).
+   */
+  lookFollow?: boolean;
   gender: VrmGender;
   /** 크기 배율(기본 = 기기 설정값) */
   scale?: number;
@@ -871,6 +881,8 @@ export function mountVrmAvatar(options: {
   onFail?: () => void;
   /** 🎨 v3.9.1 — 이 자리에 입힐 파츠(미리보기의 draft). 없으면 기기에 저장된 아바타를 입습니다. */
   parts?: AvatarParts;
+  /** 키 기준(m) — 기본 1.55(인형과 같은 키). 친구·파티원도 같은 값을 씁니다. */
+  targetHeight?: number;
 }): VrmRig {
   let avatar: VrmAvatar | null = null;
   let mult = options.scale ?? readVrmScale();
@@ -882,10 +894,14 @@ export function mountVrmAvatar(options: {
     applyScale();
   });
 
-  /* 🎨 v3.9.1 — 다른 화면에서 [✅ 적용하기] 로 확정 저장하면, 이미 떠 있는 이 아바타도 바로 갈아입습니다. */
-  const offLook = onVrmLookChange((parts) => {
-    avatar?.applyLook(parts);
-  });
+  /* 🎨 v3.9.1 — 다른 화면에서 [✅ 적용하기] 로 확정 저장하면, 이미 떠 있는 이 아바타도 바로 갈아입습니다.
+     🧑‍🤝‍🧑 v3.16.0 — 친구 아바타(`lookFollow: false`)는 **내 옷장을 따라오지 않습니다**. */
+  const offLook =
+    options.lookFollow === false
+      ? () => undefined
+      : onVrmLookChange((parts) => {
+          avatar?.applyLook(parts);
+        });
 
   const applyScale = (): void => {
     if (avatar) avatar.root.scale.setScalar(mult);
@@ -893,6 +909,7 @@ export function mountVrmAvatar(options: {
 
   const rig: VrmRig = {
     ready: () => Boolean(avatar),
+    root: () => avatar?.root ?? null,
     scale: () => mult,
     setScale: (next: number) => {
       if (!Number.isFinite(next) || next <= 0) return;
@@ -960,7 +977,7 @@ export function mountVrmAvatar(options: {
       .then((template) => {
         if (disposed) return;
         window.clearTimeout(watchdog);
-        avatar = buildAvatar(template, 1.55);
+        avatar = buildAvatar(template, options.targetHeight ?? 1.55);
         if (options.spin) avatar.root.rotation.y = options.spin;
         applyScale();
         options.parent.add(avatar.root);

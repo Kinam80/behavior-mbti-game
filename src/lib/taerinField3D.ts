@@ -39,6 +39,8 @@ import { createGuide, type Guide3D } from "./taerinGuide3D";
 import { isMobileLike, scenePixelRatio } from "./taerinPerf";
 import { aimInHand, mountVrmAvatar, readVrmEnabled, type VrmRig } from "./taerinVrm";
 import type { VrmLookState } from "./taerinVrmLook";
+/* 🧑‍🤝‍🧑 v3.16.0 — 파티원도 자기 VRM 으로 섭니다. */
+import { memberLookKey, mountMemberAvatar, type MemberAvatar } from "./taerinMemberAvatar";
 import { REST_VALUES } from "./taerinPoses";
 import {
   blobShadow,
@@ -59,6 +61,8 @@ export type FieldHit =
   | { kind: "node"; node: FieldNode }
   | { kind: "monster"; monster: FieldMonster }
   | { kind: "player" }
+  /** 🧑‍🤝‍🧑 v3.16.0 — 같은 던전에 서 있는 파티원을 눌렀을 때(파티·귓속말·친구 메뉴) */
+  | { kind: "member"; id: string; nickname: string }
   | { kind: "gate" };
 
 export interface NearInfo {
@@ -1988,13 +1992,22 @@ export function createTaerinField(options: FieldOptions): TaerinField {
    * (2026-12-16 제보: 갑옷이 허리로 처지고 견갑이 팔꿈치에 붙음 — 고정 좌표 때문).
    */
   function measureFit(): BodyFit {
-    if (!vrm?.ready()) return DOLL_FIT;
+    return measureFitFrom(vrm, figure.root);
+  }
+
+  /**
+   * 🧑‍🤝‍🧑 v3.16.0 — **아무 VRM 이나** 그 root 기준으로 몸을 잽니다.
+   * 내 아바타(`measureFit`)와 **파티원 아바타**가 같은 옷·갑옷 규칙을 쓰도록 하나로 모았습니다.
+   */
+  function measureFitFrom(rig: VrmRig | null, root: THREE.Object3D): BodyFit {
+    if (!rig?.ready()) return DOLL_FIT;
+    const allBones = rig.bones();
     const bone = (name: string): THREE.Vector3 | null => {
-      const object = vrmBones()[name];
+      const object = allBones[name];
       if (!object) return null;
       object.updateWorldMatrix(true, false);
       const world = new THREE.Vector3().setFromMatrixPosition(object.matrixWorld);
-      return figure.root.worldToLocal(world);
+      return root.worldToLocal(world);
     };
     const head = bone("head");
     /* 어깨 **관절** — VRM 의 `shoulder` 뼈는 목에 가까운 빗장뼈라 폭이 좁습니다(실기 2026-12-17).
@@ -2028,11 +2041,6 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       handR: rightHand ? { x: rightHand.x, y: rightHand.y, z: rightHand.z } : null,
     };
     return measureBodyFit(anchors);
-  }
-
-  /** VRM 뼈 이름 → 오브젝트(없으면 빈 표) */
-  function vrmBones(): Record<string, THREE.Object3D | undefined> {
-    return (vrm as unknown as { bones?: () => Record<string, THREE.Object3D | undefined> })?.bones?.() ?? {};
   }
 
   /** 붙어 있는 방어구 파츠를 모두 떼고 반납합니다 */
@@ -2220,6 +2228,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   interface MateEntry {
     view: PartyMateView;
     figure: Figure;
+    /** 🧑‍🤝‍🧑 v3.16.0 — 그 파티원의 VRM(없으면 블록 인형) */
+    vrm: MemberAvatar | null;
     key: string;
     x: number;
     z: number;
@@ -2235,6 +2245,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     armor: THREE.Group | null;
     /** ⚔️ v3.14.0 — 방어구 4부위 묶음 */
     body: THREE.Group | null;
+    /** 🧑‍🤝‍🧑 v3.16.0 — 손 뼈에 붙인 장갑(VRM) */
+    gloves: THREE.Object3D[];
   }
   const mateEntries = new Map<string, MateEntry>();
   const MATE_SWING_SEC = 0.5;
@@ -2246,7 +2258,7 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       .map((slot) => (body?.[slot] ? `${slot}:${body[slot]!.baseId}+${body[slot]!.level}` : ""))
       .join(",");
     return [
-      JSON.stringify(view.parts),
+      memberLookKey(view.parts),
       view.weapon ? `${view.weapon.baseId}+${view.weapon.level}` : "",
       bodyKey,
     ].join("|");
@@ -2255,6 +2267,9 @@ export function createTaerinField(options: FieldOptions): TaerinField {
   function removeMateEntry(id: string): void {
     const entry = mateEntries.get(id);
     if (!entry) return;
+    /* 🧑‍🤝‍🧑 v3.16.0 — VRM 을 **먼저** 떼어낸 뒤에 기하를 정리합니다.
+     * (순서를 바꾸면 템플릿과 함께 쓰는 VRM 기하를 지워 다른 사람 아바타까지 깨집니다.) */
+    entry.vrm?.dispose();
     scene.remove(entry.figure.root);
     entry.figure.root.traverse((node) => {
       const mesh = node as THREE.Mesh;
@@ -2267,35 +2282,20 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     const mateFigure = buildAvatarFigure(view.parts, false);
     mateFigure.root.position.set(view.x, 0, view.z);
     mateFigure.root.rotation.y = view.yaw ?? 0;
-    let weaponMesh: THREE.Group | null = null;
-    if (view.weapon) {
-      weaponMesh = buildDungeonWeapon(view.weapon);
-      weaponMesh.position.set(0, -0.34, 0.03);
-      weaponMesh.rotation.x = TOOL_TILT["sword"];
-      weaponMesh.rotation.z = TOOL_ROLL["sword"];
-      mateFigure.arms[1].add(weaponMesh);
-    }
-    let armorGroup: THREE.Group | null = null;
-    const mateBody = view.body ?? (view.armor ? { top: view.armor } : null);
-    if (mateBody) {
-      const group = new THREE.Group();
-      for (const slot of ["top", "bottom", "gloves", "shoes"] as const) {
-        const look = mateBody[slot];
-        if (!look) continue;
-        /* 파티원은 로폴리 인형 — 인형 비율(`DOLL_FIT`)로 몸에 맞춰 붙입니다. */
-        const part = buildBodyParts(slot, look, DOLL_FIT);
-        part.position.set(0, 0, 0);
-        group.add(part);
-      }
-      if (group.children.length) {
-        mateFigure.body.add(group);
-        armorGroup = group;
-      }
+    /* 🧑‍🤝‍🧑 v3.16.0 — 파티원을 누르면 파티·귓속말·친구 메뉴가 열립니다. */
+    const hit = { kind: "member", id: view.id, nickname: view.nickname } as FieldHit;
+    mateFigure.root.userData.hit = hit;
+    /* ☔ 우산은 `body` 안에 있어 VRM 으로 바꾸면 같이 숨습니다 — root 로 옮깁니다. */
+    if (mateFigure.umbrella.parent === mateFigure.body) {
+      mateFigure.body.remove(mateFigure.umbrella);
+      mateFigure.umbrella.position.set(0.31, 0, 0.06);
+      mateFigure.root.add(mateFigure.umbrella);
     }
     scene.add(mateFigure.root);
-    return {
+    const entry: MateEntry = {
       view,
       figure: mateFigure,
+      vrm: null,
       key: mateKeyOf(view),
       x: view.x,
       z: view.z,
@@ -2307,11 +2307,135 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       phase: 0,
       lastAttackAt: view.attackAt ?? 0,
       swingAt: -10,
-      weapon: weaponMesh,
-      armor: armorGroup,
-      body: armorGroup,
+      weapon: null,
+      armor: null,
+      body: null,
+      gloves: [],
     };
+    /* 로폴리 몸에 장비를 먼저 걸어 둡니다 — VRM 이 서면 그때 옮겨 답니다. */
+    applyMateGear(entry);
+    entry.vrm = mountMemberAvatar({
+      parent: mateFigure.root,
+      parts: view.parts,
+      blockBody: mateFigure.body,
+      hit: { kind: "member", id: view.id, nickname: view.nickname },
+      onReady: () => {
+        /* 🧑‍🤝‍🧑 VRM 이 섰으니 장비를 **VRM 손·몸**에 다시 답니다. */
+        applyMateGear(entry);
+      },
+      onFail: () => {
+        /* 실패 — 블록 인형에 걸어 둔 장비 그대로 같이 싸웁니다. */
+        applyMateGear(entry);
+      },
+    });
+    return entry;
   }
+
+  /** 파티원 장비를 지웁니다(블록 인형·VRM 어느 쪽에 붙어 있어도). */
+  function clearMateGear(entry: MateEntry): void {
+    for (const piece of [entry.weapon, entry.armor, entry.body]) {
+      if (!piece) continue;
+      piece.parent?.remove(piece);
+      disposeGroup(piece);
+    }
+    for (const glove of entry.gloves) {
+      glove.parent?.remove(glove);
+      disposeGroup(glove);
+    }
+    entry.gloves.length = 0;
+    entry.weapon = null;
+    entry.armor = null;
+    entry.body = null;
+  }
+
+  /**
+   * 🧑‍🤝‍🧑 v3.16.0 — 파티원의 **무기·방어구 4부위**를 지금 몸(VRM 또는 인형)에 맞춰 답니다.
+   *
+   * VRM 이면 뼈를 재어(`measureFitFrom`) 갑옷을 정확한 높이에 붙이고, 무기는 **오른손 뼈**에
+   * 쥐여 줘 "옆에 선 파티원이 나와 같은 장비를 입고 있는" 모습이 됩니다.
+   */
+  function applyMateGear(entry: MateEntry): void {
+    clearMateGear(entry);
+    const view = entry.view;
+    const rig = entry.vrm?.rig() ?? null;
+    if (rig) {
+      const fit = measureFitFrom(rig, entry.figure.root);
+      const body = view.body ?? (view.armor ? { top: view.armor } : null);
+      if (body) {
+        const group = new THREE.Group();
+        for (const slot of ["top", "bottom", "shoes"] as const) {
+          const look = body[slot];
+          if (!look) continue;
+          const piece = buildBodyParts(slot, look, fit);
+          piece.position.set(0, 0, 0);
+          piece.scale.setScalar(1);
+          group.add(piece);
+        }
+        const gloves = body.gloves ?? null;
+        if (gloves) {
+          for (const [side, hand] of [
+            [-1, rig.leftHand()],
+            [1, rig.rightHand()],
+          ] as const) {
+            if (!hand) continue;
+            const glove = buildGloveHand(gloves, fit, side);
+            glove.scale.setScalar(1 / Math.max(0.001, rig.scale()));
+            hand.add(glove);
+            /* 손 장갑은 손 뼈에 붙으므로 따로 모아 두었다가 함께 지웁니다. */
+            entry.gloves.push(glove);
+          }
+        }
+        if (group.children.length) entry.figure.root.add(group);
+        entry.armor = group;
+        entry.body = group;
+      }
+      if (view.weapon) {
+        const hand = rig.rightHand();
+        const weapon = buildDungeonWeapon(view.weapon);
+        if (hand) {
+          weapon.scale.setScalar(0.9 / Math.max(0.001, rig.scale()));
+          hand.add(weapon);
+          const aim = weaponAim(entry.yaw, 1, 0);
+          aimInHand(weapon, hand, new THREE.Vector3(aim.x, aim.y, aim.z));
+        } else {
+          weapon.position.set(0, -0.34, 0.03);
+          weapon.rotation.x = TOOL_TILT["sword"];
+          weapon.rotation.z = TOOL_ROLL["sword"];
+          entry.figure.arms[1].add(weapon);
+        }
+        entry.weapon = weapon;
+      }
+      return;
+    }
+    /* VRM 이 아직/실패 — 로폴리 인형에 그대로 답니다. */
+    if (view.weapon) {
+      const weapon = buildDungeonWeapon(view.weapon);
+      weapon.position.set(0, -0.34, 0.03);
+      weapon.rotation.x = TOOL_TILT["sword"];
+      weapon.rotation.z = TOOL_ROLL["sword"];
+      entry.figure.arms[1].add(weapon);
+      entry.weapon = weapon;
+    }
+    const mateBody = view.body ?? (view.armor ? { top: view.armor } : null);
+    if (mateBody) {
+      const group = new THREE.Group();
+      for (const slot of ["top", "bottom", "gloves", "shoes"] as const) {
+        const look = mateBody[slot];
+        if (!look) continue;
+        /* 파티원 로폴리 인형 — 인형 비율(`DOLL_FIT`)로 몸에 맞춰 붙입니다. */
+        const part = buildBodyParts(slot, look, DOLL_FIT);
+        part.position.set(0, 0, 0);
+        group.add(part);
+      }
+      if (group.children.length) {
+        entry.figure.body.add(group);
+        entry.armor = group;
+        entry.body = group;
+      }
+    }
+  }
+
+  /** 파티원 손 장갑(손 뼈에 붙은 것) — 장비를 갈아입을 때 함께 반납합니다. */
 
   function setPartyMates(list: PartyMateView[]): void {
     const seen = new Set<string>();
@@ -2377,6 +2501,27 @@ export function createTaerinField(options: FieldOptions): TaerinField {
         entry.figure.body.rotation.x *= 1 - k;
       }
       if (entry.weapon) entry.weapon.rotation.x = TOOL_TILT["sword"] + (pose ? pose.elbow * 0.4 : 0);
+
+      /* 🧑‍🤝‍🧑 v3.16.0 — 파티원의 VRM 에도 같은 걷기·공격을 겁니다(인형과 같은 박자). */
+      if (entry.vrm?.ready()) {
+        const arm = pose ? swingArmRadians(pose) : null;
+        entry.vrm.update({
+          swing: walkSwing,
+          walking: moving,
+          idle: elapsed + entry.phase,
+          pose: REST_VALUES,
+          poseWeight: 0,
+          action: arm
+            ? {
+                armX: -arm.armX,
+                armZ: arm.armZ,
+                elbow: pose ? pose.elbow : 0,
+                bodyYaw: pose ? pose.yaw : 0,
+                bodyPitch: pose ? pose.pitch : 0,
+              }
+            : undefined,
+        });
+      }
     }
   }
 
@@ -3762,6 +3907,8 @@ export function createTaerinField(options: FieldOptions): TaerinField {
       const objects: THREE.Object3D[] = [figure.root, gate];
       for (const entry of nodeEntries) objects.push(entry.group);
       for (const entry of monsterEntries) if (!entry.harvested && entry.readyIn <= 0) objects.push(entry.group);
+      /* 🧑‍🤝‍🧑 v3.16.0 — 같은 던전에 서 있는 파티원도 눌러서 파티·귓속말·친구 메뉴를 엽니다. */
+      for (const entry of mateEntries.values()) objects.push(entry.figure.root);
       const hits = raycaster.intersectObjects(objects, true);
       for (const hit of hits) {
         let object: THREE.Object3D | null = hit.object;
@@ -3887,6 +4034,10 @@ export function createTaerinField(options: FieldOptions): TaerinField {
     dispose() {
       vrm?.dispose();
       vrm = null;
+      /* 🧑‍🤝‍🧑 v3.16.0 — 파티원 VRM 을 **먼저** 씬에서 떼어 냅니다.
+       * (아래 scene 순회가 템플릿과 함께 쓰는 VRM 기하까지 지우는 것을 막습니다.) */
+      for (const entry of mateEntries.values()) entry.vrm?.dispose();
+      mateEntries.clear();
       guide.dispose();
       renderer.dispose();
       scene.traverse((node) => {

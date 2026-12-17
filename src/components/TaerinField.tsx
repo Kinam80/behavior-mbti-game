@@ -121,6 +121,10 @@ import {
 } from "../lib/taerinParty";
 import { TaerinPartySheet } from "./TaerinPartySheet";
 import { canManageVillage } from "../lib/taerinAvatar";
+/* 🧑‍🤝‍🧑 v3.16.0 — 같은 던전의 파티원을 눌러 파티·귓속말·친구 */
+import { TaerinMemberMenu, type MemberMenuBusy } from "./TaerinMemberMenu";
+import { befriendMember, inSameParty, partyWithMember, whisperMember } from "../lib/taerinMemberActions";
+import { readPartyCode, rememberPartyCode } from "../lib/taerinParty";
 
 const ZONE_KEY = "taerin:field:zone";
 const POS_KEY = "taerin:field:pos";
@@ -251,6 +255,12 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     const search = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
     return (new URLSearchParams(search).get("party") ?? "").trim().toUpperCase();
   }, [hash]);
+
+  /* 🧑‍🤝‍🧑 v3.16.0 — 파티원을 눌렀을 때 뜨는 메뉴(파티·귓속말·친구) */
+  const [memberTarget, setMemberTarget] = useState<{ id: string; nickname: string } | null>(null);
+  const [memberBusy, setMemberBusy] = useState<MemberMenuBusy>("");
+  const [memberNote, setMemberNote] = useState("");
+  const [memberError, setMemberError] = useState("");
 
   /* ---------------- ⚔️ 내 HP · 타격감 (v3.5.2) ---------------- */
   /** 장비(9부위)를 반영한 내 전투 값 — 무기가 세면 한 방이 커지고, 방어구가 좋으면 덜 아프며 HP가 늘어납니다 */
@@ -471,6 +481,74 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
       alive = false;
     };
   }, [isDungeon, partyCodeFromLink, identity, applyPartyView, showToast]);
+
+  /* 🧑‍🤝‍🧑 v3.16.0 — 파티원을 눌러서 하는 일(파티·귓속말·친구) */
+  const memberPartyNow = useCallback(async () => {
+    if (!memberTarget) return;
+    if (!identity) {
+      showToast("아바타를 먼저 만들어 주세요");
+      return;
+    }
+    setMemberBusy("party");
+    setMemberError("");
+    setMemberNote("");
+    try {
+      const outcome = await partyWithMember(identity, memberTarget.nickname, partyRef.current);
+      if (outcome.state) {
+        setParty(outcome.state);
+        applyPartyView(outcome.state);
+        rememberPartyCode(outcome.state.code);
+      }
+      setMemberNote(outcome.message);
+      showToast(outcome.message);
+    } catch (error) {
+      setMemberError(error instanceof Error ? error.message : "파티를 맺지 못했어요");
+    } finally {
+      setMemberBusy("");
+    }
+  }, [applyPartyView, identity, memberTarget, showToast]);
+
+  const memberFriendNow = useCallback(async () => {
+    if (!memberTarget) return;
+    if (!identity) {
+      showToast("아바타를 먼저 만들어 주세요");
+      return;
+    }
+    setMemberBusy("friend");
+    setMemberError("");
+    setMemberNote("");
+    try {
+      const result = await befriendMember(identity, memberTarget.nickname, null);
+      setMemberNote(result.message);
+      showToast(result.message);
+    } catch (error) {
+      setMemberError(error instanceof Error ? error.message : "친구로 등록하지 못했어요");
+    } finally {
+      setMemberBusy("");
+    }
+  }, [identity, memberTarget, showToast]);
+
+  const memberWhisperNow = useCallback(
+    async (text: string) => {
+      if (!memberTarget) return;
+      if (!identity) {
+        showToast("아바타를 먼저 만들어 주세요");
+        return;
+      }
+      setMemberBusy("whisper");
+      setMemberError("");
+      try {
+        const message = await whisperMember(identity, memberTarget.nickname, text);
+        setMemberNote(message);
+        showToast(message);
+      } catch (error) {
+        setMemberError(error instanceof Error ? error.message : "귓속말을 보내지 못했어요");
+      } finally {
+        setMemberBusy("");
+      }
+    },
+    [identity, memberTarget, showToast],
+  );
 
   /* 파티가 있으면 1.2초마다 내 자리·장비·공격을 올리고, 멤버·보스 HP 를 받아 옵니다. */
   const partyCode = party?.code ?? "";
@@ -1127,6 +1205,12 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         world.walkTo(hit.monster.x, hit.monster.z + 1.8);
       } else if (hit?.kind === "gate") {
         world.walkTo(FIELD_GATE.x, FIELD_GATE.z - 0.6);
+      } else if (hit?.kind === "member") {
+        /* 🧑‍🤝‍🧑 v3.16.0 — 같은 던전의 파티원을 누르면 메뉴(파티·귓속말·친구) */
+        setMemberTarget({ id: hit.id, nickname: hit.nickname });
+        setMemberNote("");
+        setMemberError("");
+        setMemberBusy("");
       }
     };
     const onWheel = (event: WheelEvent) => {
@@ -2320,9 +2404,29 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
             onState={(next) => {
               setParty(next);
               applyPartyView(next);
+              if (next?.code) rememberPartyCode(next.code);
             }}
             onToast={showToast}
-            initialCode={partyCodeFromLink}
+            initialCode={partyCodeFromLink || readPartyCode()}
+          />
+          {/* 🧑‍🤝‍🧑 v3.16.0 — 파티원을 눌렀을 때: 파티 맺기 · 귓속말하기 · 친구하기 */}
+          <TaerinMemberMenu
+            target={memberTarget?.nickname ?? ""}
+            isFriend={false}
+            partyLabel={inSameParty(party, memberTarget?.nickname ?? "") ? "이미 파티원" : party ? "파티 초대" : "파티 맺기"}
+            partyEnabled={!inSameParty(party, memberTarget?.nickname ?? "")}
+            friendLabel="친구하기"
+            friendEnabled
+            busy={memberBusy}
+            note={memberNote}
+            error={memberError}
+            whisper={{
+              placeholder: `${memberTarget?.nickname ?? ""} 님에게 귓속말…`,
+              onSend: (text) => void memberWhisperNow(text),
+            }}
+            onClose={() => setMemberTarget(null)}
+            onParty={() => void memberPartyNow()}
+            onFriend={() => void memberFriendNow()}
           />
         </>
       ) : null}

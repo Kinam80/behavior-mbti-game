@@ -119,6 +119,7 @@ import {
   type GateSign,
 } from "../lib/taerinGateSign";
 import { TaerinFriendsWindow } from "./TaerinFriendsWindow";
+import { TaerinMemberMenu, type MemberMenuBusy } from "./TaerinMemberMenu";
 import { TaerinInterior } from "./TaerinInterior";
 import { TaerinMarket, type MarketTab } from "./TaerinMarket";
 import type { InteriorKind } from "../lib/taerinInterior3D";
@@ -211,6 +212,9 @@ import {
 import { TaerinTowerSheet } from "./TaerinTowerSheet";
 import type { TowerEvent } from "../lib/taerinTower3D";
 import { useTaerinWorldRoom } from "../lib/useTaerinWorldRoom";
+/* 🧑‍🤝‍🧑 v3.16.0 — 상대를 눌러서 파티·귓속말·친구 */
+import { befriendMember, inSameParty, partyWithMember } from "../lib/taerinMemberActions";
+import type { PartyState } from "../lib/taerinParty";
 import {
   WORLD_MAX_MEMBERS,
   chatRemainingMs,
@@ -646,6 +650,29 @@ export function TaerinWorld3D({
     Record<string, { text: string; until: number; key: string }>
   >({});
   const friendChatSeen = useRef(new Set<string>());
+
+  /* 🧑‍🤝‍🧑 v3.16.0 — 다른 사람을 눌렀을 때 (파티·귓속말·친구) */
+  const [memberTarget, setMemberTarget] = useState<{ id: string; nickname: string } | null>(null);
+  const [memberBusy, setMemberBusy] = useState<MemberMenuBusy>("");
+  const [memberNote, setMemberNote] = useState("");
+  const [memberError, setMemberError] = useState("");
+  const [memberParty, setMemberParty] = useState<PartyState | null>(null);
+
+  /* 💬 채팅 전송 직후 3초 미리보기 — 입력창 바로 위에 한 줄 */
+  const [chatPeek, setChatPeek] = useState<{ text: string; key: string; mine: boolean; who: string } | null>(null);
+  const chatPeekTimer = useRef<number | null>(null);
+
+  /**
+   * 💬 v3.16.0 — 보내거나 받은 말을 **입력창 바로 위에 3초** 띄웁니다.
+   * 채팅창을 접어 둔 상태에서도 "내 말이 갔는지 / 상대가 뭐라고 했는지"가 한눈에 보입니다.
+   */
+  const showChatPeek = useCallback((text: string, mine: boolean, who = "") => {
+    const line = text.trim();
+    if (!line) return;
+    setChatPeek({ text: line, key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, mine, who });
+    if (chatPeekTimer.current !== null) window.clearTimeout(chatPeekTimer.current);
+    chatPeekTimer.current = window.setTimeout(() => setChatPeek(null), 3000);
+  }, []);
 
   const handlers = useRef({ onStart, onStartMode, onStartSurvival, onFail });
   handlers.current = { onStart, onStartMode, onStartSurvival, onFail };
@@ -1320,6 +1347,11 @@ export function TaerinWorld3D({
           }
           setChatMessages((current) => mergeMessages(current, poll.messages));
           chatCursorRef.current = nextCursor(poll.messages, chatCursorRef.current);
+          /* 💬 v3.16.0 — 받은 말도 입력창 위에 3초 보여 줍니다(마지막 한 줄만). */
+          const incomingLine = [...poll.messages]
+            .reverse()
+            .find((row) => !row.mine && row.from !== name && row.channel !== "whisper");
+          if (incomingLine) showChatPeek(incomingLine.text, false, incomingLine.from);
           // 💞 친구가 보낸 말이면 우정 파워가 오릅니다(친구마다 30초에 한 번만 부릅니다).
           const stamp = Date.now();
           const friends = friendsRef.current?.friends ?? [];
@@ -1341,7 +1373,7 @@ export function TaerinWorld3D({
       loop.stop();
       pollLoops.current = pollLoops.current.filter((entry) => entry !== loop);
     };
-  }, [chatSeat, friendIdentity, hasAvatar, name, showToast]);
+  }, [chatSeat, friendIdentity, hasAvatar, name, showChatPeek, showToast]);
 
   /** 아바타가 없을 때는 먼저 만들도록 안내합니다. */
   const needAvatar = useCallback(() => {
@@ -1566,6 +1598,70 @@ export function TaerinWorld3D({
     },
     [openLayer],
   );
+
+  /* ---------------- 🧑‍🤝‍🧑 v3.16.0 — 상대를 눌렀을 때 (파티 · 귓속말 · 친구) ---------------- */
+  const openMemberMenu = useCallback((id: string, nickname: string) => {
+    setMemberTarget({ id, nickname });
+    setMemberNote("");
+    setMemberError("");
+    setMemberBusy("");
+    setFriendsOpen(false);
+    setChatOpen(false);
+    setPanel(null);
+  }, []);
+
+  const closeMemberMenu = useCallback(() => {
+    setMemberTarget(null);
+    setMemberBusy("");
+    setMemberNote("");
+    setMemberError("");
+  }, []);
+
+  /** 🤝 파티 맺기 — 이미 같은 파티면 안내, 아니면 만들기/참가 + 코드 귓속말 */
+  const memberPartyNow = useCallback(async () => {
+    if (!memberTarget) return;
+    if (!friendIdentity) {
+      needAvatar();
+      return;
+    }
+    setMemberBusy("party");
+    setMemberError("");
+    setMemberNote("");
+    try {
+      const outcome = await partyWithMember(friendIdentity, memberTarget.nickname, memberParty);
+      if (outcome.state) setMemberParty(outcome.state);
+      setMemberNote(outcome.message);
+      showToast(outcome.message);
+      playTownSound("sparkle");
+    } catch (error) {
+      setMemberError(error instanceof Error ? error.message : "파티를 맺지 못했어요");
+    } finally {
+      setMemberBusy("");
+    }
+  }, [friendIdentity, memberParty, memberTarget, needAvatar, playTownSound, showToast]);
+
+  /** 💛 친구하기 — 이미 친구면 그대로 안내 */
+  const memberFriendNow = useCallback(async () => {
+    if (!memberTarget) return;
+    if (!friendIdentity) {
+      needAvatar();
+      return;
+    }
+    setMemberBusy("friend");
+    setMemberError("");
+    setMemberNote("");
+    try {
+      const result = await befriendMember(friendIdentity, memberTarget.nickname, friendsRef.current);
+      if (result.state) applyFriends(result.state, "manual");
+      setMemberNote(result.message);
+      showToast(result.message);
+      playTownSound("sparkle");
+    } catch (error) {
+      setMemberError(error instanceof Error ? error.message : "친구로 등록하지 못했어요");
+    } finally {
+      setMemberBusy("");
+    }
+  }, [applyFriends, friendIdentity, memberTarget, needAvatar, playTownSound, showToast]);
 
   const registerFriendNow = useCallback(async (rawTarget?: string) => {
     const target = (rawTarget ?? friendDraft).trim();
@@ -2159,6 +2255,17 @@ export function TaerinWorld3D({
       world.teleport(x, z);
     };
     (window as unknown as { __taerinVrm?: () => unknown }).__taerinVrm = () => world.vrmState();
+    /* 🧑‍🤝‍🧑 v3.16.0 — 검사(E2E): 다른 사람이 **블록 인형이 아니라 VRM** 으로 서 있는지 */
+    (window as unknown as { __taerinFriends?: () => unknown }).__taerinFriends = () => world.friendAvatars();
+    /* 🎥 v3.16.0 — 검사(E2E): 상대 아바타를 가까이 당겨 찍기(핀치·휠과 같은 `zoomBy`) */
+    (window as unknown as { __taerinZoom?: (factor: number) => number }).__taerinZoom = (factor) => {
+      world.zoomBy(factor);
+      return world.zoomLevel();
+    };
+    (window as unknown as { __taerinOrbit?: (dx: number, dy: number) => void }).__taerinOrbit = (dx, dy) => {
+      world.orbit(dx, dy);
+    };
+    (window as unknown as { __taerinCam?: () => unknown }).__taerinCam = () => world.cameraState();
     (window as unknown as { __taerinVrmArms?: () => unknown }).__taerinVrmArms = () => world.vrmArms();
     (window as unknown as { __taerinVrmHands?: () => unknown }).__taerinVrmHands = () => world.vrmHands();
     (window as unknown as { __taerinProps?: () => unknown }).__taerinProps = () => world.editor.list();
@@ -2219,8 +2326,12 @@ export function TaerinWorld3D({
     (window as unknown as { __taerinOrbit?: (dx: number, dy: number) => void }).__taerinOrbit = (dx, dy) => {
       worldRef.current?.orbit(dx, dy);
     };
-    (window as unknown as { __taerinZoom?: (factor: number) => void }).__taerinZoom = (factor) => {
-      worldRef.current?.zoomBy(factor);
+    (window as unknown as { __taerinZoom?: (factor: number) => number }).__taerinZoom = (factor) => {
+      const world = worldRef.current;
+      if (!world) return 0;
+      world.zoomBy(factor);
+      /* 🧑‍🤝‍🧑 v3.16.0 — 바뀐 배율을 돌려줘 검사가 줌이 실제로 걸렸는지 확인합니다. */
+      return world.zoomLevel();
     };
     (window as unknown as { __taerinTower?: () => unknown }).__taerinTower = () => {
       const view = worldRef.current;
@@ -2360,6 +2471,8 @@ export function TaerinWorld3D({
         h: number;
         lift: number;
         priority: number;
+        /** 자리 잡는 순서(높을수록 먼저 고정) */
+        order: number;
         visible: boolean;
       };
       const items: Placed[] = [];
@@ -2374,17 +2487,40 @@ export function TaerinWorld3D({
         const edge = 54;
         const x = Math.min(sizeRef.current.width - edge, Math.max(edge, beat.x));
         const y = Math.min(sizeRef.current.height - 96, Math.max(62, beat.y));
+        /*
+         * 🧑‍🤝‍🧑 v3.16.0 — **말풍선이 이름표에 가리지 않게** 순서를 다시 정했습니다.
+         * 2026-12-17 사진 `6906`: `뭐해` 말풍선이 `나 관리자` 이름표 뒤로 반쯤 들어갔습니다.
+         * - 우선순위: 말풍선(5) > 내/친구 이름표(4) > 동물 말풍선(2) > 건물 간판(1)
+         * - 말풍선과 이름표는 **겹치면 위로 비켜 섭니다**(절대 숨기지 않음 — 숨기면 말이 사라집니다).
+         * - z-index 도 함께 올려, 혹시 겹쳐도 말풍선이 이름표 **위**에 그려집니다.
+         */
         const priority =
-          beat.key === "player" || beat.key === "chat" || beat.key.startsWith("friend-say") || beat.key.startsWith("friend:")
-            ? 3
-            : beat.key.startsWith("bubble:")
-              ? 2
-              : 1;
+          beat.key === "chat" || beat.key.startsWith("friend-say")
+            ? 5
+            : beat.key === "player" || beat.key.startsWith("friend:")
+              ? 4
+              : beat.key.startsWith("bubble:")
+                ? 2
+                : 1;
+        /*
+         * 자리 잡는 **순서**는 따로입니다.
+         * 이름표를 먼저 고정하고, 그 위로 말풍선을 비켜 세웁니다(반대로 하면 이름표가 말풍선을 덮습니다).
+         */
+        const order =
+          beat.key === "player"
+            ? 6
+            : beat.key.startsWith("friend:")
+              ? 5
+              : beat.key === "chat" || beat.key.startsWith("friend-say")
+                ? 4
+                : priority;
+        element.style.zIndex =
+          priority >= 5 ? "32" : beat.key === "player" ? "26" : priority >= 4 ? "24" : priority >= 2 ? "16" : "8";
         const w = element.offsetWidth || 90;
         const h = element.offsetHeight || 24;
-        items.push({ element, beat, x, y, w, h, lift: 0, priority, visible: true });
+        items.push({ element, beat, x, y, w, h, lift: 0, priority, order, visible: true });
       }
-      const order = [...items].sort((a, b) => b.priority - a.priority || b.beat.opacity - a.beat.opacity);
+      const order = [...items].sort((a, b) => b.order - a.order || b.beat.opacity - a.beat.opacity);
       const boxes: { x1: number; y1: number; x2: number; y2: number }[] = [];
       const overlaps = (box: { x1: number; y1: number; x2: number; y2: number }) =>
         boxes.some((other) => box.x1 < other.x2 && box.x2 > other.x1 && box.y1 < other.y2 && box.y2 > other.y1);
@@ -2406,6 +2542,19 @@ export function TaerinWorld3D({
           if (overlaps(box) || item.y + item.lift < 74) {
             item.visible = false;
             continue;
+          }
+        } else if (item.priority >= 2) {
+          /* 🧑‍🤝‍🧑 말풍선·이름표는 **숨기지 않고** 겹치면 위로 비켜 섭니다(최대 4칸). */
+          let tries = 0;
+          while (overlaps(box) && tries < 4) {
+            item.lift -= item.h + 6;
+            box = boxAt(item.lift);
+            tries += 1;
+          }
+          if (item.y + item.lift < 62) {
+            /* 화면 위 끝에 걸리면 그만큼 안쪽으로 내립니다(가리지 않게). */
+            item.lift += 62 - (item.y + item.lift);
+            box = boxAt(item.lift);
           }
         }
         boxes.push(box);
@@ -2897,6 +3046,13 @@ export function TaerinWorld3D({
         );
         chatCursorRef.current = Math.max(chatCursorRef.current, message.at);
         setChatMessages((current) => mergeMessages(current, [{ ...message, mine: true }]));
+        /* 💬 v3.16.0 — 방금 보낸 말을 입력창 바로 위에 3초 보여 줍니다. */
+        showChatPeek(message.text, true);
+        /* 🧑‍🤝‍🧑 v3.16.0 — 내 말풍선이 **상대 화면에도** 뜨도록 위치 동기화에 함께 실어 보냅니다.
+         * (예전엔 내 화면에만 떴습니다 — 2026-12-17 사진 `6906` 지적.) */
+        if (channel !== "whisper") {
+          room.say(message.text);
+        }
         // 친구와 나눈 말이면 우정 파워가 오릅니다(서버가 쿨타임·보너스를 판정).
         if (channel === "whisper") pingFriendshipOnChat(friendsRef.current?.friends, target);
         else pingFriendshipOnChat(friendsRef.current?.friends, "");
@@ -2914,7 +3070,9 @@ export function TaerinWorld3D({
     friendIdentity,
     needAvatar,
     playTownSound,
+    room,
     runEmote,
+    showChatPeek,
     showSay,
     showToast,
   ]);
@@ -3006,6 +3164,11 @@ export function TaerinWorld3D({
         openLayer("profile");
         return;
       }
+      /* 🧑‍🤝‍🧑 v3.16.0 — 다른 사람을 누르면 파티·귓속말·친구 메뉴 */
+      if (hit?.kind === "member") {
+        openMemberMenu(hit.id, hit.nickname);
+        return;
+      }
       if (hit?.kind === "gate") {
         openGate();
         return;
@@ -3027,7 +3190,7 @@ export function TaerinWorld3D({
       }
       world.walkToPointer(ndcX, ndcY);
     },
-    [goToPlace, look, openGate],
+    [goToPlace, look, openGate, openMemberMenu],
   );
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -3274,6 +3437,10 @@ export function TaerinWorld3D({
   const roomFriends = otherMembers(room.state, room.youId);
   /* 👋 친구 창 — 내 친구 · 지금 접속 중 · 받은 초대 (v3.5.4) */
   const myFriends = friends?.friends ?? EMPTY_FRIENDS.friends;
+  /* 🧑‍🤝‍🧑 v3.16.0 — 누른 사람이 친구인가·같은 파티인가에 따라 메뉴 글자가 바뀝니다. */
+  const memberName = memberTarget?.nickname ?? "";
+  const memberIsFriend = Boolean(memberName && myFriends.some((entry) => entry.nickname === memberName));
+  const memberSameParty = inSameParty(memberParty, memberName);
   const onlineOthers = (friends?.online ?? EMPTY_FRIENDS.online).filter((entry) => !entry.me);
   const receivedInvites = friends?.invites ?? EMPTY_FRIENDS.invites;
   const onlineFriendCount = myFriends.filter((entry) => entry.online).length;
@@ -3371,13 +3538,16 @@ export function TaerinWorld3D({
 
         {/* 💌 초대 방 친구들 — 이름표와 머리 위 말풍선 */}
         {roomFriends.map((friend) => (
-          <div
+          <button
             key={`tag-${friend.id}`}
+            type="button"
             className="taerin-world-friend-tag"
             ref={registerLabel(`friend:${friend.id}`)}
+            onClick={() => openMemberMenu(friend.id, friend.nickname)}
+            aria-label={`${friend.nickname} 님 — 파티·귓속말·친구`}
           >
             <b>{friend.nickname}</b>
-          </div>
+          </button>
         ))}
         {roomFriends.map((friend) => {
           const bubble = friendBubbles[friend.id];
@@ -4049,6 +4219,19 @@ export function TaerinWorld3D({
             ↑
           </button>
         </form>
+
+        {/* 💬 v3.16.0 — 방금 보내거나 받은 말을 **입력창 바로 위에 3초** (접어도 펼쳐도 같은 자리) */}
+        {chatPeek ? (
+          <div
+            key={chatPeek.key}
+            className={`taerin-chat-peek${chatPeek.mine ? " is-mine" : ""}`}
+            role="status"
+            aria-live="polite"
+          >
+            <b>{chatPeek.mine ? "나" : chatPeek.who}</b>
+            <span>{chatPeek.text}</span>
+          </div>
+        ) : null}
       </div>
 
       {/* 👥 친구 (v3.6.0) — ☰ 메뉴를 거치지 않고 조이스틱 **바로 위**에서 한 번에 */}
@@ -5002,6 +5185,29 @@ export function TaerinWorld3D({
         onGiftHeart={(nickname) => void giftHeartNow(nickname)}
         onMergeHearts={() => void mergeHeartNow()}
       />
+
+      {/* 🧑‍🤝‍🧑 v3.16.0 — 다른 사람을 눌렀을 때: 파티 맺기 · 귓속말하기 · 친구하기 */}
+      {memberTarget ? (
+        <TaerinMemberMenu
+          target={memberTarget.nickname}
+          isFriend={memberIsFriend}
+          partyLabel={memberSameParty ? "이미 파티원" : memberParty ? "파티 초대" : "파티 맺기"}
+          partyEnabled={!memberSameParty}
+          friendLabel={memberIsFriend ? "이미 친구" : "친구하기"}
+          friendEnabled={!memberIsFriend}
+          busy={memberBusy}
+          note={memberNote}
+          error={memberError}
+          onClose={closeMemberMenu}
+          onParty={() => void memberPartyNow()}
+          onFriend={() => void memberFriendNow()}
+          onWhisper={() => {
+            const nickname = memberTarget.nickname;
+            closeMemberMenu();
+            openWhisperTo(nickname);
+          }}
+        />
+      ) : null}
 
       {/* 🕹️ 오락실 — play.hancum.com 을 화면 안에서. 위 `← 나가기` 로 바로 마을 복귀 */}
       <TaerinArcadeFrame open={arcadeOpen} onClose={() => setArcadeOpen(false)} />

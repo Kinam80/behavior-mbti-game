@@ -54,6 +54,8 @@ import { emoteById, type EmoteDef, type EmotePose } from "./taerinEmotes";
 import { blendPose, figurePose, poseById, REST_VALUES, type PoseValues } from "./taerinPoses";
 import { mountVrmAvatar, readVrmScale, type VrmRig } from "./taerinVrm";
 import type { VrmLookState } from "./taerinVrmLook";
+/* 🧑‍🤝‍🧑 v3.16.0 — 친구도 **자기 VRM**으로 섭니다(블록 인형은 로드 실패 때만). */
+import { memberLookKey, mountMemberAvatar, type MemberAvatar } from "./taerinMemberAvatar";
 import { buildEditorProp, propDef, type WorldPropKind } from "./taerinProps3D";
 import {
   buildTransformAura,
@@ -110,6 +112,8 @@ export type WorldHitData =
   | { kind: "critter"; id: CritterId }
   /** 내 캐릭터를 직접 눌렀을 때 — 캐릭터 창을 엽니다 */
   | { kind: "player" }
+  /** 🧑‍🤝‍🧑 v3.16.0 — 다른 사람의 VRM·이름표를 눌렀을 때 — 파티·귓속말·친구 메뉴 */
+  | { kind: "member"; id: string; nickname: string }
   /** 입구 현판을 눌렀을 때 — 주인이면 글자를 고칩니다 */
   | { kind: "gate" }
   /** 🏰 v3.15.0 — 방어 타워(또는 옆의 경찰 NPC)를 눌렀을 때 — `[방어 타워 강화]` 를 엽니다 */
@@ -142,6 +146,10 @@ interface FriendEntry {
   /** 아바타 모습이 바뀌면 인형을 다시 만드는 데 쓰는 지문 */
   key: string;
   figure: Figure;
+  /** 🧑‍🤝‍🧑 v3.16.0 — 그 사람이 꾸민 VRM(없으면 null — 블록 인형이 보입니다) */
+  vrm: MemberAvatar | null;
+  /** 이름표·말풍선에서 눌렀을 때 그 사람 메뉴를 열기 위한 이름 */
+  nickname: string;
   /** 우산을 펴면 이름표·말풍선도 우산 위로 올라갑니다 */
   labelAnchor: THREE.Object3D;
   sayAnchor: THREE.Object3D;
@@ -162,19 +170,9 @@ interface FriendEntry {
   walk: { legLX: number; legRX: number; armLX: number; armRX: number };
 }
 
-/** 3D 인형에 보이는 파츠만 — 이 값이 바뀌면 친구 인형을 다시 그립니다. */
+/** 3D 인형에 보이는 파츠만 — 이 값이 바뀌면 친구를 다시 그립니다. */
 function avatarLookKey(parts: AvatarParts): string {
-  return [
-    parts.gender,
-    parts.skin,
-    parts.hair,
-    parts.hairColor,
-    parts.outfit,
-    parts.outfitColor,
-    parts.accessory,
-    parts.back,
-    parts.hand,
-  ].join("|");
+  return memberLookKey(parts);
 }
 
 /** 🎨 편집기에서 놓은 3D 소품 하나 */
@@ -299,6 +297,24 @@ export interface TaerinWorld {
   vrmHands: () => { left: { x: number; y: number; z: number }; right: { x: number; y: number; z: number } } | null;
   /** ⚔️ v3.9.3 — 두 팔이 몸 앞(+)/뒤(-) 몇 도인지(마을 휘두르기 검사) */
   vrmArmRaise: () => { left: number; right: number } | null;
+  /** 🧑‍🤝‍🧑 v3.16.0 — 검사용: 지금 카메라 거리·화각(줌이 실제로 걸렸는지) */
+  cameraState: () => { dist: number; target: number; aspect: number; fov: number; clear: number; zoom: number };
+  /**
+   * 🧑‍🤝‍🧑 v3.16.0 — 검사용: 지금 씬에 서 있는 **다른 사람**의 아바타 상태.
+   * "그 사람이 블록 인형이 아니라 VRM 으로 서 있는가"를 숫자로 확인합니다(실기 스크린샷과 함께).
+   */
+  friendAvatars: () => {
+    id: string;
+    nickname: string;
+    /** 그 사람 VRM 이 섰는가 */
+    vrm: boolean;
+    /** 블록 인형 몸이 보이는가(VRM 이 서면 false) */
+    block: boolean;
+    /** 그 사람이 고른 모습(성별·머리·옷) — 서버가 준 그대로 */
+    look: string;
+    x: number;
+    z: number;
+  }[];
   /** 🎨 v3.9.1 — 마을 VRM 이 입은 꾸미기 상태 */
   vrmLook: () => { hairColor: string; outfit: string; outfitColor: string; decorNames: string[] } | null;
   /** 🛡️ 10분 웨이브 방어 — 방어선·몬스터·발사·드롭 */
@@ -896,6 +912,11 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     if (!entry) return;
     friends.delete(id);
     scene.remove(entry.figure.root);
+    /* 🧑‍🤝‍🧑 v3.16.0 — VRM 소품·재질·콜라이더를 함께 반납합니다(10명이 드나들어도 쌓이지 않게). */
+    entry.vrm?.dispose();
+    /* 터치 목록에서도 뺍니다 — 나간 사람의 투명 콜라이더가 남아 탭을 가로채지 않게. */
+    const index = pickables.indexOf(entry.figure.root);
+    if (index >= 0) pickables.splice(index, 1);
     // 기하만 반환합니다 — 재질은 여러 아바타가 함께 쓰는 공용 캐시입니다.
     entry.figure.root.traverse((node) => {
       const mesh = node as THREE.Mesh;
@@ -920,6 +941,15 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         figure.root.position.set(pose.x, groundY, pose.z);
         figure.root.rotation.y = pose.yaw;
         scene.add(figure.root);
+        /* 🧑‍🤝‍🧑 v3.16.0 — 친구를 누르면 파티·귓속말·친구 메뉴가 열립니다. */
+        const hit = { kind: "member", id: pose.id, nickname: pose.nickname } as const;
+        figure.root.userData.hit = hit;
+        pickables.push(figure.root);        /* ☔ 비 올 때 우산은 `body` 안에 있어 VRM 으로 바꾸면 같이 숨습니다 — root 로 옮겨 VRM 위에 폅니다. */
+        if (figure.umbrella.parent === figure.body) {
+          figure.body.remove(figure.umbrella);
+          figure.umbrella.position.set(0.31, 0, 0.06);
+          figure.root.add(figure.umbrella);
+        }
         const nameAnchor = new THREE.Object3D();
         nameAnchor.position.set(0, 1.92, 0);
         figure.root.add(nameAnchor);
@@ -928,10 +958,18 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         figure.root.add(sayAnchor);
         anchors.push({ key: `friend:${pose.id}`, object: nameAnchor });
         anchors.push({ key: `friend-say:${pose.id}`, object: sayAnchor });
+        const vrm = mountMemberAvatar({
+          parent: figure.root,
+          parts: pose.avatar,
+          blockBody: figure.body,
+          hit,
+        });
         entry = {
           id: pose.id,
           key,
+          nickname: pose.nickname,
           figure,
+          vrm,
           labelAnchor: nameAnchor,
           sayAnchor,
           umbrellaProp: pose.avatar.hand === "umbrella",
@@ -953,7 +991,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
       entry.tx = pose.x;
       entry.tz = pose.z;
       entry.tyaw = pose.yaw;
+      entry.nickname = pose.nickname;
       entry.walking = pose.walking;
+      entry.figure.root.userData.hit = { kind: "member", id: pose.id, nickname: pose.nickname };
       entry.groundY = groundHeightAt(pose.x, pose.z);
       entry.umbrellaProp = pose.avatar.hand === "umbrella";
       const friendOpen = rainAmount > 0.03 || entry.umbrellaProp;
@@ -1045,6 +1085,31 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
         figure.body.rotation.x = 0;
         figure.body.rotation.z = 0;
         figure.root.position.y = entry.groundY;
+      }
+
+      /* 🧑‍🤝‍🧑 v3.16.0 — 친구의 VRM 에 **같은 걷기 값**을 겁니다.
+       * 인형과 VRM 이 같은 속도로 팔·다리를 흔들어, 두 사람이 나란히 걸어도 어긋나지 않습니다. */
+      if (entry.vrm?.ready()) {
+        const emotePose = entry.emote
+          ? entry.emote.def.pose(
+              Math.min(1, Math.max(0, (elapsed - entry.emote.start) / entry.emote.def.duration)),
+            )
+          : null;
+        entry.vrm.update({
+          swing,
+          walking: entry.walking || entry.swing > 0.08,
+          idle: elapsed + entry.phase,
+          pose: REST_VALUES,
+          poseWeight: 0,
+          action: emotePose
+            ? {
+                armX: emotePose.armRX,
+                armZ: emotePose.armRZ,
+                leftArm: emotePose.armLX,
+                bodyPitch: emotePose.bodyPitch * 0.6,
+              }
+            : undefined,
+        });
       }
     }
   }
@@ -1901,6 +1966,9 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
   function dispose(): void {
     vrm?.dispose();
     vrm = null;
+    /* 🧑‍🤝‍🧑 v3.16.0 — 친구 VRM 도 함께 반납(마을을 나가도 메모리가 남지 않게) */
+    for (const entry of friends.values()) entry.vrm?.dispose();
+    friends.clear();
     heroLayer.dispose();
     tower.dispose();
     defenseLayer.dispose();
@@ -1937,6 +2005,24 @@ export function createTaerinWorld(options: WorldOptions): TaerinWorld {
     /** 🞞 v3.9.1 — 두 손의 월드 좌표(걷기 때 양팔이 앞뒤로 교차하는지 검사) */
     vrmHands: () => vrm?.hands() ?? null,
     vrmArmRaise: () => vrm?.armRaise() ?? null,
+    cameraState: () => ({
+      dist: Number(orbitDist.toFixed(2)),
+      target: Number(orbitDistTarget.toFixed(2)),
+      aspect: Number(camera.aspect.toFixed(3)),
+      fov: camera.fov,
+      clear: Number(camClear.toFixed(2)),
+      zoom: Number(zoomFactor.toFixed(2)),
+    }),
+    friendAvatars: () =>
+      [...friends.values()].map((entry) => ({
+        id: entry.id,
+        nickname: entry.nickname,
+        vrm: Boolean(entry.vrm?.ready()),
+        block: entry.figure.body.visible,
+        look: entry.key,
+        x: Number(entry.x.toFixed(2)),
+        z: Number(entry.z.toFixed(2)),
+      })),
     /** 🎨 v3.9.1 — 마을 VRM 이 입은 꾸미기 상태(머리색·옷·소품) — 적용본이 반영됐는지 검사 */
     vrmLook: () => vrm?.look() ?? null,
     vrmFacing: () => {

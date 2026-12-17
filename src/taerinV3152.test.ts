@@ -124,7 +124,7 @@ const maxAbsX = (points: THREE.Vector3[]): number => points.reduce((high, point)
 
 describe("💇 v3.15.2 — 버전 · 구조", () => {
   it("화면 버전이 v3.15.2 이고 설명에 헤어 실루엣 차별화가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.15.2");
+    expect(TAERIN_VERSION).toBe("v3.16.0");
     expect(TAERIN_VERSION_NOTE).toContain("v3.15.2");
     expect(TAERIN_VERSION_NOTE).toContain("실루엣");
     expect(TAERIN_VERSION_NOTE).toContain("댄디");

@@ -2576,6 +2576,21 @@ function clearDecor(host: VrmLookHost): void {
 }
 
 /**
+ * 🧑‍🤝‍🧑 v3.16.0 — 아바타를 씬에서 치울 때 그 아바타에만 붙인 **소품·의상 조각**을 정리합니다.
+ *
+ * 친구 10명이 드나들면 `mounted`(WeakMap) 에 남은 소품 기록과 그 기하가 쌓여, 폰에서
+ * 메모리가 서서히 불어납니다. VRM 을 dispose 하기 **전에** 부르세요.
+ * (템플릿과 함께 쓰는 VRM 기하는 건드리지 않습니다 — 소품·옷 조각만 정리합니다.)
+ */
+export function releaseVrmLook(root: THREE.Object3D): void {
+  const previous = mounted.get(root);
+  if (!previous) return;
+  for (const frame of previous.frames) frame.group.parent?.remove(frame.group);
+  for (const deco of previous.decos) deco.dispose();
+  mounted.delete(root);
+}
+
+/**
  * 재질을 **원래 상태로** 되돌립니다 — 그림(원본 후드티)·색·재질감·발광까지.
  * 적용할 때마다 이걸 먼저 부르므로 "이전 옷이 남는" 상태가 생기지 않습니다.
  */
