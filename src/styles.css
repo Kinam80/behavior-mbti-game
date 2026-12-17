@@ -25468,6 +25468,17 @@ body.is-taerin-world {
   color: #1f2a44;
 }
 
+/* 🐞 v3.17.0 — `보유 효과` 처럼 두 단어 이름이 단어 중간에서 줄바뀌지 않게 */
+.taerin-bonus-lines li > span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.taerin-bonus-lines li > b {
+  flex: 1 1 auto;
+  text-align: right;
+}
+
 .taerin-bonus-total {
   display: flex;
   justify-content: space-between;

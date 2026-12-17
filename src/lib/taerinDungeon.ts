@@ -162,7 +162,8 @@ export const GEAR_SETS: Record<string, GearSet> = {
   abyss_shard: {
     id: "abyss_shard",
     name: "심연 파편 세트",
-    emoji: "🕳️",
+    /* 🐞 v3.17.0 — `🕳️` 는 기기에 따라 **검은 타원**으로만 그려져 세트 이름이 보이지 않았습니다. */
+    emoji: "🌘",
     total: 7,
     color: "#a78bfa",
     stages: [

@@ -82,21 +82,23 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", default="dist")
     parser.add_argument("--out", default="/workspace/downloads/taerin-v3170/local")
+    parser.add_argument("--base", default="", help="라이브 주소를 주면 로컬 서버 없이 그 주소로 확인합니다")
     args = parser.parse_args()
+    base = args.base or BASE
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     report: dict = {"shots": [], "checks": {}}
 
-    httpd = start_static(str(Path(args.dist).resolve()), WEB_PORT)
+    httpd = None if args.base else start_static(str(Path(args.dist).resolve()), WEB_PORT)
     with sync_playwright() as play:
         browser = play.chromium.launch(args=LAUNCH)
         page = browser.new_page(viewport=VIEW, device_scale_factor=2, is_mobile=True, has_touch=True)
         errors: list[str] = []
         page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
         page.on("pageerror", lambda err: errors.append(str(err)))
-        page.goto(BASE, wait_until="domcontentloaded")
+        page.goto(base, wait_until="domcontentloaded")
         page.evaluate(SEED)
-        page.goto(BASE + "#/", wait_until="domcontentloaded")
+        page.goto(base + "#/", wait_until="domcontentloaded")
         page.wait_for_function("() => Boolean(window.__taerinPose)", timeout=45000)
         page.wait_for_timeout(1600)
 
@@ -145,9 +147,16 @@ def main() -> int:
         page.get_by_role("tab", name="소굴 토벌").click(timeout=8000)
         page.wait_for_timeout(300)
         shot("03-lair-sheet")
+        report["checks"]["poseBeforeLair"] = page.evaluate("() => window.__taerinPose && window.__taerinPose()")
         page.get_by_role("button", name="혼자 가기").first.click(timeout=8000)
-        # 우두머리가 앞 9m 에 나타나 2.6 m/s 로 다가옵니다 — 1.2초면 칼이 닿습니다.
-        page.wait_for_timeout(1400)
+        page.wait_for_timeout(500)
+        report["checks"]["poseAfterStart"] = page.evaluate("() => window.__taerinPose && window.__taerinPose()")
+        # 우두머리가 앞 9m 에 나타나 2.6 m/s 로 다가옵니다. 사거리(7m) 밖이면 앞으로 걸어가
+        #   실제 유저처럼 **칼이 닿는 자리**까지 갑니다.
+        page.keyboard.down("w")
+        page.wait_for_timeout(700)
+        page.keyboard.up("w")
+        page.wait_for_timeout(600)
         lair = page.evaluate("() => window.__taerinLair && window.__taerinLair()")
         report["checks"]["lairHud"] = lair
         shot("04-lair-hud")
@@ -186,7 +195,7 @@ def main() -> int:
         shot("06-lair-after")
 
         # ⑤ 사냥터 칼질 3컷 — 준비 / 스냅 / 팔로스루
-        page.goto(BASE + "#/taerin-hunt", wait_until="domcontentloaded")
+        page.goto(base + "#/taerin-hunt", wait_until="domcontentloaded")
         page.wait_for_function("() => Boolean(window.__taerinField)", timeout=45000)
         page.wait_for_timeout(1800)
         page.evaluate("() => window.__taerinFieldZoom && window.__taerinFieldZoom(0.85)")
@@ -234,7 +243,7 @@ def main() -> int:
         page.wait_for_timeout(400)
 
         # ⑦ 던전 장비창 — 전체 세트 보기 7세트
-        page.goto(BASE + "#/taerin-dungeon", wait_until="domcontentloaded")
+        page.goto(base + "#/taerin-dungeon", wait_until="domcontentloaded")
         page.wait_for_function("() => Boolean(window.__taerinField)", timeout=45000)
         page.wait_for_timeout(1600)
         page.locator(".taerin-field-tool").first.click(timeout=8000)
@@ -248,7 +257,8 @@ def main() -> int:
         report["checks"]["consoleErrors"] = errors[:8]
         report["checks"]["errorCount"] = len(errors)
         browser.close()
-    httpd.shutdown()
+    if httpd:
+        httpd.shutdown()
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
     print(json.dumps(report["checks"], ensure_ascii=False, indent=2))
     return 0
