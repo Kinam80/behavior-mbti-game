@@ -5759,6 +5759,155 @@ a.picker-card:hover {
   color: #7a4bd6;
 }
 
+/* ------------------------------------------------------------------ *
+ * 🧭 v3.18.0 — 2D 테스트 허브 첫 화면 (기본 입구) + 선택 3D 입구 배너
+ * ------------------------------------------------------------------ */
+
+/* 3D 태린이 지도는 원할 때만 들어가는 눈에 띄는 배너 —
+   테스트 카드를 가리지 않도록 가로로 짧은 한 줄 띠 카드로 둡니다. */
+a.hub-world-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 4px;
+  padding: 11px 14px;
+  border-width: 1.5px;
+  border-radius: 20px;
+  box-shadow: 0 18px 38px -28px rgba(255, 209, 102, 0.75);
+}
+
+a.hub-world-banner:hover {
+  box-shadow: 0 24px 46px -28px rgba(255, 190, 80, 0.95);
+}
+
+.hub-world-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  font-size: 25px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(180, 150, 255, 0.4);
+}
+
+.hub-world-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hub-world-banner .picker-badge {
+  align-self: flex-start;
+  font-size: 10.5px;
+  padding: 3px 8px;
+}
+
+.hub-world-banner .picker-name {
+  font-size: 16px;
+  line-height: 1.32;
+}
+
+.hub-world-banner .picker-desc {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.hub-world-go {
+  flex: 0 0 auto;
+  padding: 8px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #fff;
+  background: linear-gradient(120deg, #8b6cf6, #6a4fe0);
+  box-shadow: 0 10px 20px -12px rgba(107, 79, 224, 0.9);
+}
+
+@media (max-width: 560px) {
+  /* 좁은 폭 — 3D 배너를 두 줄짜리 짧은 띠로 줄여 첫 테스트 카드를 화면에 먼저 보여 줍니다 */
+  a.hub-world-banner {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .hub-world-banner .picker-badge,
+  .hub-world-go {
+    display: none;
+  }
+
+  .hub-world-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 22px;
+    border-radius: 13px;
+  }
+
+  .hub-world-banner .picker-name {
+    font-size: 15px;
+  }
+
+  .hub-world-banner .picker-desc {
+    font-size: 12px;
+  }
+}
+
+/* 행동 MBTI(라이트) · 심층 MBTI — 큰 카드 두 장으로 나눠 바로 1번 문제로 */
+.picker-card--lite {
+  border-color: rgba(139, 124, 255, 0.42);
+  background: linear-gradient(155deg, rgba(139, 124, 255, 0.2), rgba(75, 225, 192, 0.06) 72%);
+}
+
+.picker-card--deep {
+  border-color: rgba(139, 124, 255, 0.5);
+  background: linear-gradient(155deg, rgba(107, 92, 255, 0.26), rgba(255, 148, 196, 0.08) 74%);
+}
+
+.picker-card--lite .picker-buttons,
+.picker-card--deep .picker-buttons {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: auto;
+}
+
+/* 색깔 MBTI — 색을 네 번 고르는 30초 놀이 */
+.picker-card--color {
+  border-color: rgba(255, 148, 196, 0.36);
+  background: linear-gradient(150deg, rgba(255, 148, 196, 0.18), rgba(75, 225, 192, 0.12) 74%);
+  text-decoration: none;
+  color: var(--text);
+}
+
+a.picker-card--color:hover {
+  border-color: rgba(255, 148, 196, 0.7);
+  box-shadow: 0 22px 44px -32px rgba(255, 148, 196, 0.9);
+}
+
+.picker-card--color .picker-emoji {
+  background: rgba(255, 148, 196, 0.18);
+  border-color: rgba(255, 148, 196, 0.45);
+}
+
+.picker-card--color .picker-cta {
+  color: #ffd0e3;
+}
+
+@media (min-width: 700px) {
+  /* 행동·심층 카드는 두 칸을 나눠 나란히, 초등~색깔 카드는 두 칸 그리드로 */
+  .picker-card--lite,
+  .picker-card--deep {
+    grid-column: auto;
+  }
+
+  .picker-card--lite .picker-buttons,
+  .picker-card--deep .picker-buttons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ---------------- 지도 화면 (태린이 도안: 세로 길) ---------------- */
 
 .taerin-shell {

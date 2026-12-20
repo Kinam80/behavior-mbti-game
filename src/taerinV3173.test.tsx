@@ -97,8 +97,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe("🏷️ v3.17.3 버전", () => {
   it("버전 배지는 v3.17.3, 노트에 채팅 깜빡임·초대 지연·파티 유지가 적힌다", () => {
-    expect(TAERIN_VERSION).toBe("v3.17.3");
-    expect(TAERIN_VERSION_NOTE).toContain("v3.17.3");
+    expect(TAERIN_VERSION).toBe("v3.18.0");
+    expect(TAERIN_VERSION_NOTE).toContain("v3.18.0");
     expect(TAERIN_VERSION_NOTE).toContain("파티 유지");
     expect(TAERIN_VERSION_NOTE).toContain("친구 채널로 가기");
     expect(TAERIN_VERSION_NOTE).toContain("파티 맺기");

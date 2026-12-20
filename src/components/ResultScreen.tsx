@@ -7,6 +7,7 @@ import { neighborTypes, typeDetailOf } from "../data/typeDetails";
 import { buildShareText, computeDeepScores, computeMbti } from "../engine/scoring";
 import type { SessionState } from "../engine/session";
 import { copyText } from "../lib/clipboard";
+import { saveResultCard } from "../lib/resultCard";
 import {
   buildChallengeText,
   buildShareUrl,
@@ -120,6 +121,26 @@ export function ResultScreen({
       // 사용자가 공유를 취소한 경우입니다.
     }
   }, [challengePayload, challengeUrl]);
+
+  /** 🖼️ v3.18.0 — 결과 카드를 1080×1350 PNG 로 저장 */
+  const handleSaveCard = useCallback(async () => {
+    const profile = MBTI_PROFILES[result.mbti];
+    const lines = [
+      ...(profile?.summary ?? "").split("\n").filter(Boolean).slice(0, 2),
+      primary ? `${primary.code} ${DEEP_CODE_INFO[primary.code].nameKo} · ${primary.stage}단계` : "",
+    ].filter(Boolean);
+    const saved = await saveResultCard({
+      badge: isDeep ? "심층 MBTI 결과" : "행동 MBTI 결과",
+      emoji: "🧭",
+      title: profile?.title ?? result.mbtiTitle,
+      code: `${result.mbti} · ${primaryCode}`,
+      lines,
+      accent: "#8b7cff",
+      accent2: "#4be1c0",
+      fileName: `${result.mbti}-${isDeep ? "deep" : "lite"}`,
+    });
+    flash(saved.ok ? "결과 카드를 저장했어요" : "이 브라우저에서는 카드 저장을 못 했어요");
+  }, [flash, isDeep, primary, primaryCode, result.mbti, result.mbtiTitle]);
 
   const attemptsLeft = progress.remainingAttempts;
 
@@ -521,14 +542,22 @@ export function ResultScreen({
             <button className="btn btn--primary" type="button" onClick={handleCopy}>
               결과 문구 복사
             </button>
-            <button className="btn" type="button" onClick={handleCopyLink}>
+            <button
+              className="btn"
+              type="button"
+              onClick={handleCopyLink}
+              aria-label="친구에게 내 결과 공유하기 — 도전장 링크 복사"
+            >
               도전장 링크 복사
             </button>
             {typeof navigator !== "undefined" && typeof navigator.share === "function" ? (
               <button className="btn" type="button" onClick={handleNativeShare}>
-                공유하기
+                공유 창 열기
               </button>
             ) : null}
+            <button className="btn" type="button" onClick={() => void handleSaveCard()}>
+              📥 결과 카드 저장
+            </button>
             <button className="btn btn--ghost" type="button" onClick={onRestart}>
               처음부터
             </button>

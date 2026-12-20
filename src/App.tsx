@@ -41,7 +41,7 @@ import {
   type StartMode,
 } from "./engine/session";
 import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
-import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, useRoute } from "./lib/router";
+import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, isWorldEntry, useRoute } from "./lib/router";
 import { useTaerinPresence } from "./lib/taerinPresence";
 import { loadStoredAvatar } from "./lib/taerinAvatar";
 import { preloadVrm, readVrmEnabled } from "./lib/taerinVrm";
@@ -69,15 +69,25 @@ interface MiniRun {
 
 export default function App() {
   const route = useRoute();
+  /**
+   * 🏘️ v3.18.0 — 첫 화면(`#/`)은 가벼운 **2D 테스트 입구**를 먼저 엽니다.
+   * 3D 마을(`태린이 지도`)은 `#/taerin` · `#/world` · `?view=world` · 초대 링크(`?room=ABCD`)로
+   * 원할 때만 들어갑니다. 주소가 2D로 돌아오면(나가기) 화면을 다시 그리기 위한 값입니다.
+   */
+  const [entryNonce, setEntryNonce] = useState(0);
+  void entryNonce;
+  const worldEntry = isWorldEntry(route);
   /* 📊 접속 현황 — 어느 화면이든 35초마다 조용히 한 번 알립니다(관리자 통계의 원천) */
-  useTaerinPresence(route);
+  useTaerinPresence(worldEntry && route === "home" ? "world" : route);
   /* 🧍 v3.9.0 — 마을에 들어가기 전에 VRM(12~14MB)을 미리 받아 둡니다.
-   * 그러면 입장 첫 프레임부터 VRM 이 서고, 구형 인형이 잠깐 보이지 않습니다. */
+   * 그러면 입장 첫 프레임부터 VRM 이 서고, 구형 인형이 잠깐 보이지 않습니다.
+   * ⚠️ v3.18.0 — 2D 첫 화면에서는 3D·VRM 을 미리 받지 않습니다(가벼운 입구를 지키기). */
   useEffect(() => {
+    if (!worldEntry) return;
     if (!readVrmEnabled()) return;
     const stored = loadStoredAvatar();
     void preloadVrm(stored?.parts?.gender === "boy" ? "boy" : "girl");
-  }, []);
+  }, [worldEntry]);
   const [session, setSession] = useState<SessionState | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [picked, setPicked] = useState<ChoiceOption | null>(null);
@@ -245,7 +255,10 @@ export default function App() {
   }, []);
 
   /**
-   * 🚪 어디서든 한 번에 마을로 — 진행 중인 테스트·미니게임 상태를 모두 비우고 마을로 돌아갑니다.
+   * 🚪 v3.18.0 — 어디서든 한 번에 **2D 첫 화면**(테스트 입구)으로 돌아갑니다.
+   * 3D 마을의 `← 나가기`도, 테스트 중 `← 처음으로`도 같은 곳으로 돌아옵니다.
+   *  - `#/taerin` → `#/` (해시 이동, 브라우저 뒤로 가기와 함께 자연스럽게)
+   *  - `?room=ABCD` · `?view=world` (검색창 쿼리로 3D에 들어온 경우) → 쿼리를 지우고 다시 그립니다
    * 2026-12-13 사용자 피드백: "테스트·mG 를 하다가 나가려면 새로고침을 해야 한다".
    */
   const handleExitToVillage = useCallback(() => {
@@ -260,7 +273,14 @@ export default function App() {
     setModePicked(null);
     setModeLocked(false);
     setModeFeedback(null);
-    window.location.hash = "#/taerin";
+    const { pathname, hash, search } = window.location;
+    if (search) {
+      window.history.replaceState(null, "", `${pathname || "/"}#/`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    } else if (hash && hash !== "#/") {
+      window.location.hash = "#/";
+    }
+    setEntryNonce((value) => value + 1);
   }, []);
 
   const renderContent = () => {
@@ -293,12 +313,14 @@ export default function App() {
     /** 🏰 v3.12.0 — 파티 던전: 1~10번 보스 · 드롭 · +50 합성 */
     if (route === "taerin-dungeon") return <TaerinField room="dungeon" />;
 
-    /** 🗺️ 첫 화면 · 태린이 마을 — 퀴즈·서바이벌 중이 아니면 3D 마을이 펼쳐집니다.
-     *  (WebGL 을 못 쓰는 기기에서는 기존 2D 지도/카드 목록으로 조용히 내려갑니다) */
-    if ((route === "home" || route === "taerin") && !survivalOpen && !session && !modeSession) {
+    /** 🏘️ v3.18.0 — 3D 태린이 지도는 **`#/taerin` · `#/world` · `?view=world` · 초대 링크(`?room=`)** 로
+     *  들어왔을 때만 엽니다. 기본 첫 화면(`#/`)은 아래 2D 테스트 입구가 먼저 보입니다.
+     *  (WebGL 을 못 쓰는 기기에서는 기존 2D 지도로 조용히 내려갑니다) */
+    if (worldEntry && !survivalOpen && !session && !modeSession) {
       return (
         <VillageScene
           home={route === "home"}
+          onExitWorld={handleExitToVillage}
           onStart={handleStart}
           onStartMode={handleStartMode}
           onStartSurvival={() => setSurvivalOpen(true)}
@@ -405,8 +427,7 @@ export default function App() {
    * 🧭 화면 크롬(사이트 머리글·바닥글)을 감출지 — 마을 안 화면은 3D·몰입 화면이라
    * 뒤에 깔린 머리글 링크가 위쪽 단추들과 겹쳐 보이던 문제(2026-12-13)를 이렇게 없앱니다.
    */
-  const inVillageView =
-    (route === "home" || route === "taerin") && !survivalOpen && !session && !modeSession;
+  const inVillageView = worldEntry && !survivalOpen && !session && !modeSession;
   const inTestFlow = Boolean(survivalOpen || session || modeSession);
   const immersive = route.startsWith("taerin") || inVillageView || inTestFlow;
   /**
@@ -441,7 +462,9 @@ export default function App() {
       {/* ⭐ 어느 화면에서든 별·선물을 얻으면 같은 축하 팝업이 뜹니다 */}
       <TaerinStarToast />
       <TaerinPartyKeeper active={partyKeeperActive} routeKey={route} />
-      {appExit ? <TaerinExit floating onClick={handleExitToVillage} title="테스트에서 나가 마을로" /> : null}
+      {appExit ? (
+        <TaerinExit floating onClick={handleExitToVillage} label="← 처음으로" title="테스트에서 나가 처음 화면으로" />
+      ) : null}
       {channelPlace && channelNickname ? (
         <TaerinChannelBar
           place={channelPlace}

@@ -78,7 +78,7 @@ export function Landing({
     <div className="app-shell landing">
       <div className="landing-inner">
         <main>
-          <p className="eyebrow">설문 대신, 상황 속 선택으로</p>
+          <p className="eyebrow">로그인도 아바타도 없이, 1초 만에 바로 시작</p>
           <h1 className="hero-title">
             행동으로 읽는
             <br />
@@ -88,12 +88,14 @@ export function Landing({
             정답이 없는 상황 8~15개를 지나갑니다.
             <br />
             &ldquo;나는 ~한 편이다&rdquo;라고 답하는 대신, 그 순간 무엇을 했는지가 남습니다.
+            <br />
+            마음에 드는 테스트 카드를 누르면 <strong>바로 1번 문제</strong>가 열려요.
           </p>
 
           <ul className="hero-facts" aria-label="이용 요약">
             <li>회원가입 없음</li>
-            <li>무료</li>
-            <li>테스트 4종</li>
+            <li>아바타 없이 바로 시작</li>
+            <li>무료 · 테스트 6종</li>
             <li>라이트 1~2분 · 심층 약 3분</li>
           </ul>
 
@@ -125,25 +127,41 @@ export function Landing({
             </section>
           ) : null}
 
+          {/* 🏘️ v3.18.0 — 3D 태린이 지도는 **원하는 사람만** 들어가는 선택 입구입니다.
+              기본 첫 화면은 이 가벼운 2D 테스트 허브이고, 3D 캔버스·아바타 생성은 여기서 뜨지 않습니다. */}
+          <a className="picker-card picker-card--taerin hub-world-banner" href="#/taerin">
+            <span className="hub-world-icon" aria-hidden="true">
+              🗺️
+            </span>
+            <span className="hub-world-body">
+              <span className="picker-badge">원할 때만 · 선택 입장 · Made by 태린</span>
+              <span className="picker-name">🏘️ 3D 태린이 지도 놀러가기 — 아바타·사냥·파티 던전</span>
+              <span className="picker-desc">태린이의 비밀 놀이터 · 3D 마을 길</span>
+            </span>
+            <span className="hub-world-go" aria-hidden="true">
+              입장 →
+            </span>
+          </a>
+
           <section className="mode-picker" aria-label="테스트 고르기">
             <div className="picker-head">
-              <h2 className="picker-title">오늘 끌리는 테스트로 시작해요</h2>
+              <h2 className="picker-title">오늘 끌리는 테스트로 바로 시작해요</h2>
               <p className="picker-sub">
-                정밀 분석부터 어린이 MBTI, 태린이 지도, 서바이벌 행동 MBTI, MZ MBTI까지 — 모두
-                무료이고 회원가입이 없어요.
+                행동·심층·어린이·MZ·색깔·서바이벌 MBTI까지 6가지 — 모두 무료이고 회원가입·아바타
+                없이 카드를 누르면 바로 1번 문제가 열려요.
               </p>
             </div>
 
             <div className="picker-grid">
-              <article className="picker-card picker-card--precision">
+              <article className="picker-card picker-card--precision picker-card--lite">
                 <div className="picker-head-row">
                   <span className="picker-emoji" aria-hidden="true">
-                    🔍
+                    🧭
                   </span>
                   <div>
-                    <h3 className="picker-name">정밀 행동 MBTI</h3>
+                    <h3 className="picker-name">행동 MBTI</h3>
                     <p className="picker-desc">
-                      상황 속 선택으로 MBTI 16유형과 LG·UT·ST·AN 심층 코드까지.
+                      정밀 행동 MBTI — 상황 속 선택으로 MBTI 16유형과 심층 코드를 가볍게.
                     </p>
                   </div>
                 </div>
@@ -153,6 +171,22 @@ export function Landing({
                     <span className="mode-btn-meta">약 1~2분 · 8상황</span>
                     <span className="mode-btn-cta">가볍게 시작하기 →</span>
                   </button>
+                </div>
+              </article>
+
+              <article className="picker-card picker-card--precision picker-card--deep">
+                <div className="picker-head-row">
+                  <span className="picker-emoji" aria-hidden="true">
+                    🔍
+                  </span>
+                  <div>
+                    <h3 className="picker-name">심층 MBTI</h3>
+                    <p className="picker-desc">
+                      15개 상황으로 MBTI와 LG·UT·ST·AN 심층 행동 코드를 자세히.
+                    </p>
+                  </div>
+                </div>
+                <div className="picker-buttons">
                   <button
                     className="mode-btn mode-btn--deep"
                     type="button"
@@ -165,17 +199,6 @@ export function Landing({
                 </div>
               </article>
 
-              <a className="picker-card picker-card--taerin" href="#/taerin">
-                <span className="picker-badge">Made by 태린 · 3D 마을</span>
-                <span className="picker-emoji" aria-hidden="true">
-                  🗺️
-                </span>
-                <span className="picker-name">태린이 지도</span>
-                <span className="picker-desc">태린이의 비밀 놀이터 · 3D 마을 길</span>
-                <span className="picker-meta">색깔 마을 · 휴게실 · 학교 · 독서실 · 아바타</span>
-                <span className="picker-cta">마을 걸어 보기 →</span>
-              </a>
-
               <button
                 className={`picker-card picker-card--kids${
                   highlight === "kids" ? " is-highlight" : ""
@@ -183,6 +206,7 @@ export function Landing({
                 type="button"
                 onClick={() => onStartMode?.("kids")}
               >
+                <span className="picker-badge">어린이 MBTI · 초등 추천</span>
                 <span className="picker-emoji" aria-hidden="true">
                   🐣
                 </span>
@@ -221,6 +245,7 @@ export function Landing({
                 type="button"
                 onClick={() => onStartMode?.("mz")}
               >
+                <span className="picker-badge">MZ MBTI · 요즘 일상</span>
                 <span className="picker-emoji" aria-hidden="true">
                   ⚡
                 </span>
@@ -231,6 +256,19 @@ export function Landing({
                 <span className="picker-meta">12문항 · 약 2분</span>
                 <span className="picker-cta">내 센스 확인하기 →</span>
               </button>
+
+              <a className="picker-card picker-card--color" href="#/taerin-color?start=1">
+                <span className="picker-badge">색깔 MBTI · 4라운드</span>
+                <span className="picker-emoji" aria-hidden="true">
+                  🎨
+                </span>
+                <span className="picker-name">색깔 MBTI</span>
+                <span className="picker-desc">
+                  좋아하는 색을 네 번 고르면 네 글자 MBTI가 나와요. 끌리는 색만 고르면 끝!
+                </span>
+                <span className="picker-meta">20색 × 4라운드 · 약 30초</span>
+                <span className="picker-cta">색깔 고르러 가기 →</span>
+              </a>
             </div>
           </section>
 

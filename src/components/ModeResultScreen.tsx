@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { modeShareText, modeShareUrl } from "../engine/modeTest";
 import { copyText } from "../lib/clipboard";
+import { saveResultCard } from "../lib/resultCard";
 import type { ModeResult } from "../types/modeTest";
 import { AdBanner } from "./AdOverlay";
 
@@ -85,6 +86,21 @@ export function ModeResultScreen({ result, onRestart }: ModeResultScreenProps) {
 
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
+  /** 🖼️ v3.18.0 — 결과 카드를 1080×1350 PNG 로 저장 */
+  const handleSaveCard = useCallback(async () => {
+    const saved = await saveResultCard({
+      badge: result.mode === "kids" ? "어린이 MBTI 결과" : "MZ MBTI 결과",
+      emoji: profile.emoji,
+      title: profile.name,
+      code: result.mbti,
+      lines: [profile.tagline, ...profile.praise.slice(0, 2)],
+      accent: result.mode === "kids" ? "#ffd166" : "#4be1c0",
+      accent2: result.mode === "kids" ? "#ff9494" : "#8b7cff",
+      fileName: `${result.mode}-${result.mbti}`,
+    });
+    flash(saved.ok ? "결과 카드를 저장했어요" : "이 브라우저에서는 카드 저장을 못 했어요");
+  }, [flash, profile, result.mbti, result.mode]);
+
   return (
     <div className={`app-shell result-shell mode-result mode-result--${result.mode}`} data-mode={result.mode}>
       <div className="result">
@@ -156,6 +172,9 @@ export function ModeResultScreen({ result, onRestart }: ModeResultScreenProps) {
                 공유 창 열기
               </button>
             ) : null}
+            <button className="btn" type="button" onClick={() => void handleSaveCard()}>
+              📥 결과 카드 저장
+            </button>
             <button className="btn btn--ghost" type="button" onClick={onRestart}>
               {copy.restart}
             </button>

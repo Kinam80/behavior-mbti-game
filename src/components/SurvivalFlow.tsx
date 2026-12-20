@@ -10,7 +10,9 @@ import {
   mergeRecentIds,
   type SurvivalSession,
 } from "../engine/survival";
+import { copyText } from "../lib/clipboard";
 import { loadDrawn, saveDrawn } from "../lib/drawHistory";
+import { saveResultCard } from "../lib/resultCard";
 import { requestSurvivalAnalysis } from "../lib/survivalApi";
 import type {
   SurvivalAnalysis,
@@ -546,6 +548,46 @@ function ResultStep({
   const map = SURVIVAL_MAPS.find((item) => item.id === mapId);
   const profile = result.profile;
   const analysis = result.analysis;
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+  const flashShare = (message: string) => {
+    setShareToast(message);
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setShareToast(null), 2200);
+  };
+  const shareText = `내 서바이벌 행동 MBTI는 ${profile.nickname}! (${profile.code}) — 너는 어떤 동물이야?`;
+  const shareUrl = `${
+    typeof window === "undefined" ? "https://mbti.hancum.com/" : `${window.location.origin}${window.location.pathname}`
+  }#/survival`;
+  const handleCopyShare = async () => {
+    if (await copyText(`${shareText}\n${shareUrl}`)) flashShare("결과와 링크를 복사했어요");
+  };
+  const handleNativeShare = async () => {
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
+    try {
+      await navigator.share({ title: `서바이벌 행동 MBTI · ${profile.nickname}`, text: shareText, url: shareUrl });
+    } catch {
+      /* 사용자가 공유를 취소한 경우입니다. */
+    }
+  };
+  const handleSaveCard = async () => {
+    const saved = await saveResultCard({
+      badge: `🎒 ${map?.name ?? "서바이벌"} 탐험 완료!`,
+      emoji: profile.emoji,
+      title: profile.nickname,
+      code: `${profile.code} · ${map?.name ?? ""}`.trim(),
+      lines: [profile.style, analysis.summary].filter(Boolean),
+      accent: "#ffb35c",
+      accent2: "#4be1c0",
+      fileName: `survival-${profile.code}`,
+    });
+    flashShare(saved.ok ? "결과 카드를 저장했어요" : "이 브라우저에서는 카드 저장을 못 했어요");
+  };
 
   return (
     <section className={`survival-panel survival-result survival-result--${mapId}`} aria-label="결과">
@@ -638,6 +680,30 @@ function ResultStep({
       <div className="survival-signature">
         <span className="survival-signature-badge">🎒 3라운드 서술형</span>
         <p>서바이벌 행동 MBTI · 물건 3개로 위기를 넘겨라!</p>
+      </div>
+
+      {/* 🔗 v3.18.0 — 친구에게 결과 공유하기 + 결과 카드 저장 */}
+      <div className="survival-card survival-share">
+        <h2 className="survival-card-title">친구에게 내 결과 공유하기</h2>
+        <p className="survival-card-sub">{shareText}</p>
+        <div className="survival-actions survival-share-actions">
+          <button className="survival-cta" type="button" onClick={() => void handleCopyShare()}>
+            결과 공유하기 (링크 복사)
+          </button>
+          {typeof navigator !== "undefined" && typeof navigator.share === "function" ? (
+            <button className="survival-ghost" type="button" onClick={() => void handleNativeShare()}>
+              공유 창 열기
+            </button>
+          ) : null}
+          <button className="survival-ghost" type="button" onClick={() => void handleSaveCard()}>
+            📥 결과 카드 저장
+          </button>
+        </div>
+        {shareToast ? (
+          <div className="toast" role="status" aria-live="polite">
+            {shareToast}
+          </div>
+        ) : null}
       </div>
 
       <div className="survival-actions">

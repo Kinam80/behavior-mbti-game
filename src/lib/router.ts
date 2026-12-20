@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
  *
  * 정적 호스팅(GitHub Pages, S3 등)에서 새로고침해도 404가 나지 않도록
  * `#/privacy` 같은 해시 경로만 사용합니다.
- *  - `#/` 또는 빈 해시 → 게임(홈)
+ *  - `#/` 또는 빈 해시 → 2D 테스트 입구(허브) — v3.18.0
+ *  - `#/taerin` · `#/world` → 🗺️ 3D 태린이 지도 (원할 때만 들어가는 3D 마을)
+ *  - `#/?room=ABCD` · `?room=ABCD` · `?view=world` → 파티·초대 링크는 바로 3D 마을
  *  - `#/kids` → 어린이·초등 동물 테스트 입구
  *  - `#/mz` → MZ 일상·센스 테스트 입구
  *  - `#/survival` → 🎒 서바이벌 행동 MBTI 입구
@@ -61,6 +63,11 @@ const ALIASES: Record<string, Route> = {
   survive: "survival",
   taerin: "taerin",
   map: "taerin",
+  /* 🌍 v3.18.0 — 3D 마을을 직접 여는 옛/별칭 주소 */
+  world: "taerin",
+  "3d": "taerin",
+  "taerin/world": "taerin",
+  "taerin-world": "taerin",
   "taerin/color": "taerin-color",
   "taerin/color-mbti": "taerin-color",
   "taerin-color": "taerin-color",
@@ -131,21 +138,81 @@ export function routeHref(route: Route): string {
   return route === "home" ? "#/" : `#/${route}`;
 }
 
+/**
+ * 🌍 v3.18.0 — 주소에 붙은 쿼리(해시 뒤 `?` + 검색창 `?`)를 순서대로 합쳐 읽습니다.
+ * 같은 이름이 양쪽에 있으면 해시 쪽을 먼저 씁니다(`#/?room=AB12` · `?room=AB12` 둘 다 지원).
+ */
+export function readEntryParams(
+  hash = typeof window !== "undefined" ? window.location.hash : "",
+  search = typeof window !== "undefined" ? window.location.search : "",
+): URLSearchParams {
+  const merged = new URLSearchParams();
+  const hashQuery = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
+  if (hashQuery) {
+    new URLSearchParams(hashQuery).forEach((value, key) => merged.set(key, value));
+  }
+  if (search) {
+    new URLSearchParams(search.replace(/^\?/, "")).forEach((value, key) => {
+      if (!merged.has(key)) merged.set(key, value);
+    });
+  }
+  return merged;
+}
+
+/** 초대 방 코드 모양 — 서버와 같은 4자리(혼동되는 0·1·I·O 제외) */
+const WORLD_ROOM_CODE = /^[2-9A-HJ-NP-Z]{4}$/;
+
+/**
+ * 🏘️ v3.18.0 — 지금 주소가 **3D 태린이 지도**로 바로 열려야 하는 주소인지 판단합니다.
+ *
+ * - `#/taerin` · `#/world` (지도 경로 자체)
+ * - `#/?view=world` · `?view=world` (첫 화면 주소에 view=world 를 붙인 공유용 링크)
+ * - `#/?room=AB12` · `?room=AB12` (파티·친구 초대 링크 — 기존 공유 링크 100% 호환)
+ *
+ * 기본 첫 화면(`#/` · 빈 해시)은 여기에 해당하지 않아 2D 테스트 입구가 먼저 열립니다.
+ */
+export function isWorldEntry(
+  route: Route,
+  hash = typeof window !== "undefined" ? window.location.hash : "",
+  search = typeof window !== "undefined" ? window.location.search : "",
+): boolean {
+  if (route === "taerin") return true;
+  if (route !== "home") return false;
+  const params = readEntryParams(hash, search);
+  const view = (params.get("view") ?? "").trim().toLowerCase();
+  if (view === "world" || view === "3d") return true;
+  const room = (params.get("room") ?? "").trim().toUpperCase();
+  return WORLD_ROOM_CODE.test(room);
+}
+
 export function currentHash(): string {
   if (typeof window === "undefined") return "";
   return window.location.hash;
 }
 
-/** 해시가 바뀔 때마다 현재 경로를 돌려줍니다. */
+/**
+ * 해시가 바뀔 때마다 현재 경로를 돌려줍니다.
+ * v3.18.0 — 경로 이름은 그대로(`home`)여도 `#/?room=WXYZ` · `#/?view=world` 처럼
+ * **해시 안의 쿼리만 바뀐 경우**에도 다시 그려지도록 위치가 바뀔 때마다 버전을 올립니다.
+ * (그러지 않으면 허브 → 초대 링크로 같은 탭에서 이동할 때 3D 입구 판정이 굳어 있습니다.)
+ */
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(() => parseRoute(currentHash()));
+  const [, setLocationVersion] = useState(0);
 
   useEffect(() => {
-    const handleChange = () => setRoute(parseRoute(currentHash()));
+    const handleChange = () => {
+      setRoute(parseRoute(currentHash()));
+      setLocationVersion((value) => value + 1);
+    };
     window.addEventListener("hashchange", handleChange);
+    window.addEventListener("popstate", handleChange);
     // 다른 화면에서 돌아올 때 해시가 이미 바뀌어 있을 수 있어 한 번 맞춰 둡니다.
     handleChange();
-    return () => window.removeEventListener("hashchange", handleChange);
+    return () => {
+      window.removeEventListener("hashchange", handleChange);
+      window.removeEventListener("popstate", handleChange);
+    };
   }, []);
 
   return route;

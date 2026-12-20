@@ -1,5 +1,7 @@
 import { TaerinExit } from "./TaerinExit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { copyText } from "../lib/clipboard";
+import { saveResultCard } from "../lib/resultCard";
 import { claimBuildingStar } from "../lib/taerinEconomy";
 import { trackDailyAction } from "../lib/taerinDailyMbti";
 import {
@@ -25,21 +27,38 @@ type Phase = "intro" | "play" | "result";
 /** 색을 고른 뒤 다음 라운드로 넘어가기까지의 시간 */
 const PICK_MS = 300;
 
+/**
+ * 🎨 v3.18.0 — 2D 첫 화면의 색깔 MBTI 카드는 `#/taerin-color?start=1` 로 들어와
+ * 인트로를 건너뛰고 **바로 1라운드(1번 문제)** 를 엽니다. 직접 주소로 들어오면 인트로 그대로.
+ */
+function startsImmediately(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const query = window.location.hash.split("?")[1] ?? window.location.search.replace(/^\?/, "");
+    return new URLSearchParams(query).get("start") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function ColorMbtiScreen() {
   const rounds = useMemo(() => buildColorRounds(), []);
-  const [phase, setPhase] = useState<Phase>("intro");
+  const [phase, setPhase] = useState<Phase>(() => (startsImmediately() ? "play" : "intro"));
   const [roundIndex, setRoundIndex] = useState(0);
   const [letters, setLetters] = useState<ColorLetter[]>([]);
   const [colors, setColors] = useState<string[]>([]);
   const [pickedColor, setPickedColor] = useState<string | null>(null);
+  const [shareToast, setShareToast] = useState<string | null>(null);
 
   const timerRef = useRef<number | null>(null);
+  const shareToastRef = useRef<number | null>(null);
   /** 아이가 색을 두 번 빠르게 눌러도 한 번만 세게 하는 잠금 */
   const lockedRef = useRef(false);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (shareToastRef.current !== null) window.clearTimeout(shareToastRef.current);
     };
   }, []);
 
@@ -104,7 +123,7 @@ export function ColorMbtiScreen() {
     return (
       <div className="app-shell color-shell">
         <div className="color-inner">
-          <TaerinExit />
+          <TaerinExit label="← 처음으로" href="#/" title="테스트 처음 화면으로 돌아가기" />
 
           <section className="color-intro">
             <p className="eyebrow">🎨 색깔 마을</p>
@@ -142,10 +161,49 @@ export function ColorMbtiScreen() {
     const code = buildColorCode(letters);
     const profile = MBTI_PROFILES[code];
     const lines = (profile?.summary ?? "").split("\n").filter(Boolean);
+    const nickname = colorNickname(letters);
+    const shareText = `내 색깔 MBTI는 ${nickname}! (${code} · ${profile?.title ?? ""}) — 너는 무슨 색이야?`;
+    const shareUrl = `${
+      typeof window === "undefined" ? "https://mbti.hancum.com/" : `${window.location.origin}${window.location.pathname}`
+    }#/taerin-color`;
+
+    const flashShare = (message: string) => {
+      setShareToast(message);
+      if (shareToastRef.current !== null) window.clearTimeout(shareToastRef.current);
+      shareToastRef.current = window.setTimeout(() => setShareToast(null), 2200);
+    };
+
+    const handleCopyShare = async () => {
+      if (await copyText(`${shareText}\n${shareUrl}`)) flashShare("결과와 링크를 복사했어요");
+    };
+
+    const handleNativeShare = async () => {
+      if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
+      try {
+        await navigator.share({ title: `색깔 MBTI · ${nickname}`, text: shareText, url: shareUrl });
+      } catch {
+        /* 사용자가 공유를 취소한 경우입니다. */
+      }
+    };
+
+    const handleSaveCard = async () => {
+      const saved = await saveResultCard({
+        badge: "🎨 색깔 MBTI 결과",
+        emoji: "🎨",
+        title: nickname,
+        code,
+        lines: [profile?.title ?? "", ...lines.slice(0, 2)].filter(Boolean),
+        accent: colors[0] ?? "#ff94c4",
+        accent2: colors[1] ?? "#4be1c0",
+        fileName: `color-${code}`,
+      });
+      flashShare(saved.ok ? "결과 카드를 저장했어요" : "이 브라우저에서는 카드 저장을 못 했어요");
+    };
 
     return (
       <div className="app-shell color-shell">
         <div className="color-inner color-inner--result">
+          <TaerinExit label="← 처음으로" href="#/" title="테스트 처음 화면으로 돌아가기" />
           <p className="eyebrow">색깔 MBTI 결과</p>
 
           <section className="color-result" aria-label="색깔 MBTI 결과">
@@ -168,12 +226,38 @@ export function ColorMbtiScreen() {
             <p className="color-result-note">{COLOR_RESULT_NOTE}</p>
           </section>
 
+          {/* 🔗 v3.18.0 — 친구에게 결과 공유하기 + 결과 카드 저장 */}
+          <section className="share-block color-share-block" aria-label="친구에게 결과 공유하기">
+            <p className="share-preview">{shareText}</p>
+            <div className="share-actions">
+              <button className="btn btn--primary" type="button" onClick={() => void handleCopyShare()}>
+                결과 공유하기 (링크 복사)
+              </button>
+              {typeof navigator !== "undefined" && typeof navigator.share === "function" ? (
+                <button className="btn" type="button" onClick={() => void handleNativeShare()}>
+                  공유 창 열기
+                </button>
+              ) : null}
+              <button className="btn" type="button" onClick={() => void handleSaveCard()}>
+                📥 결과 카드 저장
+              </button>
+            </div>
+            {shareToast ? (
+              <div className="toast" role="status" aria-live="polite">
+                {shareToast}
+              </div>
+            ) : null}
+          </section>
+
           <div className="color-result-actions">
             <button className="btn btn--primary btn--full" type="button" onClick={startGame}>
               다시 하기
             </button>
+            <a className="btn btn--ghost btn--full" href="#/">
+              다른 테스트 보기
+            </a>
             <a className="btn btn--ghost btn--full" href="#/taerin">
-              지도로
+              🏘️ 3D 지도로 놀러가기
             </a>
           </div>
         </div>
@@ -191,7 +275,7 @@ export function ColorMbtiScreen() {
         <header className="color-play-head">
           {/* 🚪 진행 중에도 언제든 나가기(v3.5.0) — 첫 라운드에는 '처음으로'도 함께 */}
           <span className="color-play-exits">
-            <TaerinExit />
+            <TaerinExit label="← 처음으로" href="#/" title="테스트 처음 화면으로 돌아가기" />
             {isFirstRound ? (
               <button className="color-home" type="button" onClick={backToIntro}>
                 <span aria-hidden="true">←</span> 처음으로

@@ -310,6 +310,8 @@ export interface TaerinWorld3DProps {
   home: boolean;
   /** 2D 로 보기 (첫 화면이면 클래식 카드 목록, 지도면 2D 지도) */
   onShowFlat: () => void;
+  /** 🚪 v3.18.0 — `← 나가기` → 2D 첫 화면(테스트 입구)으로 복귀. 없으면 onShowFlat */
+  onExitWorld?: () => void;
   onStart: (mode: "lite" | "deep") => void;
   onStartMode: (mode: "kids" | "mz") => void;
   onStartSurvival: () => void;
@@ -418,6 +420,7 @@ function WorldJoystick({
 export function TaerinWorld3D({
   home,
   onShowFlat,
+  onExitWorld,
   onStart,
   onStartMode,
   onStartSurvival,
@@ -3823,12 +3826,12 @@ export function TaerinWorld3D({
           왼쪽: ← 나가기 + 바로 아래 ☰ ▾(펼치기) / 오른쪽: 🚶 걷기 속도 · 🔊 소리 */}
       <div className="taerin-world-top" data-edit-id="world-top">
         <div className="taerin-world-corner is-left" data-edit-id="world-left">
-          {/* 🚪 공통 나가기(v3.5.0) — 마을에서는 '테스트 홈'(2D 목록)으로 나갑니다. */}
+          {/* 🚪 공통 나가기(v3.5.0 · v3.18.0) — 3D 마을에서 2D 테스트 입구(첫 화면)로 돌아갑니다. */}
           <TaerinExit
             label="← 나가기"
             editId="world-exit"
-            onClick={onShowFlat}
-            title={home ? "테스트 홈(2D 목록)으로 나가기" : "테스트 홈으로 나가기"}
+            onClick={onExitWorld ?? onShowFlat}
+            title={home ? "2D 테스트 입구(첫 화면)로 나가기" : "2D 테스트 입구로 나가기"}
           />
           {/* ☰ ▾ — 나가기 바로 아래. 마을의 나머지 기능은 이 메뉴 창 안에 있습니다. */}
           <button
