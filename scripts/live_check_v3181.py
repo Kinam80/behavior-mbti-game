@@ -111,8 +111,11 @@ def attach_page(page, errors: list[str], posts: list[dict], statuses: list[int])
     page.on("response", on_response)
 
 
-def wait_event(posts: list[dict], event: str, timeout: float = 8.0, count: int = 1, **match) -> dict | None:
-    """posts 안에 조건에 맞는 사건이 ``count`` 번째로 들어올 때까지 기다린다."""
+def wait_event(page, posts: list[dict], event: str, timeout: float = 8.0, count: int = 1, **match) -> dict | None:
+    """posts 안에 조건에 맞는 사건이 ``count`` 번째로 들어올 때까지 기다린다.
+
+    ``page.wait_for_timeout`` 으로 기다려야 그동안 들어온 네트워크 사건이 posts 에 쌓인다(time.sleep 은 안 됨).
+    """
     deadline = time.time() + timeout
     while time.time() < deadline:
         hits = [
@@ -123,7 +126,7 @@ def wait_event(posts: list[dict], event: str, timeout: float = 8.0, count: int =
         ]
         if len(hits) >= count:
             return hits[count - 1]
-        time.sleep(0.1)
+        page.wait_for_timeout(120)
     return None
 
 
@@ -140,6 +143,9 @@ def count_event(posts: list[dict], event: str, **match) -> int:
 def api_json(url: str, *, method: str = "GET", body: dict | None = None, headers: dict | None = None) -> tuple[int, dict]:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     request = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+    # Cloudflare 가 Python-urllib 기본 UA 를 막아 403 을 주므로 브라우저 UA 를 붙인다(관리자 GET 만).
+    if not request.has_header("User-agent"):
+        request.add_header("User-Agent", NORMAL_UA)
     if body is not None:
         request.add_header("Content-Type", "application/json")
     try:
@@ -209,7 +215,7 @@ def run_desktop(browser, args, out) -> list[dict]:
     print("... ① 2D 허브 → hub_view", flush=True)
     page.goto(args.base, wait_until="domcontentloaded")
     wait_hub(page)
-    hub = wait_event(posts, "hub_view", timeout=8)
+    hub = wait_event(page, posts, "hub_view", timeout=8)
     check("desktop-hub_view 전송", hub is not None, [p["payload"] for p in posts])
     if hub:
         report["events"]["desktop-hub_view"] = hub
@@ -222,7 +228,7 @@ def run_desktop(browser, args, out) -> list[dict]:
 
     print("... ② 라이트 시작 → 8문항 → 결과", flush=True)
     page.locator(".picker-card--lite .mode-btn").click()
-    start = wait_event(posts, "test_start", timeout=6)
+    start = wait_event(page, posts, "test_start", timeout=6)
     check("desktop-test_start(light) 전송", start is not None and start.get("mode") == "light", start)
     if start:
         report["events"]["desktop-test_start"] = start
@@ -233,7 +239,7 @@ def run_desktop(browser, args, out) -> list[dict]:
         page.locator(".choice").first.click()
         page.wait_for_timeout(820 if index < 7 else 950)
     page.wait_for_selector(".result-shell", timeout=20000)
-    complete = wait_event(posts, "test_complete", timeout=6)
+    complete = wait_event(page, posts, "test_complete", timeout=6)
     check("desktop-test_complete(light) 전송", complete is not None and complete.get("mode") == "light", complete)
     if complete:
         report["events"]["desktop-test_complete"] = complete
@@ -245,14 +251,14 @@ def run_desktop(browser, args, out) -> list[dict]:
     print("... ③ 결과 공유·카드 저장 → result_share · result_card_save", flush=True)
     # 도전장 링크 복사
     page.locator(".share-actions button", has_text="도전장 링크 복사").click()
-    share1 = wait_event(posts, "result_share", timeout=5)
-    check("desktop-result_share(도전장 링크 복사)", share1 is not None and share1.get("mode") == "light", share1)
-    page.wait_for_timeout(400)
+    page.wait_for_timeout(450)
     toast = page.locator(".toast").inner_text() if page.locator(".toast").count() else ""
     check("desktop-링크 복사 토스트", "도전장 링크를 복사했어요" in toast, toast)
+    share1 = wait_event(page, posts, "result_share", timeout=5)
+    check("desktop-result_share(도전장 링크 복사)", share1 is not None and share1.get("mode") == "light", share1)
     # 결과 문구 복사
     page.locator(".share-actions button", has_text="결과 문구 복사").click()
-    share2 = wait_event(posts, "result_share", timeout=5, count=2)
+    share2 = wait_event(page, posts, "result_share", timeout=5, count=2)
     check("desktop-result_share(결과 문구 복사)", share2 is not None and share2.get("mode") == "light", share2)
     page.wait_for_timeout(300)
     # 결과 카드 저장
@@ -265,7 +271,7 @@ def run_desktop(browser, args, out) -> list[dict]:
         report["downloads"].append({"path": str(card_path), "name": download.suggested_filename})
         size = card_path.stat().st_size if card_path.exists() else 0
         check("desktop-결과 카드 PNG 저장", size > 8000 and card_path.read_bytes()[:4] == b"\x89PNG", size)
-        card_save = wait_event(posts, "result_card_save", timeout=5)
+        card_save = wait_event(page, posts, "result_card_save", timeout=5)
         check("desktop-result_card_save(light) 전송", card_save is not None and card_save.get("mode") == "light", card_save)
         if card_save:
             report["events"]["desktop-result_card_save"] = card_save
@@ -282,7 +288,7 @@ def run_desktop(browser, args, out) -> list[dict]:
 
     page.locator(".hub-world-banner").click()
     wait_world(page)
-    world = wait_event(posts, "world_enter", timeout=8)
+    world = wait_event(page, posts, "world_enter", timeout=8)
     check("desktop-world_enter 전송", world is not None and world.get("path") == "/#/taerin", world)
     if world:
         report["events"]["desktop-world_enter"] = world
@@ -320,7 +326,7 @@ def run_mobile(browser, args, out) -> list[dict]:
 
     page.goto(args.base, wait_until="domcontentloaded")
     wait_hub(page)
-    hub = wait_event(posts, "hub_view", timeout=8)
+    hub = wait_event(page, posts, "hub_view", timeout=8)
     check("mobile-hub_view 전송(device=mobile)", hub is not None and hub.get("device") == "mobile", hub)
     if hub:
         report["events"]["mobile-hub_view"] = hub
@@ -335,7 +341,7 @@ def run_mobile(browser, args, out) -> list[dict]:
     print("... 색깔 MBTI 카드 → 1라운드 → 결과", flush=True)
     page.locator(".picker-card--color").click()
     page.wait_for_selector(".color-tile", timeout=20000)
-    color_start = wait_event(posts, "test_start", timeout=6, mode="color")
+    color_start = wait_event(page, posts, "test_start", timeout=6, mode="color")
     check("mobile-test_start(color) 전송", color_start is not None, [p["payload"].get("event") for p in posts])
     page.wait_for_timeout(400)
     shot(page, out, "mobile-02-color-round1.png")
@@ -343,13 +349,13 @@ def run_mobile(browser, args, out) -> list[dict]:
         page.locator(".color-tile").first.click()
         page.wait_for_timeout(380 if round_index < 3 else 650)
     page.wait_for_selector(".color-result", timeout=15000)
-    color_complete = wait_event(posts, "test_complete", timeout=6, mode="color")
+    color_complete = wait_event(page, posts, "test_complete", timeout=6, mode="color")
     check("mobile-test_complete(color) 전송", color_complete is not None, color_complete)
     page.wait_for_timeout(400)
     shot(page, out, "mobile-03-color-result.png")
 
     page.locator(".color-shell button", has_text="결과 공유하기").click()
-    color_share = wait_event(posts, "result_share", timeout=5, mode="color")
+    color_share = wait_event(page, posts, "result_share", timeout=5, mode="color")
     check("mobile-result_share(color) 전송", color_share is not None, color_share)
     page.wait_for_timeout(400)
 
