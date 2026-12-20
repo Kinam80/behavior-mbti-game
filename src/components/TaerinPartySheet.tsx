@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   canEnterDungeon,
   createParty,
+  forgetPartyCode,
   joinParty,
   leaveParty,
   listOpenParties,
@@ -88,6 +89,8 @@ export function TaerinPartySheet({
   const leave = () =>
     void run(async () => {
       if (state) await leaveParty(state.code, identity!);
+      /* v3.17.3 — 나가면 기억한 코드도 지워 keeper 가 다시 불러오지 않게 */
+      forgetPartyCode();
       return null;
     }, "파티에서 나왔어요");
 

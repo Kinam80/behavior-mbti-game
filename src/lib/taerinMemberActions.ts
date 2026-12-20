@@ -14,6 +14,7 @@
 import { addFriend, type FriendsState, type Identity } from "./taerinFriends";
 import {
   createParty,
+  inviteToParty,
   joinParty,
   listOpenParties,
   rememberPartyCode,
@@ -36,6 +37,26 @@ export function inSameParty(state: PartyState | null, target: string): boolean {
   const name = target.trim();
   if (!name) return false;
   return (state.members ?? []).some((member) => member.nickname === name);
+}
+
+/**
+ * 🤝 v3.17.3 — 친구 목록 한 줄의 파티 버튼 상태.
+ * 이미 같은 파티면 `[파티 중]` + `[파티 탈퇴]`, 아니면 `[🤝 파티 맺기]`.
+ */
+export function partyRowAction(
+  state: PartyState | null,
+  target: string,
+): { inParty: boolean; label: string; canInvite: boolean; leaveLabel: string } {
+  if (inSameParty(state, target)) {
+    return { inParty: true, label: "파티 중", canInvite: false, leaveLabel: "파티 탈퇴" };
+  }
+  const full = Boolean(state && state.member_count >= state.max_members);
+  return {
+    inParty: false,
+    label: "파티 맺기",
+    canInvite: !full,
+    leaveLabel: "파티 탈퇴",
+  };
 }
 
 /**
@@ -72,22 +93,48 @@ export async function partyWithMember(
     }
   };
 
+  /** 🤝 v3.17.3 — 서버 파티 초대(상대 화면에 [파티 들어가기] 팝업이 바로 뜸) + 귓속말 안내 */
+  const inviteTo = async (code: string): Promise<{ invited: boolean; whispered: boolean }> => {
+    let invited = false;
+    try {
+      await inviteToParty(code, identity, name);
+      invited = true;
+    } catch {
+      invited = false;
+    }
+    if (invited) {
+      /* 서버 초대 팝업이 상대 화면에 바로 뜨므로 귓속말 안내는 보내지 않습니다(중복 알림 방지).
+         서버 초대가 막힐 때만 아래에서 귓속말로 코드를 알려 줍니다. */
+      return { invited, whispered: false };
+    }
+    const whispered = await invite(code);
+    return { invited, whispered };
+  };
+
   if (current && current.member_count > 0) {
     rememberPartyCode(current.code);
-    const whispered = await invite(current.code);
+    if (current.member_count >= current.max_members) {
+      throw new Error(`파티가 가득 찼어요 (${current.max_members}명)`);
+    }
+    const { invited, whispered } = await inviteTo(current.code);
     return {
       state: current,
-      message: whispered
-        ? `🎉 ${name} 님에게 파티 코드 ${current.code} 를 보냈어요`
-        : `🎉 파티 코드 ${current.code} — ${name} 님에게 직접 알려 주세요`,
+      message: invited
+        ? `🤝 ${name} 님에게 파티 초대를 보냈어요 — 수락을 기다려요`
+        : whispered
+          ? `🎉 ${name} 님에게 파티 코드 ${current.code} 를 보냈어요`
+          : `🎉 파티 코드 ${current.code} — ${name} 님에게 직접 알려 주세요`,
       whispered,
     };
   }
 
-  /* 상대가 열어 둔 파티가 있으면 그리로 들어갑니다(서버 목록은 방장 이름을 줍니다). */
+  /* 상대가 열어 둔 파티(방장이거나 파티원)가 있으면 그리로 들어갑니다. */
   try {
     const open = await listOpenParties();
-    const theirs = open.find((row) => row.leader === name && row.members < row.max_members);
+    const theirs = open.find(
+      (row) =>
+        (row.leader === name || (row.member_names ?? []).includes(name)) && row.members < row.max_members,
+    );
     if (theirs) {
       const state = await joinParty(theirs.code, identity);
       rememberPartyCode(state.code);
@@ -103,12 +150,14 @@ export async function partyWithMember(
 
   const made = await createParty(identity);
   rememberPartyCode(made.code);
-  const whispered = await invite(made.code);
+  const { invited, whispered } = await inviteTo(made.code);
   return {
     state: made,
-    message: whispered
-      ? `🤝 파티를 만들고 ${name} 님에게 코드 ${made.code} 를 보냈어요`
-      : `🤝 파티 코드 ${made.code} — ${name} 님에게 직접 알려 주세요`,
+    message: invited
+      ? `🤝 파티를 만들고 ${name} 님에게 초대했어요 — 수락을 기다려요`
+      : whispered
+        ? `🤝 파티를 만들고 ${name} 님에게 코드 ${made.code} 를 보냈어요`
+        : `🤝 파티 코드 ${made.code} — ${name} 님에게 직접 알려 주세요`,
     whispered,
   };
 }

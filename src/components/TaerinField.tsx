@@ -121,7 +121,6 @@ import { catchFish } from "../lib/taerinHearts";
 /* 🤝 v3.13.0 — 친구와 파티 · 파티 던전 동시 입장(보스 HP 서버 공유) */
 import {
   PARTY_ATTACK_GAP_MS,
-  PARTY_POLL_MS,
   attackBoss,
   bodyLooksFrom,
   canEnterDungeon,
@@ -129,7 +128,6 @@ import {
   gearLookFrom,
   gearPayload,
   joinParty,
-  pushPartyState,
   type PartyState,
 } from "../lib/taerinParty";
 import { TaerinPartySheet } from "./TaerinPartySheet";
@@ -137,7 +135,10 @@ import { canManageVillage } from "../lib/taerinAvatar";
 /* 🧑‍🤝‍🧑 v3.16.0 — 같은 던전의 파티원을 눌러 파티·귓속말·친구 */
 import { TaerinMemberMenu, type MemberMenuBusy } from "./TaerinMemberMenu";
 import { befriendMember, inSameParty, partyWithMember, whisperMember } from "../lib/taerinMemberActions";
-import { readPartyCode, rememberPartyCode } from "../lib/taerinParty";
+import { readPartyCode } from "../lib/taerinParty";
+/* 🤝 v3.17.3 — 파티 상태·하트비트는 App 의 파티 keeper 한 곳이 맡습니다(PARTY_POLL_MS 간격).
+   사냥터·던전 화면은 지금 자리·장비를 넘겨주고(setPartyPoseSource) 같은 상태를 읽습니다. */
+import { setPartyPoseSource, setPartyState, usePartyState } from "../lib/taerinPartyKeeper";
 
 const ZONE_KEY = "taerin:field:zone";
 const POS_KEY = "taerin:field:pos";
@@ -271,7 +272,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
 
   /* ---------------- 🤝 v3.13.0 — 파티 던전 동시 입장(보스 HP 서버 공유) ----------------
      (v3.14.0 — 신화 세트 파티 버프를 profile 계산보다 먼저 읽으려고 이 블록을 위로 올렸습니다) */
-  const [party, setParty] = useState<PartyState | null>(null);
+  /* 🤝 v3.17.3 — 화면을 옮겨도 이어지는 공용 파티 상태(App keeper) */
+  const party = usePartyState();
   const [partySheetOpen, setPartySheetOpen] = useState(false);
   /** 지금 함께 서 있는 보스 방 번호(0 = 아직) */
   const [partyBoss, setPartyBoss] = useState(0);
@@ -446,8 +448,10 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         worldRef.current?.setPartyMates([]);
         return;
       }
+      const myPlace = room ?? "village";
       const mates = state.members
-        .filter((member) => !member.is_me)
+        /* 🌍 v3.17.3 — 다른 방(마을 등)에 있는 파티원은 이 필드에 그리지 않습니다 */
+        .filter((member) => !member.is_me && (member.place ?? "village") === myPlace)
         .map((member) => ({
           id: member.id,
           nickname: member.nickname,
@@ -477,7 +481,8 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         }
       }
     },
-    [awardPartyDrop],
+    /* v3.17.3 — 방(hunt·gather·dungeon)이 바뀌면 이 화면 인스턴스를 그대로 쓰므로 room 도 의존성에 */
+    [awardPartyDrop, room],
   );
 
   /** 보스 한 대 — 파티(2인 이상)에서는 **서버가 HP 를 정합니다**. */
@@ -510,8 +515,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     void joinParty(partyCodeFromLink, identity)
       .then((state) => {
         if (!alive) return;
-        setParty(state);
-        applyPartyView(state);
+        setPartyState(state);
         showToast(`🤝 ${state.code} 파티에 들어왔어요`);
       })
       .catch(() => undefined);
@@ -532,11 +536,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     setMemberNote("");
     try {
       const outcome = await partyWithMember(identity, memberTarget.nickname, partyRef.current);
-      if (outcome.state) {
-        setParty(outcome.state);
-        applyPartyView(outcome.state);
-        rememberPartyCode(outcome.state.code);
-      }
+      if (outcome.state) setPartyState(outcome.state);
       setMemberNote(outcome.message);
       showToast(outcome.message);
     } catch (error) {
@@ -588,33 +588,13 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     [identity, memberTarget, showToast],
   );
 
-  /* 파티가 있으면 1.2초마다 내 자리·장비·공격을 올리고, 멤버·보스 HP 를 받아 옵니다. */
-  const partyCode = party?.code ?? "";
-  /** 파티 인원 — 1명 → 2명으로 늘면 그때 다시 입장을 시도해야 합니다(2026-12-16 실기). */
-  const partyMembers = party?.member_count ?? 0;
-  const partyGearKey = [
-    weaponGear?.baseId ?? "",
-    weaponGear?.level ?? -1,
-    bodyGear?.top?.baseId ?? "",
-    bodyGear?.top?.level ?? -1,
-    bodyGear?.bottom?.baseId ?? "",
-    bodyGear?.bottom?.level ?? -1,
-    bodyGear?.gloves?.baseId ?? "",
-    bodyGear?.gloves?.level ?? -1,
-    bodyGear?.shoes?.baseId ?? "",
-    bodyGear?.shoes?.level ?? -1,
-    mythicNow ? "mythic" : "",
-  ].join(":");
-  useEffect(() => {
-    if (!isDungeon || !partyCode || !identity) return;
-    let alive = true;
-    let busy = false;
-    const tick = async () => {
-      if (busy || document.hidden) return;
-      busy = true;
-      const pose = worldRef.current?.playerPose();
-      try {
-        const state = await pushPartyState(partyCode, identity, {
+  /* 🤝 v3.17.3 — 사냥터·던전 화면은 자기 자리·장비를 App 파티 keeper 에게 넘겨줍니다.
+     (하트비트는 이제 화면과 상관없이 keeper 가 PARTY_POLL_MS 간격으로 보냅니다 — 마을·채집에서도 파티 유지) */
+  useEffect(
+    () =>
+      setPartyPoseSource(() => {
+        const pose = worldRef.current?.playerPose();
+        return {
           x: pose?.x ?? 0,
           z: pose?.z ?? 0,
           yaw: pose?.heading ?? 0,
@@ -629,24 +609,20 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
             shoes: gearPayload(bodyGear?.shoes ?? null),
           },
           mythic: mythicNow,
-        });
-        if (!alive) return;
-        setParty(state);
-        applyPartyView(state);
-      } catch {
-        /* 서버가 잠시 쉬어도 화면은 그대로 둡니다 */
-      } finally {
-        busy = false;
-      }
-    };
-    void tick();
-    const timer = window.setInterval(() => void tick(), PARTY_POLL_MS);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDungeon, partyCode, identity, partyGearKey, applyPartyView]);
+          place: room ?? "village",
+        };
+      }),
+    [room, weaponGear, bodyGear, mythicNow],
+  );
+
+  /* 파티 상태가 바뀔 때마다 3D 파티원·보스 HP·내 드롭을 반영합니다. */
+  useEffect(() => {
+    applyPartyView(party);
+  }, [party, applyPartyView]);
+
+  const partyCode = party?.code ?? "";
+  /** 파티 인원 — 1명 → 2명으로 늘면 그때 다시 입장을 시도해야 합니다(2026-12-16 실기). */
+  const partyMembers = party?.member_count ?? 0;
 
   bandRef.current = band?.id ?? null;
 
@@ -662,8 +638,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
     setPartyBoss(bossNo);
     void enterDungeon(partyCode, identity, bossNo)
       .then((state) => {
-        setParty(state);
-        applyPartyView(state);
+        setPartyState(state);
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : "파티 던전에 들어가지 못했어요";
@@ -672,7 +647,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
         partyBossRef.current = 0;
         setPartyBoss(0);
       });
-  }, [isDungeon, partyCode, partyMembers, identity, band?.id, isAdmin, applyPartyView, showToast]);
+  }, [isDungeon, partyCode, partyMembers, identity, band?.id, isAdmin, showToast]);
 
   /* 2인 이상 파티면 보스 HP 는 서버 권한 — 내 화면에서 먼저 죽이지 않습니다. */
   const partyMode = Boolean(party && (party.member_count >= 2 || isAdmin));
@@ -2428,11 +2403,7 @@ export function TaerinField({ room = null }: { room?: RoomId | null } = {}) {
             identity={identity}
             isAdmin={isAdmin}
             state={party}
-            onState={(next) => {
-              setParty(next);
-              applyPartyView(next);
-              if (next?.code) rememberPartyCode(next.code);
-            }}
+            onState={(next) => setPartyState(next)}
             onToast={showToast}
             initialCode={partyCodeFromLink || readPartyCode()}
           />

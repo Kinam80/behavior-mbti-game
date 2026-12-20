@@ -75,6 +75,8 @@ export interface PartyMember {
   mythic?: boolean;
   avatar: Record<string, string>;
   last_drop: { outcome: "weapon" | "armor" | "none"; gear: string | null } | null;
+  /** 🌍 v3.17.3 — 지금 어느 화면에 있는지(village·hunt·gather·dungeon) */
+  place?: string;
   seen_sec: number;
 }
 
@@ -112,6 +114,20 @@ export interface OpenParty {
   max_members: number;
   boss_no: number;
   age_sec: number;
+  /** v3.17.3 — 지금 이 파티에 있는 사람들(친구가 파티원으로 있으면 그 파티로 들어가게) */
+  member_names?: string[];
+}
+
+/** v3.17.3 — 친구 창 [🤝 파티 맺기] 한 번으로 상대 화면에 뜨는 파티 초대 */
+export interface PartyInvite {
+  id: string;
+  code: string;
+  from: string;
+  at: number;
+  age_sec: number;
+  leader: string;
+  member_count: number;
+  max_members: number;
 }
 
 export interface AttackResult {
@@ -245,6 +261,8 @@ export async function pushPartyState(
     /** 👑 신화 세트 9/9 */
     mythic?: boolean;
     avatar?: Record<string, string>;
+    /** 🌍 v3.17.3 — 지금 화면(village·hunt·gather·dungeon) */
+    place?: string;
   },
 ): Promise<PartyState> {
   return request<PartyState>(`/${encodeURIComponent(code)}/state`, {
@@ -256,6 +274,7 @@ export async function pushPartyState(
       z: payload.z,
       yaw: payload.yaw,
       walking: payload.walking,
+      place: payload.place ?? undefined,
       attack_at: payload.attackAt ? payload.attackAt / 1000 : 0,
       weapon: payload.weapon ?? undefined,
       armor: payload.armor ?? undefined,
@@ -299,6 +318,55 @@ export async function leaveParty(code: string, identity: { nickname: string; key
 export async function listOpenParties(): Promise<OpenParty[]> {
   const body = await request<{ ok: boolean; parties: OpenParty[] }>("/open");
   return Array.isArray(body.parties) ? body.parties : [];
+}
+
+/* ------------------------------------------------------------------ *\
+ * 🤝 v3.17.3 — 파티 초대 (서버가 저장 · 상대 화면에 1.2초 안에 뜸)
+\* ------------------------------------------------------------------ */
+
+/** 파티원이 상대를 초대합니다 — 받는 사람 화면에 [파티 들어가기] 팝업이 뜹니다. */
+export async function inviteToParty(
+  code: string,
+  identity: { nickname: string; key: string },
+  to: string,
+): Promise<PartyInvite> {
+  const body = await request<{ ok: boolean; invite: PartyInvite; message?: string }>(
+    `/${encodeURIComponent(code)}/invite`,
+    {
+      method: "POST",
+      body: { nickname: identity.nickname, key: identity.key, to },
+    },
+  );
+  return body.invite;
+}
+
+/** 내게 온 파티 초대 목록 — 아직 파티에 들어가지 않았을 때만 부릅니다. */
+export async function fetchPartyInvites(identity: { nickname: string; key: string }): Promise<PartyInvite[]> {
+  const params = new URLSearchParams({ nickname: identity.nickname, key: identity.key });
+  const body = await request<{ ok: boolean; invites: PartyInvite[] }>(`/invites?${params.toString()}`);
+  return Array.isArray(body.invites) ? body.invites : [];
+}
+
+/** 받은 파티 초대 수락 → 그 파티 상태(멤버·보스 HP)를 그대로 돌려줍니다. */
+export async function acceptPartyInvite(
+  identity: { nickname: string; key: string },
+  inviteId: string,
+): Promise<PartyState> {
+  return request<PartyState>(`/invites/${encodeURIComponent(inviteId)}/accept`, {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key },
+  });
+}
+
+/** 받은 파티 초대 거절 */
+export async function declinePartyInvite(
+  identity: { nickname: string; key: string },
+  inviteId: string,
+): Promise<void> {
+  await request<{ ok: boolean }>(`/invites/${encodeURIComponent(inviteId)}/decline`, {
+    method: "POST",
+    body: { nickname: identity.nickname, key: identity.key },
+  });
 }
 
 /* ------------------------------------------------------------------ *\

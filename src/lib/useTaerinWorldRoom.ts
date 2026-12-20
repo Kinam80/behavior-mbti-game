@@ -46,6 +46,8 @@ export interface WorldRoomOptions {
   place?: string;
   /** 🌐 화면을 떠날 때 자리를 남길지(채널은 남기고, 초대 방은 나감) */
   keepOnUnmount?: boolean;
+  /** 🐞 v3.17.3 — 채널을 옮기는 동안 잠시 동기화를 멈춥니다(옛 자리로 403 경합 방지) */
+  paused?: boolean;
   /** 방 안 사람들이 바뀔 때마다 — 3D 가 친구 인형을 맞춥니다 */
   onSnapshot?: (state: WorldRoomState, youId: string) => void;
   /** "○○ 님이 들어왔어요" 같은 가벼운 안내 */
@@ -67,6 +69,8 @@ export interface WorldRoomController {
   say: (text: string) => void;
   /** 감정표현 — 친구 화면에도 같은 동작이 재생됩니다 */
   emote: (id: string) => void;
+  /** 지금 보내고 있는 동기화 요청이 끝날 때까지 잠깐 기다립니다(채널 이동 전 경합 방지) */
+  awaitIdle: () => Promise<void>;
 }
 
 const DEFAULT_POSE: WorldPose = { x: 0, z: 20.4, yaw: Math.PI, walking: false };
@@ -82,6 +86,7 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
   const hasSeatOverride = Boolean(seatMemberId && seatToken);
   const place = options.place ?? "world";
   const keepOnUnmount = Boolean(options.keepOnUnmount);
+  const paused = Boolean(options.paused);
   const [status, setStatus] = useState<WorldRoomStatus>("off");
   const [state, setState] = useState<WorldRoomState | null>(null);
   const [youId, setYouId] = useState<string | null>(null);
@@ -231,7 +236,7 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
    * 💓 v3.9.0 — 창이 가려지면 쉬고(`document.hidden`), 429 면 간격을 늘리며 안내합니다.
    * 걷기·회전은 클라이언트에서 즉시(60fps) 움직이고, 이 요청은 남에게 보여 주기만 합니다. */
   useEffect(() => {
-    if (status !== "joined" || !code) return;
+    if (status !== "joined" || !code || paused) return;
 
     const tick = async () => {
       const mine = seat.current;
@@ -250,11 +255,16 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
           emote: emote ? { id: emote.id } : null,
         });
         misses.current = 0;
+        /* 🐞 v3.17.3 — 보내는 사이 채널을 옮겼으면(자리가 바뀌었으면) 옛 응답은 버립니다. */
+        if (seat.current !== mine) return;
         apply(next, mine.memberId);
       } catch (caught) {
         // 못 보낸 말·동작은 다음 차례에 다시 실어 보냅니다.
         if (chat && !pendingChat.current) pendingChat.current = chat;
         if (emote && !pendingEmote.current) pendingEmote.current = emote;
+        /* 🐞 v3.17.3 — 채널을 옮긴 직후 **옛 자리**로 보내던 요청이 404 를 받아도
+         * 새 자리를 잃지 않습니다(예전엔 onLost 가 새 좌석까지 지워 2채널로 다시 들어왔습니다). */
+        if (seat.current !== mine) throw caught;
         // 429(요청 과다)는 "끊김"이 아닙니다 — 폴링 루프가 간격을 늘리고, 여기서는 세지 않습니다.
         const limited = caught instanceof WorldRoomError && caught.status === 429;
         if (!limited) misses.current += 1;
@@ -283,7 +293,14 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
       loop.stop();
       tickRef.current = () => undefined;
     };
-  }, [apply, code, place, status]);
+  }, [apply, code, place, status, paused]);
+
+  const awaitIdle = useCallback(async () => {
+    /* 최대 1초 — 보내던 요청 하나가 끝나기를 기다립니다 */
+    for (let i = 0; i < 25 && inFlight.current; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+  }, []);
 
   const create = useCallback(async (): Promise<string | null> => {
     const current = seat.current;
@@ -346,5 +363,5 @@ export function useTaerinWorldRoom(options: WorldRoomOptions): WorldRoomControll
     tickRef.current();
   }, []);
 
-  return { status, state, youId, error, create, leave, retry, say, emote };
+  return { status, state, youId, error, create, leave, retry, say, emote, awaitIdle };
 }

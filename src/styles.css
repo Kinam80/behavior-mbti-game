@@ -25728,3 +25728,217 @@ body.is-taerin-world {
     width: min(196px, 58vw);
   }
 }
+
+/* ========================================================================
+   🤝 v3.17.3 — 채팅 미리보기 바 겹침·깜빡임 수정 · 친구 창 파티/채널 · 파티 초대 팝업
+   ======================================================================== */
+
+/* 🏠 장소 독을 펼친 동안(`.taerin-world.is-dock`)에는 미리보기 바가 독 **위**로 올라가
+   독·토글과 겹치지 않습니다. (접혀 있을 때는 기존 `.is-docked` 그대로 — 토글 위) */
+.taerin-chat-peek.is-docked.is-dock-open {
+  bottom: calc(
+    100% + var(--tw-gap, 6px) + var(--tw-dock-toggle-h, 26px) + var(--tw-gap, 6px) +
+      var(--tw-dock-h, 54px) + 6px
+  );
+}
+
+/* 이제 미리보기 바는 새 말 한 줄에만 0.16초 떠오름 — 매 폴링마다 다시 그리지 않습니다 */
+.taerin-chat-peek {
+  max-width: 100%;
+}
+
+/* --- 👥 친구 버튼의 파티 배지 --- */
+.taerin-world-friends-btn b.taerin-world-friends-count.is-party {
+  background: #e8811f;
+  padding: 0 5px;
+}
+
+/* --- 친구 창: 파티 현황 배너 --- */
+.taerin-fw-party {
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 129, 31, 0.45);
+  background: rgba(255, 244, 228, 0.92);
+  display: grid;
+  gap: 4px;
+}
+.taerin-fw-party-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 11.5px;
+  color: #7a4510;
+}
+.taerin-fw-party-head b {
+  font-size: 13px;
+  color: #5f3308;
+}
+.taerin-fw-party-head em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+}
+.taerin-fw-party-head .is-party-leave {
+  margin-left: auto;
+  border: 1px solid rgba(190, 80, 80, 0.45);
+  background: #fff;
+  color: #a53b3b;
+  border-radius: 9px;
+  padding: 4px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.taerin-fw-party-members {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #4a3a28;
+}
+.taerin-fw-party-note {
+  font-style: normal;
+  font-size: 10px;
+  color: #8a6a44;
+}
+
+/* --- 친구 창 버튼: 🤝 파티 맺기 · 파티 중 · 파티 탈퇴 · 친구 채널로 가기 --- */
+.taerin-fw-actions button.is-party,
+.taerin-fw-online button.is-party {
+  border-color: rgba(232, 129, 31, 0.65);
+  background: linear-gradient(180deg, #fff6e6 0%, #ffe9c9 100%);
+  color: #8a4a07;
+  font-weight: 900;
+}
+.taerin-fw-actions span.taerin-fw-party-in,
+.taerin-fw-online span.taerin-fw-party-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(60, 190, 120, 0.55);
+  background: rgba(232, 250, 240, 0.95);
+  color: #1c6b48;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+.taerin-fw-actions button.is-party-leave,
+.taerin-fw-online button.is-party-leave {
+  border-color: rgba(200, 90, 90, 0.45);
+  color: #a53b3b;
+}
+.taerin-fw-actions button.is-channel,
+.taerin-fw-online button.is-channel {
+  border-color: rgba(47, 124, 246, 0.55);
+  color: #1d5fc4;
+}
+.taerin-fw-actions button.is-party:disabled,
+.taerin-fw-actions button.is-party-leave:disabled,
+.taerin-fw-actions button.is-channel:disabled {
+  opacity: 0.42;
+}
+
+/* --- 지금 접속 중 목록: 여러 버튼이 줄바꿈돼도 넘치지 않게 --- */
+.taerin-fw-online {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.taerin-fw-online-actions {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.taerin-fw-online-actions button {
+  margin-left: 0;
+}
+
+/* --- 🤝 받은 파티 초대 팝업(최상위) · 파티 입장 알림 --- */
+.taerin-party-invite-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(14, 22, 44, 0.46);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.taerin-party-invite {
+  width: min(360px, 100%);
+  box-sizing: border-box;
+  padding: 18px 16px 14px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff8ee 100%);
+  border: 1px solid rgba(232, 129, 31, 0.5);
+  box-shadow: 0 24px 48px -20px rgba(20, 30, 60, 0.6);
+}
+.taerin-party-invite-emoji {
+  font-size: 34px;
+  line-height: 1;
+}
+.taerin-party-invite h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #24304a;
+}
+.taerin-party-invite p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #4a556e;
+}
+.taerin-party-invite-error {
+  color: #a01f1f !important;
+  font-weight: 800;
+}
+.taerin-party-invite-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+.taerin-party-invite-actions button {
+  flex: 1 1 0;
+  min-height: 42px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 900;
+  border: 1px solid rgba(120, 150, 200, 0.45);
+  background: #fff;
+  color: #24304a;
+  cursor: pointer;
+}
+.taerin-party-invite-actions button.is-primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, #f59b3c 0%, #e8811f 100%);
+  color: #fff;
+}
+.taerin-party-invite-actions button:disabled {
+  opacity: 0.6;
+}
+.taerin-party-notice {
+  position: fixed;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  z-index: 300;
+  max-width: calc(100vw - 28px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 247, 232, 0.97);
+  border: 1px solid rgba(232, 129, 31, 0.55);
+  color: #6b3a08;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 10px 24px -14px rgba(30, 40, 70, 0.8);
+  pointer-events: none;
+}

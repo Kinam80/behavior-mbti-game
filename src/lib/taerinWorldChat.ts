@@ -17,8 +17,8 @@ import { myFriendIdentity, type Identity } from "./taerinFriends";
 
 export const WORLD_CHAT_API = `${TAERIN_API_BASE}/api/taerin/world-chat`;
 
-/** 새 말을 받는 간격(ms) */
-export const CHAT_POLL_MS = 2000;
+/** 새 말을 받는 간격(ms) — v3.17.3: 2초 → 1초(채팅이 체감상 바로 뜨게) */
+export const CHAT_POLL_MS = 1000;
 /** 화면에 남기는 최근 줄 수 */
 export const CHAT_KEEP = 60;
 
@@ -142,6 +142,24 @@ export async function pollWorldChat(
 }
 
 /* ---------------- 화면에 쓰는 작은 계산 ---------------- */
+
+/**
+ * 🐞 v3.17.3 — 서버는 `since` 와 **같은 ms 의 말도 다시**(`>=`) 내려 줍니다.
+ * 그래서 매 폴링마다 마지막 말이 또 오는데, 합치기(`mergeMessages`)는 id 로 걸러도
+ * **미리보기 바·귓속말 알림·우정 파워**는 그 되풀이되는 말에 또 반응했습니다
+ * (제보 사진 `7311`: "대장 어" 미리보기 바가 2초마다 깜빡이며 안 사라짐).
+ * 이 함수로 **아직 못 본 id**만 골라 그 말에만 반응합니다.
+ */
+export function freshChatMessages<T extends { id: string }>(known: Set<string>, incoming: readonly T[]): T[] {
+  const out: T[] = [];
+  const seen = new Set(known);
+  for (const row of incoming) {
+    if (!row.id || seen.has(row.id)) continue;
+    seen.add(row.id);
+    out.push(row);
+  }
+  return out;
+}
 
 /** 받은 말을 id 로 겹치지 않게 합칩니다(같은 ms 의 말도 잃지 않습니다). */
 export function mergeMessages(

@@ -14,6 +14,7 @@ import { TaerinHome } from "./components/TaerinHome";
 import { TaerinExit } from "./components/TaerinExit";
 import { TaerinChannelBar } from "./components/TaerinChannelBadge";
 import { TaerinStarToast } from "./components/TaerinStarToast";
+import { TaerinPartyKeeper } from "./components/TaerinPartyKeeper";
 import { TaerinLounge } from "./components/TaerinLounge";
 import { TaerinSchool } from "./components/TaerinSchool";
 import { TaerinStudy } from "./components/TaerinStudy";
@@ -432,11 +433,14 @@ export default function App() {
               ? "lounge"
               : "";
   const channelNickname = channelPlace ? recallAvatarName() : "";
+  /** 🤝 v3.17.3 — 파티 유지 keeper: 마을·집·필드·던전·건물 어디서든 파티가 끊기지 않게 */
+  const partyKeeperActive = inVillageView || route.startsWith("taerin");
 
   return (
     <div className={`site${immersive ? " site--taerin" : ""}`}>
       {/* ⭐ 어느 화면에서든 별·선물을 얻으면 같은 축하 팝업이 뜹니다 */}
       <TaerinStarToast />
+      <TaerinPartyKeeper active={partyKeeperActive} routeKey={route} />
       {appExit ? <TaerinExit floating onClick={handleExitToVillage} title="테스트에서 나가 마을로" /> : null}
       {channelPlace && channelNickname ? (
         <TaerinChannelBar

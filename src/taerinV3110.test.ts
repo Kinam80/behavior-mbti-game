@@ -68,7 +68,7 @@ beforeEach(() => {
 
 describe("🏷️ v3.11.0 — 버전", () => {
   it("화면 버전은 v3.13.0 이고 설명에 두 방·던전이 함께 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.17.2");
+    expect(TAERIN_VERSION).toBe("v3.17.3");
     expect(TAERIN_VERSION_NOTE).toContain("사냥터 방");
     expect(TAERIN_VERSION_NOTE).toContain("채집·낚시 방");
     expect(TAERIN_VERSION_NOTE).toContain("3~5분");

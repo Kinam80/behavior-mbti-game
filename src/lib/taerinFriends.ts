@@ -15,6 +15,13 @@ import { recallAvatarKey, recallAvatarName } from "./taerinAvatar";
 
 export const FRIENDS_API = `${BOARDS_API_BASE}/api/taerin/friends`;
 
+/**
+ * 📨 v3.17.3 — 받은 초대·접속 변화를 확인하는 간격(ms).
+ * 예전에는 15초 접속 핑 안에 묶여 있어 초대 팝업이 최대 15초 뒤에 떴습니다.
+ * 이제 1.5초마다 가볍게(읽기 `sync` 버킷) 확인해 초대가 바로 뜹니다.
+ */
+export const FRIEND_POLL_MS = 1500;
+
 export type InviteKind = "room" | "world" | "home";
 
 export interface Identity {
@@ -30,6 +37,11 @@ export interface FriendEntry {
   last_seen_sec: number;
   /** 💞 v3.6.0 — 지금 같은 방/마을에 있는지 */
   same_space?: boolean;
+  /** 🌐 v3.17.3 — 친구가 있는 공용 채널 번호(`CH3` → 3). 채널에 없으면 0 */
+  channel?: number;
+  /** 🗺️ v3.17.3 — 친구가 있는 화면(`taerin`·`field`·`home`…) */
+  page?: string;
+  room?: string;
   /** 💞 우정 파워 0~100 (%) */
   power?: number;
   max_power?: number;
@@ -42,6 +54,10 @@ export interface FriendEntry {
 export interface OnlineEntry {
   nickname: string;
   where: string;
+  /** 🌐 v3.17.3 — 지금 있는 채널 번호(없으면 0) */
+  channel?: number;
+  page?: string;
+  room?: string;
   last_seen_sec: number;
   friend: boolean;
   me: boolean;

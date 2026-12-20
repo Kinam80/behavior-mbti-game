@@ -85,6 +85,7 @@ import {
   visitFriendHome,
   FriendsError,
   addFriend as addFriendApi,
+  FRIEND_POLL_MS,
   fetchFriends,
   freshInvites,
   kindLabel,
@@ -153,6 +154,7 @@ import {
 } from "../lib/taerinWorldSync";
 import {
   CHAT_POLL_MS,
+  freshChatMessages,
   mergeMessages,
   nextCursor,
   pollWorldChat,
@@ -220,7 +222,9 @@ import type { TowerEvent } from "../lib/taerinTower3D";
 import { useTaerinWorldRoom } from "../lib/useTaerinWorldRoom";
 /* 🧑‍🤝‍🧑 v3.16.0 — 상대를 눌러서 파티·귓속말·친구 */
 import { befriendMember, inSameParty, partyWithMember } from "../lib/taerinMemberActions";
-import type { PartyState } from "../lib/taerinParty";
+import { forgetPartyCode, leaveParty } from "../lib/taerinParty";
+/* 🤝 v3.17.3 — 파티는 App keeper 한 곳이 들고 화면을 옮겨도 이어집니다 */
+import { setPartyState, usePartyState } from "../lib/taerinPartyKeeper";
 import {
   WORLD_MAX_MEMBERS,
   chatRemainingMs,
@@ -573,6 +577,8 @@ export function TaerinWorld3D({
   const [chatBusy, setChatBusy] = useState(false);
   const [chatOnline, setChatOnline] = useState<{ nickname: string; where: string; same_space: boolean }[]>([]);
   const chatCursorRef = useRef(0);
+  /* 🐞 v3.17.3 — 이미 본 말 id — 서버가 since 와 같은 ms 의 말을 다시 내려도 한 번만 반응하게 */
+  const chatSeenRef = useRef(new Set<string>());
   const chatFriendshipAt = useRef(new Map<string, number>());
   /* 🌍 v3.6.0 — 서버가 들고 있는 마을 공용 웨이브 */
   const villageWaveRef = useRef<VillageWave | null>(null);
@@ -658,6 +664,10 @@ export function TaerinWorld3D({
   const [channelSeat, setChannelSeat] = useState<ChannelSeat | null>(() => readChannelSeat());
   const channelRef = useRef<ChannelSeat | null>(channelSeat);
   channelRef.current = channelSeat;
+  /* 🐞 v3.17.3 — 채널을 옮기는 동안 옛 자리 동기화를 잠시 멈춥니다(403·onLost 경합 방지) */
+  const [channelPaused, setChannelPaused] = useState(false);
+  const channelMovingRef = useRef(false);
+  const roomRef = useRef<ReturnType<typeof useTaerinWorldRoom> | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   /* 👋 닉네임 친구 — 내 친구 목록·지금 접속 중·받은 초대 (v3.5.4) */
   const friendIdentity = useMemo(() => myFriendIdentity(), []);
@@ -682,7 +692,9 @@ export function TaerinWorld3D({
   const [memberBusy, setMemberBusy] = useState<MemberMenuBusy>("");
   const [memberNote, setMemberNote] = useState("");
   const [memberError, setMemberError] = useState("");
-  const [memberParty, setMemberParty] = useState<PartyState | null>(null);
+  /* 🤝 v3.17.3 — 파티 상태(App keeper) — 화면을 옮겨도 유지 */
+  const party = usePartyState();
+  const partyNamesRef = useRef<string | null>(null);
 
   /* 💬 채팅 전송 직후 3초 미리보기 — 입력창 바로 위에 한 줄 */
   const [chatPeek, setChatPeek] = useState<{ text: string; key: string; mine: boolean; who: string } | null>(null);
@@ -699,6 +711,14 @@ export function TaerinWorld3D({
     if (chatPeekTimer.current !== null) window.clearTimeout(chatPeekTimer.current);
     chatPeekTimer.current = window.setTimeout(() => setChatPeek(null), 3000);
   }, []);
+
+  /* 화면을 떠나면 미리보기 타이머를 정리합니다(v3.17.3). */
+  useEffect(
+    () => () => {
+      if (chatPeekTimer.current !== null) window.clearTimeout(chatPeekTimer.current);
+    },
+    [],
+  );
 
   const handlers = useRef({ onStart, onStartMode, onStartSurvival, onFail });
   handlers.current = { onStart, onStartMode, onStartSurvival, onFail };
@@ -1329,11 +1349,18 @@ export function TaerinWorld3D({
   const changeChannel = useCallback(
     async (number: number) => {
       const current = channelRef.current;
+      channelMovingRef.current = true;
       try {
         if (!current) {
           await enterChannelNow(number);
           return;
         }
+        /* 🐞 v3.17.3 — 옛 채널로 보내던 동기화가 끝나기를 잠깐 기다린 뒤 옮깁니다.
+           (안 그러면 서버에서 옛 자리가 지워진 뒤 그 요청이 403 을 받아 onLost 가
+            새 자리까지 지우고 "2채널에 들어왔어요" 로 다시 들어오는 경합이 있었습니다.) */
+        setChannelPaused(true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await roomRef.current?.awaitIdle();
         const next = await moveChannel(current, number);
         const fresh = saveChannelSeat({
           channel: next.channel,
@@ -1347,6 +1374,9 @@ export function TaerinWorld3D({
       } catch (caught) {
         showToast(caught instanceof Error ? caught.message : "채널을 옮기지 못했어요");
         throw caught;
+      } finally {
+        channelMovingRef.current = false;
+        setChannelPaused(false);
       }
     },
     [enterChannelNow, showToast],
@@ -1369,8 +1399,9 @@ export function TaerinWorld3D({
     seat: roomSeat,
     keepOnUnmount: !inviteCode,
     place: "world",
+    paused: channelPaused,
     onLost: () => {
-      if (inviteCode) return;
+      if (inviteCode || channelMovingRef.current) return;
       clearChannelSeat();
       setChannelSeat(null);
       setRoomCode(null);
@@ -1384,6 +1415,7 @@ export function TaerinWorld3D({
     onSnapshot: applyRoomFriends,
     onNotice: showToast,
   });
+  roomRef.current = room;
 
   useEffect(() => {
     if (room.status === "joined") clearPendingRoom();
@@ -1457,35 +1489,42 @@ export function TaerinWorld3D({
         );
         if (withOnline) setChatOnline(poll.online ?? []);
         if (poll.messages.length) {
-          // 🔒 나에게 온 귓속말은 채팅을 닫아 두어도 분홍 알림으로 살짝 띄웁니다.
-          const incomingWhisper = [...poll.messages]
-            .reverse()
-            .find((row) => row.channel === "whisper" && !row.mine && row.from !== name);
-          if (incomingWhisper) {
-            setWhisperAlert({
-              from: incomingWhisper.from,
-              text: incomingWhisper.text,
-              key: incomingWhisper.id,
-            });
-          }
+          /* 🐞 v3.17.3 — 서버는 since 와 **같은 ms 의 말도 다시**(`>=`) 내려 주므로, 이미 본 id 를 빼고
+             **새로 온 말에만** 미리보기 바·귓속말 알림·우정 파워가 반응합니다.
+             (예전에는 마지막 말이 2초마다 또 와서 "대장 어" 미리보기 바가 깜빡이며 안 사라졌습니다 — 제보 `7311`.) */
+          const fresh = freshChatMessages(chatSeenRef.current, poll.messages);
+          for (const row of poll.messages) chatSeenRef.current.add(row.id);
           setChatMessages((current) => mergeMessages(current, poll.messages));
           chatCursorRef.current = nextCursor(poll.messages, chatCursorRef.current);
-          /* 💬 v3.16.0 — 받은 말도 입력창 위에 3초 보여 줍니다(마지막 한 줄만). */
-          const incomingLine = [...poll.messages]
-            .reverse()
-            .find((row) => !row.mine && row.from !== name && row.channel !== "whisper");
-          if (incomingLine) showChatPeek(incomingLine.text, false, incomingLine.from);
-          // 💞 친구가 보낸 말이면 우정 파워가 오릅니다(친구마다 30초에 한 번만 부릅니다).
-          const stamp = Date.now();
-          const friends = friendsRef.current?.friends ?? [];
-          for (const row of poll.messages) {
-            if (row.mine || row.from === name) continue;
-            const friend = friends.find((entry) => entry.nickname === row.from && entry.online);
-            if (!friend) continue;
-            const last = chatFriendshipAt.current.get(friend.nickname) ?? 0;
-            if (stamp - last < 30000) continue;
-            chatFriendshipAt.current.set(friend.nickname, stamp);
-            void addFriendship(friend.nickname, "chat").catch(() => undefined);
+          if (fresh.length) {
+            // 🔒 나에게 온 귓속말은 채팅을 닫아 두어도 분홍 알림으로 살짝 띄웁니다.
+            const incomingWhisper = [...fresh]
+              .reverse()
+              .find((row) => row.channel === "whisper" && !row.mine && row.from !== name);
+            if (incomingWhisper) {
+              setWhisperAlert({
+                from: incomingWhisper.from,
+                text: incomingWhisper.text,
+                key: incomingWhisper.id,
+              });
+            }
+            /* 💬 v3.16.0 — 받은 말도 입력창 위에 3초 보여 줍니다(마지막 한 줄만). */
+            const incomingLine = [...fresh]
+              .reverse()
+              .find((row) => !row.mine && row.from !== name && row.channel !== "whisper");
+            if (incomingLine) showChatPeek(incomingLine.text, false, incomingLine.from);
+            // 💞 친구가 보낸 말이면 우정 파워가 오릅니다(친구마다 30초에 한 번만 부릅니다).
+            const stamp = Date.now();
+            const friends = friendsRef.current?.friends ?? [];
+            for (const row of fresh) {
+              if (row.mine || row.from === name) continue;
+              const friend = friends.find((entry) => entry.nickname === row.from && entry.online);
+              if (!friend) continue;
+              const last = chatFriendshipAt.current.get(friend.nickname) ?? 0;
+              if (stamp - last < 30000) continue;
+              chatFriendshipAt.current.set(friend.nickname, stamp);
+              void addFriendship(friend.nickname, "chat").catch(() => undefined);
+            }
           }
         }
       },
@@ -1547,6 +1586,42 @@ export function TaerinWorld3D({
       pollLoops.current = pollLoops.current.filter((entry) => entry !== loop);
     };
   }, [applyFriends, friendIdentity, hasAvatar, roomCode]);
+
+  /* 📨 v3.17.3 — 받은 초대·접속 변화는 1.5초마다 빠르게 확인합니다.
+     예전에는 15초 접속 핑 안에 묶여 있어 친구 초대 팝업이 최대 15초 뒤에 떴습니다.
+     (읽기 요청이라 `sync` 버킷 — 1.5초 = 분당 40회로 한도에 여유가 큽니다.) */
+  useEffect(() => {
+    if (!hasAvatar || !friendIdentity) return;
+    const loop = startPollLoop({
+      baseMs: FRIEND_POLL_MS,
+      tick: async () => {
+        applyFriends(await fetchFriends(friendIdentity), "poll");
+      },
+    });
+    pollLoops.current.push(loop);
+    return () => {
+      loop.stop();
+      pollLoops.current = pollLoops.current.filter((entry) => entry !== loop);
+    };
+  }, [applyFriends, friendIdentity, hasAvatar]);
+
+  /* 🤝 v3.17.3 — 파티원이 새로 들어오면 알려 줍니다(파티가 화면을 옮겨도 이어지는지 바로 보이게). */
+  useEffect(() => {
+    if (!party) {
+      partyNamesRef.current = null;
+      return;
+    }
+    const others = party.members.filter((member) => !member.is_me).map((member) => member.nickname);
+    const previous = partyNamesRef.current;
+    partyNamesRef.current = others.join(",");
+    if (previous === null) return;
+    const had = new Set(previous ? previous.split(",") : []);
+    const added = others.filter((nickname) => !had.has(nickname));
+    if (added.length) {
+      showToast(`🤝 ${added[0]} 님이 파티에 들어왔어요 (${party.member_count}/${party.max_members}명)`);
+      playTownSound("sparkle");
+    }
+  }, [party, playTownSound, showToast]);
 
   const refreshFriends = useCallback(async () => {
     if (!friendIdentity) return;
@@ -1627,38 +1702,76 @@ export function TaerinWorld3D({
     }
   }, [heartBusy, showToast, walletState.identity?.nickname]);
 
-  /** 친구/접속자에게 초대 — 방이 없으면 먼저 만들고 그 코드를 보냅니다. */
-  const inviteFriendNow = useCallback(
+  /**
+   * 🌐 v3.17.3 — **[친구 채널로 가기]** — `방 초대`로 헷갈리던 버튼을 정리했습니다.
+   * 친구가 지금 있는 공용 채널(예: 2채널)로 내 자리를 옮겨 바로 만나게 합니다.
+   */
+  const goFriendChannel = useCallback(
+    async (target: string) => {
+      const entry =
+        (friendsRef.current?.friends ?? []).find((row) => row.nickname === target) ??
+        (friendsRef.current?.online ?? []).find((row) => row.nickname === target);
+      if (!entry) return;
+      const where = (entry as { where?: string }).where || "접속 중";
+      const channel = Number((entry as { channel?: number }).channel ?? 0);
+      if (!channel) {
+        showToast(`🌐 ${target} 님은 지금 채널에 없어요 (${where})`);
+        return;
+      }
+      if (channel === (channelRef.current?.channel ?? 0)) {
+        showToast(`🌐 이미 ${target} 님과 같은 ${channel}채널이에요`);
+        setFriendsOpen(false);
+        return;
+      }
+      await changeChannel(channel);
+      showToast(`🌐 ${target} 님의 ${channel}채널로 갔어요`);
+      setFriendsOpen(false);
+    },
+    [changeChannel, showToast],
+  );
+
+  /** 🤝 v3.17.3 — 친구 창의 [파티 맺기] — 서버 파티 초대(상대 화면에 바로 뜸) 또는 상대 파티 참가 */
+  const partyWithNow = useCallback(
     async (target: string) => {
       if (!friendIdentity) {
         needAvatar();
         return;
       }
-      setFriendBusy(target);
+      setFriendBusy(`party:${target}`);
       setFriendError("");
       try {
-        let code = roomCode && room.status === "joined" ? roomCode : null;
-        if (!code) {
-          code = await room.create();
-          if (!code) throw new FriendsError("방을 만들지 못했어요 — 잠시 뒤 다시 해 주세요");
-          setRoomCode(code);
-          setRoomCodeInLocation(code);
-        }
-        await sendFriendInvite(friendIdentity, target, code, "room");
-        // v3.7.0 — 초대를 보낸 뒤에는 어느 방으로 보냈는지도 기억해 둡니다.
-        rememberPendingRoom(code);
-        showToast(`💌 ${target}님께 초대장을 보냈습니다`);
-        await refreshFriends();
+        const outcome = await partyWithMember(friendIdentity, target, party);
+        if (outcome.state) setPartyState(outcome.state);
+        showToast(outcome.message);
+        playTownSound("sparkle");
       } catch (error) {
-        const message = error instanceof Error ? error.message : "초대를 보내지 못했어요";
+        const message = error instanceof Error ? error.message : "파티를 맺지 못했어요";
         setFriendError(message);
         showToast(`⚠️ ${message}`);
       } finally {
         setFriendBusy("");
       }
     },
-    [friendIdentity, needAvatar, refreshFriends, room, roomCode, showToast],
+    [friendIdentity, needAvatar, party, playTownSound, showToast],
   );
+
+  /** 🚪 v3.17.3 — 파티 탈퇴(친구 창 배너·행 버튼) */
+  const partyLeaveNow = useCallback(async () => {
+    if (!party || !friendIdentity) return;
+    setFriendBusy(`leave:${party.code}`);
+    setFriendError("");
+    try {
+      const code = party.code;
+      await leaveParty(code, friendIdentity);
+      setPartyState(null);
+      forgetPartyCode();
+      showToast("🚪 파티에서 나왔어요");
+    } catch (error) {
+      showToast(`⚠️ ${error instanceof Error ? error.message : "파티에서 나가지 못했어요"}`);
+    } finally {
+      setFriendBusy("");
+    }
+  }, [friendIdentity, party, showToast]);
 
   /** 🏠 친구를 **내 집**으로 초대 — 집 초대(kind home)는 방 코드 대신 내 닉네임을 실어 보냅니다. */
   const inviteHomeNow = useCallback(
@@ -1751,8 +1864,8 @@ export function TaerinWorld3D({
     setMemberError("");
     setMemberNote("");
     try {
-      const outcome = await partyWithMember(friendIdentity, memberTarget.nickname, memberParty);
-      if (outcome.state) setMemberParty(outcome.state);
+      const outcome = await partyWithMember(friendIdentity, memberTarget.nickname, party);
+      if (outcome.state) setPartyState(outcome.state);
       setMemberNote(outcome.message);
       showToast(outcome.message);
       playTownSound("sparkle");
@@ -1761,7 +1874,7 @@ export function TaerinWorld3D({
     } finally {
       setMemberBusy("");
     }
-  }, [friendIdentity, memberParty, memberTarget, needAvatar, playTownSound, showToast]);
+  }, [friendIdentity, party, memberTarget, needAvatar, playTownSound, showToast]);
 
   /** 💛 친구하기 — 이미 친구면 그대로 안내 */
   const memberFriendNow = useCallback(async () => {
@@ -3580,7 +3693,7 @@ export function TaerinWorld3D({
   /* 🧑‍🤝‍🧑 v3.16.0 — 누른 사람이 친구인가·같은 파티인가에 따라 메뉴 글자가 바뀝니다. */
   const memberName = memberTarget?.nickname ?? "";
   const memberIsFriend = Boolean(memberName && myFriends.some((entry) => entry.nickname === memberName));
-  const memberSameParty = inSameParty(memberParty, memberName);
+  const memberSameParty = inSameParty(party, memberName);
   const onlineOthers = (friends?.online ?? EMPTY_FRIENDS.online).filter((entry) => !entry.me);
   const receivedInvites = friends?.invites ?? EMPTY_FRIENDS.invites;
   const onlineFriendCount = myFriends.filter((entry) => entry.online).length;
@@ -3970,7 +4083,7 @@ export function TaerinWorld3D({
                       ? `함께 걷는 중 ${room.state?.member_count ?? 1}명`
                       : onlineFriendCount > 0
                         ? `접속 중인 친구 ${onlineFriendCount}명 · 바로 초대`
-                        : "닉네임 친구 · 방 초대"}
+                        : "닉네임 친구 · 🤝 파티 맺기"}
                   </em>
                 </span>
                 {onlineFriendCount > 0 ? (
@@ -4416,7 +4529,7 @@ export function TaerinWorld3D({
             key={chatPeek.key}
             className={`taerin-chat-peek${chatPeek.mine ? " is-mine" : ""}${
               !chatOpen && !typing ? " is-docked" : ""
-            }`}
+            }${!chatOpen && !typing && dockOpen ? " is-dock-open" : ""}`}
             role="status"
             aria-live="polite"
           >
@@ -4442,6 +4555,11 @@ export function TaerinWorld3D({
         >
           <span aria-hidden="true">👥</span> 친구
           {onlineFriendCount > 0 ? <b className="taerin-world-friends-count">{onlineFriendCount}</b> : null}
+          {party && party.member_count > 0 ? (
+            <b className="taerin-world-friends-count is-party" title={`파티 ${party.member_count}/${party.max_members}명 · 코드 ${party.code}`}>
+              🤝{party.member_count}
+            </b>
+          ) : null}
           {(() => {
             const best = bestPresentBonus(myFriends);
             return best.power > 0 ? <em className="taerin-world-friends-power">{friendshipText({ power: best.power })}</em> : null;
@@ -5010,11 +5128,17 @@ export function TaerinWorld3D({
                           <button
                             type="button"
                             className="is-invite"
-                            onClick={() => void inviteFriendNow(friend.nickname)}
-                            disabled={!friend.online || friendBusy === friend.nickname}
-                            title={friend.online ? "이 친구의 방으로 초대" : "접속 중일 때 초대할 수 있어요"}
+                            onClick={() => void goFriendChannel(friend.nickname)}
+                            disabled={!friend.online || !friend.channel}
+                            title={
+                              friend.online
+                                ? friend.channel
+                                  ? `이 친구가 있는 ${friend.channel}채널로 가기`
+                                  : "친구가 지금 채널에 없어요"
+                                : "접속 중일 때 갈 수 있어요"
+                            }
                           >
-                            {friendBusy === friend.nickname ? "보내는 중…" : "방 초대"}
+                            친구 채널로 가기
                           </button>
                           <button
                             type="button"
@@ -5050,10 +5174,10 @@ export function TaerinWorld3D({
                             <button
                               type="button"
                               className="is-invite"
-                              onClick={() => void inviteFriendNow(person.nickname)}
-                              disabled={friendBusy === person.nickname}
+                              onClick={() => void partyWithNow(person.nickname)}
+                              disabled={friendBusy === `party:${person.nickname}`}
                             >
-                              {friendBusy === person.nickname ? "보내는 중…" : "초대"}
+                              {friendBusy === `party:${person.nickname}` ? "파티 맺는 중…" : "🤝 파티 맺기"}
                             </button>
                           ) : (
                             <button
@@ -5355,7 +5479,10 @@ export function TaerinWorld3D({
         error={friendError}
         onClose={() => setFriendsOpen(false)}
         onAddFriend={(nickname) => void registerFriendNow(nickname)}
-        onInviteRoom={(nickname) => void inviteFriendNow(nickname)}
+        onGoFriendChannel={(nickname) => void goFriendChannel(nickname)}
+        onPartyWith={(nickname) => void partyWithNow(nickname)}
+        onPartyLeave={() => void partyLeaveNow()}
+        party={party}
         onInviteHome={(nickname) => void inviteHomeNow(nickname)}
         onVisitHome={(nickname) => void visitHomeNow(nickname)}
         onWhisper={openWhisperTo}
@@ -5383,7 +5510,7 @@ export function TaerinWorld3D({
         <TaerinMemberMenu
           target={memberTarget.nickname}
           isFriend={memberIsFriend}
-          partyLabel={memberSameParty ? "이미 파티원" : memberParty ? "파티 초대" : "파티 맺기"}
+          partyLabel={memberSameParty ? "파티 중" : "파티 맺기"}
           partyEnabled={!memberSameParty}
           friendLabel={memberIsFriend ? "이미 친구" : "친구하기"}
           friendEnabled={!memberIsFriend}

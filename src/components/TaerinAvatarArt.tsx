@@ -822,7 +822,7 @@ function Legs({ skin, outfit, boy }: { skin: Tone; outfit: string; boy: boolean 
               {[0, 1, 2].map((lace) => (
                 <path key={lace} d={`M${x + 3} ${138 + lace * 2.6} H${x + 6.6}`} stroke="#ffffff" strokeWidth="0.9" strokeLinecap="round" opacity="0.85" />
               ))}
-              <path d={`M${x + 2.6} 140 C${x + 4.4} 141 5 ${x + 6} 140`} stroke={c.line} strokeWidth="0.7" fill="none" opacity="0.5" />
+              <path d={`M${x + 2.6} 140 C${x + 4.4} 141.2 ${x + 5.2} 141.2 ${x + 6} 140`} stroke={c.line} strokeWidth="0.7" fill="none" opacity="0.5" />
             </g>
           );
         }
