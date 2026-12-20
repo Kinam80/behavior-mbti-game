@@ -14,6 +14,7 @@ import { copyText } from "../lib/clipboard";
 import { loadDrawn, saveDrawn } from "../lib/drawHistory";
 import { saveResultCard } from "../lib/resultCard";
 import { requestSurvivalAnalysis } from "../lib/survivalApi";
+import { trackFunnel } from "../lib/taerinFunnel";
 import type {
   SurvivalAnalysis,
   SurvivalItem,
@@ -112,6 +113,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     setText("");
     setAnalysis(null);
     submittingRef.current = false;
+    trackFunnel("test_start", { mode: "survival" });
     setPhase("play");
   }, [mapId, selectedIds, selectedItems.length]);
 
@@ -171,6 +173,7 @@ export function SurvivalFlow({ onExit }: SurvivalFlowProps) {
     abortRef.current = null;
     setAnalysis(remote);
     setPhase("result");
+    trackFunnel("test_complete", { mode: "survival" });
     submittingRef.current = false;
   }, [session, situation, tappedItems, text]);
 
@@ -565,12 +568,16 @@ function ResultStep({
     typeof window === "undefined" ? "https://mbti.hancum.com/" : `${window.location.origin}${window.location.pathname}`
   }#/survival`;
   const handleCopyShare = async () => {
-    if (await copyText(`${shareText}\n${shareUrl}`)) flashShare("결과와 링크를 복사했어요");
+    if (await copyText(`${shareText}\n${shareUrl}`)) {
+      trackFunnel("result_share", { mode: "survival" });
+      flashShare("결과와 링크를 복사했어요");
+    }
   };
   const handleNativeShare = async () => {
     if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
     try {
       await navigator.share({ title: `서바이벌 행동 MBTI · ${profile.nickname}`, text: shareText, url: shareUrl });
+      trackFunnel("result_share", { mode: "survival" });
     } catch {
       /* 사용자가 공유를 취소한 경우입니다. */
     }
@@ -587,6 +594,7 @@ function ResultStep({
       fileName: `survival-${profile.code}`,
     });
     flashShare(saved.ok ? "결과 카드를 저장했어요" : "이 브라우저에서는 카드 저장을 못 했어요");
+    if (saved.ok) trackFunnel("result_card_save", { mode: "survival" });
   };
 
   return (

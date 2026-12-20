@@ -14,11 +14,30 @@ import {
   presencePageLabel,
   type PresenceStats,
 } from "../lib/taerinPresence";
+import {
+  FUNNEL_MODES,
+  FUNNEL_MODE_LABELS,
+  FunnelAuthError,
+  fetchFunnelSummary,
+  funnelChannelLabel,
+  type FunnelSummary,
+  type FunnelWindow,
+} from "../lib/taerinFunnel";
 import { recallAdminPass } from "../lib/taerinAvatar";
 import { startPollLoop } from "../lib/taerinPerf";
 
 /** 창이 열려 있는 동안 다시 읽는 간격 — 접속자는 금방 바뀌므로 짧게. */
 export const STATS_REFRESH_MS = 15_000;
+
+/** 📈 v3.18.1 — 방문자 행동 퍼널 단계(서버 funnel-summary 의 stages 키와 같음) */
+export const FUNNEL_STAGE_ROWS: { key: string; label: string; rateKey: string | null }[] = [
+  { key: "hub_view", label: "허브 진입 (첫 화면)", rateKey: null },
+  { key: "test_start", label: "테스트 시작", rateKey: "hub_to_start" },
+  { key: "test_complete", label: "테스트 완료", rateKey: "start_to_complete" },
+  { key: "result_share", label: "결과 공유", rateKey: "complete_to_share" },
+  { key: "result_card_save", label: "결과 카드 저장", rateKey: "complete_to_card" },
+  { key: "world_enter", label: "3D 마을 입장", rateKey: "hub_to_world" },
+];
 
 type Status = "loading" | "ready" | "denied" | "error";
 
@@ -33,6 +52,8 @@ export function TaerinStatsPanel({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<Status>("loading");
   const [message, setMessage] = useState("");
   const [refreshedAt, setRefreshedAt] = useState<string>("");
+  const [funnel, setFunnel] = useState<FunnelSummary | null>(null);
+  const [funnelError, setFunnelError] = useState("");
   const mounted = useRef(true);
 
   const load = useCallback(async () => {
@@ -60,6 +81,20 @@ export function TaerinStatsPanel({ onClose }: { onClose: () => void }) {
         setStatus("error");
         setMessage("통계를 읽지 못했어요. 서버가 잠깐 쉬고 있는지 확인해 주세요.");
       }
+    }
+    /* 📈 v3.18.1 — 방문자 행동 퍼널(오늘/7일) — 실패해도 접속 현황은 그대로 보여 줍니다. */
+    try {
+      const nextFunnel = await fetchFunnelSummary(pass);
+      if (!mounted.current) return;
+      setFunnel(nextFunnel);
+      setFunnelError("");
+    } catch (error) {
+      if (!mounted.current) return;
+      setFunnelError(
+        error instanceof FunnelAuthError
+          ? "퍼널 통계는 관리자만 볼 수 있어요."
+          : "퍼널 통계를 읽지 못했어요.",
+      );
     }
   }, []);
 
@@ -201,6 +236,16 @@ export function TaerinStatsPanel({ onClose }: { onClose: () => void }) {
               </ol>
             </section>
 
+            {funnel ? <FunnelSummarySection summary={funnel} /> : null}
+            {!funnel && funnelError ? (
+              <section className="taerin-stats-section" aria-label="방문자 행동 퍼널">
+                <h3>
+                  📈 방문자 행동 퍼널 <small>오늘 / 최근 7일</small>
+                </h3>
+                <p className="taerin-stats-note">{funnelError}</p>
+              </section>
+            ) : null}
+
             <div className="taerin-stats-foot">
               <span>{refreshedAt ? `${refreshedAt} 기준 · 15초마다 새로 읽어요` : ""}</span>
               <button type="button" className="taerin-stats-refresh" onClick={() => void load()}>
@@ -211,5 +256,117 @@ export function TaerinStatsPanel({ onClose }: { onClose: () => void }) {
         ) : null}
       </div>
     </div>
+  );
+}
+
+function stageCount(window: FunnelWindow, key: string): number {
+  const value = window.stages?.[key];
+  return typeof value === "number" ? value : 0;
+}
+
+function stageRate(window: FunnelWindow, rateKey: string | null): number | null {
+  if (!rateKey) return null;
+  const value = window.rates?.[rateKey];
+  return typeof value === "number" ? value : null;
+}
+
+/**
+ * 📈 v3.18.1 — “방문자 행동 퍼널 (오늘 / 7일)” 요약 — 관리자 `📊` 창 안에 붙는 섹션.
+ *
+ * 허브 진입 → 테스트 시작 → 완료 → 공유·카드 저장 → 3D 마을 입장의 전환 수와 비율,
+ * 모드별 시작→완료, 모바일 비율, 공유·초대 링크 유입 비율을 폰에서도 한눈에 봅니다.
+ */
+export function FunnelSummarySection({ summary }: { summary: FunnelSummary }) {
+  const today = summary.windows.today;
+  const week = summary.windows.week;
+  const total = summary.windows.all;
+  const channelTop = Object.entries(week.channels ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3);
+  const desktopPct = Math.round((100 - (week.devices?.mobile_pct ?? 0)) * 10) / 10;
+  return (
+    <section className="taerin-stats-section taerin-funnel-section" aria-label="방문자 행동 퍼널">
+      <h3>
+        📈 방문자 행동 퍼널 <small>오늘 / 최근 7일</small>
+      </h3>
+      <table className="taerin-funnel-table">
+        <thead>
+          <tr>
+            <th scope="col">단계</th>
+            <th scope="col">오늘</th>
+            <th scope="col">최근 7일</th>
+          </tr>
+        </thead>
+        <tbody>
+          {FUNNEL_STAGE_ROWS.map((row) => {
+            const todayCount = stageCount(today, row.key);
+            const weekCount = stageCount(week, row.key);
+            const todayRate = stageRate(today, row.rateKey);
+            const weekRate = stageRate(week, row.rateKey);
+            return (
+              <tr key={row.key}>
+                <th scope="row">{row.label}</th>
+                <td>
+                  <b>{todayCount}</b>명
+                  {todayRate !== null ? <small> {todayRate}%</small> : null}
+                </td>
+                <td>
+                  <b>{weekCount}</b>명
+                  {weekRate !== null ? <small> {weekRate}%</small> : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="taerin-stats-note">
+        누적 {total.sessions}명 · 방문자는 익명 세션 수예요. 점검·관리자 접속은 집계에서 빠져요
+        {summary.excludedQa > 0 ? ` (제외 ${summary.excludedQa}건)` : ""}.
+      </p>
+
+      <h4 className="taerin-funnel-sub">
+        모드별 시작 → 완료 <small>최근 7일</small>
+      </h4>
+      <ul className="taerin-funnel-modes">
+        {FUNNEL_MODES.map((mode) => {
+          const row = week.modes?.[mode] ?? {
+            start: 0,
+            complete: 0,
+            share: 0,
+            card_save: 0,
+            complete_rate: 0,
+          };
+          const zero = row.start === 0 && row.complete === 0;
+          return (
+            <li key={mode} className={zero ? "is-zero" : ""}>
+              <span>{FUNNEL_MODE_LABELS[mode]}</span>
+              <b>
+                {row.start} → {row.complete}
+              </b>
+              <small>{row.start > 0 ? `${row.complete_rate}%` : "—"}</small>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="taerin-funnel-mix">
+        <span>
+          📱 모바일 <b>{week.devices?.mobile_pct ?? 0}%</b> · PC <b>{desktopPct}%</b>
+        </span>
+        <span>
+          🔗 공유·초대 링크 유입 <b>{week.share_pct}%</b>
+        </span>
+      </div>
+      {channelTop.length > 0 ? (
+        <ul className="taerin-stats-pages taerin-funnel-channels">
+          {channelTop.map(([key, count]) => (
+            <li key={key}>
+              <span>{funnelChannelLabel(key)}</span>
+              <b>{count}명</b>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

@@ -4,6 +4,7 @@ import { copyText } from "../lib/clipboard";
 import { saveResultCard } from "../lib/resultCard";
 import { claimBuildingStar } from "../lib/taerinEconomy";
 import { trackDailyAction } from "../lib/taerinDailyMbti";
+import { trackFunnel } from "../lib/taerinFunnel";
 import {
   COLOR_RESULT_NOTE,
   buildColorCode,
@@ -66,6 +67,19 @@ export function ColorMbtiScreen() {
   useEffect(() => {
     void claimBuildingStar("color");
   }, []);
+
+  /** 📈 v3.18.1 — 방문자 퍼널: 색깔 테스트 시작(1라운드) · 완료(결과 화면) */
+  const completedRef = useRef(false);
+  useEffect(() => {
+    if (phase === "play" && roundIndex === 0 && letters.length === 0 && colors.length === 0) {
+      trackFunnel("test_start", { mode: "color" });
+    }
+    if (phase === "result" && !completedRef.current) {
+      completedRef.current = true;
+      trackFunnel("test_complete", { mode: "color" });
+    }
+    if (phase !== "result") completedRef.current = false;
+  }, [phase, roundIndex, letters.length, colors.length]);
 
   // 라운드가 바뀌면 위에서부터 보이게 합니다.
   useEffect(() => {
@@ -174,13 +188,17 @@ export function ColorMbtiScreen() {
     };
 
     const handleCopyShare = async () => {
-      if (await copyText(`${shareText}\n${shareUrl}`)) flashShare("결과와 링크를 복사했어요");
+      if (await copyText(`${shareText}\n${shareUrl}`)) {
+        trackFunnel("result_share", { mode: "color" });
+        flashShare("결과와 링크를 복사했어요");
+      }
     };
 
     const handleNativeShare = async () => {
       if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
       try {
         await navigator.share({ title: `색깔 MBTI · ${nickname}`, text: shareText, url: shareUrl });
+        trackFunnel("result_share", { mode: "color" });
       } catch {
         /* 사용자가 공유를 취소한 경우입니다. */
       }
@@ -198,6 +216,7 @@ export function ColorMbtiScreen() {
         fileName: `color-${code}`,
       });
       flashShare(saved.ok ? "결과 카드를 저장했어요" : "이 브라우저에서는 카드 저장을 못 했어요");
+      if (saved.ok) trackFunnel("result_card_save", { mode: "color" });
     };
 
     return (

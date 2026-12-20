@@ -7,9 +7,15 @@
  */
 
 /** 화면에 보이는 버전 — 배포할 때마다 마지막 숫자를 올립니다. */
-export const TAERIN_VERSION = "v3.18.0";
+export const TAERIN_VERSION = "v3.18.1";
 
 export const TAERIN_VERSION_NOTE =
+  "v3.18.1 **방문자 행동 퍼널 로그 · 관리자 📊 퍼널 요약** — " +
+  "📈 **어디서 들어와 무엇을 누르고 어디서 나가는지 익명으로 쌓습니다** — 2D 첫 화면 `hub_view` → 테스트 시작 `test_start` → 완료 `test_complete` → 결과 공유 `result_share` / 결과 카드 저장 `result_card_save` → 3D 마을 입장 `world_enter` 6단계를 " +
+  "모드 6종(행동·심층·어린이·MZ·색깔·서바이벌)별로 서버 `POST /api/taerin/funnel` 에 보냅니다. `fetch keepalive` 비동기라 실패해도 화면·소리·걷기 영향 0, 콘솔 오류 0건 " +
+  "(다른 한컴 사이트와 같은 통합 저장소 `data/site_analytics.jsonl`) | " +
+  "📊 **관리자 방문자 통계 창에 ‘📈 방문자 행동 퍼널 (오늘 / 최근 7일)’** — 단계별 전환 수·전환율, 모드별 시작→완료, 모바일 비율, 공유·초대 링크 유입 비율을 폰에서 바로 봅니다 | " +
+  "🧪 **점검·관리자 접속은 집계 자동 제외** — `?qa=1` · 자동화 브라우저(`navigator.webdriver`) · 관리자 아바타/관리실 접속은 `qa` 로 표시해 서버가 집계에서 뺍니다. 개인정보 없이 익명 세션 id·기기·유입 경로만 남깁니다 | " +
   "v3.18.0 **2D 첫 화면 입구 전환 + 3D 마을 선택 입장** — " +
   "🧭 **첫 화면이 가벼운 2D 테스트 입구로 돌아왔습니다** — `https://mbti.hancum.com/` 에 들어가면 3D 캔버스·닉네임·아바타 없이 " +
   "바로 테스트 허브가 열려요. **행동 MBTI · 심층 MBTI · 어린이 MBTI · MZ MBTI · 색깔 MBTI · 서바이벌 행동 MBTI** 6장의 카드를 누르면 " +

@@ -78,7 +78,7 @@ function text(): string {
 
 describe("🏷️ v3.18.0 버전", () => {
   it("화면 버전이 v3.18.0 이고 2D 입구·3D 선택 입장·결과 카드 저장이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.0");
+    expect(TAERIN_VERSION).toBe("v3.18.1");
     expect(TAERIN_VERSION_NOTE).toContain("2D 첫 화면 입구 전환");
     expect(TAERIN_VERSION_NOTE).toContain("3D 태린이 지도는 원할 때만");
     expect(TAERIN_VERSION_NOTE).toContain("결과 카드 저장");

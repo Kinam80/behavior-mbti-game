@@ -15427,6 +15427,136 @@ body.is-taerin-world {
   background: #ebe6ff;
 }
 
+/* ---------- 📈 v3.18.1 — 방문자 행동 퍼널(관리자 📊 창 안) ---------- */
+.taerin-funnel-section h3 small {
+  margin-left: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8a93aa;
+}
+
+.taerin-funnel-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.taerin-funnel-table th,
+.taerin-funnel-table td {
+  padding: 5px 4px;
+  border-bottom: 1px solid rgba(139, 124, 255, 0.14);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.taerin-funnel-table th[scope="row"],
+.taerin-funnel-table thead th:first-child {
+  text-align: left;
+  font-weight: 700;
+  color: #5a6480;
+}
+
+.taerin-funnel-table thead th {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #8a93aa;
+}
+
+.taerin-funnel-table td {
+  color: #5a6480;
+}
+
+.taerin-funnel-table td b {
+  font-weight: 800;
+  color: #3b3f7a;
+  font-variant-numeric: tabular-nums;
+}
+
+.taerin-funnel-table td small {
+  margin-left: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #b06a18;
+}
+
+.taerin-funnel-sub {
+  margin: 10px 0 5px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #3c4766;
+}
+
+.taerin-funnel-sub small {
+  margin-left: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #8a93aa;
+}
+
+.taerin-funnel-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taerin-funnel-modes li {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #5a6480;
+  min-width: 0;
+}
+
+.taerin-funnel-modes li span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taerin-funnel-modes li b {
+  font-weight: 800;
+  color: #3b3f7a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.taerin-funnel-modes li small {
+  min-width: 34px;
+  text-align: right;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #b06a18;
+  font-variant-numeric: tabular-nums;
+}
+
+.taerin-funnel-modes li.is-zero {
+  opacity: 0.45;
+}
+
+.taerin-funnel-mix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 4px;
+  font-size: 11.5px;
+  color: #5a6480;
+}
+
+.taerin-funnel-mix b {
+  font-weight: 800;
+  color: #3b3f7a;
+}
+
+.taerin-funnel-channels {
+  margin-top: 2px;
+}
+
 /* ==================================================================
  * 🏡 3D 내 집 · 🏷️ 버전 배지 · 🚨 신고 · 🛡️ 마을 관리실 (2026-12-12)
  * ================================================================== */

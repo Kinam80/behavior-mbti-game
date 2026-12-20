@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { modeShareText, modeShareUrl } from "../engine/modeTest";
 import { copyText } from "../lib/clipboard";
 import { saveResultCard } from "../lib/resultCard";
+import { trackFunnel } from "../lib/taerinFunnel";
 import type { ModeResult } from "../types/modeTest";
 import { AdBanner } from "./AdOverlay";
 
@@ -68,8 +69,11 @@ export function ModeResultScreen({ result, onRestart }: ModeResultScreenProps) {
       : modeShareUrl(result.mode, window.location.origin, window.location.pathname);
 
   const handleCopy = useCallback(async () => {
-    if (await copyText(`${shareText}\n${shareUrl}`)) flash("결과 문구를 복사했어요");
-  }, [flash, shareText, shareUrl]);
+    if (await copyText(`${shareText}\n${shareUrl}`)) {
+      trackFunnel("result_share", { mode: result.mode });
+      flash("결과 문구를 복사했어요");
+    }
+  }, [flash, result.mode, shareText, shareUrl]);
 
   const handleNativeShare = useCallback(async () => {
     if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
@@ -79,10 +83,11 @@ export function ModeResultScreen({ result, onRestart }: ModeResultScreenProps) {
         text: shareText,
         url: shareUrl,
       });
+      trackFunnel("result_share", { mode: result.mode });
     } catch {
       // 사용자가 공유를 취소한 경우입니다.
     }
-  }, [profile.name, shareText, shareUrl]);
+  }, [profile.name, result.mode, shareText, shareUrl]);
 
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -99,6 +104,7 @@ export function ModeResultScreen({ result, onRestart }: ModeResultScreenProps) {
       fileName: `${result.mode}-${result.mbti}`,
     });
     flash(saved.ok ? "결과 카드를 저장했어요" : "이 브라우저에서는 카드 저장을 못 했어요");
+    if (saved.ok) trackFunnel("result_card_save", { mode: result.mode });
   }, [flash, profile, result.mbti, result.mode]);
 
   return (

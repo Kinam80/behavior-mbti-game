@@ -8,6 +8,7 @@ import { buildShareText, computeDeepScores, computeMbti } from "../engine/scorin
 import type { SessionState } from "../engine/session";
 import { copyText } from "../lib/clipboard";
 import { saveResultCard } from "../lib/resultCard";
+import { trackFunnel } from "../lib/taerinFunnel";
 import {
   buildChallengeText,
   buildShareUrl,
@@ -93,8 +94,11 @@ export function ResultScreen({
   }, []);
 
   const handleCopy = useCallback(async () => {
-    if (await copyText(shareText)) flash("결과 문구를 복사했어요");
-  }, [flash, shareText]);
+    if (await copyText(shareText)) {
+      trackFunnel("result_share", { mode: isDeep ? "deep" : "light" });
+      flash("결과 문구를 복사했어요");
+    }
+  }, [flash, isDeep, shareText]);
 
   const challengePayload: SharedChallenge = {
     v: 1,
@@ -106,8 +110,11 @@ export function ResultScreen({
   const challengeUrl = buildShareUrl(challengePayload);
 
   const handleCopyLink = useCallback(async () => {
-    if (await copyText(challengeUrl)) flash("도전장 링크를 복사했어요");
-  }, [challengeUrl, flash]);
+    if (await copyText(challengeUrl)) {
+      trackFunnel("result_share", { mode: isDeep ? "deep" : "light" });
+      flash("도전장 링크를 복사했어요");
+    }
+  }, [challengeUrl, flash, isDeep]);
 
   const handleNativeShare = useCallback(async () => {
     if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
@@ -117,10 +124,11 @@ export function ResultScreen({
         text: buildChallengeText(challengePayload),
         url: challengeUrl,
       });
+      trackFunnel("result_share", { mode: isDeep ? "deep" : "light" });
     } catch {
       // 사용자가 공유를 취소한 경우입니다.
     }
-  }, [challengePayload, challengeUrl]);
+  }, [challengePayload, challengeUrl, isDeep]);
 
   /** 🖼️ v3.18.0 — 결과 카드를 1080×1350 PNG 로 저장 */
   const handleSaveCard = useCallback(async () => {
@@ -140,6 +148,7 @@ export function ResultScreen({
       fileName: `${result.mbti}-${isDeep ? "deep" : "lite"}`,
     });
     flash(saved.ok ? "결과 카드를 저장했어요" : "이 브라우저에서는 카드 저장을 못 했어요");
+    if (saved.ok) trackFunnel("result_card_save", { mode: isDeep ? "deep" : "light" });
   }, [flash, isDeep, primary, primaryCode, result.mbti, result.mbtiTitle]);
 
   const attemptsLeft = progress.remainingAttempts;

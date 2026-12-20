@@ -43,6 +43,7 @@ import {
 import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
 import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, isWorldEntry, useRoute } from "./lib/router";
 import { useTaerinPresence } from "./lib/taerinPresence";
+import { trackFunnel } from "./lib/taerinFunnel";
 import { loadStoredAvatar } from "./lib/taerinAvatar";
 import { preloadVrm, readVrmEnabled } from "./lib/taerinVrm";
 import { TaerinEditorBar } from "./components/TaerinEditorBar";
@@ -110,6 +111,46 @@ export default function App() {
   const timerRef = useRef<number | null>(null);
   const modeTimerRef = useRef<number | null>(null);
   const runCounter = useRef(0);
+  /** 📈 v3.18.1 — 퍼널 완료(`test_complete`)를 한 판에 한 번만 보내기 위한 기억 */
+  const lastQuizResultRef = useRef<SessionState | null>(null);
+  const lastModeResultRef = useRef<ModeSession | null>(null);
+
+  /**
+   * 📈 v3.18.1 — 방문자 행동 퍼널.
+   * - `hub_view` : 2D 첫 화면(테스트 허브)을 보는 동안 세션(탭)당 한 번
+   * - `world_enter` : 3D 마을이 화면에 뜰 때마다(입장)
+   */
+  const hubVisible =
+    !worldEntry &&
+    !survivalOpen &&
+    !session &&
+    !modeSession &&
+    (route === "home" || route === "kids" || route === "mz" || route === "survival");
+  const villageVisible = worldEntry && !survivalOpen && !session && !modeSession;
+  useEffect(() => {
+    if (!hubVisible) return;
+    trackFunnel("hub_view", { once: true });
+  }, [hubVisible]);
+  useEffect(() => {
+    if (!villageVisible) return;
+    trackFunnel("world_enter");
+  }, [villageVisible]);
+
+  /** 행동·심층 테스트를 끝까지 풀면(결과 화면) `test_complete` */
+  useEffect(() => {
+    if (session && session.phase === "result" && lastQuizResultRef.current !== session) {
+      lastQuizResultRef.current = session;
+      trackFunnel("test_complete", { mode: session.mode === "lite" ? "light" : "deep" });
+    }
+  }, [session]);
+
+  /** 어린이·MZ 테스트를 끝까지 풀면 `test_complete` */
+  useEffect(() => {
+    if (modeSession && modeSession.phase === "result" && lastModeResultRef.current !== modeSession) {
+      lastModeResultRef.current = modeSession;
+      trackFunnel("test_complete", { mode: modeSession.mode });
+    }
+  }, [modeSession]);
 
   useEffect(() => {
     return () => {
@@ -142,6 +183,7 @@ export default function App() {
     setView("quiz");
     setMiniRun(null);
     setModeSession(null);
+    trackFunnel("test_start", { mode: mode === "lite" ? "light" : "deep" });
     setSession(createSession(mode));
   }, []);
 
@@ -157,6 +199,7 @@ export default function App() {
     setModeFeedback(null);
     setModePicked(null);
     setModeLocked(false);
+    trackFunnel("test_start", { mode });
     setModeSession(createModeSession(mode));
   }, []);
 
@@ -182,8 +225,10 @@ export default function App() {
     setModeFeedback(null);
     setModePicked(null);
     setModeLocked(false);
+    const restartMode = modeSession?.mode;
     setModeSession((current) => (current ? createModeSession(current.mode) : current));
-  }, []);
+    if (restartMode) trackFunnel("test_start", { mode: restartMode });
+  }, [modeSession]);
 
   const handleChoose = useCallback(
     (choice: ChoiceOption) => {
@@ -206,6 +251,7 @@ export default function App() {
   const handleContinue = useCallback(() => {
     setFeedback(null);
     setPicked(null);
+    trackFunnel("test_start", { mode: "deep" });
     setSession((current) => (current ? continueToDeep(current) : current));
   }, []);
 

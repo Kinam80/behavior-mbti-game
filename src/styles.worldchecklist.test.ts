@@ -447,7 +447,7 @@ describe("🧩 v3.5.4 — 배치 · 전역 단일 레이어 · 친구 초대", (
 
   it("버전 배지는 최신 화면 버전", async () => {
     const version = await import("./lib/taerinVersion");
-    expect(version.TAERIN_VERSION).toBe("v3.18.0");
+    expect(version.TAERIN_VERSION).toBe("v3.18.1");
     expect(version.TAERIN_VERSION_NOTE).toContain("v3.9.6");
     expect(version.TAERIN_VERSION_NOTE).toContain("v3.9.4");
   });
