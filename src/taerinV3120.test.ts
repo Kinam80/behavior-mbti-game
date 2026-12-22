@@ -86,7 +86,7 @@ beforeEach(() => {
 
 describe("🏷️ v3.12.0 — 버전", () => {
   it("화면 버전이 v3.13.0 이고 설명에 던전·보스 10·+50 이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.1");
+    expect(TAERIN_VERSION).toBe("v3.18.2");
     expect(TAERIN_VERSION_NOTE).toContain("파티 던전");
     expect(TAERIN_VERSION_NOTE).toContain("보스 10마리");
     expect(TAERIN_VERSION_NOTE).toContain("+50");

@@ -627,7 +627,7 @@ describe("🏃 달리기 — 1.1초 계속 걸으면 자동으로", () => {
 
 describe("🏷️ 버전", () => {
   it("v3.17.0 배지와 안내 문구", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.1");
+    expect(TAERIN_VERSION).toBe("v3.18.2");
     for (const word of ["소굴 토벌", "상위 등급 세트", "비례 회복", "유물", "보유 효과", "달리기", "검기"]) {
       expect(TAERIN_VERSION_NOTE).toContain(word);
     }

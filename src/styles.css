@@ -5862,6 +5862,117 @@ a.hub-world-banner:hover {
   background: linear-gradient(155deg, rgba(139, 124, 255, 0.2), rgba(75, 225, 192, 0.06) 72%);
 }
 
+/* ⚡ v3.18.2 — 첫 화면 맨 위 대표 테스트 즉시 시작 CTA(1분 가벼운 행동 MBTI).
+   모바일 390px·데스크톱 1280px 모두 첫 화면(fold) 안에 버튼이 또렷이 보이게 합니다. */
+.hero-start {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 16px 16px 14px;
+  border-radius: 24px;
+  border: 1px solid rgba(139, 124, 255, 0.58);
+  background: linear-gradient(140deg, rgba(139, 124, 255, 0.28), rgba(75, 225, 192, 0.12) 78%);
+  box-shadow: 0 26px 60px -38px rgba(139, 124, 255, 0.95);
+  overflow: hidden;
+}
+
+.hero-start::after {
+  content: "";
+  position: absolute;
+  right: -54px;
+  top: -64px;
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 34%, rgba(255, 255, 255, 0.22), rgba(139, 124, 255, 0) 70%);
+  pointer-events: none;
+}
+
+.hero-start > * {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-start-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent-2);
+}
+
+.hero-start-title {
+  margin: 2px 0 0;
+  font-size: clamp(22px, 6.2vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.22;
+}
+
+.hero-start-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.hero-start-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  margin-top: 10px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 18px;
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(120deg, #8b6cf6 0%, #6a4fe0 56%, #3cb6d4 130%);
+  box-shadow: 0 18px 34px -16px rgba(107, 79, 224, 0.95);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.hero-start-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: 0 24px 42px -18px rgba(107, 79, 224, 1);
+}
+
+.hero-start-btn:active {
+  transform: translateY(0);
+}
+
+.hero-start-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.hero-start-btn-label {
+  font-size: clamp(17px, 4.9vw, 21px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.hero-start-btn-sub {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-start-btn {
+    transition: none;
+  }
+}
+
 .picker-card--deep {
   border-color: rgba(139, 124, 255, 0.5);
   background: linear-gradient(155deg, rgba(107, 92, 255, 0.26), rgba(255, 148, 196, 0.08) 74%);

@@ -120,6 +120,6 @@ describe("⚔️ 칼질 검기 — 3D 반달 하나, 칼 궤적에 맞춘다", (
 
 describe("🏷️ 버전", () => {
   it("v3.17.1 배지", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.1");
+    expect(TAERIN_VERSION).toBe("v3.18.2");
   });
 });

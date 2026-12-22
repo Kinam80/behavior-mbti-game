@@ -44,7 +44,7 @@ const lookOf = (baseId: string, level = 0): GearLook => ({
 
 describe("🏷️ v3.16.1 — 버전", () => {
   it("화면 버전이 v3.16.1 이고 설명에 뼈 붙임·내려베기·걷기가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.1");
+    expect(TAERIN_VERSION).toBe("v3.18.2");
     expect(TAERIN_VERSION_NOTE).toContain("v3.16.1");
     expect(TAERIN_VERSION_NOTE).toContain("뼈에");
     expect(TAERIN_VERSION_NOTE).toContain("내려베기");

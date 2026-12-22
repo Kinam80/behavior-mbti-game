@@ -31,7 +31,7 @@ import {
 
 describe("🏰 v3.15.0 — 버전", () => {
   it("화면 버전이 v3.15.0 이고 설명에 방어 타워·뒷머리·무기 삭제가 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.1");
+    expect(TAERIN_VERSION).toBe("v3.18.2");
   });
 });
 

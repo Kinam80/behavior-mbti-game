@@ -183,7 +183,7 @@ describe("🌙 v3.17.2 초승달 — 볼록한 바깥날이 local +x, 오목한 
 
 describe("🏷️ v3.17.2 버전", () => {
   it("버전 배지는 v3.17.2, 노트에 검기 방향 수정이 적힌다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.1");
+    expect(TAERIN_VERSION).toBe("v3.18.2");
     expect(TAERIN_VERSION_NOTE).toContain("v3.17.2");
     expect(TAERIN_VERSION_NOTE).toContain("검기");
   });

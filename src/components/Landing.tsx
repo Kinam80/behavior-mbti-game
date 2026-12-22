@@ -92,6 +92,21 @@ export function Landing({
             마음에 드는 테스트 카드를 누르면 <strong>바로 1번 문제</strong>가 열려요.
           </p>
 
+          {/* ⚡ v3.18.2 — 맨 위 대표 테스트 즉시 시작 CTA(가벼운 행동 MBTI · 1분).
+              hub_view → test_start 전환을 끌어올리려고 첫 화면에서 가장 큰 버튼을 히어로 바로 아래에 둡니다. */}
+          <section className="hero-start" aria-label="1분 대표 테스트 바로 시작">
+            <p className="hero-start-eyebrow">1분 대표 테스트 · 무료 · 가입 없음</p>
+            <h2 className="hero-start-title">가벼운 행동 MBTI</h2>
+            <p className="hero-start-desc">
+              상황 8개를 고르면 1분 만에 MBTI 16유형이 나와요. 아바타도 로그인도 없이 바로 1번
+              문제로 이어집니다.
+            </p>
+            <button className="hero-start-btn" type="button" onClick={() => onStart("lite")}>
+              <span className="hero-start-btn-label">1분 만에 가볍게 시작하기 →</span>
+              <span className="hero-start-btn-sub">라이트 모드 · 8문항 · 약 1~2분</span>
+            </button>
+          </section>
+
           <ul className="hero-facts" aria-label="이용 요약">
             <li>회원가입 없음</li>
             <li>아바타 없이 바로 시작</li>
@@ -126,22 +141,6 @@ export function Landing({
               </button>
             </section>
           ) : null}
-
-          {/* 🏘️ v3.18.0 — 3D 태린이 지도는 **원하는 사람만** 들어가는 선택 입구입니다.
-              기본 첫 화면은 이 가벼운 2D 테스트 허브이고, 3D 캔버스·아바타 생성은 여기서 뜨지 않습니다. */}
-          <a className="picker-card picker-card--taerin hub-world-banner" href="#/taerin">
-            <span className="hub-world-icon" aria-hidden="true">
-              🗺️
-            </span>
-            <span className="hub-world-body">
-              <span className="picker-badge">원할 때만 · 선택 입장 · Made by 태린</span>
-              <span className="picker-name">🏘️ 3D 태린이 지도 놀러가기 — 아바타·사냥·파티 던전</span>
-              <span className="picker-desc">태린이의 비밀 놀이터 · 3D 마을 길</span>
-            </span>
-            <span className="hub-world-go" aria-hidden="true">
-              입장 →
-            </span>
-          </a>
 
           <section className="mode-picker" aria-label="테스트 고르기">
             <div className="picker-head">
@@ -271,6 +270,23 @@ export function Landing({
               </a>
             </div>
           </section>
+
+          {/* 🏘️ v3.18.0 — 3D 태린이 지도는 **원하는 사람만** 들어가는 선택 입구입니다.
+              v3.18.2 — 대표 테스트 즉시 시작과 6개 테스트 카드(핵심 진입 동선) **아래로 한 단계 내려**
+              테스트 전환이 먼저 보이게 했습니다. 삭제하지 않고 자연스럽게 접근할 수 있습니다. */}
+          <a className="picker-card picker-card--taerin hub-world-banner" href="#/taerin">
+            <span className="hub-world-icon" aria-hidden="true">
+              🗺️
+            </span>
+            <span className="hub-world-body">
+              <span className="picker-badge">원할 때만 · 선택 입장 · Made by 태린</span>
+              <span className="picker-name">🏘️ 3D 태린이 지도 놀러가기 — 아바타·사냥·파티 던전</span>
+              <span className="picker-desc">태린이의 비밀 놀이터 · 3D 마을 길</span>
+            </span>
+            <span className="hub-world-go" aria-hidden="true">
+              입장 →
+            </span>
+          </a>
 
           <section className="play-tips" aria-label="플레이 팁">
             <h2 className="section-title">시작 전, 세 가지만</h2>

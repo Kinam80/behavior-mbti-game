@@ -130,7 +130,7 @@ function installClipboard() {
 /* ================================================================== 버전 */
 describe("🏷️ v3.18.1 버전", () => {
   it("화면 버전이 v3.18.1 이고 퍼널 6단계·관리자 요약이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.1");
+    expect(TAERIN_VERSION).toBe("v3.18.2");
     expect(TAERIN_VERSION_NOTE).toContain("v3.18.1");
     for (const word of ["hub_view", "test_start", "test_complete", "result_share", "result_card_save", "world_enter"]) {
       expect(TAERIN_VERSION_NOTE).toContain(word);
