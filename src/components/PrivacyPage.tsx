@@ -178,6 +178,26 @@ export function PrivacyPage() {
                 <td data-label="내용">지도에서 모은 별 점수와 소리 끄기 설정</td>
                 <td data-label="목적">점수 누적과 음소거 유지</td>
               </tr>
+              <tr>
+                <td data-label="저장 키">
+                  <code>mbti:vid:v1</code>
+                </td>
+                <td data-label="내용">
+                  무작위로 만든 익명 영구 방문자 id(영문 소문자·숫자 20자 — 이름·이메일·IP 등
+                  개인정보 없음)
+                </td>
+                <td data-label="목적">
+                  같은 브라우저가 며칠에 걸쳐 다시 오는지(D1·D7 재방문)를 익명으로 세기 위해
+                  방문 사건과 함께 전송
+                </td>
+              </tr>
+              <tr>
+                <td data-label="저장 키">
+                  <code>mbti:invite_dismiss:v1</code>
+                </td>
+                <td data-label="내용">오늘 닫은 &lsquo;친구 결과&rsquo; 배너의 초대 값과 날짜(하루짜리)</td>
+                <td data-label="목적">닫은 배너를 그날 다시 띄우지 않기</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -186,6 +206,11 @@ export function PrivacyPage() {
           브라우저의 사이트 데이터 삭제 기능을 사용하면 언제든지 바로 지울 수 있습니다. 저장이
           차단된 환경(시크릿 모드 등)에서도 테스트와 결과 확인은 정상적으로 동작하며, 이때 기록은
           유지되지 않습니다.
+        </p>
+        <p>
+          <code>mbti:vid:v1</code> 은 방문 통계(익명 방문 사건)에 함께 실려 서버로 전송되는
+          값이며, 무작위로 만든 영문·숫자 20자뿐입니다. 이름·이메일·전화번호·위치·IP 주소는
+          담지 않습니다. 방문 사건은 익명 세션 id와 기기 종류(모바일·PC)·유입 경로만 남깁니다.
         </p>
         <p>
           사이트 자체는 쿠키를 발급하지 않습니다. 세션 쿠키, 로그인 쿠키, 분석용 쿠키를 사용하지

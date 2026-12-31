@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { Landing } from "./components/Landing";
 import { ModeResultScreen } from "./components/ModeResultScreen";
+import { PrivacyPage } from "./components/PrivacyPage";
 import { KIDS_ANIMALS } from "./data/kidsAnimals";
 import { MBTI_PROFILES } from "./data/mbtiProfiles";
 import { MZ_PROFILES } from "./data/mzProfiles";
@@ -565,5 +566,14 @@ describe("📤 6종 결과 화면 — 공유 링크가 결과 초대 링크(`?r=
     expect(raw).toContain("light:INTJ");
     expect(raw).not.toContain("@");
     expect(raw.length).toBeLessThan(80);
+  });
+
+  it("개인정보처리방침에 익명 vid·초대 닫기 저장 키와 전송 범위가 적혀 있다", () => {
+    const html = renderToStaticMarkup(<PrivacyPage />);
+    expect(html).toContain("mbti:vid:v1");
+    expect(html).toContain("mbti:invite_dismiss:v1");
+    expect(html).toContain("개인정보 없음");
+    expect(html).toContain("IP 주소는");
+    expect(html).toContain("이름·이메일·전화번호·위치·IP 주소는");
   });
 });
