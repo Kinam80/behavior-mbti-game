@@ -75,7 +75,7 @@ describe("🏷️ v3.18.3 버전", () => {
 });
 
 describe("⚡ 첫 화면 히어로 — 가벼운 행동 MBTI 질문 1번 인라인", () => {
-  it("히어로에 질문 1번 제목·상황과 보기 3개가 바로 나오고, 옛 시작 버튼은 없다", () => {
+  it("히어로에 질문 1번 제목·상황과 보기(3~4개)가 바로 나오고, 옛 시작 버튼은 없다", () => {
     const html = renderToStaticMarkup(
       <Landing
         onStart={() => {}}
@@ -88,10 +88,10 @@ describe("⚡ 첫 화면 히어로 — 가벼운 행동 MBTI 질문 1번 인라�
     expect(html).toContain("hero-q1-choices");
     expect(html).toContain("가벼운 행동 MBTI · 질문 1 / 8");
     expect(html).toContain(SAMPLE.headline);
-    expect(html).toContain(SAMPLE.choices[0].shortLabel);
-    expect(html).toContain(SAMPLE.choices[1].shortLabel);
-    expect(html).toContain(SAMPLE.choices[2].shortLabel);
-    expect(html.split("hero-q1-choice").length - 1).toBeGreaterThanOrEqual(3);
+    for (const choice of SAMPLE.choices) {
+      expect(html).toContain(choice.shortLabel);
+    }
+    expect(html.split("hero-q1-choice").length - 1).toBeGreaterThanOrEqual(SAMPLE.choices.length);
     // 질문이 준비되면 예전 큰 시작 버튼은 자리를 비운다
     expect(html).not.toContain("hero-start-btn");
 
@@ -136,14 +136,16 @@ describe("⚡ 첫 화면 히어로 — 가벼운 행동 MBTI 질문 1번 인라�
 });
 
 describe("🚀 첫 화면 Q1 클릭 → 곧바로 Q2 (2 / 8) · test_start 정확히 1회", () => {
-  it("첫 화면에 히어로 Q1 보기 3개가 보이고, 하나를 누르면 Q2(2 / 8)로 들어가며 test_start(light) 가 한 번만 남는다", () => {
+  it("첫 화면에 히어로 Q1 보기가 보이고, 하나를 누르면 Q2(2 / 8)로 들어가며 test_start(light) 가 한 번만 남는다", () => {
     const events: FunnelPayload[] = [];
     setFunnelSinkForTest((payload) => events.push(payload));
     act(() => root.render(<App />));
     expect(events.map((item) => item.event)).toEqual(["hub_view"]);
 
     const heroButtons = container.querySelectorAll<HTMLButtonElement>(".hero-q1-choice");
-    expect(heroButtons.length).toBe(3);
+    // 라이트 문항은 보기 3개(새 문항) 또는 4개(기존 lite-01~08) — 어느 쪽이 나와도 그대로 보여 줍니다
+    expect(heroButtons.length).toBeGreaterThanOrEqual(3);
+    expect(heroButtons.length).toBeLessThanOrEqual(4);
     expect(container.querySelector(".hero-start-btn")).toBeNull();
     expect(container.querySelector(".hero-q1-title")?.textContent?.length ?? 0).toBeGreaterThan(0);
     expect(container.textContent).toContain("가벼운 행동 MBTI · 질문 1 / 8");
@@ -196,7 +198,7 @@ describe("🚀 첫 화면 Q1 클릭 → 곧바로 Q2 (2 / 8) · test_start 정�
     expect(exit).not.toBeNull();
     act(() => exit!.click());
 
-    expect(container.querySelectorAll(".hero-q1-choice").length).toBe(3);
+    expect(container.querySelectorAll(".hero-q1-choice").length).toBeGreaterThanOrEqual(3);
     expect(container.textContent).toContain("가벼운 행동 MBTI · 질문 1 / 8");
     expect(events.filter((item) => item.event === "hub_view")).toHaveLength(1);
   });

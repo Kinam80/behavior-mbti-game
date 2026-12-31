@@ -6096,6 +6096,56 @@ a.hub-world-banner:hover {
   }
 }
 
+/* 좁은 폰에서도 질문 1번·보기(최대 4개)가 첫 화면 안에 다 들어오게 여백을 조금 좀힙니다. */
+@media (max-width: 560px) {
+  .landing .lede {
+    margin-bottom: 12px;
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+
+  .hero-start {
+    padding: 14px 14px 12px;
+  }
+
+  .hero-q1-choices {
+    gap: 7px;
+    margin-top: 8px;
+  }
+}
+
+/* 높이가 짧은 데스크톱 창(1280×720 등)에서도 보기까지 한 눈에 들어오게 히어로를 줄입니다. */
+@media (min-width: 700px) and (max-height: 760px) {
+  .landing .hero-title {
+    margin: 4px 0 6px;
+    font-size: 36px;
+  }
+
+  .landing .lede {
+    margin-bottom: 10px;
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+
+  .hero-start {
+    padding: 12px 14px 10px;
+  }
+
+  .hero-q1-choices {
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .hero-q1-choice {
+    min-height: 48px;
+    padding: 6px 12px;
+  }
+
+  .hero-q1-note {
+    margin-top: 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-start-btn {
     transition: none;
