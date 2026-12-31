@@ -5967,6 +5967,135 @@ a.hub-world-banner:hover {
   color: rgba(255, 255, 255, 0.88);
 }
 
+/* ------------------------------------------------------------------ *
+ * ⚡ v3.18.3 — 첫 화면 히어로에서 가벼운 행동 MBTI 질문 1번을 바로 노출
+ *   질문 제목 · 한 줄 상황 · 보기 3개(높이 ≥ 52px)를 스크롤 없이 보여 주고,
+ *   보기를 누르면 곧바로 질문 2번(2 / 8)으로 이어집니다.
+ * ------------------------------------------------------------------ */
+
+.hero-q1-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.hero-q1-badge {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 124, 255, 0.5);
+  background: rgba(139, 124, 255, 0.16);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #d9d4ff;
+  white-space: nowrap;
+}
+
+.hero-q1-title {
+  margin: 4px 0 0;
+}
+
+.hero-q1-desc {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.hero-q1-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.hero-q1-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 12px;
+  border: 1px solid rgba(139, 124, 255, 0.45);
+  border-radius: 16px;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.1), rgba(139, 124, 255, 0.16));
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.hero-q1-choice:hover {
+  transform: translateY(-1px);
+  border-color: rgba(139, 124, 255, 0.9);
+  background: linear-gradient(120deg, rgba(139, 124, 255, 0.34), rgba(75, 225, 192, 0.16));
+}
+
+.hero-q1-choice:active {
+  transform: translateY(0);
+}
+
+.hero-q1-choice:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.hero-q1-key {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #cfc8ff, #8b7cff);
+  color: #1b1630;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.hero-q1-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.hero-q1-label {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.32;
+}
+
+.hero-q1-detail {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.hero-q1-go {
+  flex: none;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent-2);
+}
+
+.hero-q1-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  text-align: center;
+  color: var(--muted-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-q1-choice {
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-start-btn {
     transition: none;

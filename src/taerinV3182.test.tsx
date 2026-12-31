@@ -49,7 +49,7 @@ function text(): string {
 
 describe("🏷️ v3.18.2 버전", () => {
   it("화면 버전이 v3.18.2 이고 대표 테스트 즉시 시작·3D 배너 이동이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.2");
+    expect(TAERIN_VERSION).toBe("v3.18.3");
     expect(TAERIN_VERSION_NOTE).toContain("v3.18.2");
     expect(TAERIN_VERSION_NOTE).toContain("가벼운 행동 MBTI");
     expect(TAERIN_VERSION_NOTE).toContain("1분");
@@ -59,9 +59,9 @@ describe("🏷️ v3.18.2 버전", () => {
     expect(TAERIN_VERSION_NOTE).toContain("hub_view");
   });
 
-  it("package.json 버전도 v3.18.2 와 같다", () => {
+  it("패키지 버전도 화면 버전과 같다", () => {
     const pkg = JSON.parse(readFileSync("package.json").toString("utf8")) as { version: string };
-    expect(pkg.version).toBe("3.18.2");
+    expect(pkg.version).toBe(TAERIN_VERSION.replace(/^v/, ""));
   });
 });
 
@@ -86,16 +86,17 @@ describe("⚡ 첫 화면 — 대표 테스트 즉시 시작 CTA", () => {
     expect(html).toContain("🏘️ 3D 태린이 지도 놀러가기 — 아바타·사냥·파티 던전");
   });
 
-  it("대표 테스트 즉시 시작 버튼을 누르면 바로 라이트 1번 문제(1 / 8)가 열리고 test_start(light) 가 남는다", () => {
+  it("대표 테스트 카드를 누르면 바로 라이트 1번 문제(1 / 8)가 열리고 test_start(light) 가 남는다", () => {
     const events: FunnelPayload[] = [];
     setFunnelSinkForTest((payload) => events.push(payload));
     act(() => root.render(<App />));
     expect(events.map((item) => item.event)).toEqual(["hub_view"]);
 
-    const heroButton = container.querySelector<HTMLButtonElement>(".hero-start-btn");
-    expect(heroButton).not.toBeNull();
-    expect(heroButton!.textContent).toContain("가볍게 시작하기");
-    act(() => heroButton!.click());
+    // v3.18.3부터 히어로에는 질문 1번이 바로 있고(인라인 Q1), 6종 카드의 행동 MBTI 버튼은 그대로다
+    const liteCardButton = container.querySelector<HTMLButtonElement>(".picker-card--lite .mode-btn");
+    expect(liteCardButton).not.toBeNull();
+    expect(liteCardButton!.textContent).toContain("가볍게 시작하기");
+    act(() => liteCardButton!.click());
 
     expect(container.querySelector(".scene-headline")).not.toBeNull();
     expect(container.querySelector(".hud-count")?.textContent).toContain("1 / 8");

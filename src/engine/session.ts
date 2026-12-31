@@ -43,6 +43,22 @@ export function createSession(startMode: StartMode, sequence?: ScenarioNode[]): 
   };
 }
 
+/**
+ * ⚡ v3.18.3 — 첫 화면 히어로에 바로 보여 준 '가벼운 행동 MBTI(라이트)' 1번 문항과 보기를
+ * 그대로 이어받아, 1번 답변을 채운 채 **질문 2번(진행률 2 / 8)** 부터 시작하는 세션을 만듭니다.
+ *
+ * - 첫 화면에 띄운 문항 객체(`sequence[0]`)를 세션의 1번으로 그대로 넘기므로 2~8번에서 같은 문제가
+ *   다시 나오지 않습니다(새로 뽑지 않음).
+ * - 없는 보기 id 이거나 문항이 없으면 `null` — 화면은 아무 일도 하지 않습니다.
+ */
+export function startLiteFromHero(sequence: ScenarioNode[], choiceId: string): SessionState | null {
+  if (!sequence || sequence.length === 0) return null;
+  const base = createSession("lite", sequence);
+  const next = answerChoice(base, choiceId);
+  if (next === base) return null;
+  return next;
+}
+
 export function currentScenario(session: SessionState): ScenarioNode | null {
   if (session.phase !== "playing") return null;
   return session.sequence[session.answers.length] ?? null;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AboutPage } from "./components/AboutPage";
 import { ContactPage } from "./components/ContactPage";
 import { GameScreen } from "./components/GameScreen";
@@ -37,9 +37,11 @@ import {
   continueToDeep,
   createSession,
   currentScenario,
+  startLiteFromHero,
   type SessionState,
   type StartMode,
 } from "./engine/session";
+import { drawQuiz } from "./engine/draw";
 import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
 import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, isWorldEntry, useRoute } from "./lib/router";
 import { useTaerinPresence } from "./lib/taerinPresence";
@@ -56,7 +58,7 @@ import {
   unlockDeepInsight as persistInsightUnlock,
 } from "./lib/storage";
 import type { MiniGameProgress, MiniGameSummary } from "./types/minigame";
-import type { ChoiceOption } from "./types/game";
+import type { ChoiceOption, ScenarioNode } from "./types/game";
 import type { ModeChoice, ModeKey } from "./types/modeTest";
 
 /** 선택 직후 마이크로 피드백이 머무는 시간 */
@@ -102,6 +104,12 @@ export default function App() {
   /** 🎒 서바이벌 행동 MBTI */
   const [survivalOpen, setSurvivalOpen] = useState(false);
 
+  /**
+   * ⚡ v3.18.3 — 첫 화면 히어로에 **바로 노출하는** '가벼운 행동 MBTI(라이트)' 질문 1번을 포함한
+   * 이번 판 8문항. 첫 화면을 열 때 한 번 뽑고, 6종 테스트 중 하나를 시작하거나 화면을 옮기면 비웁니다.
+   */
+  const [heroSequence, setHeroSequence] = useState<ScenarioNode[] | null>(null);
+
   /** 어린이(kids)·MZ(mz) 테스트 세션 */
   const [modeSession, setModeSession] = useState<ModeSession | null>(null);
   const [modeFeedback, setModeFeedback] = useState<string | null>(null);
@@ -130,6 +138,16 @@ export default function App() {
   useEffect(() => {
     if (!hubVisible) return;
     trackFunnel("hub_view", { once: true });
+  }, [hubVisible]);
+
+  /**
+   * ⚡ v3.18.3 — 2D 첫 화면(허브)이 보일 때마다 '가벼운 행동 MBTI' 8문항을 한 번 뽑아 둡니다.
+   * 그중 첫 문항(`heroSequence[0]`)을 첫 화면에 질문 1번으로 바로 보여 주고, 보기를 고르면
+   * 같은 8문항 그대로 질문 2번부터 이어집니다. (그리기 전에 실행해 첫 화면이 밀리지 않게 합니다)
+   */
+  useLayoutEffect(() => {
+    if (!hubVisible) return;
+    setHeroSequence((current) => current ?? drawQuiz("lite"));
   }, [hubVisible]);
   useEffect(() => {
     if (!villageVisible) return;
@@ -183,9 +201,33 @@ export default function App() {
     setView("quiz");
     setMiniRun(null);
     setModeSession(null);
+    setHeroSequence(null);
     trackFunnel("test_start", { mode: mode === "lite" ? "light" : "deep" });
     setSession(createSession(mode));
   }, []);
+
+  /**
+   * ⚡ v3.18.3 — 첫 화면 히어로의 질문 1번 보기를 골랐을 때.
+   * 별도 시작 화면 없이, 그 문항 그대로 답한 채 **질문 2번(진행률 2 / 8)** 으로 바로 들어갑니다.
+   * `test_start(light)` 는 이 순간 정확히 한 번만 보냅니다.
+   */
+  const handleHeroChoose = useCallback(
+    (choiceId: string) => {
+      if (!heroSequence) return;
+      const next = startLiteFromHero(heroSequence, choiceId);
+      if (!next) return;
+      setFeedback(null);
+      setPicked(null);
+      setLocked(false);
+      setView("quiz");
+      setMiniRun(null);
+      setModeSession(null);
+      trackFunnel("test_start", { mode: "light" });
+      setHeroSequence(null);
+      setSession(next);
+    },
+    [heroSequence],
+  );
 
   /* ---------------- 어린이·MZ 테스트 ---------------- */
 
@@ -199,6 +241,7 @@ export default function App() {
     setModeFeedback(null);
     setModePicked(null);
     setModeLocked(false);
+    setHeroSequence(null);
     trackFunnel("test_start", { mode });
     setModeSession(createModeSession(mode));
   }, []);
@@ -261,6 +304,7 @@ export default function App() {
     setLocked(false);
     setView("quiz");
     setMiniRun(null);
+    setHeroSequence(null);
     setSession(null);
   }, []);
 
@@ -311,6 +355,7 @@ export default function App() {
     setSession(null);
     setModeSession(null);
     setSurvivalOpen(false);
+    setHeroSequence(null);
     setMiniRun(null);
     setView("quiz");
     setFeedback(null);
@@ -369,7 +414,10 @@ export default function App() {
           onExitWorld={handleExitToVillage}
           onStart={handleStart}
           onStartMode={handleStartMode}
-          onStartSurvival={() => setSurvivalOpen(true)}
+          onStartSurvival={() => {
+            setHeroSequence(null);
+            setSurvivalOpen(true);
+          }}
           classicList={
             <Landing
               onStart={handleStart}
@@ -411,7 +459,12 @@ export default function App() {
         <Landing
           onStart={handleStart}
           onStartMode={handleStartMode}
-          onStartSurvival={() => setSurvivalOpen(true)}
+          onStartSurvival={() => {
+            setHeroSequence(null);
+            setSurvivalOpen(true);
+          }}
+          heroQuestion={heroSequence?.[0] ?? null}
+          onHeroChoose={handleHeroChoose}
           highlight={route === "kids" || route === "mz" ? route : null}
           survivalHighlight={route === "survival"}
           challenge={challenge}

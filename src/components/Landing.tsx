@@ -3,6 +3,7 @@ import { MBTI_PROFILES } from "../data/mbtiProfiles";
 import type { StartMode } from "../engine/session";
 import type { SharedChallenge } from "../lib/share";
 import type { ModeKey } from "../types/modeTest";
+import type { ScenarioNode } from "../types/game";
 
 interface LandingProps {
   onStart: (mode: StartMode) => void;
@@ -14,6 +15,10 @@ interface LandingProps {
   highlight?: ModeKey | null;
   /** #/survival 로 들어왔을 때 서바이벌 카드 강조 */
   survivalHighlight?: boolean;
+  /** ⚡ v3.18.3 — 첫 화면 히어로에 **바로 보여 줄** 가벼운 행동 MBTI(라이트) 질문 1번 */
+  heroQuestion?: ScenarioNode | null;
+  /** 히어로의 질문 1번 보기를 골랐을 때 — 1번 답변을 안고 질문 2번으로 바로 이어집니다 */
+  onHeroChoose?: (choiceId: string) => void;
   challenge?: SharedChallenge | null;
 }
 
@@ -70,6 +75,8 @@ export function Landing({
   onStartSurvival,
   highlight = null,
   survivalHighlight = false,
+  heroQuestion = null,
+  onHeroChoose,
   challenge = null,
 }: LandingProps) {
   const types = Object.keys(MBTI_PROFILES);
@@ -89,22 +96,73 @@ export function Landing({
             <br />
             &ldquo;나는 ~한 편이다&rdquo;라고 답하는 대신, 그 순간 무엇을 했는지가 남습니다.
             <br />
-            마음에 드는 테스트 카드를 누르면 <strong>바로 1번 문제</strong>가 열려요.
+            {heroQuestion ? (
+              <>
+                바로 아래 <strong>질문 1번</strong>을 골라도, 다른 테스트 카드를 눌러도 돼요.
+              </>
+            ) : (
+              <>
+                마음에 드는 테스트 카드를 누르면 <strong>바로 1번 문제</strong>가 열려요.
+              </>
+            )}
           </p>
 
-          {/* ⚡ v3.18.2 — 맨 위 대표 테스트 즉시 시작 CTA(가벼운 행동 MBTI · 1분).
-              hub_view → test_start 전환을 끌어올리려고 첫 화면에서 가장 큰 버튼을 히어로 바로 아래에 둡니다. */}
-          <section className="hero-start" aria-label="1분 대표 테스트 바로 시작">
-            <p className="hero-start-eyebrow">1분 대표 테스트 · 무료 · 가입 없음</p>
-            <h2 className="hero-start-title">가벼운 행동 MBTI</h2>
-            <p className="hero-start-desc">
-              상황 8개를 고르면 1분 만에 MBTI 16유형이 나와요. 아바타도 로그인도 없이 바로 1번
-              문제로 이어집니다.
-            </p>
-            <button className="hero-start-btn" type="button" onClick={() => onStart("lite")}>
-              <span className="hero-start-btn-label">1분 만에 가볍게 시작하기 →</span>
-              <span className="hero-start-btn-sub">라이트 모드 · 8문항 · 약 1~2분</span>
-            </button>
+          {/* ⚡ v3.18.3 — 첫 화면(2D 테스트 허브) 맨 위에 '가벼운 행동 MBTI' 질문 1번과 보기 3개를
+              스크롤 없이 바로 보여 줍니다. 보기를 하나 고르면 별도 시작 화면 없이 곧바로 질문 2번으로
+              이어지고, 보기가 아직 준비되기 전(정적 렌더)에는 예전 큰 시작 버튼이 그대로 자리를 지킵니다. */}
+          <section className="hero-start" aria-label="가벼운 행동 MBTI 질문 1번 바로 시작">
+            {heroQuestion ? (
+              <>
+                <div className="hero-q1-head">
+                  <p className="hero-start-eyebrow">가벼운 행동 MBTI · 질문 1 / 8</p>
+                  <span className="hero-q1-badge">1분 대표 테스트 · 무료 · 가입 없음</span>
+                </div>
+                <h2 className="hero-start-title hero-q1-title">{heroQuestion.headline}</h2>
+                {heroQuestion.clue ? (
+                  <p className="hero-start-desc hero-q1-desc">{heroQuestion.clue}</p>
+                ) : null}
+                <div className="hero-q1-choices" role="group" aria-label="질문 1번 선택지">
+                  {heroQuestion.choices.map((choice, index) => (
+                    <button
+                      key={choice.id}
+                      className="hero-q1-choice"
+                      type="button"
+                      aria-label={choice.label}
+                      onClick={() => onHeroChoose?.(choice.id)}
+                    >
+                      <span className="hero-q1-key" aria-hidden="true">
+                        {String.fromCharCode(65 + index)}
+                      </span>
+                      <span className="hero-q1-body">
+                        <span className="hero-q1-label">{choice.shortLabel}</span>
+                        {choice.detail ? (
+                          <span className="hero-q1-detail">{choice.detail}</span>
+                        ) : null}
+                      </span>
+                      <span className="hero-q1-go" aria-hidden="true">
+                        →
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <p className="hero-q1-note">
+                  하나를 고르면 바로 질문 2번으로 이어져요 · 정답은 없어요
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="hero-start-eyebrow">1분 대표 테스트 · 무료 · 가입 없음</p>
+                <h2 className="hero-start-title">가벼운 행동 MBTI</h2>
+                <p className="hero-start-desc">
+                  상황 8개를 고르면 1분 만에 MBTI 16유형이 나와요. 아바타도 로그인도 없이 바로 1번
+                  문제로 이어집니다.
+                </p>
+                <button className="hero-start-btn" type="button" onClick={() => onStart("lite")}>
+                  <span className="hero-start-btn-label">1분 만에 가볍게 시작하기 →</span>
+                  <span className="hero-start-btn-sub">라이트 모드 · 8문항 · 약 1~2분</span>
+                </button>
+              </>
+            )}
           </section>
 
           <ul className="hero-facts" aria-label="이용 요약">
