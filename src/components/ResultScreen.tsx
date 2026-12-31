@@ -7,6 +7,7 @@ import { neighborTypes, typeDetailOf } from "../data/typeDetails";
 import { buildShareText, computeDeepScores, computeMbti } from "../engine/scoring";
 import type { SessionState } from "../engine/session";
 import { copyText } from "../lib/clipboard";
+import { buildInviteUrl } from "../lib/invite";
 import { saveResultCard } from "../lib/resultCard";
 import { trackFunnel } from "../lib/taerinFunnel";
 import {
@@ -79,6 +80,8 @@ export function ResultScreen({
   const primary = result.deepResults[0];
   const primaryCode = primary?.code ?? "LG";
   const shareText = buildShareText(result);
+  /** 🔗 v3.18.4 — 친구에게 보낼 결과 초대 링크 — `?r=light:INTJ&utm_source=share` */
+  const inviteUrl = buildInviteUrl(isDeep ? "deep" : "light", result.mbti);
   const breakdown = computeMbti(session.answers).breakdown;
   const details = computeDeepScores(session.answers);
   const detailByCode = new Map(details.map((detail) => [detail.code, detail]));
@@ -94,11 +97,13 @@ export function ResultScreen({
   }, []);
 
   const handleCopy = useCallback(async () => {
-    if (await copyText(shareText)) {
+    /* 🔗 v3.18.4 — 맨 주소 대신 결과 초대 링크(`?r=모드:유형&utm_source=share`)를 함께 복사 */
+    const copied = inviteUrl ? `${shareText}\n${inviteUrl}` : shareText;
+    if (await copyText(copied)) {
       trackFunnel("result_share", { mode: isDeep ? "deep" : "light" });
-      flash("결과 문구를 복사했어요");
+      flash("결과 문구와 링크를 복사했어요");
     }
-  }, [flash, isDeep, shareText]);
+  }, [flash, inviteUrl, isDeep, shareText]);
 
   const challengePayload: SharedChallenge = {
     v: 1,

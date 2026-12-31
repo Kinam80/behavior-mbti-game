@@ -46,6 +46,14 @@ import { REWARDED_ATTEMPTS_REWARD } from "./lib/adManager";
 import { ROUTE_DESCRIPTIONS, ROUTE_TITLES, isWorldEntry, useRoute } from "./lib/router";
 import { useTaerinPresence } from "./lib/taerinPresence";
 import { trackFunnel } from "./lib/taerinFunnel";
+import {
+  dismissInvite,
+  inviteDisplay,
+  inviteKey,
+  isInviteDismissed,
+  readInviteFromLocation,
+  type InviteDisplay,
+} from "./lib/invite";
 import { loadStoredAvatar } from "./lib/taerinAvatar";
 import { preloadVrm, readVrmEnabled } from "./lib/taerinVrm";
 import { TaerinEditorBar } from "./components/TaerinEditorBar";
@@ -91,13 +99,27 @@ export default function App() {
     const stored = loadStoredAvatar();
     void preloadVrm(stored?.parts?.gender === "boy" ? "boy" : "girl");
   }, [worldEntry]);
-  const [session, setSession] = useState<SessionState | null>(null);
+  const [session, setSession] = useState<SessionState | null>(() => {
+    /* ⚡ v3.18.4 — `#/light` · `#/deep` 로 들어오면 별도 시작 화면 없이 그 테스트를 바로 엽니다.
+       (예전에는 라우터 별칭이 없어 home 허브로 빠졌습니다) */
+    if (route === "light") return createSession("lite");
+    if (route === "deep") return createSession("deep");
+    return null;
+  });
   const [feedback, setFeedback] = useState<string | null>(null);
   const [picked, setPicked] = useState<ChoiceOption | null>(null);
   const [locked, setLocked] = useState(false);
   const [view, setView] = useState<"quiz" | "mini">("quiz");
   const [progress, setProgress] = useState<MiniGameProgress>(() => loadProgress());
   const [challenge] = useState<SharedChallenge | null>(() => readChallengeFromLocation());
+  /**
+   * 🔗 v3.18.4 — 친구가 보낸 결과 초대 링크(`?r=모드:유형`)를 한 번 읽어 둡니다.
+   * 위조·모양 어긋남·없음이면 null(아무 일도 일어나지 않음). 도전장(`?c=`)이 있으면 양보합니다.
+   */
+  const [invite] = useState(() => readInviteFromLocation());
+  const [inviteDismissed, setInviteDismissed] = useState(() =>
+    invite ? isInviteDismissed(inviteKey(invite)) : false,
+  );
   const [shieldArmed, setShieldArmed] = useState(false);
   const [miniRun, setMiniRun] = useState<MiniRun | null>(null);
 
@@ -153,6 +175,18 @@ export default function App() {
     if (!villageVisible) return;
     trackFunnel("world_enter");
   }, [villageVisible]);
+
+  /**
+   * ⚡ v3.18.4 — `#/light` · `#/deep` 로 바로 시작한 판은 한 판에 한 번 `test_start` 를 남깁니다.
+   * (처음 열 때 만든 세션과 '다시 해 보기'로 새로 만든 세션 모두 한 번씩)
+   */
+  const autoStartTrackedRef = useRef<SessionState | null>(null);
+  useEffect(() => {
+    if (route !== "light" && route !== "deep") return;
+    if (!session || autoStartTrackedRef.current === session) return;
+    autoStartTrackedRef.current = session;
+    trackFunnel("test_start", { mode: route });
+  }, [route, session]);
 
   /** 행동·심층 테스트를 끝까지 풀면(결과 화면) `test_complete` */
   useEffect(() => {
@@ -305,8 +339,57 @@ export default function App() {
     setView("quiz");
     setMiniRun(null);
     setHeroSequence(null);
+    /* ⚡ v3.18.4 — `#/light` · `#/deep` 로 들어온 판은 '처음부터' 도 같은 테스트로 다시 시작 */
+    if (route === "light") {
+      setSession(createSession("lite"));
+      return;
+    }
+    if (route === "deep") {
+      setSession(createSession("deep"));
+      return;
+    }
     setSession(null);
-  }, []);
+  }, [route]);
+
+  /* ---------------- 🔗 v3.18.4 친구 결과 초대 배너 ---------------- */
+
+  /** 친구가 보낸 결과 초대 — 도전장(`?c=`)이 있으면 도전장을 먼저 보여 주고, 닫은 날은 숨깁니다. */
+  const inviteBanner: InviteDisplay | null =
+    invite && !inviteDismissed && !challenge ? inviteDisplay(invite) : null;
+
+  /** [나도 해보기 →] — 클릭한 순간에만 그 모드 시작(자동 시작 금지) */
+  const handleInviteStart = useCallback(() => {
+    if (!invite) return;
+    setInviteDismissed(true);
+    switch (invite.mode) {
+      case "light":
+        handleStart("lite");
+        break;
+      case "deep":
+        handleStart("deep");
+        break;
+      case "kids":
+      case "mz":
+        handleStartMode(invite.mode);
+        break;
+      case "survival":
+        setHeroSequence(null);
+        setSurvivalOpen(true);
+        break;
+      case "color":
+        setHeroSequence(null);
+        window.location.hash = "#/taerin-color?start=1";
+        break;
+      default:
+        break;
+    }
+  }, [handleStart, handleStartMode, invite]);
+
+  /** ✕ — 오늘 하루 이 초대 배너를 숨깁니다(기기 localStorage 에 익명으로 날짜만). */
+  const handleInviteDismiss = useCallback(() => {
+    setInviteDismissed(true);
+    if (invite) dismissInvite(inviteKey(invite));
+  }, [invite]);
 
   /* ---------------- 미니게임 ---------------- */
 
@@ -468,6 +551,9 @@ export default function App() {
           highlight={route === "kids" || route === "mz" ? route : null}
           survivalHighlight={route === "survival"}
           challenge={challenge}
+          invite={inviteBanner}
+          onInviteStart={handleInviteStart}
+          onInviteDismiss={handleInviteDismiss}
         />
       );
     }

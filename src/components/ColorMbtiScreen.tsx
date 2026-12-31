@@ -1,6 +1,7 @@
 import { TaerinExit } from "./TaerinExit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copyText } from "../lib/clipboard";
+import { buildInviteUrl } from "../lib/invite";
 import { saveResultCard } from "../lib/resultCard";
 import { claimBuildingStar } from "../lib/taerinEconomy";
 import { trackDailyAction } from "../lib/taerinDailyMbti";
@@ -177,9 +178,18 @@ export function ColorMbtiScreen() {
     const lines = (profile?.summary ?? "").split("\n").filter(Boolean);
     const nickname = colorNickname(letters);
     const shareText = `내 색깔 MBTI는 ${nickname}! (${code} · ${profile?.title ?? ""}) — 너는 무슨 색이야?`;
-    const shareUrl = `${
-      typeof window === "undefined" ? "https://mbti.hancum.com/" : `${window.location.origin}${window.location.pathname}`
-    }#/taerin-color`;
+    /* 🔗 v3.18.4 — 맨 주소 대신 결과 초대 링크(`?r=color:코드&utm_source=share`).
+       코드가 결과 표 밖이면(있을 수 없지만) 옛 `#/taerin-color` 주소로 물러섭니다. */
+    const shareUrl =
+      buildInviteUrl(
+        "color",
+        code,
+        typeof window === "undefined" ? undefined : window.location.origin,
+        typeof window === "undefined" ? undefined : window.location.pathname,
+      ) ??
+      `${
+        typeof window === "undefined" ? "https://mbti.hancum.com/" : `${window.location.origin}${window.location.pathname}`
+      }#/taerin-color`;
 
     const flashShare = (message: string) => {
       setShareToast(message);

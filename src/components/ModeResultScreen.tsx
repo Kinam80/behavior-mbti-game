@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { modeShareText, modeShareUrl } from "../engine/modeTest";
 import { copyText } from "../lib/clipboard";
+import { buildInviteUrl } from "../lib/invite";
 import { saveResultCard } from "../lib/resultCard";
 import { trackFunnel } from "../lib/taerinFunnel";
 import type { ModeResult } from "../types/modeTest";
@@ -63,10 +64,15 @@ export function ModeResultScreen({ result, onRestart }: ModeResultScreenProps) {
   }, []);
 
   const shareText = modeShareText(result);
+  /* 🔗 v3.18.4 — 맨 주소(`#/kids`) 대신 결과 초대 링크(`?r=kids:ENFP&utm_source=share`).
+     만들 수 없는 유형이면 옛 해시 주소로 조용히 물러섭니다. */
   const shareUrl =
-    typeof window === "undefined"
+    (typeof window === "undefined"
+      ? buildInviteUrl(result.mode, result.mbti)
+      : buildInviteUrl(result.mode, result.mbti, window.location.origin, window.location.pathname)) ??
+    (typeof window === "undefined"
       ? modeShareUrl(result.mode)
-      : modeShareUrl(result.mode, window.location.origin, window.location.pathname);
+      : modeShareUrl(result.mode, window.location.origin, window.location.pathname));
 
   const handleCopy = useCallback(async () => {
     if (await copyText(`${shareText}\n${shareUrl}`)) {

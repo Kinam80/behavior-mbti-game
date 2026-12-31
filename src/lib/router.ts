@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
  * 정적 호스팅(GitHub Pages, S3 등)에서 새로고침해도 404가 나지 않도록
  * `#/privacy` 같은 해시 경로만 사용합니다.
  *  - `#/` 또는 빈 해시 → 2D 테스트 입구(허브) — v3.18.0
+ *  - `#/light` · `#/deep` → 행동 MBTI(라이트 8문항) · 심층 MBTI(15문항) 바로 시작 — v3.18.4
  *  - `#/taerin` · `#/world` → 🗺️ 3D 태린이 지도 (원할 때만 들어가는 3D 마을)
  *  - `#/?room=ABCD` · `?room=ABCD` · `?view=world` → 파티·초대 링크는 바로 3D 마을
  *  - `#/kids` → 어린이·초등 동물 테스트 입구
@@ -28,6 +29,8 @@ import { useEffect, useState } from "react";
 
 export const ROUTES = [
   "home",
+  "light",
+  "deep",
   "kids",
   "mz",
   "survival",
@@ -51,6 +54,12 @@ const ALIASES: Record<string, Route> = {
   "": "home",
   home: "home",
   game: "home",
+  /* ⚡ v3.18.4 — 결과 공유 링크가 주던 `#/light`·`#/deep` 이 별칭 없이 home 으로 빠지던 문제 수정 */
+  light: "light",
+  lite: "light",
+  "lite-mode": "light",
+  deep: "deep",
+  precision: "deep",
   kids: "kids",
   child: "kids",
   children: "kids",
@@ -220,6 +229,8 @@ export function useRoute(): Route {
 
 export const ROUTE_TITLES: Record<Route, string> = {
   home: "행동 MBTI 테스트 — 설문 없이 상황 선택으로 보는 무료 16유형 성격 검사",
+  light: "행동 MBTI 라이트 — 8문항으로 바로 보는 16유형 성격 검사 | Behavior Code",
+  deep: "심층 MBTI — 15문항 · LG·UT·ST·AN 심층 행동 코드 | Behavior Code",
   kids: "어린이·초등 동물 테스트 | Behavior Code",
   mz: "MZ 일상·센스 테스트 | Behavior Code",
   survival: "🎒 서바이벌 행동 MBTI | Behavior Code",
@@ -240,6 +251,9 @@ export const ROUTE_TITLES: Record<Route, string> = {
 
 export const ROUTE_DESCRIPTIONS: Record<Route, string> = {
   home: "지루한 O/X 설문 대신 3D 마을에서 펼쳐지는 상황 선택으로 진짜 내 성격을 알아보세요. 행동 MBTI·심층 성향·어린이 동물·MZ 센스·AI 서바이벌 테스트까지, 회원가입·설치 없이 무료로 바로 시작!",
+  light:
+    "행동 MBTI 라이트 모드 — 상황 8개를 고르면 1분 만에 16유형과 심층 코드 잠정치가 나오는 무료 성격 검사. 회원가입·로그인 없이 바로 1번 문제로 이어집니다.",
+  deep: "심층 MBTI — 상황 15개로 16유형과 LG·UT·ST·AN 심층 행동 코드의 단계까지 보는 무료 정밀 성격 검사. 회원가입·로그인 없이 바로 1번 문제로 이어집니다.",
   kids: "초등학생도 1초 만에 즐기는 어린이·초등 동물 테스트. 학교·쉬는 시간·급식·친구 상황 200문항 중 매번 10문항으로 16종 귀여운 동물 캐릭터와 칭찬 가득한 결과를 만나 보세요. 무료, 회원가입 없음.",
   mz: "단톡방·약속 취소·카페 자리·썸까지, 요즘 일상 200문항 중 매번 12문항으로 보는 MZ 일상·센스 테스트. 기분 좋은 칭찬과 유쾌한 팩폭 한 꼬집이 담긴 16종 결과를 친구에게 공유해 보세요. 무료.",
   survival:

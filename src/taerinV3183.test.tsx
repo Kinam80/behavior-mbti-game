@@ -56,8 +56,8 @@ const SAMPLE_SEQUENCE: ScenarioNode[] = drawQuiz("lite");
 
 describe("🏷️ v3.18.3 버전", () => {
   it("화면 버전이 v3.18.3 이고 첫 화면 질문 1번 바로 노출이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.3");
-    expect(TAERIN_VERSION_NOTE.startsWith("v3.18.3")).toBe(true);
+    expect(TAERIN_VERSION).toBe("v3.18.4");
+    expect(TAERIN_VERSION_NOTE).toContain("v3.18.3");
     expect(TAERIN_VERSION_NOTE).toContain("질문 1번");
     expect(TAERIN_VERSION_NOTE).toContain("2 / 8");
     expect(TAERIN_VERSION_NOTE).toContain("test_start");
@@ -70,7 +70,7 @@ describe("🏷️ v3.18.3 버전", () => {
 
   it("package.json 버전도 v3.18.3 이다", () => {
     const pkg = JSON.parse(readFileSync("package.json").toString("utf8")) as { version: string };
-    expect(pkg.version).toBe("3.18.3");
+    expect(pkg.version).toBe("3.18.4");
   });
 });
 

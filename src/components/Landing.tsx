@@ -1,6 +1,7 @@
 import { DEEP_CODE_INFO, DEEP_CODES, STAGE_LABEL } from "../data/deepCodes";
 import { MBTI_PROFILES } from "../data/mbtiProfiles";
 import type { StartMode } from "../engine/session";
+import type { InviteDisplay } from "../lib/invite";
 import type { SharedChallenge } from "../lib/share";
 import type { ModeKey } from "../types/modeTest";
 import type { ScenarioNode } from "../types/game";
@@ -19,6 +20,12 @@ interface LandingProps {
   heroQuestion?: ScenarioNode | null;
   /** 히어로의 질문 1번 보기를 골랐을 때 — 1번 답변을 안고 질문 2번으로 바로 이어집니다 */
   onHeroChoose?: (choiceId: string) => void;
+  /** 🔗 v3.18.4 — `?r=모드:유형` 초대 링크로 들어왔을 때 맨 위에 띄우는 아주 슬림한 1줄 배너 */
+  invite?: InviteDisplay | null;
+  /** 배너의 [나도 해보기 →] — 클릭할 때만 그 모드를 시작합니다(자동 시작 금지) */
+  onInviteStart?: () => void;
+  /** 배너의 ✕ — 오늘 하루 이 초대 배너를 숨깁니다 */
+  onInviteDismiss?: () => void;
   challenge?: SharedChallenge | null;
 }
 
@@ -77,14 +84,45 @@ export function Landing({
   survivalHighlight = false,
   heroQuestion = null,
   onHeroChoose,
+  invite = null,
+  onInviteStart,
+  onInviteDismiss,
   challenge = null,
 }: LandingProps) {
   const types = Object.keys(MBTI_PROFILES);
 
   return (
-    <div className="app-shell landing">
+    <div className={`app-shell landing${invite ? " landing--invite" : ""}`}>
       <div className="landing-inner">
         <main>
+          {/* 🔗 v3.18.4 — 친구가 보낸 결과 초대 링크(`?r=모드:유형`)로 들어온 사람에게만 보이는
+              아주 슬림한 1줄 배너. 히어로의 질문 1번·보기를 첫 화면(fold) 밖으로 밀지 않도록
+              높이 42px·한 줄 고정이고, ✕ 를 누르면 오늘은 다시 보이지 않습니다. */}
+          {invite ? (
+            <div className="invite-strip" role="region" aria-label="친구의 결과 초대">
+              <button
+                className="invite-strip-main"
+                type="button"
+                aria-label={invite.ariaLabel}
+                title={invite.ariaLabel}
+                onClick={() => onInviteStart?.()}
+              >
+                <span className="invite-strip-mode" aria-hidden="true">
+                  {invite.modeLabel}
+                </span>
+                <span className="invite-strip-text">{invite.bannerText}</span>
+                <span className="invite-strip-go">나도 해보기 →</span>
+              </button>
+              <button
+                className="invite-strip-close"
+                type="button"
+                aria-label="친구 결과 배너 닫기"
+                onClick={() => onInviteDismiss?.()}
+              >
+                ✕
+              </button>
+            </div>
+          ) : null}
           <p className="eyebrow">로그인도 아바타도 없이, 1초 만에 바로 시작</p>
           <h1 className="hero-title">
             행동으로 읽는

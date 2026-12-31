@@ -49,7 +49,7 @@ function text(): string {
 
 describe("🏷️ v3.18.2 버전", () => {
   it("화면 버전이 v3.18.2 이고 대표 테스트 즉시 시작·3D 배너 이동이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.3");
+    expect(TAERIN_VERSION).toBe("v3.18.4");
     expect(TAERIN_VERSION_NOTE).toContain("v3.18.2");
     expect(TAERIN_VERSION_NOTE).toContain("가벼운 행동 MBTI");
     expect(TAERIN_VERSION_NOTE).toContain("1분");

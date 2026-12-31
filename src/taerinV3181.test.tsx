@@ -130,7 +130,7 @@ function installClipboard() {
 /* ================================================================== 버전 */
 describe("🏷️ v3.18.1 버전", () => {
   it("화면 버전이 v3.18.1 이고 퍼널 6단계·관리자 요약이 적혀 있다", () => {
-    expect(TAERIN_VERSION).toBe("v3.18.3");
+    expect(TAERIN_VERSION).toBe("v3.18.4");
     expect(TAERIN_VERSION_NOTE).toContain("v3.18.1");
     for (const word of ["hub_view", "test_start", "test_complete", "result_share", "result_card_save", "world_enter"]) {
       expect(TAERIN_VERSION_NOTE).toContain(word);
@@ -202,7 +202,7 @@ describe("📈 퍼널 사건 보내기", () => {
     expect(isFunnelQa()).toBe(true);
   });
 
-  it("보내는 모양 — event · mode · device · ref · session_id · path · qa", () => {
+  it("보내는 모양 — event · mode · device · ref · session_id · path · vid · qa", () => {
     window.history.replaceState({}, "", "/#/kids?c=sharetoken");
     const payload = buildFunnelPayload("test_start", "kids");
     expect(payload).toEqual({
@@ -212,6 +212,7 @@ describe("📈 퍼널 사건 보내기", () => {
       ref: "share",
       session_id: presenceSession().id,
       path: "/#/kids",
+      vid: expect.stringMatching(/^[a-z0-9]{16,32}$/),
       qa: false,
     });
     window.history.replaceState({}, "", "/");

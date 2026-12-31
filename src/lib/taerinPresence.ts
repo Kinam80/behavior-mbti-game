@@ -91,6 +91,8 @@ export const PRESENCE_PAGE_LABELS: Record<string, string> = {
   "taerin-avatar": "아바타 공방",
   "taerin-home": "마이홈",
   "taerin-color": "색깔 MBTI",
+  light: "행동 MBTI 라이트(#/light)",
+  deep: "심층 MBTI(#/deep)",
   survival: "서바이벌 MBTI",
   kids: "어린이 테스트",
   mz: "MZ 테스트",

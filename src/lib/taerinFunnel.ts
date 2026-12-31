@@ -6,7 +6,8 @@
  *
  * - 서버 `POST /api/taerin/funnel` 로 **비동기·논블로킹**(fetch keepalive · text/plain)으로 보냅니다.
  *   실패해도 화면·소리·걷기에 아무 일도 없어야 하므로 모든 오류를 삼킵니다(콘솔 오류 0건).
- * - 개인정보는 보내지 않습니다 — 접속 현황(`taerinPresence`)과 같은 익명 세션 id 하나뿐입니다.
+ * - 개인정보는 보내지 않습니다 — 접속 현황(`taerinPresence`)과 같은 익명 세션 id 하나와,
+ *   🆔 v3.18.4 부터 브라우저가 만든 익명 영구 방문자 id(`vid`) 하나뿐입니다(이름·이메일·IP 없음).
  * - 점검·관리자 접속(`?qa=1` · 자동화 브라우저 · 관리자 아바타/관리실)은 `qa: true` 로 표시해
  *   서버가 집계에서 뺍니다.
  * - `hub_view` 는 세션(탭)당 한 번만 보냅니다.
@@ -15,6 +16,8 @@
 import { BOARDS_API_BASE } from "./taerinBoards";
 import { canManageVillage } from "./taerinAvatar";
 import { isQaVisit, presenceSession } from "./taerinPresence";
+import { parseInvite } from "./invite";
+import { getVisitorId } from "./visitorId";
 
 export const FUNNEL_API = `${BOARDS_API_BASE}/api/taerin/funnel`;
 export const FUNNEL_SUMMARY_API = `${BOARDS_API_BASE}/api/taerin/funnel-summary`;
@@ -38,6 +41,8 @@ export interface FunnelPayload {
   ref: string;
   session_id: string;
   path: string;
+  /** 🆔 v3.18.4 — 익명 영구 방문자 id(localStorage 무작위 값 · 개인정보 0건) */
+  vid: string;
   qa: boolean;
 }
 
@@ -74,7 +79,7 @@ function cleanToken(value: string): string {
 }
 
 /**
- * 어디서 들어왔는가 — `?c=` 공유 링크 → `share`, `?room=` 초대 → `room`,
+ * 어디서 들어왔는가 — `?c=` 는 도전장, `?r=` 는 결과 초대 링크 → `share`, `?room=` 초대 → `room`,
  * `?utm_source=` → `utm_<source>`, 다른 사이트 referrer → `ref_<host>`, 없으면 `direct`.
  */
 export function funnelRef(): string {
@@ -85,6 +90,8 @@ export function funnelRef(): string {
     const hashParams = new URLSearchParams(hashQuery);
     for (const params of [search, hashParams]) {
       if (params.get("c")) return "share";
+      /* 🔗 v3.18.4 — 결과 초대 링크 `?r=모드:유형` 도 공유 유입. 화이트리스트를 통과한 값만 */
+      if (parseInvite(params.get("r"))) return "share";
       if (params.get("room")) return "room";
       const utm = params.get("utm_source") || params.get("utm_campaign");
       if (utm) return ("utm_" + cleanToken(utm)).slice(0, 24);
@@ -157,6 +164,7 @@ export function buildFunnelPayload(event: FunnelEvent, mode: FunnelMode | "" = "
     ref: refOnce(),
     session_id: sessionId,
     path: funnelPath(),
+    vid: getVisitorId(),
     qa: isFunnelQa(),
   };
 }
@@ -341,7 +349,7 @@ export async function fetchFunnelSummary(adminPass: string, signal?: AbortSignal
 /** 유입 경로 키 → 사람이 읽는 이름 */
 export const FUNNEL_CHANNEL_LABELS: Record<string, string> = {
   direct: "직접 방문",
-  share: "공유 링크(?c=)",
+  share: "공유 링크(?c=·?r=)",
   room: "초대 링크(?room=)",
   utm: "UTM·광고",
   naver: "네이버",

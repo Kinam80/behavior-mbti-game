@@ -12,6 +12,7 @@ import {
 } from "../engine/survival";
 import { copyText } from "../lib/clipboard";
 import { loadDrawn, saveDrawn } from "../lib/drawHistory";
+import { buildInviteUrl } from "../lib/invite";
 import { saveResultCard } from "../lib/resultCard";
 import { requestSurvivalAnalysis } from "../lib/survivalApi";
 import { trackFunnel } from "../lib/taerinFunnel";
@@ -564,9 +565,18 @@ function ResultStep({
     toastTimer.current = window.setTimeout(() => setShareToast(null), 2200);
   };
   const shareText = `내 서바이벌 행동 MBTI는 ${profile.nickname}! (${profile.code}) — 너는 어떤 동물이야?`;
-  const shareUrl = `${
-    typeof window === "undefined" ? "https://mbti.hancum.com/" : `${window.location.origin}${window.location.pathname}`
-  }#/survival`;
+  /* 🔗 v3.18.4 — 맨 주소 대신 결과 초대 링크(`?r=survival:코드&utm_source=share`).
+     코드가 결과 표 밖이면 옛 `#/survival` 주소로 물러섭니다. */
+  const shareUrl =
+    buildInviteUrl(
+      "survival",
+      profile.code,
+      typeof window === "undefined" ? undefined : window.location.origin,
+      typeof window === "undefined" ? undefined : window.location.pathname,
+    ) ??
+    `${
+      typeof window === "undefined" ? "https://mbti.hancum.com/" : `${window.location.origin}${window.location.pathname}`
+    }#/survival`;
   const handleCopyShare = async () => {
     if (await copyText(`${shareText}\n${shareUrl}`)) {
       trackFunnel("result_share", { mode: "survival" });
